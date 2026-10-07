@@ -3,9 +3,25 @@
 //! As entidades derivam `sqlx::FromRow` para serem lidas diretamente do Postgres;
 //! os DTOs de entrada derivam apenas `serde`.
 
-use chrono::{DateTime, Utc};
-use serde::{Deserialize, Serialize};
+use chrono::{DateTime, NaiveDate, Utc};
+use serde::{Deserialize, Deserializer, Serialize};
 use uuid::Uuid;
+
+/// Desserializa distinguindo campo ausente (`None`) de campo nulo (`Some(None)`).
+///
+/// Use junto de `#[serde(default)]` em campos `Option<Option<T>>` de payloads de
+/// atualização parcial (PATCH).
+pub fn double_option<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+where
+    T: Deserialize<'de>,
+    D: Deserializer<'de>,
+{
+    Deserialize::deserialize(deserializer).map(Some)
+}
+
+// ---------------------------------------------------------------------------
+// Project
+// ---------------------------------------------------------------------------
 
 /// Um projeto contém seções e tarefas.
 #[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
@@ -26,4 +42,115 @@ pub struct CreateProject {
     pub name: String,
     #[serde(default)]
     pub description: Option<String>,
+    /// Quando omitida, o projeto vai para o fim da lista.
+    #[serde(default)]
+    pub position: Option<f64>,
+}
+
+/// Payload para atualizar um projeto (campos ausentes são mantidos).
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct UpdateProject {
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub archived: Option<bool>,
+    #[serde(default)]
+    pub position: Option<f64>,
+}
+
+// ---------------------------------------------------------------------------
+// Section
+// ---------------------------------------------------------------------------
+
+/// Uma seção (coluna do board) dentro de um projeto.
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+pub struct Section {
+    pub id: Uuid,
+    pub project_id: Uuid,
+    pub name: String,
+    pub position: f64,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct CreateSection {
+    pub name: String,
+    /// Quando omitida, a seção vai para o fim do projeto.
+    #[serde(default)]
+    pub position: Option<f64>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct UpdateSection {
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub position: Option<f64>,
+}
+
+// ---------------------------------------------------------------------------
+// Task
+// ---------------------------------------------------------------------------
+
+/// Uma tarefa (cartão do board). `section_id` nulo = inbox/backlog.
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+pub struct Task {
+    pub id: Uuid,
+    pub project_id: Uuid,
+    pub section_id: Option<Uuid>,
+    /// Tarefa-mãe quando esta é uma subtarefa.
+    pub parent_id: Option<Uuid>,
+    pub title: String,
+    pub notes: String,
+    pub completed: bool,
+    pub priority: i16,
+    pub due_date: Option<NaiveDate>,
+    pub position: f64,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct CreateTask {
+    pub title: String,
+    #[serde(default)]
+    pub notes: Option<String>,
+    #[serde(default)]
+    pub section_id: Option<Uuid>,
+    #[serde(default)]
+    pub parent_id: Option<Uuid>,
+    #[serde(default)]
+    pub priority: Option<i16>,
+    #[serde(default)]
+    pub due_date: Option<NaiveDate>,
+    /// Quando omitida, a tarefa vai para o fim da seção.
+    #[serde(default)]
+    pub position: Option<f64>,
+}
+
+/// Payload para atualizar uma tarefa. Campos ausentes são mantidos; para os
+/// campos nuláveis (`due_date`, `section_id`, `parent_id`), enviar `null`
+/// limpa o valor.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct UpdateTask {
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub notes: Option<String>,
+    #[serde(default)]
+    pub completed: Option<bool>,
+    #[serde(default)]
+    pub priority: Option<i16>,
+    /// Nova posição (fractional index). Usado ao reordenar/mover de seção.
+    #[serde(default)]
+    pub position: Option<f64>,
+    #[serde(default, deserialize_with = "double_option")]
+    pub due_date: Option<Option<NaiveDate>>,
+    #[serde(default, deserialize_with = "double_option")]
+    pub section_id: Option<Option<Uuid>>,
+    #[serde(default, deserialize_with = "double_option")]
+    pub parent_id: Option<Option<Uuid>>,
 }

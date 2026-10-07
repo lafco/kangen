@@ -50,6 +50,7 @@ kanb/
 | IDs | `uuid` v4 |
 | Datas | `chrono` (`timestamptz`, `date`) |
 | Logs | `tracing` + `tracing-subscriber` |
+| Frontend | **Svelte** (+ Vite) — Fase 2 |
 
 **Nota sobre `sqlx`:** usamos queries em **runtime** (`query_as` + `#[derive(FromRow)]`)
 em vez do macro `query!`. Isso mantém o build independente de um banco ativo no
@@ -85,15 +86,41 @@ Para inserir entre dois itens, usa-se a **média** das posições vizinhas. O
 - `section_id` (coluna atual; `NULL` = backlog/inbox)
 - `parent_id` (subtarefa)
 
-## API (Fase 0)
+## API
+
+Rotas sob `/api/v1` ficam atrás do **guard de token** quando `APP_TOKEN` está definido.
+Erros respondem JSON `{ "error": "<mensagem>" }` (o `error.rs` mapeia violação de FK → 400
+e unicidade → 409).
 
 | Método | Rota | Descrição |
 |---|---|---|
 | GET | `/health` | status do processo + conectividade com o banco |
-| GET | `/api/v1/projects` | lista projetos (ordenados por `position`) |
+| GET | `/api/v1/projects` | lista projetos ativos (ordem por `position`) |
 | POST | `/api/v1/projects` | cria projeto |
+| GET | `/api/v1/projects/{id}` | busca projeto (inclui arquivados) |
+| PATCH | `/api/v1/projects/{id}` | atualiza (`name`, `description`, `archived`, `position`) |
+| DELETE | `/api/v1/projects/{id}` | remove projeto (cascata) |
+| GET | `/api/v1/projects/{id}/sections` | lista seções |
+| POST | `/api/v1/projects/{id}/sections` | cria seção |
+| PATCH | `/api/v1/sections/{id}` | atualiza seção (`name`, `position`) |
+| DELETE | `/api/v1/sections/{id}` | remove seção (tarefas ficam sem seção) |
+| GET | `/api/v1/projects/{id}/tasks` | lista tarefas (seções primeiro, então `position`) |
+| POST | `/api/v1/projects/{id}/tasks` | cria tarefa |
+| GET | `/api/v1/tasks/{id}` | busca tarefa |
+| PATCH | `/api/v1/tasks/{id}` | atualiza / move de seção / conclui |
+| DELETE | `/api/v1/tasks/{id}` | remove tarefa (cascata nas subtarefas) |
 
-Rotas sob `/api/v1` ficam atrás do **guard de token** quando `APP_TOKEN` está definido.
+### Reordenação na prática
+
+Sem `position` no POST, o item vai para o fim do escopo (projeto, ou seção da tarefa).
+Para reordenar, o cliente calcula a `position` (média entre os vizinhos) e envia via PATCH.
+Ex.: mover uma tarefa para o topo de uma seção → `position = min(vizinhos) - 1`.
+
+### PATCH parcial
+
+Campos ausentes são mantidos. Para **limpar** um campo nulável de tarefa
+(`due_date`, `section_id`, `parent_id`), envie `null` explicitamente — tratado por
+`shared::double_option`.
 
 ## Segurança
 

@@ -18,6 +18,8 @@ hospedado na sua máquina e acessível pelo tailnet de qualquer dispositivo.
 | Acesso | Somente via Tailscale (nada exposto na internet pública) |
 | Usuários/auth | **Não** há login. Segurança delegada às ACLs do Tailscale + um token de serviço opcional |
 | Cliente | Servidor serve a API **e** o SPA; o mesmo SPA é empacotado no Tauri (desktop/mobile) |
+| Frontend | **Svelte** |
+| Uso | **Single-user** (uma pessoa) |
 | Ambiente de dev | Postgres **local** (Docker não está disponível nesta máquina); `docker-compose.yml` disponível como opção |
 
 ## Leitura da arquitetura (ponto importante)
@@ -34,20 +36,22 @@ o app nativo, e ambos conversam com o mesmo backend.
 
 ## Escopo por fase
 
-### Fase 0 — Esqueleto (em andamento)
+### Fase 0 — Esqueleto (concluída)
 - Workspace Cargo (`crates/shared` + `crates/server`)
 - Conexão com Postgres via `sqlx`, migrações versionadas
 - Servidor `axum` com `/health` e um corte vertical de `projects` (listar/criar)
 - Guard opcional por token (`APP_TOKEN`)
 - Config via variáveis de ambiente (`.env`)
 
-### Fase 1 — Núcleo de domínio
-- CRUD de **projeto**, **seção** e **task**
-- Reordenação com *fractional indexing* (sem renumerar tudo)
-- Mover task entre seções; concluir/reabrir; arquivar
-- API REST `/api/v1`
+### Fase 1 — Núcleo de domínio (concluída)
+- CRUD de **projeto**, **seção** e **task** (rotas abaixo)
+- Reordenação com *fractional indexing* (o cliente envia a nova `position`)
+- Mover task entre seções; concluir/reabrir; arquivar/desarquivar
+- Subtarefas (`parent_id`) e limpeza de campos nuláveis via `null` no PATCH
+- API REST `/api/v1` (ver `docs/ARCHITECTURE.md`)
+- Smoke test: `scripts/smoke.sh`
 
-### Fase 2 — Board no front
+### Fase 2 — Board no front (Svelte)
 - SPA (framework a definir) consumindo a API
 - Board Kanban com **drag & drop** e colunas/seções
 
@@ -81,12 +85,9 @@ a serem reavaliados:
 
 ## Perguntas abertas
 
-1. **Framework do front** (React/Svelte/Vue) — decidir na Fase 2.
-2. **Offline-first**: requisito ou "sempre online no tailnet" basta?
+1. **Offline-first**: requisito ou "sempre online no tailnet" basta?
    (offline-first muda o design do cliente: fila de mutações, resolução de conflito)
-3. **Multi-uso**: realmente só você, ou haverá 1–2 pessoas com atribuição real?
-   Isso decide se criamos já uma tabela `person` e um "usuário atual" simples.
-4. **Fase 6**: revisitar o escopo acima antes de qualquer implementação.
+2. **Fase 6**: revisitar o escopo acima antes de qualquer implementação.
 
 ## Não-objetivos (por agora)
 

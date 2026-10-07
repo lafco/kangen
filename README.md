@@ -8,8 +8,10 @@ Backend em Rust (`axum` + `sqlx`) com PostgreSQL.
 
 ## Estado atual
 
-**Fase 0 — esqueleto.** Servidor com `/health` e um corte vertical de `projects`
-(listar/criar), migrações versionadas e guard opcional por token.
+**Fase 1 — núcleo de domínio.** CRUD de projetos, seções e tarefas, reordenação
+por *fractional indexing*, mover entre seções, concluir/reabrir, subtarefas,
+arquivar, migrações versionadas e guard opcional por token. Front em **Svelte**
+vem na Fase 2.
 
 ## Requisitos
 
@@ -53,6 +55,15 @@ Backend em Rust (`axum` + `sqlx`) com PostgreSQL.
 
 Se `APP_TOKEN` estiver definido no `.env`, inclua o cabeçalho
 `Authorization: Bearer <token>` nas rotas `/api/v1`.
+
+### Smoke test
+
+Exercita os endpoints de ponta a ponta (sobe o servidor, testa e derruba):
+
+```sh
+cargo build -p kanb-server
+bash scripts/smoke.sh
+```
 
 ### Alternativa com Docker (opcional)
 
