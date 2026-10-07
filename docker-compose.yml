@@ -1,0 +1,17 @@
+# Opcional: sobe um Postgres isolado para desenvolvimento.
+# Nesta máquina o Docker não está instalado — o caminho padrão é usar o
+# Postgres local (veja o README). Este arquivo serve para portabilidade.
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: kanb
+      POSTGRES_PASSWORD: kanb
+      POSTGRES_DB: kanb
+    ports:
+      - "5432:5432"
+    volumes:
+      - kanb_pgdata:/var/lib/postgresql/data
+
+volumes:
+  kanb_pgdata:

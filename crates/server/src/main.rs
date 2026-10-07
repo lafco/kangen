@@ -1,0 +1,66 @@
+mod auth;
+mod config;
+mod error;
+mod routes;
+mod state;
+
+use std::sync::Arc;
+
+use anyhow::Context;
+use sqlx::postgres::PgPoolOptions;
+use tracing_subscriber::EnvFilter;
+
+use crate::config::Config;
+use crate::state::AppState;
+
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    // Carrega .env (se existir) antes de ler o ambiente.
+    dotenvy::dotenv().ok();
+    init_tracing();
+
+    let config = Config::from_env()?;
+
+    let pool = PgPoolOptions::new()
+        .max_connections(5)
+        .connect(&config.database_url)
+        .await
+        .context("falha ao conectar no Postgres")?;
+
+    sqlx::migrate!("./migrations")
+        .run(&pool)
+        .await
+        .context("falha ao aplicar migrações")?;
+
+    if config.auth_enabled() {
+        tracing::info!("guard de token habilitado para /api/v1");
+    } else {
+        tracing::warn!("APP_TOKEN não definido — /api/v1 está sem proteção por token");
+    }
+
+    let state = AppState {
+        pool,
+        config: Arc::new(config.clone()),
+    };
+    let app = routes::router(state);
+
+    let listener = tokio::net::TcpListener::bind(&config.bind_addr)
+        .await
+        .with_context(|| format!("falha ao escutar em {}", config.bind_addr))?;
+
+    tracing::info!("kanb-server ouvindo em http://{}", listener.local_addr()?);
+
+    axum::serve(listener, app).await.context("servidor parou")?;
+
+    Ok(())
+}
+
+fn init_tracing() {
+    let filter = EnvFilter::try_from_default_env()
+        .unwrap_or_else(|_| EnvFilter::new("kanb_server=debug,tower_http=debug,info"));
+
+    tracing_subscriber::fmt()
+        .with_env_filter(filter)
+        .with_target(false)
+        .init();
+}

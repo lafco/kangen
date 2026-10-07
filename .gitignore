@@ -1,0 +1,14 @@
+# Rust
+/target
+**/*.rs.bk
+
+# ambiente
+.env
+.env.local
+
+# frontend
+node_modules/
+frontend/dist
+
+# logs / temporários
+*.log
