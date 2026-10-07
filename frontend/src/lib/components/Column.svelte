@@ -1,0 +1,175 @@
+<script lang="ts">
+  import { store } from '../store.svelte.js';
+  import { autofocus } from '../actions';
+  import TaskCard from './TaskCard.svelte';
+  import type { Section } from '../types';
+
+  let { section }: { section: Section | null } = $props();
+
+  let adding = $state(false);
+  let title = $state('');
+  let dragOver = $state(false);
+
+  const sectionId = $derived(section?.id ?? null);
+  const tasks = $derived(store.tasksInSection(sectionId));
+  const label = $derived(section?.name ?? 'Inbox');
+
+  function onDragOver(event: DragEvent) {
+    event.preventDefault();
+    dragOver = true;
+  }
+
+  function onDrop(event: DragEvent) {
+    event.preventDefault();
+    dragOver = false;
+    const taskId = event.dataTransfer?.getData('text/plain');
+    if (taskId) {
+      // Soltar no fundo da coluna = vai para o fim.
+      store.moveTaskBefore(taskId, sectionId, null);
+    }
+  }
+
+  async function submit(event: SubmitEvent) {
+    event.preventDefault();
+    const value = title.trim();
+    if (!value) return;
+    await store.createTask({ title: value, section_id: sectionId });
+    title = '';
+    // Mantém aberto para adicionar várias em sequência.
+  }
+
+  function rename(event: Event) {
+    if (!section) return;
+    const value = (event.currentTarget as HTMLInputElement).value.trim();
+    if (value && value !== section.name) {
+      store.renameSection(section.id, value);
+    }
+  }
+
+  function remove() {
+    if (section && confirm(`Remover a seção "${section.name}"? As tarefas vão para o Inbox.`)) {
+      store.deleteSection(section.id);
+    }
+  }
+
+  function cancel() {
+    adding = false;
+    title = '';
+  }
+</script>
+
+<section
+  class="column"
+  class:dragover={dragOver}
+  aria-label={label}
+  ondragover={onDragOver}
+  ondragleave={() => (dragOver = false)}
+  ondrop={onDrop}
+>
+  <header class="column-header">
+    <span class="count">{tasks.length}</span>
+    {#if section}
+      <input
+        class="name"
+        value={section.name}
+        onchange={rename}
+        aria-label="Nome da seção"
+      />
+      <button class="ghost danger" title="Remover seção" onclick={remove}>×</button>
+    {:else}
+      <span class="name static">Inbox</span>
+    {/if}
+  </header>
+
+  <div class="cards">
+    {#each tasks as task (task.id)}
+      <TaskCard {task} />
+    {/each}
+  </div>
+
+  {#if adding}
+    <form class="composer" onsubmit={submit}>
+      <textarea bind:value={title} placeholder="Título da tarefa" rows="2" use:autofocus></textarea>
+      <div class="row">
+        <button type="submit" class="primary">Adicionar</button>
+        <button type="button" class="ghost" onclick={cancel}>Fechar</button>
+      </div>
+    </form>
+  {:else}
+    <button class="ghost add-card" onclick={() => (adding = true)}>+ Adicionar tarefa</button>
+  {/if}
+</section>
+
+<style>
+  .column {
+    flex: 0 0 280px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--panel);
+    max-height: calc(100vh - 140px);
+  }
+
+  .column.dragover {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+
+  .column-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .count {
+    min-width: 22px;
+    height: 22px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 999px;
+    background: var(--panel-2);
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  .name {
+    flex: 1;
+    background: transparent;
+    border-color: transparent;
+    font-weight: 600;
+    padding: 4px 6px;
+  }
+
+  .name:hover {
+    border-color: var(--border);
+  }
+
+  .name.static {
+    color: var(--muted);
+  }
+
+  .cards {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    overflow-y: auto;
+  }
+
+  .composer textarea {
+    resize: vertical;
+  }
+
+  .row {
+    display: flex;
+    gap: 6px;
+    margin-top: 6px;
+  }
+
+  .add-card {
+    text-align: left;
+  }
+</style>

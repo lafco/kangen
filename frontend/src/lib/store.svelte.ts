@@ -1,0 +1,212 @@
+import { api } from './api';
+import { positionBetween } from './position';
+import type { Project, Section, Task, UpdateTask } from './types';
+
+/**
+ * Estado global da aplicação (Svelte 5 runes).
+ *
+ * Guarda projetos, seções e tarefas do projeto selecionado e expõe as
+ * operações que falam com a API, mantendo o estado local sincronizado.
+ */
+class Store {
+  projects = $state<Project[]>([]);
+  sections = $state<Section[]>([]);
+  tasks = $state<Task[]>([]);
+  selectedProjectId = $state<string | null>(null);
+  editingTaskId = $state<string | null>(null);
+  loading = $state(false);
+  error = $state<string | null>(null);
+
+  get selectedProject(): Project | null {
+    return this.projects.find((p) => p.id === this.selectedProjectId) ?? null;
+  }
+
+  get editingTask(): Task | null {
+    return this.tasks.find((t) => t.id === this.editingTaskId) ?? null;
+  }
+
+  /** Seções do projeto, ordenadas por `position`. */
+  sectionsFor(projectId: string): Section[] {
+    return this.sections
+      .filter((s) => s.project_id === projectId)
+      .sort((a, b) => a.position - b.position);
+  }
+
+  /** Tarefas de topo (sem tarefa-mãe) numa seção (`null` = Inbox). */
+  tasksInSection(sectionId: string | null): Task[] {
+    return this.tasks
+      .filter((t) => t.section_id === sectionId && t.parent_id === null)
+      .sort((a, b) => a.position - b.position);
+  }
+
+  /** Subtarefas diretas de uma tarefa. */
+  subtasksOf(taskId: string): Task[] {
+    return this.tasks
+      .filter((t) => t.parent_id === taskId)
+      .sort((a, b) => a.position - b.position);
+  }
+
+  private async run<T>(fn: () => Promise<T>): Promise<T | undefined> {
+    this.error = null;
+    try {
+      return await fn();
+    } catch (err) {
+      this.error = err instanceof Error ? err.message : String(err);
+      return undefined;
+    }
+  }
+
+  async initialize(): Promise<void> {
+    this.loading = true;
+    const projects = await this.run(() => api.listProjects());
+    this.loading = false;
+    if (!projects) return;
+
+    this.projects = projects;
+    if (projects.length > 0) {
+      await this.selectProject(projects[0].id);
+    }
+  }
+
+  async selectProject(id: string): Promise<void> {
+    this.selectedProjectId = id;
+    await this.refresh();
+  }
+
+  async refresh(): Promise<void> {
+    const pid = this.selectedProjectId;
+    if (!pid) {
+      this.sections = [];
+      this.tasks = [];
+      return;
+    }
+    const result = await this.run(() =>
+      Promise.all([api.listSections(pid), api.listTasks(pid)]),
+    );
+    if (!result) return;
+    this.sections = result[0];
+    this.tasks = result[1];
+  }
+
+  async createProject(name: string): Promise<void> {
+    const project = await this.run(() => api.createProject({ name }));
+    if (!project) return;
+    this.projects = [...this.projects, project];
+    await this.selectProject(project.id);
+  }
+
+  async deleteProject(id: string): Promise<void> {
+    const done = await this.run(async () => {
+      await api.deleteProject(id);
+      return true;
+    });
+    if (!done) return;
+
+    this.projects = this.projects.filter((p) => p.id !== id);
+    if (this.selectedProjectId === id) {
+      const next = this.projects[0];
+      if (next) {
+        await this.selectProject(next.id);
+      } else {
+        this.selectedProjectId = null;
+        this.sections = [];
+        this.tasks = [];
+      }
+    }
+  }
+
+  async createSection(name: string): Promise<void> {
+    const pid = this.selectedProjectId;
+    if (!pid) return;
+    const section = await this.run(() => api.createSection(pid, { name }));
+    if (!section) return;
+    this.sections = [...this.sections, section];
+  }
+
+  async renameSection(id: string, name: string): Promise<void> {
+    const updated = await this.run(() => api.updateSection(id, { name }));
+    if (!updated) return;
+    this.sections = this.sections.map((s) => (s.id === updated.id ? updated : s));
+  }
+
+  async deleteSection(id: string): Promise<void> {
+    const done = await this.run(async () => {
+      await api.deleteSection(id);
+      return true;
+    });
+    if (!done) return;
+
+    this.sections = this.sections.filter((s) => s.id !== id);
+    // As tarefas da seção ficaram sem seção: recarrega para refletir.
+    await this.refresh();
+  }
+
+  async createTask(input: {
+    title: string;
+    section_id: string | null;
+    parent_id?: string | null;
+  }): Promise<void> {
+    const pid = this.selectedProjectId;
+    if (!pid) return;
+    const task = await this.run(() => api.createTask(pid, input));
+    if (!task) return;
+    this.tasks = [...this.tasks, task];
+  }
+
+  async updateTask(id: string, patch: UpdateTask): Promise<void> {
+    const updated = await this.run(() => api.updateTask(id, patch));
+    if (!updated) return;
+    this.tasks = this.tasks.map((t) => (t.id === updated.id ? updated : t));
+  }
+
+  async deleteTask(id: string): Promise<void> {
+    const done = await this.run(async () => {
+      await api.deleteTask(id);
+      return true;
+    });
+    if (!done) return;
+
+    this.tasks = this.tasks.filter((t) => t.id !== id && t.parent_id !== id);
+    if (this.editingTaskId === id) this.editingTaskId = null;
+  }
+
+  toggleComplete(task: Task): Promise<void> {
+    return this.updateTask(task.id, { completed: !task.completed });
+  }
+
+  /**
+   * Move/reordena uma tarefa para `sectionId`, inserindo antes de
+   * `beforeTaskId` (ou no fim quando `null`), calculando a nova `position`.
+   */
+  async moveTaskBefore(
+    taskId: string,
+    sectionId: string | null,
+    beforeTaskId: string | null,
+  ): Promise<void> {
+    const destination = this.tasksInSection(sectionId).filter((t) => t.id !== taskId);
+
+    let index = destination.length;
+    if (beforeTaskId) {
+      const found = destination.findIndex((t) => t.id === beforeTaskId);
+      if (found >= 0) index = found;
+    }
+
+    const before = destination[index - 1]?.position;
+    const after = destination[index]?.position;
+
+    await this.updateTask(taskId, {
+      section_id: sectionId,
+      position: positionBetween(before, after),
+    });
+  }
+
+  openTask(id: string): void {
+    this.editingTaskId = id;
+  }
+
+  closeTask(): void {
+    this.editingTaskId = null;
+  }
+}
+
+export const store = new Store();

@@ -8,15 +8,16 @@ Backend em Rust (`axum` + `sqlx`) com PostgreSQL.
 
 ## Estado atual
 
-**Fase 1 — núcleo de domínio.** CRUD de projetos, seções e tarefas, reordenação
-por *fractional indexing*, mover entre seções, concluir/reabrir, subtarefas,
-arquivar, migrações versionadas e guard opcional por token. Front em **Svelte**
-vem na Fase 2.
+**Fase 2 — board no front.** Backend com CRUD completo (projetos, seções, tarefas),
+reordenação por *fractional indexing*, mover entre seções, concluir/reabrir,
+subtarefas, arquivar e guard opcional por token. Front em **Svelte 5** com board
+Kanban e drag & drop.
 
 ## Requisitos
 
 - Rust (edição 2021)
 - PostgreSQL 13+ (usa `gen_random_uuid()`)
+- Node.js 20+ (para o frontend)
 
 ## Setup rápido
 
@@ -74,13 +75,35 @@ docker compose up -d
 # DATABASE_URL=postgres://kanb:kanb@localhost:5432/kanb
 ```
 
+## Frontend (Svelte)
+
+Com o backend rodando em `127.0.0.1:8787`:
+
+```sh
+cd frontend
+npm install
+npm run dev        # http://localhost:5173 (proxy para a API)
+```
+
+Outros comandos:
+
+```sh
+npm run build      # gera frontend/dist
+npm run check      # svelte-check (tipos)
+```
+
+Se o backend estiver com `APP_TOKEN`, exporte `VITE_APP_TOKEN` antes de subir o dev
+server para que o token seja enviado nas requisições.
+
 ## Estrutura
 
 ```
 crates/
-  shared/   # tipos/DTOs compartilhados
-  server/   # servidor axum + sqlx + migrações
-docs/       # plano e arquitetura
+  shared/    # tipos/DTOs compartilhados
+  server/    # servidor axum + sqlx + migrações
+frontend/    # SPA Svelte 5 (Vite)
+scripts/     # smoke.sh
+docs/        # plano e arquitetura
 ```
 
 ## Acesso externo (Tailscale)

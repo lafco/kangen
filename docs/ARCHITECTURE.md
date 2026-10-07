@@ -34,7 +34,18 @@ kanb/
 │           ├── error.rs
 │           ├── auth.rs
 │           └── routes/
-├── frontend/                # SPA + Tauri (Fase 2+)
+├── frontend/                # SPA Svelte 5 (+ Vite, TypeScript)
+│   └── src/
+│       ├── App.svelte
+│       ├── lib/
+│       │   ├── api.ts           # cliente HTTP da API
+│       │   ├── store.svelte.ts  # estado global (runes)
+│       │   ├── position.ts      # fractional indexing
+│       │   ├── types.ts         # DTOs (espelham crates/shared)
+│       │   └── components/      # Sidebar, Board, Column, TaskCard, TaskModal
+│       └── ...
+├── scripts/
+│   └── smoke.sh             # smoke test da API
 └── docs/
 ```
 
@@ -50,7 +61,26 @@ kanb/
 | IDs | `uuid` v4 |
 | Datas | `chrono` (`timestamptz`, `date`) |
 | Logs | `tracing` + `tracing-subscriber` |
-| Frontend | **Svelte** (+ Vite) — Fase 2 |
+| Frontend | **Svelte 5** (+ Vite, TypeScript) — Fase 2 |
+
+## Frontend (Svelte)
+
+Estado global em `store.svelte.ts` (runes) e acesso à API em `api.ts`.
+Em desenvolvimento o Vite faz **proxy** de `/api` e `/health` para
+`http://127.0.0.1:8787`, então o front usa caminhos relativos.
+
+```mermaid
+flowchart LR
+    UI["Componentes Svelte"] --> Store["store.svelte.ts"]
+    Store --> Api["api.ts"]
+    Api --> Proxy["Vite proxy<br/>/api, /health"]
+    Proxy --> Server["kanb-server :8787"]
+```
+
+- **Reordenação**: o drag & drop calcula a nova `position` (`positionBetween`)
+  e envia via PATCH, movendo de seção quando necessário.
+- **Token**: se o backend usar `APP_TOKEN`, defina `VITE_APP_TOKEN` (enviado como
+  `Authorization: Bearer`).
 
 **Nota sobre `sqlx`:** usamos queries em **runtime** (`query_as` + `#[derive(FromRow)]`)
 em vez do macro `query!`. Isso mantém o build independente de um banco ativo no

@@ -1,0 +1,161 @@
+<script lang="ts">
+  import { store } from '../store.svelte.js';
+  import type { Task } from '../types';
+
+  let { task }: { task: Task } = $props();
+
+  let dragOver = $state(false);
+
+  const subtasks = $derived(store.subtasksOf(task.id));
+  const doneSubtasks = $derived(subtasks.filter((s) => s.completed).length);
+
+  const priorityLabels = ['', 'Baixa', 'Média', 'Alta'];
+  const priorityLabel = $derived(priorityLabels[task.priority] ?? '');
+
+  function onDragStart(event: DragEvent) {
+    if (event.dataTransfer) {
+      event.dataTransfer.setData('text/plain', task.id);
+      event.dataTransfer.effectAllowed = 'move';
+    }
+  }
+
+  function onDragOver(event: DragEvent) {
+    event.preventDefault();
+    event.stopPropagation();
+    dragOver = true;
+  }
+
+  function onDrop(event: DragEvent) {
+    event.preventDefault();
+    event.stopPropagation();
+    dragOver = false;
+    const draggedId = event.dataTransfer?.getData('text/plain');
+    if (draggedId && draggedId !== task.id) {
+      // Insere antes deste cartão.
+      store.moveTaskBefore(draggedId, task.section_id, task.id);
+    }
+  }
+
+  function formatDue(date: string | null): string {
+    if (!date) return '';
+    const [year, month, day] = date.split('-');
+    return `${day}/${month}/${year}`;
+  }
+</script>
+
+<article
+  class="card"
+  class:completed={task.completed}
+  class:dragover={dragOver}
+  draggable="true"
+  ondragstart={onDragStart}
+  ondragover={onDragOver}
+  ondragleave={() => (dragOver = false)}
+  ondrop={onDrop}
+  ondblclick={() => store.openTask(task.id)}
+>
+  <div class="top">
+    <button
+      class="check"
+      class:done={task.completed}
+      title={task.completed ? 'Reabrir' : 'Concluir'}
+      onclick={() => store.toggleComplete(task)}
+    >
+      {task.completed ? '✓' : ''}
+    </button>
+    <span class="title">{task.title}</span>
+  </div>
+
+  {#if task.due_date || task.priority > 0 || subtasks.length > 0}
+    <div class="meta">
+      {#if task.due_date}<span class="badge due">{formatDue(task.due_date)}</span>{/if}
+      {#if task.priority > 0}<span class="badge prio">{priorityLabel}</span>{/if}
+      {#if subtasks.length > 0}
+        <span class="badge sub">☑ {doneSubtasks}/{subtasks.length}</span>
+      {/if}
+    </div>
+  {/if}
+</article>
+
+<style>
+  .card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--panel-2);
+    cursor: grab;
+  }
+
+  .card:active {
+    cursor: grabbing;
+  }
+
+  .card.dragover {
+    border-color: var(--accent);
+  }
+
+  .card.completed .title {
+    color: var(--muted);
+    text-decoration: line-through;
+  }
+
+  .top {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .title {
+    flex: 1;
+    word-break: break-word;
+  }
+
+  .check {
+    flex: 0 0 auto;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 5px;
+    background: transparent;
+    border: 1px solid var(--border);
+    font-size: 12px;
+    line-height: 1;
+  }
+
+  .check.done {
+    background: var(--ok);
+    border-color: var(--ok);
+    color: #05130b;
+  }
+
+  .meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .badge {
+    font-size: 11px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    color: var(--muted);
+  }
+
+  .badge.due {
+    color: var(--warn);
+    border-color: var(--warn);
+  }
+
+  .badge.sub {
+    color: var(--accent);
+    border-color: var(--accent);
+  }
+</style>

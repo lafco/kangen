@@ -51,11 +51,15 @@ o app nativo, e ambos conversam com o mesmo backend.
 - API REST `/api/v1` (ver `docs/ARCHITECTURE.md`)
 - Smoke test: `scripts/smoke.sh`
 
-### Fase 2 — Board no front (Svelte)
-- SPA (framework a definir) consumindo a API
-- Board Kanban com **drag & drop** e colunas/seções
+### Fase 2 — Board no front (Svelte) (concluída)
+- SPA em **Svelte 5** (+ Vite, TypeScript) em `frontend/`
+- Board Kanban com **drag & drop** (nativo, sem dependência) e colunas/seções
+- CRUD na UI: criar/remover projeto e seção, criar/editar/remover tarefa,
+  concluir/reabrir, subtarefas, prioridade, vencimento, mover entre seções
+- Dev server com proxy para o backend; `npm run build` gera `frontend/dist`
 
 ### Fase 3 — Tempo real + empacotamento
+- Servir o SPA compilado (`frontend/dist`) pelo próprio `axum`
 - Atualização ao vivo via **WebSocket** (multi-dispositivo)
 - Empacotar o SPA no **Tauri**
 - Expor via **Tailscale** (`tailscale serve` → HTTPS + MagicDNS)

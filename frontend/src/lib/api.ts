@@ -1,0 +1,63 @@
+import type {
+  CreateProject,
+  CreateSection,
+  CreateTask,
+  Project,
+  Section,
+  Task,
+  UpdateProject,
+  UpdateSection,
+  UpdateTask,
+} from './types';
+
+const BASE = import.meta.env.VITE_API_BASE ?? '/api/v1';
+const TOKEN = import.meta.env.VITE_APP_TOKEN;
+
+function headers(): Record<string, string> {
+  const h: Record<string, string> = { 'content-type': 'application/json' };
+  if (TOKEN) h['authorization'] = `Bearer ${TOKEN}`;
+  return h;
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const res = await fetch(`${BASE}${path}`, {
+    method,
+    headers: headers(),
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+
+  if (!res.ok) {
+    let message = `${res.status} ${res.statusText}`;
+    try {
+      const data = await res.json();
+      if (data && typeof data.error === 'string') message = data.error;
+    } catch {
+      // corpo não-JSON: mantém a mensagem padrão
+    }
+    throw new Error(message);
+  }
+
+  if (res.status === 204) return undefined as T;
+  return (await res.json()) as T;
+}
+
+export const api = {
+  listProjects: () => request<Project[]>('GET', '/projects'),
+  createProject: (body: CreateProject) => request<Project>('POST', '/projects', body),
+  updateProject: (id: string, body: UpdateProject) =>
+    request<Project>('PATCH', `/projects/${id}`, body),
+  deleteProject: (id: string) => request<void>('DELETE', `/projects/${id}`),
+
+  listSections: (projectId: string) => request<Section[]>('GET', `/projects/${projectId}/sections`),
+  createSection: (projectId: string, body: CreateSection) =>
+    request<Section>('POST', `/projects/${projectId}/sections`, body),
+  updateSection: (id: string, body: UpdateSection) =>
+    request<Section>('PATCH', `/sections/${id}`, body),
+  deleteSection: (id: string) => request<void>('DELETE', `/sections/${id}`),
+
+  listTasks: (projectId: string) => request<Task[]>('GET', `/projects/${projectId}/tasks`),
+  createTask: (projectId: string, body: CreateTask) =>
+    request<Task>('POST', `/projects/${projectId}/tasks`, body),
+  updateTask: (id: string, body: UpdateTask) => request<Task>('PATCH', `/tasks/${id}`, body),
+  deleteTask: (id: string) => request<void>('DELETE', `/tasks/${id}`),
+};
