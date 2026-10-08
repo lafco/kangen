@@ -13,9 +13,9 @@ authors = ["lafco"]
 kanb-shared = { path = "crates/shared" }
 
 # web / async
-axum = "0.8"
+axum = { version = "0.8", features = ["ws"] }
 tokio = { version = "1", features = ["full"] }
-tower-http = { version = "0.6", features = ["trace"] }
+tower-http = { version = "0.6", features = ["trace", "fs"] }
 
 # banco de dados
 sqlx = { version = "0.8", default-features = false, features = [

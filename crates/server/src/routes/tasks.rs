@@ -1,7 +1,7 @@
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::Json;
-use kanb_shared::{CreateTask, Task, UpdateTask};
+use kanb_shared::{Action, ChangeEvent, CreateTask, Entity, Task, UpdateTask};
 use sqlx::{Postgres, QueryBuilder};
 use uuid::Uuid;
 
@@ -90,6 +90,13 @@ pub async fn create_task(
     .fetch_one(&state.pool)
     .await?;
 
+    state.publish(ChangeEvent::new(
+        Entity::Task,
+        Action::Created,
+        Some(project_id),
+        task.id,
+    ));
+
     Ok((StatusCode::CREATED, Json(task)))
 }
 
@@ -157,6 +164,13 @@ pub async fn update_task(
         .await?
         .ok_or(AppError::NotFound)?;
 
+    state.publish(ChangeEvent::new(
+        Entity::Task,
+        Action::Updated,
+        Some(task.project_id),
+        task.id,
+    ));
+
     Ok(Json(task))
 }
 
@@ -165,14 +179,20 @@ pub async fn delete_task(
     State(state): State<AppState>,
     Path(id): Path<Uuid>,
 ) -> AppResult<StatusCode> {
-    let result = sqlx::query("DELETE FROM tasks WHERE id = $1")
-        .bind(id)
-        .execute(&state.pool)
-        .await?;
+    let project_id = sqlx::query_scalar::<_, Uuid>(
+        "DELETE FROM tasks WHERE id = $1 RETURNING project_id",
+    )
+    .bind(id)
+    .fetch_optional(&state.pool)
+    .await?
+    .ok_or(AppError::NotFound)?;
 
-    if result.rows_affected() == 0 {
-        return Err(AppError::NotFound);
-    }
+    state.publish(ChangeEvent::new(
+        Entity::Task,
+        Action::Deleted,
+        Some(project_id),
+        id,
+    ));
 
     Ok(StatusCode::NO_CONTENT)
 }

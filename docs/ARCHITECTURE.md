@@ -4,16 +4,20 @@
 
 ```mermaid
 flowchart LR
-    Desktop["App Tauri<br/>(shell + SPA)"]
     Browser["Navegador<br/>(celular / outro PC)"]
+    Desktop["App Tauri<br/>(shell + SPA)"]
     Tail["Tailscale<br/>MagicDNS + ACL + HTTPS"]
-    Server["kanb-server<br/>axum: REST + WebSocket"]
+    Server["kanb-server<br/>axum"]
+    SPA["SPA Svelte<br/>(dist estático)"]
+    WS["WebSocket<br/>/api/v1/ws"]
     PG[("Postgres")]
     Files[("Anexos em disco<br/>(Fase 6)")]
 
-    Desktop --> Tail
     Browser --> Tail
+    Desktop --> Tail
     Tail --> Server
+    Server --> SPA
+    Server --> WS
     Server --> PG
     Server --> Files
 ```
@@ -33,6 +37,7 @@ kanb/
 │           ├── state.rs
 │           ├── error.rs
 │           ├── auth.rs
+│           ├── ws.rs            # WebSocket de eventos (tempo real)
 │           └── routes/
 ├── frontend/                # SPA Svelte 5 (+ Vite, TypeScript)
 │   └── src/
@@ -45,7 +50,8 @@ kanb/
 │       │   └── components/      # Sidebar, Board, Column, TaskCard, TaskModal
 │       └── ...
 ├── scripts/
-│   └── smoke.sh             # smoke test da API
+│   ├── smoke.sh             # smoke test da API
+│   └── ws-check.mjs         # cliente WebSocket para inspecionar eventos
 └── docs/
 ```
 
@@ -56,12 +62,12 @@ kanb/
 | HTTP/API | `axum` + `tokio` |
 | Acesso a dados | `sqlx` (Postgres, queries em runtime) |
 | Migrações | `sqlx migrate` |
-| Realtime | WebSocket (`axum::extract::ws`) — Fase 3 |
+| Realtime | WebSocket (`axum` + `tokio-tungstenite`) |
 | Serialização | `serde` / `serde_json` |
 | IDs | `uuid` v4 |
 | Datas | `chrono` (`timestamptz`, `date`) |
 | Logs | `tracing` + `tracing-subscriber` |
-| Frontend | **Svelte 5** (+ Vite, TypeScript) — Fase 2 |
+| Frontend | **Svelte 5** (+ Vite, TypeScript) |
 
 ## Frontend (Svelte)
 
@@ -80,7 +86,33 @@ flowchart LR
 - **Reordenação**: o drag & drop calcula a nova `position` (`positionBetween`)
   e envia via PATCH, movendo de seção quando necessário.
 - **Token**: se o backend usar `APP_TOKEN`, defina `VITE_APP_TOKEN` (enviado como
-  `Authorization: Bearer`).
+  `Authorization: Bearer`) e, para o WebSocket, ele vai na query (`?token=`).
+
+## Servir o SPA
+
+O servidor serve o build do front, então basta um único processo para navegador e
+celular:
+
+- `GET /assets/{*path}` → arquivos de `frontend/dist/assets` (via `ServeDir`).
+- Qualquer outra rota → `frontend/dist/index.html` com **status 200** (fallback do
+  SPA para rotas do cliente).
+- Rotas de `/api/v1` inexistentes respondem **JSON 404** (não caem no SPA).
+
+O diretório é `STATIC_DIR` (ou `frontend/dist` se existir), canonicalizado no boot.
+
+## Tempo real (WebSocket)
+
+`GET /api/v1/ws` entrega um fluxo de `ChangeEvent` (JSON):
+
+```json
+{ "entity": "task", "action": "created", "project_id": "...", "id": "..." }
+```
+
+- Todo handler que cria/atualiza/remove publica no canal `broadcast` do `AppState`.
+- O cliente (store Svelte) reconecta com backoff e, ao receber evento relevante ao
+  projeto atual, recarrega o board (com *debounce* de 150 ms).
+- Como o navegador não envia cabeçalhos no handshake, o token vai na query
+  (`?token=`), validado no handler.
 
 **Nota sobre `sqlx`:** usamos queries em **runtime** (`query_as` + `#[derive(FromRow)]`)
 em vez do macro `query!`. Isso mantém o build independente de um banco ativo no
@@ -158,9 +190,22 @@ Campos ausentes são mantidos. Para **limpar** um campo nulável de tarefa
 - **Trava barata:** `APP_TOKEN` opcional. Se definido, toda rota `/api/v1` exige
   `Authorization: Bearer <token>` ou `X-App-Token: <token>`. Serve para evitar
   sustos caso algo seja exposto por engano.
-- **Bind:** por padrão `127.0.0.1:8080`. Para acessar pelo tailnet, exponha via
+- **Bind:** por padrão `127.0.0.1:8787`. Para acessar pelo tailnet, exponha via
   `tailscale serve` (recomendado, ganha HTTPS automático) em vez de bindar em
   `0.0.0.0`.
+
+## Configuração (ambiente)
+
+| Variável | Padrão | Descrição |
+|---|---|---|
+| `DATABASE_URL` | — | conexão do Postgres (obrigatória) |
+| `BIND_ADDR` | `127.0.0.1:8787` | endereço de escuta |
+| `APP_TOKEN` | — | se definido, protege `/api/v1` e o `/ws` |
+| `STATIC_DIR` | `frontend/dist` | diretório do SPA compilado |
+| `PUBLIC_URL` | — | apenas para logar a URL de acesso (ex.: Tailscale) |
+| `RUST_LOG` | `kanb_server=debug,...` | nível de log |
+| `VITE_API_BASE` (front) | `/api/v1` | base da API |
+| `VITE_APP_TOKEN` (front) | — | enviado como `Bearer` e `?token=` |
 
 ## Convenções
 
@@ -173,4 +218,4 @@ Campos ausentes são mantidos. Para **limpar** um campo nulável de tarefa
 
 - **Serviço:** `systemd` unit para `kanb-server`.
 - **Backups:** `pg_dump` agendado; anexos (quando existirem) copiados à parte.
-- **Acesso externo:** `tailscale serve --bg https / http://127.0.0.1:8080`.
+- **Acesso externo:** `tailscale serve --bg https / http://127.0.0.1:8787`.

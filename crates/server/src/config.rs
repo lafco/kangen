@@ -1,4 +1,5 @@
 use std::env;
+use std::path::PathBuf;
 
 use anyhow::{anyhow, Context};
 
@@ -9,12 +10,20 @@ pub struct Config {
     pub bind_addr: String,
     /// Quando definido, `/api/v1` exige este token.
     pub app_token: Option<String>,
+    /// Diretório do SPA compilado (`frontend/dist`). `None` = não servir estáticos.
+    pub static_dir: Option<PathBuf>,
+    /// Host que ajuda a montar o endereço público do Tailscale nos logs. Opcional.
+    pub public_url: Option<String>,
 }
 
 impl Config {
     pub fn from_env() -> anyhow::Result<Self> {
         let database_url = env::var("DATABASE_URL")
             .context("variável de ambiente DATABASE_URL não definida")?;
+
+        if database_url.trim().is_empty() {
+            return Err(anyhow!("DATABASE_URL está vazia"));
+        }
 
         let bind_addr = env::var("BIND_ADDR").unwrap_or_else(|_| "127.0.0.1:8787".to_string());
 
@@ -23,14 +32,19 @@ impl Config {
             .map(|t| t.trim().to_string())
             .filter(|t| !t.is_empty());
 
-        if database_url.trim().is_empty() {
-            return Err(anyhow!("DATABASE_URL está vazia"));
-        }
+        let static_dir = resolve_static_dir()?;
+
+        let public_url = env::var("PUBLIC_URL")
+            .ok()
+            .map(|u| u.trim().to_string())
+            .filter(|u| !u.is_empty());
 
         Ok(Self {
             database_url,
             bind_addr,
             app_token,
+            static_dir,
+            public_url,
         })
     }
 
@@ -38,4 +52,30 @@ impl Config {
     pub fn auth_enabled(&self) -> bool {
         self.app_token.is_some()
     }
+}
+
+/// `STATIC_DIR` explícito, ou `frontend/dist` se ele já tiver um `index.html`.
+/// O caminho é canonicalizado para evitar problemas de resolução relativa.
+fn resolve_static_dir() -> anyhow::Result<Option<PathBuf>> {
+    let explicit = env::var("STATIC_DIR")
+        .ok()
+        .filter(|d| !d.trim().is_empty());
+
+    let candidate = match &explicit {
+        Some(dir) => PathBuf::from(dir),
+        None => PathBuf::from("frontend/dist"),
+    };
+
+    if !candidate.join("index.html").exists() {
+        if explicit.is_some() {
+            return Err(anyhow!(
+                "STATIC_DIR aponta para {} mas não há index.html ali; rode `npm run build` no frontend",
+                candidate.display()
+            ));
+        }
+        return Ok(None);
+    }
+
+    let absolute = std::fs::canonicalize(&candidate).unwrap_or(candidate);
+    Ok(Some(absolute))
 }

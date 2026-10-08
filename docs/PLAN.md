@@ -58,11 +58,13 @@ o app nativo, e ambos conversam com o mesmo backend.
   concluir/reabrir, subtarefas, prioridade, vencimento, mover entre seções
 - Dev server com proxy para o backend; `npm run build` gera `frontend/dist`
 
-### Fase 3 — Tempo real + empacotamento
-- Servir o SPA compilado (`frontend/dist`) pelo próprio `axum`
-- Atualização ao vivo via **WebSocket** (multi-dispositivo)
-- Empacotar o SPA no **Tauri**
-- Expor via **Tailscale** (`tailscale serve` → HTTPS + MagicDNS)
+### Fase 3 — Tempo real + empacotamento (parcial)
+- Servir o SPA compilado (`frontend/dist`) pelo próprio `axum` ✅
+- Atualização ao vivo via **WebSocket** (multi-dispositivo) ✅
+- Expor via **Tailscale** (`tailscale serve` → HTTPS + MagicDNS) ✅ (documentado)
+- Empacotar o SPA no **Tauri** ⏸️ **bloqueado** neste ambiente: faltam as libs de
+  sistema do WebKitGTK (`webkit2gtk-4.1`, `libsoup-3.0`, `gtk3`, `pkg-config`).
+  Desbloquear com as dependências do Tauri e então gerar o app.
 
 ### Fase 4 — Produtividade
 - Subtarefas, **comentários**, **checklist**

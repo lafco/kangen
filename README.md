@@ -8,10 +8,10 @@ Backend em Rust (`axum` + `sqlx`) com PostgreSQL.
 
 ## Estado atual
 
-**Fase 2 — board no front.** Backend com CRUD completo (projetos, seções, tarefas),
-reordenação por *fractional indexing*, mover entre seções, concluir/reabrir,
-subtarefas, arquivar e guard opcional por token. Front em **Svelte 5** com board
-Kanban e drag & drop.
+**Fase 3 (parcial).** Backend serve o SPA compilado (`frontend/dist`) e publica
+mudanças via **WebSocket** (`/api/v1/ws`); o board atualiza ao vivo em vários
+dispositivos. O empacotamento no **Tauri** está pendente: faltam as libs de sistema
+do WebKitGTK (`webkit2gtk-4.1`, `libsoup-3.0`, `gtk3`, `pkg-config`) nesta máquina.
 
 ## Requisitos
 
@@ -66,6 +66,12 @@ cargo build -p kanb-server
 bash scripts/smoke.sh
 ```
 
+### Inspecionar os eventos (WebSocket)
+
+```sh
+node scripts/ws-check.mjs   # conecta em /api/v1/ws e imprime os ChangeEvent
+```
+
 ### Alternativa com Docker (opcional)
 
 Se preferir um Postgres isolado:
@@ -93,7 +99,18 @@ npm run check      # svelte-check (tipos)
 ```
 
 Se o backend estiver com `APP_TOKEN`, exporte `VITE_APP_TOKEN` antes de subir o dev
-server para que o token seja enviado nas requisições.
+server para que o token seja enviado nas requisições (e no WebSocket, via query).
+
+### Servir o SPA pelo backend (produção)
+
+Depois de `npm run build`, um único processo serve o app inteiro:
+
+```sh
+cargo run -p kanb-server   # http://127.0.0.1:8787 abre o board
+```
+
+O servidor entrega `frontend/dist/assets/*` e cai para `index.html` nas demais rotas.
+Use `STATIC_DIR` para apontar para outro diretório.
 
 ## Estrutura
 
@@ -102,16 +119,27 @@ crates/
   shared/    # tipos/DTOs compartilhados
   server/    # servidor axum + sqlx + migrações
 frontend/    # SPA Svelte 5 (Vite)
-scripts/     # smoke.sh
+scripts/     # smoke.sh, ws-check.mjs
 docs/        # plano e arquitetura
 ```
 
 ## Acesso externo (Tailscale)
 
-Mantenha o bind em `127.0.0.1` e exponha via Tailscale:
+Mantenha o bind em `127.0.0.1` e exponha via Tailscale (nada aberto na internet):
 
 ```sh
+npm --prefix frontend run build     # compila o SPA que o servidor vai servir
+cargo run -p kanb-server            # escuta em 127.0.0.1:8787
 tailscale serve --bg https / http://127.0.0.1:8787
 ```
 
-Isso dá HTTPS automático e acesso pelo MagicDNS, sem abrir portas na internet.
+Depois acesse pelo **MagicDNS** (ex.: `https://minha-maquina.<tailnet>.ts.net`) de
+qualquer dispositivo do tailnet — o HTTPS é automático.
+
+- **Reforço recomendado:** defina `APP_TOKEN` no `.env` e exporte `VITE_APP_TOKEN`
+  antes do build do front; restrinja quem acessa pelas **ACLs** do Tailscale.
+- Para desfazer a exposição: `tailscale serve reset`.
+
+> O app desktop via **Tauri** ainda não foi gerado (dependências de sistema do
+> WebKitGTK ausentes nesta máquina). O acesso por navegador/celular pelo tailnet já
+> cobre o caso de uso de "acessar de fora".

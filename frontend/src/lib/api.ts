@@ -61,3 +61,21 @@ export const api = {
   updateTask: (id: string, body: UpdateTask) => request<Task>('PATCH', `/tasks/${id}`, body),
   deleteTask: (id: string) => request<void>('DELETE', `/tasks/${id}`),
 };
+
+/** URL do WebSocket de eventos, respeitando `VITE_API_BASE` e o token. */
+export function wsUrl(): string {
+  const base = BASE.replace(/\/$/, '');
+  const token = import.meta.env.VITE_APP_TOKEN;
+  const query = token ? `?token=${encodeURIComponent(token)}` : '';
+
+  if (/^https?:\/\//.test(base)) {
+    const url = new URL(base);
+    url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+    url.pathname = `${url.pathname}/ws`;
+    url.search = query;
+    return url.toString();
+  }
+
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  return `${proto}://${location.host}${base}/ws${query}`;
+}

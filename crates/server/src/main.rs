@@ -3,11 +3,13 @@ mod config;
 mod error;
 mod routes;
 mod state;
+mod ws;
 
 use std::sync::Arc;
 
 use anyhow::Context;
 use sqlx::postgres::PgPoolOptions;
+use tokio::sync::broadcast;
 use tracing_subscriber::EnvFilter;
 
 use crate::config::Config;
@@ -38,9 +40,21 @@ async fn main() -> anyhow::Result<()> {
         tracing::warn!("APP_TOKEN não definido — /api/v1 está sem proteção por token");
     }
 
+    match &config.static_dir {
+        Some(dir) => tracing::info!("servindo SPA de {}", dir.display()),
+        None => tracing::warn!(
+            "SPA não encontrada; rode `npm run build` em frontend/ para servi-la pelo servidor"
+        ),
+    }
+
+    // Canal de eventos para o WebSocket. Mantemos um receptor vivo para que os
+    // `send` sempre tenham ao menos um destinatário.
+    let (events, _keep_alive) = broadcast::channel(256);
+
     let state = AppState {
         pool,
         config: Arc::new(config.clone()),
+        events,
     };
     let app = routes::router(state);
 
@@ -48,7 +62,11 @@ async fn main() -> anyhow::Result<()> {
         .await
         .with_context(|| format!("falha ao escutar em {}", config.bind_addr))?;
 
-    tracing::info!("kanb-server ouvindo em http://{}", listener.local_addr()?);
+    let local = listener.local_addr()?;
+    tracing::info!("kanb-server ouvindo em http://{local}");
+    if let Some(public_url) = &config.public_url {
+        tracing::info!("acesso externo (Tailscale): {public_url}");
+    }
 
     axum::serve(listener, app).await.context("servidor parou")?;
 

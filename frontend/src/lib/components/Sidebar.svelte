@@ -48,6 +48,11 @@
   {:else}
     <button class="ghost add" onclick={() => (adding = true)}>+ Novo projeto</button>
   {/if}
+
+  <div class="status" class:online={store.connected}>
+    <span class="dot"></span>
+    {store.connected ? 'ao vivo' : 'offline'}
+  </div>
 </aside>
 
 <style>
@@ -100,5 +105,26 @@
     display: flex;
     gap: 6px;
     margin-top: 6px;
+  }
+
+  .status {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: auto;
+    padding: 6px 10px 0;
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--muted);
+  }
+
+  .status.online .dot {
+    background: var(--ok);
   }
 </style>

@@ -78,3 +78,14 @@ export interface UpdateTask {
   section_id?: string | null;
   parent_id?: string | null;
 }
+
+export type Entity = 'project' | 'section' | 'task';
+export type Action = 'created' | 'updated' | 'deleted';
+
+/** Evento enviado pelo servidor via WebSocket. */
+export interface ChangeEvent {
+  entity: Entity;
+  action: Action;
+  project_id: string | null;
+  id: string;
+}

@@ -154,3 +154,47 @@ pub struct UpdateTask {
     #[serde(default, deserialize_with = "double_option")]
     pub parent_id: Option<Option<Uuid>>,
 }
+
+// ---------------------------------------------------------------------------
+// Eventos (WebSocket)
+// ---------------------------------------------------------------------------
+
+/// Entidade afetada por uma mudança.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Entity {
+    Project,
+    Section,
+    Task,
+}
+
+/// Tipo de mudança.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Action {
+    Created,
+    Updated,
+    Deleted,
+}
+
+/// Evento publicado via WebSocket para os clientes recarregarem o que mudou.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChangeEvent {
+    pub entity: Entity,
+    pub action: Action,
+    /// Projeto relacionado (para o cliente filtrar).
+    pub project_id: Option<Uuid>,
+    /// Id da entidade que mudou.
+    pub id: Uuid,
+}
+
+impl ChangeEvent {
+    pub fn new(entity: Entity, action: Action, project_id: Option<Uuid>, id: Uuid) -> Self {
+        Self {
+            entity,
+            action,
+            project_id,
+            id,
+        }
+    }
+}

@@ -1,7 +1,7 @@
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::Json;
-use kanb_shared::{CreateProject, Project, UpdateProject};
+use kanb_shared::{Action, ChangeEvent, CreateProject, Entity, Project, UpdateProject};
 use sqlx::{Postgres, QueryBuilder};
 use uuid::Uuid;
 
@@ -45,6 +45,13 @@ pub async fn create_project(
     .bind(position)
     .fetch_one(&state.pool)
     .await?;
+
+    state.publish(ChangeEvent::new(
+        Entity::Project,
+        Action::Created,
+        Some(project.id),
+        project.id,
+    ));
 
     Ok((StatusCode::CREATED, Json(project)))
 }
@@ -100,6 +107,13 @@ pub async fn update_project(
         .await?
         .ok_or(AppError::NotFound)?;
 
+    state.publish(ChangeEvent::new(
+        Entity::Project,
+        Action::Updated,
+        Some(project.id),
+        project.id,
+    ));
+
     Ok(Json(project))
 }
 
@@ -116,6 +130,13 @@ pub async fn delete_project(
     if result.rows_affected() == 0 {
         return Err(AppError::NotFound);
     }
+
+    state.publish(ChangeEvent::new(
+        Entity::Project,
+        Action::Deleted,
+        Some(id),
+        id,
+    ));
 
     Ok(StatusCode::NO_CONTENT)
 }

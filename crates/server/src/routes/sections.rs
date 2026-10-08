@@ -1,7 +1,7 @@
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::Json;
-use kanb_shared::{CreateSection, Section, UpdateSection};
+use kanb_shared::{Action, ChangeEvent, CreateSection, Entity, Section, UpdateSection};
 use sqlx::{Postgres, QueryBuilder};
 use uuid::Uuid;
 
@@ -62,6 +62,13 @@ pub async fn create_section(
     .fetch_one(&state.pool)
     .await?;
 
+    state.publish(ChangeEvent::new(
+        Entity::Section,
+        Action::Created,
+        Some(project_id),
+        section.id,
+    ));
+
     Ok((StatusCode::CREATED, Json(section)))
 }
 
@@ -93,6 +100,13 @@ pub async fn update_section(
         .await?
         .ok_or(AppError::NotFound)?;
 
+    state.publish(ChangeEvent::new(
+        Entity::Section,
+        Action::Updated,
+        Some(section.project_id),
+        section.id,
+    ));
+
     Ok(Json(section))
 }
 
@@ -101,14 +115,20 @@ pub async fn delete_section(
     State(state): State<AppState>,
     Path(id): Path<Uuid>,
 ) -> AppResult<StatusCode> {
-    let result = sqlx::query("DELETE FROM sections WHERE id = $1")
-        .bind(id)
-        .execute(&state.pool)
-        .await?;
+    let project_id = sqlx::query_scalar::<_, Uuid>(
+        "DELETE FROM sections WHERE id = $1 RETURNING project_id",
+    )
+    .bind(id)
+    .fetch_optional(&state.pool)
+    .await?
+    .ok_or(AppError::NotFound)?;
 
-    if result.rows_affected() == 0 {
-        return Err(AppError::NotFound);
-    }
+    state.publish(ChangeEvent::new(
+        Entity::Section,
+        Action::Deleted,
+        Some(project_id),
+        id,
+    ));
 
     Ok(StatusCode::NO_CONTENT)
 }

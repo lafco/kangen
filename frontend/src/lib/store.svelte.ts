@@ -1,6 +1,6 @@
-import { api } from './api';
+import { api, wsUrl } from './api';
 import { positionBetween } from './position';
-import type { Project, Section, Task, UpdateTask } from './types';
+import type { ChangeEvent, Project, Section, Task, UpdateTask } from './types';
 
 /**
  * Estado global da aplicação (Svelte 5 runes).
@@ -16,6 +16,12 @@ class Store {
   editingTaskId = $state<string | null>(null);
   loading = $state(false);
   error = $state<string | null>(null);
+  /** Se o WebSocket de tempo real está conectado. */
+  connected = $state(false);
+
+  private socket: WebSocket | null = null;
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private refreshTimer: ReturnType<typeof setTimeout> | null = null;
 
   get selectedProject(): Project | null {
     return this.projects.find((p) => p.id === this.selectedProjectId) ?? null;
@@ -57,6 +63,7 @@ class Store {
   }
 
   async initialize(): Promise<void> {
+    this.connect();
     this.loading = true;
     const projects = await this.run(() => api.listProjects());
     this.loading = false;
@@ -86,6 +93,91 @@ class Store {
     if (!result) return;
     this.sections = result[0];
     this.tasks = result[1];
+  }
+
+  // --- Tempo real (WebSocket) -------------------------------------------------
+
+  connect(): void {
+    if (typeof WebSocket === 'undefined') return;
+    const existing = this.socket;
+    if (
+      existing &&
+      (existing.readyState === WebSocket.OPEN ||
+        existing.readyState === WebSocket.CONNECTING)
+    ) {
+      return;
+    }
+
+    const socket = new WebSocket(wsUrl());
+    this.socket = socket;
+
+    socket.onopen = () => {
+      this.connected = true;
+    };
+    socket.onclose = () => {
+      this.connected = false;
+      this.socket = null;
+      this.scheduleReconnect();
+    };
+    socket.onerror = () => {
+      socket.close();
+    };
+    socket.onmessage = (event) => this.handleEvent(event.data);
+  }
+
+  private scheduleReconnect(): void {
+    if (this.reconnectTimer !== null) return;
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      this.connect();
+    }, 2000);
+  }
+
+  private handleEvent(raw: unknown): void {
+    let event: ChangeEvent;
+    try {
+      event = JSON.parse(String(raw)) as ChangeEvent;
+    } catch {
+      return;
+    }
+
+    const relevant =
+      event.entity === 'project' || event.project_id === this.selectedProjectId;
+    if (!relevant) return;
+
+    this.scheduleRefresh();
+  }
+
+  /** Agrupa vários eventos seguidos numa única recarga. */
+  private scheduleRefresh(): void {
+    if (this.refreshTimer !== null) return;
+    this.refreshTimer = setTimeout(() => {
+      this.refreshTimer = null;
+      void this.syncFromServer();
+    }, 150);
+  }
+
+  /** Recarrega a lista de projetos e o board atual. */
+  private async syncFromServer(): Promise<void> {
+    const projects = await this.run(() => api.listProjects());
+    if (projects) {
+      this.projects = projects;
+      if (
+        this.selectedProjectId &&
+        !projects.some((p) => p.id === this.selectedProjectId)
+      ) {
+        const next = projects[0];
+        if (next) {
+          await this.selectProject(next.id);
+          return;
+        }
+        this.selectedProjectId = null;
+        this.sections = [];
+        this.tasks = [];
+        return;
+      }
+    }
+    await this.refresh();
   }
 
   async createProject(name: string): Promise<void> {
