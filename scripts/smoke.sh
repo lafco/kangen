@@ -132,6 +132,27 @@ api "$BASE/api/v1/projects/$PID/tasks?priority=0" | jq -c 'length'
 echo "== histórico da 'Tarefa 3' =="
 api "$BASE/api/v1/tasks/$T3/activities" | jq -c '.[] | {kind,detail}'
 
+echo "== FASE 6: recorrência =="
+RID="$(api -X POST "$BASE/api/v1/projects/$PID/tasks" -d '{"title":"Semanal","due_date":"2026-01-05","recurrence_freq":"weekly"}' | jq -r .id)"
+api "$BASE/api/v1/tasks/$RID" | jq -c '{title,due_date,recurrence_freq,recurrence_interval,completed}'
+echo "concluir avança 7 dias e mantém aberta:"
+api -X PATCH "$BASE/api/v1/tasks/$RID" -d '{"completed":true}' | jq -c '{due_date,completed}'
+echo "concluir de novo avança mais 7 dias:"
+api -X PATCH "$BASE/api/v1/tasks/$RID" -d '{"completed":true}' | jq -c '{due_date,completed}'
+
+echo "mensal a cada 2 meses (10/01 -> 10/03):"
+MID="$(api -X POST "$BASE/api/v1/projects/$PID/tasks" -d '{"title":"Bimestral","due_date":"2026-01-10","recurrence_freq":"monthly","recurrence_interval":2}' | jq -r .id)"
+api -X PATCH "$BASE/api/v1/tasks/$MID" -d '{"completed":true}' | jq -c '{due_date,completed}'
+
+echo "mensal em 31/01 (limita a 28/02):"
+EID="$(api -X POST "$BASE/api/v1/projects/$PID/tasks" -d '{"title":"Fim de mês","due_date":"2026-01-31","recurrence_freq":"monthly"}' | jq -r .id)"
+api -X PATCH "$BASE/api/v1/tasks/$EID" -d '{"completed":true}' | jq -c '{due_date,completed}'
+
+echo "frequência inválida (espera 400): status=$(status -X POST "$BASE/api/v1/projects/$PID/tasks" -d '{"title":"x","recurrence_freq":"hourly"}')"
+
+echo "histórico da tarefa semanal:"
+api "$BASE/api/v1/tasks/$RID/activities" | jq -c '.[] | {kind,detail}'
+
 echo "== limpeza =="
 echo "delete projeto: $(status -X DELETE "$BASE/api/v1/projects/$PID")"
 echo "delete outro:   $(status -X DELETE "$BASE/api/v1/projects/$OPID")"

@@ -155,6 +155,18 @@ Para inserir entre dois itens, usa-se a **média** das posições vizinhas. O
 - `due_date` (`date`, opcional)
 - `section_id` (coluna atual; `NULL` = backlog/inbox)
 - `parent_id` (subtarefa)
+- `recurrence_freq` (`daily`/`weekly`/`monthly`/`yearly`, opcional) e
+  `recurrence_interval` ("a cada N", `>= 1`)
+
+### Recorrência
+
+Modelo **"avança ao concluir"**: `PATCH { "completed": true }` numa tarefa com
+recorrência **não** fecha a tarefa — recalcula `due_date` para a próxima
+ocorrência (`shared::next_occurrence`) e registra no histórico. Para encerrar,
+remova a recorrência (`recurrence_freq: null`) e conclua.
+
+Datas mensais/anuais são limitadas ao último dia do mês (ex.: 31/01 + 1 mês →
+28/02). Sem seleção de dias da semana (BYDAY) por enquanto.
 
 ## API
 
@@ -209,8 +221,11 @@ Ex.: mover uma tarefa para o topo de uma seção → `position = min(vizinhos) -
 ### PATCH parcial
 
 Campos ausentes são mantidos. Para **limpar** um campo nulável de tarefa
-(`due_date`, `section_id`, `parent_id`), envie `null` explicitamente — tratado por
-`shared::double_option`.
+(`due_date`, `section_id`, `parent_id`, `recurrence_freq`), envie `null`
+explicitamente — tratado por `shared::double_option`.
+
+Com recorrência definida, `completed: true` **avança** a `due_date` em vez de
+fechar a tarefa (ver *Recorrência* em Modelo de dados).
 
 ## Segurança
 

@@ -79,14 +79,19 @@ o app nativo, e ambos conversam com o mesmo backend.
 - **Manutenção/limpeza:** `scripts/maintenance.sh` (`VACUUM ANALYZE` + poda de histórico)
 - Logs via `journalctl --user -u kanb-server`
 
-### Fase 6 — Extras (⚠️ DEFERIDA — revisitar antes)
-**Não implementar sem antes redefinir exatamente o que queremos.** Candidatos,
-a serem reavaliados:
+### Fase 6 — Extras (em andamento — escopo definido sob demanda)
+Escopo, valor/esforço e decisões em aberto: [`docs/PHASE6.md`](PHASE6.md).
+Nada entra sem escolha explícita.
+
+**Feito:**
+- **Tarefas recorrentes** (modelo "avança ao concluir"):
+  `daily` / `weekly` / `monthly` / `yearly`, com intervalo ("a cada N")
+
+**Ainda em aberto:**
 - Visões Lista / Calendário / Timeline (Gantt)
 - Campos customizados (select, número, data, moeda)
 - Anexos (imagem/documento) com preview
 - Dependências entre tasks (bloqueia/bloqueado por)
-- Tarefas recorrentes
 - Lembretes/notificações
 - Templates de projeto
 - Import/export (JSON/CSV)

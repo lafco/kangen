@@ -13,6 +13,16 @@
   const priorityLabels = ['', 'Baixa', 'Média', 'Alta'];
   const priorityLabel = $derived(priorityLabels[task.priority] ?? '');
 
+  const recurrenceLabels: Record<string, string> = {
+    daily: 'diária',
+    weekly: 'semanal',
+    monthly: 'mensal',
+    yearly: 'anual',
+  };
+  const recurrenceLabel = $derived(
+    task.recurrence_freq ? (recurrenceLabels[task.recurrence_freq] ?? '') : '',
+  );
+
   function onDragStart(event: DragEvent) {
     if (event.dataTransfer) {
       event.dataTransfer.setData('text/plain', task.id);
@@ -77,10 +87,13 @@
     </div>
   {/if}
 
-  {#if task.due_date || task.priority > 0 || subtasks.length > 0}
+  {#if task.due_date || task.priority > 0 || subtasks.length > 0 || task.recurrence_freq}
     <div class="meta">
       {#if task.due_date}<span class="badge due">{formatDue(task.due_date)}</span>{/if}
       {#if task.priority > 0}<span class="badge prio">{priorityLabel}</span>{/if}
+      {#if task.recurrence_freq}
+        <span class="badge repeat">🔁 {recurrenceLabel}</span>
+      {/if}
       {#if subtasks.length > 0}
         <span class="badge sub">☑ {doneSubtasks}/{subtasks.length}</span>
       {/if}
@@ -181,5 +194,10 @@
   .badge.sub {
     color: var(--accent);
     border-color: var(--accent);
+  }
+
+  .badge.repeat {
+    color: var(--ok);
+    border-color: var(--ok);
   }
 </style>

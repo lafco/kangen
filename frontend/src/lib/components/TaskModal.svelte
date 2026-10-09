@@ -7,6 +7,8 @@
   let priority = $state(0);
   let sectionId = $state<string | null>(null);
   let completed = $state(false);
+  let recurrenceFreq = $state('');
+  let recurrenceInterval = $state(1);
 
   let newSubtask = $state('');
   let newChecklist = $state('');
@@ -33,6 +35,8 @@
     priority = current.priority;
     sectionId = current.section_id;
     completed = current.completed;
+    recurrenceFreq = current.recurrence_freq ?? '';
+    recurrenceInterval = current.recurrence_interval;
     newSubtask = '';
     newChecklist = '';
     newComment = '';
@@ -47,6 +51,8 @@
       priority,
       section_id: sectionId,
       completed,
+      recurrence_freq: recurrenceFreq === '' ? null : recurrenceFreq,
+      recurrence_interval: recurrenceInterval,
     });
     store.closeTask();
   }
@@ -154,6 +160,31 @@
         <label class="inline">
           <input type="checkbox" bind:checked={completed} />
           Concluída
+        </label>
+
+        <label>
+          Repetição
+          <div class="repeat">
+            <select bind:value={recurrenceFreq}>
+              <option value="">Nunca</option>
+              <option value="daily">Diária</option>
+              <option value="weekly">Semanal</option>
+              <option value="monthly">Mensal</option>
+              <option value="yearly">Anual</option>
+            </select>
+            {#if recurrenceFreq}
+              <span class="every">a cada</span>
+              <input
+                class="interval"
+                type="number"
+                min="1"
+                bind:value={recurrenceInterval}
+              />
+            {/if}
+          </div>
+          {#if recurrenceFreq}
+            <small class="hint">Ao concluir, a tarefa avança para a próxima ocorrência.</small>
+          {/if}
         </label>
 
         <section>
@@ -365,6 +396,25 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 12px;
+  }
+
+  .repeat {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .repeat .every {
+    color: var(--muted);
+  }
+
+  .repeat .interval {
+    width: 80px;
+  }
+
+  .hint {
+    margin-top: 2px;
+    color: var(--muted);
   }
 
   section h3 {

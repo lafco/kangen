@@ -29,6 +29,8 @@ export interface Task {
   completed: boolean;
   priority: number;
   due_date: string | null;
+  recurrence_freq: string | null;
+  recurrence_interval: number;
   position: number;
   created_at: string;
   updated_at: string;
@@ -64,6 +66,8 @@ export interface CreateTask {
   parent_id?: string | null;
   priority?: number;
   due_date?: string | null;
+  recurrence_freq?: string | null;
+  recurrence_interval?: number;
   position?: number;
 }
 
@@ -75,6 +79,8 @@ export interface UpdateTask {
   priority?: number;
   position?: number;
   due_date?: string | null;
+  recurrence_freq?: string | null;
+  recurrence_interval?: number;
   section_id?: string | null;
   parent_id?: string | null;
 }

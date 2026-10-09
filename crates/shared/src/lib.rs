@@ -3,9 +3,33 @@
 //! As entidades derivam `sqlx::FromRow` para serem lidas diretamente do Postgres;
 //! os DTOs de entrada derivam apenas `serde`.
 
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, Days, Months, NaiveDate, Utc};
 use serde::{Deserialize, Deserializer, Serialize};
 use uuid::Uuid;
+
+/// Frequências de recorrência aceitas.
+pub const RECURRENCE_FREQS: [&str; 4] = ["daily", "weekly", "monthly", "yearly"];
+
+/// `true` se a string é uma frequência de recorrência válida.
+pub fn is_valid_recurrence_freq(freq: &str) -> bool {
+    RECURRENCE_FREQS.contains(&freq)
+}
+
+/// Próxima ocorrência a partir de `from`, dado a frequência e o intervalo
+/// ("a cada N"). Retorna `None` para frequência inválida.
+///
+/// Datas mensais/anuais são limitadas ao último dia do mês quando necessário
+/// (ex.: 31/01 + 1 mês → 28/02 ou 29/02).
+pub fn next_occurrence(from: NaiveDate, freq: &str, interval: i32) -> Option<NaiveDate> {
+    let n = interval.max(1) as u32;
+    match freq {
+        "daily" => from.checked_add_days(Days::new(u64::from(n))),
+        "weekly" => from.checked_add_days(Days::new(7 * u64::from(n))),
+        "monthly" => from.checked_add_months(Months::new(n)),
+        "yearly" => from.checked_add_months(Months::new(12 * n)),
+        _ => None,
+    }
+}
 
 /// Desserializa distinguindo campo ausente (`None`) de campo nulo (`Some(None)`).
 ///
@@ -108,6 +132,10 @@ pub struct Task {
     pub completed: bool,
     pub priority: i16,
     pub due_date: Option<NaiveDate>,
+    /// Frequência de recorrência (`daily`/`weekly`/`monthly`/`yearly`) ou `None`.
+    pub recurrence_freq: Option<String>,
+    /// Intervalo da recorrência ("a cada N"). Sempre >= 1.
+    pub recurrence_interval: i32,
     pub position: f64,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
@@ -126,6 +154,12 @@ pub struct CreateTask {
     pub priority: Option<i16>,
     #[serde(default)]
     pub due_date: Option<NaiveDate>,
+    /// Frequência de recorrência (opcional).
+    #[serde(default)]
+    pub recurrence_freq: Option<String>,
+    /// Intervalo da recorrência ("a cada N"); padrão 1.
+    #[serde(default)]
+    pub recurrence_interval: Option<i32>,
     /// Quando omitida, a tarefa vai para o fim da seção.
     #[serde(default)]
     pub position: Option<f64>,
@@ -149,6 +183,12 @@ pub struct UpdateTask {
     pub position: Option<f64>,
     #[serde(default, deserialize_with = "double_option")]
     pub due_date: Option<Option<NaiveDate>>,
+    /// Frequência de recorrência; `null` remove a recorrência.
+    #[serde(default, deserialize_with = "double_option")]
+    pub recurrence_freq: Option<Option<String>>,
+    /// Intervalo da recorrência ("a cada N").
+    #[serde(default)]
+    pub recurrence_interval: Option<i32>,
     #[serde(default, deserialize_with = "double_option")]
     pub section_id: Option<Option<Uuid>>,
     #[serde(default, deserialize_with = "double_option")]

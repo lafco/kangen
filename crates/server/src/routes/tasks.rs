@@ -1,7 +1,11 @@
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::Json;
-use kanb_shared::{Action, ChangeEvent, CreateTask, Entity, Task, UpdateTask};
+use chrono::{NaiveDate, Utc};
+use kanb_shared::{
+    is_valid_recurrence_freq, next_occurrence, Action, ChangeEvent, CreateTask, Entity, Task,
+    UpdateTask,
+};
 use serde::Deserialize;
 use sqlx::{Postgres, QueryBuilder};
 use uuid::Uuid;
@@ -34,8 +38,7 @@ pub async fn list_tasks(
     super::ensure_project(&state.pool, project_id).await?;
 
     let mut qb = QueryBuilder::<Postgres>::new(
-        "SELECT t.id, t.project_id, t.section_id, t.parent_id, t.title, t.notes, t.completed, \
-                t.priority, t.due_date, t.position, t.created_at, t.updated_at \
+        "SELECT t.* \
          FROM tasks t \
          LEFT JOIN sections s ON s.id = t.section_id \
          WHERE t.project_id = ",
@@ -96,6 +99,20 @@ pub async fn create_task(
         ensure_parent_in_project(&state, parent_id, project_id).await?;
     }
 
+    if let Some(freq) = payload.recurrence_freq.as_deref() {
+        if !is_valid_recurrence_freq(freq) {
+            return Err(AppError::BadRequest(
+                "frequência de recorrência inválida".into(),
+            ));
+        }
+    }
+    let recurrence_interval = payload.recurrence_interval.unwrap_or(1);
+    if recurrence_interval < 1 {
+        return Err(AppError::BadRequest(
+            "intervalo de recorrência deve ser >= 1".into(),
+        ));
+    }
+
     let position = match payload.position {
         Some(position) => position,
         None => {
@@ -112,10 +129,10 @@ pub async fn create_task(
 
     let task = sqlx::query_as::<_, Task>(
         "INSERT INTO tasks \
-            (id, project_id, section_id, parent_id, title, notes, priority, due_date, position) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) \
-         RETURNING id, project_id, section_id, parent_id, title, notes, completed, priority, \
-                   due_date, position, created_at, updated_at",
+            (id, project_id, section_id, parent_id, title, notes, priority, due_date, position, \
+             recurrence_freq, recurrence_interval) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) \
+         RETURNING *",
     )
     .bind(Uuid::new_v4())
     .bind(project_id)
@@ -126,6 +143,8 @@ pub async fn create_task(
     .bind(payload.priority.unwrap_or(0))
     .bind(payload.due_date)
     .bind(position)
+    .bind(payload.recurrence_freq)
+    .bind(recurrence_interval)
     .fetch_one(&state.pool)
     .await?;
 
@@ -151,6 +170,15 @@ pub async fn update_task(
     // Carrega o estado atual (para validar e para 404).
     let current = fetch_task(&state, id).await?;
 
+    // Concluir uma tarefa recorrente não a fecha: apenas avança o vencimento.
+    let mut advance_due: Option<NaiveDate> = None;
+    if payload.completed == Some(true) {
+        if let Some(freq) = current.recurrence_freq.as_deref() {
+            let anchor = current.due_date.unwrap_or_else(|| Utc::now().date_naive());
+            advance_due = next_occurrence(anchor, freq, current.recurrence_interval);
+        }
+    }
+
     // Descrição das mudanças para o histórico.
     let mut changes: Vec<String> = Vec::new();
 
@@ -169,8 +197,13 @@ pub async fn update_task(
         qb.push(", notes = ").push_bind(notes);
     }
     if let Some(completed) = payload.completed {
-        changes.push(if completed { "concluída" } else { "reaberta" }.into());
-        qb.push(", completed = ").push_bind(completed);
+        if let Some(next) = advance_due {
+            changes.push(format!("recorrente: próxima em {next}"));
+            qb.push(", due_date = ").push_bind(next);
+        } else {
+            changes.push(if completed { "concluída" } else { "reaberta" }.into());
+            qb.push(", completed = ").push_bind(completed);
+        }
     }
     if let Some(priority) = payload.priority {
         changes.push("prioridade".into());
@@ -179,16 +212,40 @@ pub async fn update_task(
     if let Some(position) = payload.position {
         qb.push(", position = ").push_bind(position);
     }
-    if let Some(due_date) = payload.due_date {
-        changes.push(
-            if due_date.is_some() {
-                "vencimento"
-            } else {
-                "vencimento removido"
+    // A due_date só é aplicada se a recorrência não tiver gerado uma nova data.
+    if advance_due.is_none() {
+        if let Some(due_date) = payload.due_date {
+            changes.push(
+                if due_date.is_some() {
+                    "vencimento"
+                } else {
+                    "vencimento removido"
+                }
+                .into(),
+            );
+            qb.push(", due_date = ").push_bind(due_date);
+        }
+    }
+    if let Some(freq) = payload.recurrence_freq {
+        if let Some(value) = freq.as_deref() {
+            if !is_valid_recurrence_freq(value) {
+                return Err(AppError::BadRequest(
+                    "frequência de recorrência inválida".into(),
+                ));
             }
-            .into(),
-        );
-        qb.push(", due_date = ").push_bind(due_date);
+            changes.push("repetição".into());
+        } else {
+            changes.push("repetição removida".into());
+        }
+        qb.push(", recurrence_freq = ").push_bind(freq);
+    }
+    if let Some(interval) = payload.recurrence_interval {
+        if interval < 1 {
+            return Err(AppError::BadRequest(
+                "intervalo de recorrência deve ser >= 1".into(),
+            ));
+        }
+        qb.push(", recurrence_interval = ").push_bind(interval);
     }
     if let Some(section_id) = payload.section_id {
         if let Some(sid) = section_id {
@@ -212,10 +269,7 @@ pub async fn update_task(
     }
 
     qb.push(" WHERE id = ").push_bind(id);
-    qb.push(
-        " RETURNING id, project_id, section_id, parent_id, title, notes, completed, priority, \
-          due_date, position, created_at, updated_at",
-    );
+    qb.push(" RETURNING *");
 
     let task = qb
         .build_query_as::<Task>()
@@ -268,14 +322,11 @@ pub async fn delete_task(
 }
 
 async fn fetch_task(state: &AppState, id: Uuid) -> AppResult<Task> {
-    sqlx::query_as::<_, Task>(
-        "SELECT id, project_id, section_id, parent_id, title, notes, completed, priority, \
-                due_date, position, created_at, updated_at FROM tasks WHERE id = $1",
-    )
-    .bind(id)
-    .fetch_optional(&state.pool)
-    .await?
-    .ok_or(AppError::NotFound)
+    sqlx::query_as::<_, Task>("SELECT * FROM tasks WHERE id = $1")
+        .bind(id)
+        .fetch_optional(&state.pool)
+        .await?
+        .ok_or(AppError::NotFound)
 }
 
 async fn ensure_section_in_project(
