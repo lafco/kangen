@@ -1,11 +1,15 @@
+mod activities;
+mod checklist;
+mod comments;
 mod health;
+mod labels;
 mod projects;
 mod sections;
 mod tasks;
 
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::routing::{get, patch};
+use axum::routing::{get, patch, put};
 use axum::Router;
 use sqlx::PgPool;
 use tower_http::services::{ServeDir, ServeFile};
@@ -40,6 +44,14 @@ pub fn router(state: AppState) -> Router {
             get(tasks::list_tasks).post(tasks::create_task),
         )
         .route(
+            "/projects/{project_id}/labels",
+            get(labels::list_labels).post(labels::create_label),
+        )
+        .route(
+            "/projects/{project_id}/task-labels",
+            get(labels::list_task_labels),
+        )
+        .route(
             "/sections/{section_id}",
             patch(sections::update_section).delete(sections::delete_section),
         )
@@ -48,6 +60,34 @@ pub fn router(state: AppState) -> Router {
             get(tasks::get_task)
                 .patch(tasks::update_task)
                 .delete(tasks::delete_task),
+        )
+        .route(
+            "/tasks/{task_id}/labels/{label_id}",
+            put(labels::attach_label).delete(labels::detach_label),
+        )
+        .route(
+            "/tasks/{task_id}/comments",
+            get(comments::list_comments).post(comments::create_comment),
+        )
+        .route(
+            "/tasks/{task_id}/checklist",
+            get(checklist::list_checklist).post(checklist::create_checklist_item),
+        )
+        .route(
+            "/tasks/{task_id}/activities",
+            get(activities::list_activities),
+        )
+        .route(
+            "/labels/{label_id}",
+            patch(labels::update_label).delete(labels::delete_label),
+        )
+        .route(
+            "/comments/{comment_id}",
+            patch(comments::update_comment).delete(comments::delete_comment),
+        )
+        .route(
+            "/checklist/{item_id}",
+            patch(checklist::update_checklist_item).delete(checklist::delete_checklist_item),
         )
         // Caminhos de API desconhecidos respondem JSON, não o SPA.
         .fallback(api_not_found)
@@ -100,5 +140,59 @@ pub(crate) async fn ensure_project(pool: &PgPool, project_id: Uuid) -> AppResult
     if !exists {
         return Err(AppError::NotFound);
     }
+    Ok(())
+}
+
+/// Projeto de uma tarefa (para publicar eventos e validar).
+pub(crate) async fn project_of_task(pool: &PgPool, task_id: Uuid) -> AppResult<Uuid> {
+    sqlx::query_scalar::<_, Uuid>("SELECT project_id FROM tasks WHERE id = $1")
+        .bind(task_id)
+        .fetch_optional(pool)
+        .await?
+        .ok_or(AppError::NotFound)
+}
+
+/// Projeto de um comentário.
+pub(crate) async fn project_of_comment(pool: &PgPool, comment_id: Uuid) -> AppResult<Uuid> {
+    sqlx::query_scalar::<_, Uuid>(
+        "SELECT t.project_id FROM comments c JOIN tasks t ON t.id = c.task_id WHERE c.id = $1",
+    )
+    .bind(comment_id)
+    .fetch_optional(pool)
+    .await?
+    .ok_or(AppError::NotFound)
+}
+
+/// Projeto de um item de checklist.
+pub(crate) async fn project_of_checklist_item(pool: &PgPool, item_id: Uuid) -> AppResult<Uuid> {
+    sqlx::query_scalar::<_, Uuid>(
+        "SELECT t.project_id FROM checklist_items ci \
+         JOIN tasks t ON t.id = ci.task_id WHERE ci.id = $1",
+    )
+    .bind(item_id)
+    .fetch_optional(pool)
+    .await?
+    .ok_or(AppError::NotFound)
+}
+
+/// Registra um evento no histórico da tarefa.
+pub(crate) async fn log_activity(
+    pool: &PgPool,
+    task_id: Uuid,
+    project_id: Uuid,
+    kind: &str,
+    detail: &str,
+) -> AppResult<()> {
+    sqlx::query(
+        "INSERT INTO activities (id, task_id, project_id, kind, detail) VALUES ($1, $2, $3, $4, $5)",
+    )
+    .bind(Uuid::new_v4())
+    .bind(task_id)
+    .bind(project_id)
+    .bind(kind)
+    .bind(detail)
+    .execute(pool)
+    .await?;
+
     Ok(())
 }

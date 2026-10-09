@@ -1,6 +1,18 @@
 import { api, wsUrl } from './api';
 import { positionBetween } from './position';
-import type { ChangeEvent, Project, Section, Task, UpdateTask } from './types';
+import type {
+  Activity,
+  ChangeEvent,
+  ChecklistItem,
+  Comment,
+  Label,
+  Project,
+  Section,
+  Task,
+  TaskLabel,
+  UpdateChecklistItem,
+  UpdateTask,
+} from './types';
 
 /**
  * Estado global da aplicação (Svelte 5 runes).
@@ -12,6 +24,18 @@ class Store {
   projects = $state<Project[]>([]);
   sections = $state<Section[]>([]);
   tasks = $state<Task[]>([]);
+  labels = $state<Label[]>([]);
+  taskLabels = $state<TaskLabel[]>([]);
+  taskComments = $state<Comment[]>([]);
+  taskChecklist = $state<ChecklistItem[]>([]);
+  taskActivities = $state<Activity[]>([]);
+  /** Filtros ativos do board (enviados na listagem de tarefas). */
+  filters = $state<{
+    q: string;
+    priority: number | null;
+    labelId: string | null;
+    hideCompleted: boolean;
+  }>({ q: '', priority: null, labelId: null, hideCompleted: false });
   selectedProjectId = $state<string | null>(null);
   editingTaskId = $state<string | null>(null);
   loading = $state(false);
@@ -52,6 +76,20 @@ class Store {
       .sort((a, b) => a.position - b.position);
   }
 
+  /** Etiquetas aplicadas a uma tarefa. */
+  labelsOfTask(taskId: string): Label[] {
+    const ids = this.taskLabels
+      .filter((tl) => tl.task_id === taskId)
+      .map((tl) => tl.label_id);
+    return this.labels.filter((label) => ids.includes(label.id));
+  }
+
+  isLabelAttached(taskId: string, labelId: string): boolean {
+    return this.taskLabels.some(
+      (tl) => tl.task_id === taskId && tl.label_id === labelId,
+    );
+  }
+
   private async run<T>(fn: () => Promise<T>): Promise<T | undefined> {
     this.error = null;
     try {
@@ -85,14 +123,44 @@ class Store {
     if (!pid) {
       this.sections = [];
       this.tasks = [];
+      this.labels = [];
+      this.taskLabels = [];
       return;
     }
     const result = await this.run(() =>
-      Promise.all([api.listSections(pid), api.listTasks(pid)]),
+      Promise.all([
+        api.listSections(pid),
+        api.listTasks(pid, this.taskQuery()),
+        api.listLabels(pid),
+        api.listTaskLabels(pid),
+      ]),
     );
     if (!result) return;
     this.sections = result[0];
     this.tasks = result[1];
+    this.labels = result[2];
+    this.taskLabels = result[3];
+  }
+
+  /** Monta a query string a partir dos filtros ativos. */
+  private taskQuery(): string {
+    const params = new URLSearchParams();
+    const q = this.filters.q.trim();
+    if (q) params.set('q', q);
+    if (this.filters.priority !== null) params.set('priority', String(this.filters.priority));
+    if (this.filters.labelId) params.set('label_id', this.filters.labelId);
+    if (this.filters.hideCompleted) params.set('completed', 'false');
+    const query = params.toString();
+    return query ? `?${query}` : '';
+  }
+
+  applyFilters(): Promise<void> {
+    return this.refresh();
+  }
+
+  clearFilters(): Promise<void> {
+    this.filters = { q: '', priority: null, labelId: null, hideCompleted: false };
+    return this.refresh();
   }
 
   // --- Tempo real (WebSocket) -------------------------------------------------
@@ -178,6 +246,13 @@ class Store {
       }
     }
     await this.refresh();
+    if (this.editingTaskId) {
+      if (this.tasks.some((t) => t.id === this.editingTaskId)) {
+        await this.loadTaskDetails(this.editingTaskId);
+      } else {
+        this.closeTask();
+      }
+    }
   }
 
   async createProject(name: string): Promise<void> {
@@ -294,10 +369,108 @@ class Store {
 
   openTask(id: string): void {
     this.editingTaskId = id;
+    void this.loadTaskDetails(id);
   }
 
   closeTask(): void {
     this.editingTaskId = null;
+    this.taskComments = [];
+    this.taskChecklist = [];
+    this.taskActivities = [];
+  }
+
+  // --- Fase 4: etiquetas -----------------------------------------------------
+
+  async createLabel(name: string, color?: string): Promise<void> {
+    const pid = this.selectedProjectId;
+    if (!pid) return;
+    const label = await this.run(() => api.createLabel(pid, { name, color }));
+    if (!label) return;
+    this.labels = [...this.labels, label];
+  }
+
+  async deleteLabel(id: string): Promise<void> {
+    const done = await this.run(async () => {
+      await api.deleteLabel(id);
+      return true;
+    });
+    if (!done) return;
+    this.labels = this.labels.filter((l) => l.id !== id);
+    this.taskLabels = this.taskLabels.filter((tl) => tl.label_id !== id);
+  }
+
+  async toggleTaskLabel(taskId: string, labelId: string): Promise<void> {
+    const attached = this.isLabelAttached(taskId, labelId);
+    const done = await this.run(async () => {
+      if (attached) await api.detachLabel(taskId, labelId);
+      else await api.attachLabel(taskId, labelId);
+      return true;
+    });
+    if (!done) return;
+
+    if (attached) {
+      this.taskLabels = this.taskLabels.filter(
+        (tl) => !(tl.task_id === taskId && tl.label_id === labelId),
+      );
+    } else {
+      this.taskLabels = [...this.taskLabels, { task_id: taskId, label_id: labelId }];
+    }
+  }
+
+  // --- Fase 4: comentários, checklist e histórico ---------------------------
+
+  async loadTaskDetails(taskId: string): Promise<void> {
+    const result = await this.run(() =>
+      Promise.all([
+        api.listComments(taskId),
+        api.listChecklist(taskId),
+        api.listActivities(taskId),
+      ]),
+    );
+    if (!result) return;
+    this.taskComments = result[0];
+    this.taskChecklist = result[1];
+    this.taskActivities = result[2];
+  }
+
+  async createComment(body: string): Promise<void> {
+    const taskId = this.editingTaskId;
+    if (!taskId) return;
+    const comment = await this.run(() => api.createComment(taskId, { body }));
+    if (!comment) return;
+    this.taskComments = [...this.taskComments, comment];
+  }
+
+  async deleteComment(id: string): Promise<void> {
+    const done = await this.run(async () => {
+      await api.deleteComment(id);
+      return true;
+    });
+    if (!done) return;
+    this.taskComments = this.taskComments.filter((c) => c.id !== id);
+  }
+
+  async createChecklistItem(content: string): Promise<void> {
+    const taskId = this.editingTaskId;
+    if (!taskId) return;
+    const item = await this.run(() => api.createChecklistItem(taskId, { content }));
+    if (!item) return;
+    this.taskChecklist = [...this.taskChecklist, item];
+  }
+
+  async updateChecklistItem(id: string, patch: UpdateChecklistItem): Promise<void> {
+    const updated = await this.run(() => api.updateChecklistItem(id, patch));
+    if (!updated) return;
+    this.taskChecklist = this.taskChecklist.map((i) => (i.id === updated.id ? updated : i));
+  }
+
+  async deleteChecklistItem(id: string): Promise<void> {
+    const done = await this.run(async () => {
+      await api.deleteChecklistItem(id);
+      return true;
+    });
+    if (!done) return;
+    this.taskChecklist = this.taskChecklist.filter((i) => i.id !== id);
   }
 }
 

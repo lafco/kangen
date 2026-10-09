@@ -1,10 +1,17 @@
 import type {
+  Activity,
+  ChecklistItem,
+  Comment,
+  CreateLabel,
   CreateProject,
   CreateSection,
   CreateTask,
+  Label,
   Project,
   Section,
   Task,
+  TaskLabel,
+  UpdateChecklistItem,
   UpdateProject,
   UpdateSection,
   UpdateTask,
@@ -55,11 +62,45 @@ export const api = {
     request<Section>('PATCH', `/sections/${id}`, body),
   deleteSection: (id: string) => request<void>('DELETE', `/sections/${id}`),
 
-  listTasks: (projectId: string) => request<Task[]>('GET', `/projects/${projectId}/tasks`),
+  listTasks: (projectId: string, query = '') =>
+    request<Task[]>('GET', `/projects/${projectId}/tasks${query}`),
   createTask: (projectId: string, body: CreateTask) =>
     request<Task>('POST', `/projects/${projectId}/tasks`, body),
   updateTask: (id: string, body: UpdateTask) => request<Task>('PATCH', `/tasks/${id}`, body),
   deleteTask: (id: string) => request<void>('DELETE', `/tasks/${id}`),
+
+  // Fase 4: etiquetas
+  listLabels: (projectId: string) => request<Label[]>('GET', `/projects/${projectId}/labels`),
+  createLabel: (projectId: string, body: CreateLabel) =>
+    request<Label>('POST', `/projects/${projectId}/labels`, body),
+  updateLabel: (id: string, body: Partial<CreateLabel>) =>
+    request<Label>('PATCH', `/labels/${id}`, body),
+  deleteLabel: (id: string) => request<void>('DELETE', `/labels/${id}`),
+  listTaskLabels: (projectId: string) =>
+    request<TaskLabel[]>('GET', `/projects/${projectId}/task-labels`),
+  attachLabel: (taskId: string, labelId: string) =>
+    request<void>('PUT', `/tasks/${taskId}/labels/${labelId}`),
+  detachLabel: (taskId: string, labelId: string) =>
+    request<void>('DELETE', `/tasks/${taskId}/labels/${labelId}`),
+
+  // Fase 4: comentários
+  listComments: (taskId: string) => request<Comment[]>('GET', `/tasks/${taskId}/comments`),
+  createComment: (taskId: string, body: { body: string }) =>
+    request<Comment>('POST', `/tasks/${taskId}/comments`, body),
+  deleteComment: (id: string) => request<void>('DELETE', `/comments/${id}`),
+
+  // Fase 4: checklist
+  listChecklist: (taskId: string) =>
+    request<ChecklistItem[]>('GET', `/tasks/${taskId}/checklist`),
+  createChecklistItem: (taskId: string, body: { content: string }) =>
+    request<ChecklistItem>('POST', `/tasks/${taskId}/checklist`, body),
+  updateChecklistItem: (id: string, body: UpdateChecklistItem) =>
+    request<ChecklistItem>('PATCH', `/checklist/${id}`, body),
+  deleteChecklistItem: (id: string) => request<void>('DELETE', `/checklist/${id}`),
+
+  // Fase 4: histórico
+  listActivities: (taskId: string) =>
+    request<Activity[]>('GET', `/tasks/${taskId}/activities`),
 };
 
 /** URL do WebSocket de eventos, respeitando `VITE_API_BASE` e o token. */

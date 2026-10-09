@@ -8,6 +8,7 @@
 
   const subtasks = $derived(store.subtasksOf(task.id));
   const doneSubtasks = $derived(subtasks.filter((s) => s.completed).length);
+  const labels = $derived(store.labelsOfTask(task.id));
 
   const priorityLabels = ['', 'Baixa', 'Média', 'Alta'];
   const priorityLabel = $derived(priorityLabels[task.priority] ?? '');
@@ -65,6 +66,16 @@
     </button>
     <span class="title">{task.title}</span>
   </div>
+
+  {#if labels.length > 0}
+    <div class="labels">
+      {#each labels as label (label.id)}
+        <span class="label" style="border-color: {label.color}; color: {label.color}">
+          {label.name}
+        </span>
+      {/each}
+    </div>
+  {/if}
 
   {#if task.due_date || task.priority > 0 || subtasks.length > 0}
     <div class="meta">
@@ -138,6 +149,19 @@
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
+  }
+
+  .labels {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .label {
+    font-size: 11px;
+    padding: 0 6px;
+    border: 1px solid;
+    border-radius: 999px;
   }
 
   .badge {

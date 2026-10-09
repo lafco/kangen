@@ -79,7 +79,7 @@ export interface UpdateTask {
   parent_id?: string | null;
 }
 
-export type Entity = 'project' | 'section' | 'task';
+export type Entity = 'project' | 'section' | 'task' | 'label' | 'comment' | 'checklist_item' | 'activity';
 export type Action = 'created' | 'updated' | 'deleted';
 
 /** Evento enviado pelo servidor via WebSocket. */
@@ -88,4 +88,58 @@ export interface ChangeEvent {
   action: Action;
   project_id: string | null;
   id: string;
+}
+
+// --- Fase 4 -----------------------------------------------------------------
+
+export interface Label {
+  id: string;
+  project_id: string;
+  name: string;
+  color: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreateLabel {
+  name: string;
+  color?: string;
+}
+
+export interface TaskLabel {
+  task_id: string;
+  label_id: string;
+}
+
+export interface Comment {
+  id: string;
+  task_id: string;
+  body: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ChecklistItem {
+  id: string;
+  task_id: string;
+  content: string;
+  done: boolean;
+  position: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface UpdateChecklistItem {
+  content?: string;
+  done?: boolean;
+  position?: number;
+}
+
+export interface Activity {
+  id: string;
+  task_id: string;
+  project_id: string;
+  kind: string;
+  detail: string;
+  created_at: string;
 }

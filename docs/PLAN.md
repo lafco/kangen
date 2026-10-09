@@ -65,10 +65,12 @@ o app nativo, e ambos conversam com o mesmo backend.
 - Empacotar o SPA no **Tauri** ✅ — shell em `frontend/src-tauri` (compila via
   `nix-shell`; `KANB_URL` escolhe o endereço do front)
 
-### Fase 4 — Produtividade
-- Subtarefas, **comentários**, **checklist**
-- **Etiquetas**, filtros e **busca** (Postgres `tsvector`/`pg_trgm`)
-- Histórico/atividade por task
+### Fase 4 — Produtividade (concluída)
+- **Etiquetas** por projeto (com cor), aplicáveis às tarefas (+ filtro)
+- **Comentários** por tarefa
+- **Checklist** por tarefa (com posição/`done`)
+- **Busca** full-text (`tsvector`, português) + **filtros** (prioridade, etiqueta, conclusão)
+- **Histórico/atividade** por tarefa (criada, alterada: concluída/reaberta/movida/…)
 
 ### Fase 5 — Operação
 - `systemd` unit para o servidor

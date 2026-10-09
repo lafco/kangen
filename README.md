@@ -8,10 +8,10 @@ Backend em Rust (`axum` + `sqlx`) com PostgreSQL.
 
 ## Estado atual
 
-**Fase 3 (parcial).** Backend serve o SPA compilado (`frontend/dist`) e publica
-mudanças via **WebSocket** (`/api/v1/ws`); o board atualiza ao vivo em vários
-dispositivos. O empacotamento no **Tauri** está pendente: faltam as libs de sistema
-do WebKitGTK (`webkit2gtk-4.1`, `libsoup-3.0`, `gtk3`, `pkg-config`) nesta máquina.
+**Fase 4.** Backend e SPA com: CRUD de projetos/seções/tarefas, reordenação por
+drag & drop, subtarefas, **etiquetas**, **comentários**, **checklist**,
+**busca/filtros** e **histórico** por tarefa. Tempo real via WebSocket, SPA
+servido pelo próprio `axum` e app desktop (Tauri).
 
 ## Requisitos
 

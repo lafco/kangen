@@ -166,6 +166,10 @@ pub enum Entity {
     Project,
     Section,
     Task,
+    Label,
+    Comment,
+    ChecklistItem,
+    Activity,
 }
 
 /// Tipo de mudança.
@@ -197,4 +201,111 @@ impl ChangeEvent {
             id,
         }
     }
+}
+
+// ---------------------------------------------------------------------------
+// Label (etiqueta)
+// ---------------------------------------------------------------------------
+
+/// Etiqueta de um projeto, aplicável a tarefas.
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+pub struct Label {
+    pub id: Uuid,
+    pub project_id: Uuid,
+    pub name: String,
+    pub color: String,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct CreateLabel {
+    pub name: String,
+    #[serde(default)]
+    pub color: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct UpdateLabel {
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub color: Option<String>,
+}
+
+/// Associação tarefa <-> etiqueta.
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+pub struct TaskLabel {
+    pub task_id: Uuid,
+    pub label_id: Uuid,
+}
+
+// ---------------------------------------------------------------------------
+// Comment (comentário)
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+pub struct Comment {
+    pub id: Uuid,
+    pub task_id: Uuid,
+    pub body: String,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct CreateComment {
+    pub body: String,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct UpdateComment {
+    #[serde(default)]
+    pub body: Option<String>,
+}
+
+// ---------------------------------------------------------------------------
+// Checklist
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+pub struct ChecklistItem {
+    pub id: Uuid,
+    pub task_id: Uuid,
+    pub content: String,
+    pub done: bool,
+    pub position: f64,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct CreateChecklistItem {
+    pub content: String,
+    #[serde(default)]
+    pub position: Option<f64>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct UpdateChecklistItem {
+    #[serde(default)]
+    pub content: Option<String>,
+    #[serde(default)]
+    pub done: Option<bool>,
+    #[serde(default)]
+    pub position: Option<f64>,
+}
+
+// ---------------------------------------------------------------------------
+// Activity (histórico)
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+pub struct Activity {
+    pub id: Uuid,
+    pub task_id: Uuid,
+    pub project_id: Uuid,
+    pub kind: String,
+    pub detail: String,
+    pub created_at: DateTime<Utc>,
 }

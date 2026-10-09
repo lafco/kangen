@@ -127,12 +127,18 @@ trocar para o macro com `DATABASE_URL`/`.sqlx` preparado.
 erDiagram
     PROJECT ||--o{ SECTION : contem
     PROJECT ||--o{ TASK : contem
+    PROJECT ||--o{ LABEL : contem
     SECTION ||--o{ TASK : agrupa
     TASK ||--o{ TASK : subtask_de
+    TASK ||--o{ COMMENT : tem
+    TASK ||--o{ CHECKLIST_ITEM : tem
+    TASK ||--o{ ACTIVITY : registra
+    TASK }o--o{ LABEL : etiquetada
 ```
 
-Fase 0 cria `projects`, `sections`, `tasks`. Tabelas de etiquetas, comentários,
-checklist e anexos entram nas fases seguintes (migrações incrementais).
+Migrações: `0001_init` (projects, sections, tasks) e `0002_phase4`
+(labels, task_labels, comments, checklist_items, activities + busca full-text em
+tasks). Anexos entram na Fase 6.
 
 ### Ordenação (fractional indexing)
 
@@ -173,6 +179,26 @@ e unicidade → 409).
 | GET | `/api/v1/tasks/{id}` | busca tarefa |
 | PATCH | `/api/v1/tasks/{id}` | atualiza / move de seção / conclui |
 | DELETE | `/api/v1/tasks/{id}` | remove tarefa (cascata nas subtarefas) |
+| GET/POST | `/api/v1/projects/{id}/labels` | lista/cria etiquetas |
+| PATCH/DELETE | `/api/v1/labels/{id}` | atualiza/remove etiqueta |
+| GET | `/api/v1/projects/{id}/task-labels` | associações tarefa ↔ etiqueta |
+| PUT/DELETE | `/api/v1/tasks/{t}/labels/{l}` | aplica/remove etiqueta da tarefa |
+| GET/POST | `/api/v1/tasks/{id}/comments` | lista/cria comentários |
+| PATCH/DELETE | `/api/v1/comments/{id}` | edita/remove comentário |
+| GET/POST | `/api/v1/tasks/{id}/checklist` | lista/cria itens de checklist |
+| PATCH/DELETE | `/api/v1/checklist/{id}` | atualiza/remove item |
+| GET | `/api/v1/tasks/{id}/activities` | histórico da tarefa |
+
+### Busca e filtros
+
+`GET /api/v1/projects/{id}/tasks` aceita query params:
+
+| Param | Descrição |
+|---|---|
+| `q` | full-text (`websearch_to_tsquery('portuguese')`) + substring no título |
+| `priority` | prioridade (0–3) |
+| `label_id` | tarefas com a etiqueta |
+| `completed` | `true`/`false` |
 
 ### Reordenação na prática
 

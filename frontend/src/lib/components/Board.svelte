@@ -5,9 +5,21 @@
 
   let adding = $state(false);
   let name = $state('');
+  let searchTimer: ReturnType<typeof setTimeout> | null = null;
 
   const project = $derived(store.selectedProject);
   const sections = $derived(project ? store.sectionsFor(project.id) : []);
+  const hasFilters = $derived(
+    store.filters.q.trim() !== '' ||
+      store.filters.priority !== null ||
+      store.filters.labelId !== null ||
+      store.filters.hideCompleted,
+  );
+
+  function onSearch() {
+    if (searchTimer) clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => store.applyFilters(), 300);
+  }
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
@@ -38,6 +50,47 @@
     </div>
     <button class="ghost danger" onclick={removeProject}>Remover projeto</button>
   </header>
+
+  <div class="toolbar">
+    <input
+      class="search"
+      bind:value={store.filters.q}
+      oninput={onSearch}
+      placeholder="Buscar tarefas…"
+      aria-label="Buscar tarefas"
+    />
+    <select
+      bind:value={store.filters.priority}
+      onchange={() => store.applyFilters()}
+      aria-label="Prioridade"
+    >
+      <option value={null}>Todas as prioridades</option>
+      <option value={1}>Baixa</option>
+      <option value={2}>Média</option>
+      <option value={3}>Alta</option>
+    </select>
+    <select
+      bind:value={store.filters.labelId}
+      onchange={() => store.applyFilters()}
+      aria-label="Etiqueta"
+    >
+      <option value={null}>Todas as etiquetas</option>
+      {#each store.labels as label (label.id)}
+        <option value={label.id}>{label.name}</option>
+      {/each}
+    </select>
+    <label class="toggle">
+      <input
+        type="checkbox"
+        bind:checked={store.filters.hideCompleted}
+        onchange={() => store.applyFilters()}
+      />
+      Ocultar concluídas
+    </label>
+    {#if hasFilters}
+      <button class="ghost" onclick={() => store.clearFilters()}>Limpar filtros</button>
+    {/if}
+  </div>
 
   <div class="board">
     <Column section={null} />
@@ -86,6 +139,35 @@
     align-items: flex-start;
     overflow-x: auto;
     padding-bottom: 16px;
+  }
+
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+
+  .toolbar .search {
+    max-width: 260px;
+  }
+
+  .toolbar select {
+    width: auto;
+  }
+
+  .toolbar .toggle {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--muted);
+    font-size: 13px;
+    white-space: nowrap;
+  }
+
+  .toolbar .toggle input {
+    width: auto;
   }
 
   .add-section {

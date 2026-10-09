@@ -47,9 +47,10 @@ def main() -> None:
     os.makedirs(OUT, exist_ok=True)
     for name, size in SIZES.items():
         path = os.path.join(OUT, name)
+        data = make_png(size)
         with open(path, "wb") as handle:
-            handle.write(make_png(size))
-        print(f"escrito {path} ({size}x{size})")
+            written = handle.write(data)
+        print(f"escrito {path} ({size}x{size}, {written} bytes)")
 
 
 if __name__ == "__main__":
