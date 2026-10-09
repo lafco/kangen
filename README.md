@@ -5,6 +5,8 @@ Backend em Rust (`axum` + `sqlx`) com PostgreSQL.
 
 - Plano e fases: [`docs/PLAN.md`](docs/PLAN.md)
 - Arquitetura e convenções: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
+- Catálogo de recursos (Asana × kanb): [`docs/FEATURES.md`](docs/FEATURES.md)
+- Fase 6 (a decidir): [`docs/PHASE6.md`](docs/PHASE6.md)
 
 ## Estado atual
 

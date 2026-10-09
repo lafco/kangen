@@ -80,7 +80,9 @@ o app nativo, e ambos conversam com o mesmo backend.
 - Logs via `journalctl --user -u kanb-server`
 
 ### Fase 6 — Extras (em andamento — escopo definido sob demanda)
-Escopo, valor/esforço e decisões em aberto: [`docs/PHASE6.md`](PHASE6.md).
+- Catálogo de recursos (Asana × kanb): [`docs/FEATURES.md`](FEATURES.md)
+- Decisões e priorização: [`docs/PHASE6.md`](PHASE6.md)
+
 Nada entra sem escolha explícita.
 
 **Feito:**
