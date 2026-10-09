@@ -40,18 +40,20 @@ kanb/
 │           ├── ws.rs            # WebSocket de eventos (tempo real)
 │           └── routes/
 ├── frontend/                # SPA Svelte 5 (+ Vite, TypeScript)
-│   └── src/
-│       ├── App.svelte
-│       ├── lib/
-│       │   ├── api.ts           # cliente HTTP da API
-│       │   ├── store.svelte.ts  # estado global (runes)
-│       │   ├── position.ts      # fractional indexing
-│       │   ├── types.ts         # DTOs (espelham crates/shared)
-│       │   └── components/      # Sidebar, Board, Column, TaskCard, TaskModal
-│       └── ...
+│   ├── src/
+│   │   ├── App.svelte
+│   │   └── lib/
+│   │       ├── api.ts           # cliente HTTP da API
+│   │       ├── store.svelte.ts  # estado global (runes)
+│   │       ├── position.ts      # fractional indexing
+│   │       ├── types.ts         # DTOs (espelham crates/shared)
+│   │       └── components/      # Sidebar, Board, Column, TaskCard, TaskModal
+│   └── src-tauri/           # app desktop (shell Tauri: abre o SPA do backend)
 ├── scripts/
 │   ├── smoke.sh             # smoke test da API
-│   └── ws-check.mjs         # cliente WebSocket para inspecionar eventos
+│   ├── ws-check.mjs         # cliente WebSocket para inspecionar eventos
+│   └── make-tauri-icons.py  # gera ícones placeholder do Tauri
+├── shell.nix                # ambiente de build do Tauri (NixOS)
 └── docs/
 ```
 

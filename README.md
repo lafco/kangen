@@ -112,15 +112,33 @@ cargo run -p kanb-server   # http://127.0.0.1:8787 abre o board
 O servidor entrega `frontend/dist/assets/*` e cai para `index.html` nas demais rotas.
 Use `STATIC_DIR` para apontar para outro diretório.
 
+## App desktop (Tauri)
+
+O app desktop é um shell fino que abre o SPA servido pelo backend numa janela
+nativa (mesma origem — sem CORS). Requer as libs do WebKitGTK; no NixOS há um
+`shell.nix` pronto na raiz:
+
+```sh
+nix-shell --run 'cargo build --manifest-path frontend/src-tauri/Cargo.toml'
+nix-shell --run 'KANB_URL=http://127.0.0.1:8787 frontend/src-tauri/target/debug/kanb-desktop'
+```
+
+- `KANB_URL` define o endereço do front (padrão `http://127.0.0.1:8787`); aponte
+  para o host do Tailscale para usar de outro dispositivo.
+- Os ícones são placeholders, gerados por `python3 scripts/make-tauri-icons.py`.
+- O build **compila** (validado); a execução exige um ambiente gráfico.
+
 ## Estrutura
 
 ```
 crates/
-  shared/    # tipos/DTOs compartilhados
-  server/    # servidor axum + sqlx + migrações
-frontend/    # SPA Svelte 5 (Vite)
-scripts/     # smoke.sh, ws-check.mjs
-docs/        # plano e arquitetura
+  shared/     # tipos/DTOs compartilhados
+  server/     # servidor axum + sqlx + migrações
+frontend/     # SPA Svelte 5 (Vite)
+  src-tauri/  # app desktop Tauri
+scripts/      # smoke.sh, ws-check.mjs, make-tauri-icons.py
+shell.nix     # ambiente de build do Tauri (NixOS)
+docs/         # plano e arquitetura
 ```
 
 ## Acesso externo (Tailscale)
