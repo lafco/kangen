@@ -12,3 +12,6 @@ frontend/dist
 
 # logs / temporários
 *.log
+
+# backups locais (pg_dump)
+backups/

@@ -242,8 +242,14 @@ Campos ausentes são mantidos. Para **limpar** um campo nulável de tarefa
 - Entidades têm `id`, `created_at`, `updated_at`; `updated_at` é atualizado na aplicação.
 - Nomes de tabelas/colunas em `snake_case`; DTOs em `PascalCase`.
 
-## Operação (fases finais)
+## Operação
 
-- **Serviço:** `systemd` unit para `kanb-server`.
-- **Backups:** `pg_dump` agendado; anexos (quando existirem) copiados à parte.
+- **Serviço:** unidades de **usuário** do systemd em `deploy/` (`kanb-server.service`,
+  `kanb-backup.{service,timer}`, `kanb-maintenance.{service,timer}`).
+  Instruções em [`deploy/README.md`](../deploy/README.md).
+- **Encerramento:** o servidor trata SIGINT/SIGTERM (parada graciosa do axum).
+- **Backups:** `scripts/backup.sh` (`pg_dump` custom + rotação em `backups/`).
+  Anexos (quando existirem, Fase 6) devem ser copiados à parte.
+- **Manutenção:** `scripts/maintenance.sh` (`VACUUM ANALYZE` + poda de `activities`).
+- **Logs:** `journalctl --user -u kanb-server -f`.
 - **Acesso externo:** `tailscale serve --bg https / http://127.0.0.1:8787`.

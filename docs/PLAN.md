@@ -72,10 +72,12 @@ o app nativo, e ambos conversam com o mesmo backend.
 - **Busca** full-text (`tsvector`, português) + **filtros** (prioridade, etiqueta, conclusão)
 - **Histórico/atividade** por tarefa (criada, alterada: concluída/reaberta/movida/…)
 
-### Fase 5 — Operação
-- `systemd` unit para o servidor
-- Backups agendados (`pg_dump` + futuros anexos)
-- Observabilidade/limpeza
+### Fase 5 — Operação (concluída)
+- Encerramento gracioso no servidor (SIGINT/SIGTERM)
+- `systemd` (unidades de usuário) em `deploy/`: `kanb-server` + timers de backup/manutenção
+- **Backups** agendados (`pg_dump` com rotação): `scripts/backup.sh`
+- **Manutenção/limpeza:** `scripts/maintenance.sh` (`VACUUM ANALYZE` + poda de histórico)
+- Logs via `journalctl --user -u kanb-server`
 
 ### Fase 6 — Extras (⚠️ DEFERIDA — revisitar antes)
 **Não implementar sem antes redefinir exatamente o que queremos.** Candidatos,

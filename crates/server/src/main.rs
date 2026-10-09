@@ -68,9 +68,39 @@ async fn main() -> anyhow::Result<()> {
         tracing::info!("acesso externo (Tailscale): {public_url}");
     }
 
-    axum::serve(listener, app).await.context("servidor parou")?;
+    axum::serve(listener, app)
+        .with_graceful_shutdown(shutdown_signal())
+        .await
+        .context("servidor parou")?;
 
     Ok(())
+}
+
+/// Resolve em Ctrl-C (SIGINT) ou SIGTERM — este último é o usado pelo systemd.
+async fn shutdown_signal() {
+    let ctrl_c = async {
+        let _ = tokio::signal::ctrl_c().await;
+    };
+
+    #[cfg(unix)]
+    let terminate = async {
+        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            Ok(mut signal) => {
+                signal.recv().await;
+            }
+            Err(_) => std::future::pending::<()>().await,
+        }
+    };
+
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+
+    tokio::select! {
+        _ = ctrl_c => {}
+        _ = terminate => {}
+    }
+
+    tracing::info!("sinal recebido, encerrando…");
 }
 
 fn init_tracing() {

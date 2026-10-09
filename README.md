@@ -136,7 +136,8 @@ crates/
   server/     # servidor axum + sqlx + migrações
 frontend/     # SPA Svelte 5 (Vite)
   src-tauri/  # app desktop Tauri
-scripts/      # smoke.sh, ws-check.mjs, make-tauri-icons.py
+scripts/      # smoke, ws-check, ícones, backup, manutenção
+deploy/       # unidades systemd (usuário)
 shell.nix     # ambiente de build do Tauri (NixOS)
 docs/         # plano e arquitetura
 ```
@@ -157,7 +158,24 @@ qualquer dispositivo do tailnet — o HTTPS é automático.
 - **Reforço recomendado:** defina `APP_TOKEN` no `.env` e exporte `VITE_APP_TOKEN`
   antes do build do front; restrinja quem acessa pelas **ACLs** do Tailscale.
 - Para desfazer a exposição: `tailscale serve reset`.
+- Para o app desktop, veja **App desktop (Tauri)** acima.
 
-> O app desktop via **Tauri** ainda não foi gerado (dependências de sistema do
-> WebKitGTK ausentes nesta máquina). O acesso por navegador/celular pelo tailnet já
-> cobre o caso de uso de "acessar de fora".
+## Operação (systemd)
+
+Há unidades de **usuário** em `deploy/` para manter o servidor rodando e agendar
+backup/manutenção:
+
+```sh
+cargo build --release -p kanb-server
+npm --prefix frontend run build
+mkdir -p ~/.config/systemd/user
+cp deploy/*.service deploy/*.timer ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now kanb-server kanb-backup.timer kanb-maintenance.timer
+```
+
+- **Backups:** `scripts/backup.sh` (`pg_dump` + rotação em `backups/`, ignorado no git)
+- **Manutenção:** `scripts/maintenance.sh` (`VACUUM ANALYZE` + poda de histórico)
+- **Logs:** `journalctl --user -u kanb-server -f`
+
+Detalhes (linger, variáveis, timer) em [`deploy/README.md`](deploy/README.md).
