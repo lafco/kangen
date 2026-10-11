@@ -1,6 +1,6 @@
 <script lang="ts">
   import { store } from '../store.svelte.js';
-  import { autofocus } from '../actions';
+  import { autofocus, composerKeys } from '../actions';
   import Column from './Column.svelte';
 
   let adding = $state(false);
@@ -101,7 +101,12 @@
     <div class="add-section">
       {#if adding}
         <form onsubmit={submit}>
-          <input bind:value={name} placeholder="Nome da seção" use:autofocus />
+          <input
+            bind:value={name}
+            placeholder="Nome da seção"
+            use:autofocus
+            use:composerKeys={cancel}
+          />
           <div class="row">
             <button type="submit" class="primary">Criar</button>
             <button type="button" class="ghost" onclick={cancel}>Cancelar</button>

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { store } from '../store.svelte.js';
-  import { autofocus } from '../actions';
+  import { autofocus, composerKeys } from '../actions';
 
   let adding = $state(false);
   let name = $state('');
@@ -39,7 +39,12 @@
 
   {#if adding}
     <form onsubmit={submit}>
-      <input bind:value={name} placeholder="Nome do projeto" use:autofocus />
+      <input
+        bind:value={name}
+        placeholder="Nome do projeto"
+        use:autofocus
+        use:composerKeys={cancel}
+      />
       <div class="row">
         <button type="submit" class="primary">Criar</button>
         <button type="button" class="ghost" onclick={cancel}>Cancelar</button>

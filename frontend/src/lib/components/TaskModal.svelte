@@ -1,5 +1,6 @@
 <script lang="ts">
   import { store } from '../store.svelte.js';
+  import { autofocus } from '../actions';
 
   let title = $state('');
   let notes = $state('');
@@ -92,6 +93,26 @@
     newLabel = '';
   }
 
+  function onKeydown(event: KeyboardEvent) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      store.closeTask();
+      return;
+    }
+    // Ctrl/Cmd + Enter salva sem tirar as mãos do teclado.
+    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+      event.preventDefault();
+      void save();
+    }
+  }
+
+  // Atalhos valem enquanto o modal está aberto. Ocultar só quando não há tarefa.
+  $effect(() => {
+    if (!task) return;
+    window.addEventListener('keydown', onKeydown);
+    return () => window.removeEventListener('keydown', onKeydown);
+  });
+
   function formatTime(iso: string): string {
     const date = new Date(iso);
     return date.toLocaleString('pt-BR', {
@@ -114,45 +135,20 @@
       </header>
 
       <div class="body">
-        <label>
-          Título
-          <input bind:value={title} />
-        </label>
-
-        <label>
-          Notas
-          <textarea bind:value={notes} rows="3"></textarea>
-        </label>
-
-        <div class="grid">
+        <div class="title-row">
           <label>
-            Vencimento
-            <input type="date" bind:value={dueDate} />
+            Título
+            <input bind:value={title} use:autofocus />
           </label>
-          <label>
-            Prioridade
-            <select bind:value={priority}>
-              <option value={0}>Nenhuma</option>
-              <option value={1}>Baixa</option>
-              <option value={2}>Média</option>
-              <option value={3}>Alta</option>
-            </select>
+          <label class="inline">
+            <input type="checkbox" bind:checked={completed} />
+            Concluída
           </label>
         </div>
 
         <label>
-          Seção
-          <select bind:value={sectionId}>
-            <option value={null}>Inbox</option>
-            {#each sections as section (section.id)}
-              <option value={section.id}>{section.name}</option>
-            {/each}
-          </select>
-        </label>
-
-        <label class="inline">
-          <input type="checkbox" bind:checked={completed} />
-          Concluída
+          Vencimento
+          <input type="date" bind:value={dueDate} />
         </label>
 
         <label>
@@ -180,28 +176,20 @@
           {/if}
         </label>
 
-        <section>
-          <h3>Etiquetas</h3>
-          <div class="chips">
-            {#each store.labels as label (label.id)}
-              <button
-                class="chip"
-                class:on={store.isLabelAttached(task.id, label.id)}
-                style="--c: {label.color}"
-                onclick={() => store.toggleTaskLabel(task.id, label.id)}
-              >
-                {label.name}
-              </button>
-            {:else}
-              <span class="empty">Nenhuma etiqueta no projeto</span>
-            {/each}
-          </div>
-          <form class="inline-form" onsubmit={addLabel}>
-            <input bind:value={newLabel} placeholder="Nova etiqueta" />
-            <input class="color" type="color" bind:value={newLabelColor} aria-label="Cor" />
-            <button type="submit" class="primary">Criar</button>
-          </form>
-        </section>
+        <label>
+          Prioridade
+          <select bind:value={priority}>
+            <option value={0}>Nenhuma</option>
+            <option value={1}>Baixa</option>
+            <option value={2}>Média</option>
+            <option value={3}>Alta</option>
+          </select>
+        </label>
+
+        <label>
+          Notas
+          <textarea bind:value={notes} rows="3"></textarea>
+        </label>
 
         <section>
           <h3>Checklist</h3>
@@ -227,6 +215,39 @@
           <form class="inline-form" onsubmit={addChecklistItem}>
             <input bind:value={newChecklist} placeholder="Novo item" />
             <button type="submit" class="primary">Adicionar</button>
+          </form>
+        </section>
+
+        <label>
+          Seção
+          <select bind:value={sectionId}>
+            <option value={null}>Inbox</option>
+            {#each sections as section (section.id)}
+              <option value={section.id}>{section.name}</option>
+            {/each}
+          </select>
+        </label>
+
+        <section>
+          <h3>Etiquetas</h3>
+          <div class="chips">
+            {#each store.labels as label (label.id)}
+              <button
+                class="chip"
+                class:on={store.isLabelAttached(task.id, label.id)}
+                style="--c: {label.color}"
+                onclick={() => store.toggleTaskLabel(task.id, label.id)}
+              >
+                {label.name}
+              </button>
+            {:else}
+              <span class="empty">Nenhuma etiqueta no projeto</span>
+            {/each}
+          </div>
+          <form class="inline-form" onsubmit={addLabel}>
+            <input bind:value={newLabel} placeholder="Nova etiqueta" />
+            <input class="color" type="color" bind:value={newLabelColor} aria-label="Cor" />
+            <button type="submit" class="primary">Criar</button>
           </form>
         </section>
 
@@ -360,10 +381,19 @@
     width: auto;
   }
 
-  .grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
+  .title-row {
+    display: flex;
+    align-items: flex-end;
     gap: 12px;
+  }
+
+  .title-row > label:first-child {
+    flex: 1;
+  }
+
+  /* Alinha o checkbox com a linha de texto do input (padding vertical de 7px). */
+  .title-row .inline {
+    padding-bottom: 7px;
   }
 
   .repeat {

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { store } from '../store.svelte.js';
-  import { autofocus } from '../actions';
+  import { autofocus, composerKeys } from '../actions';
   import TaskCard from './TaskCard.svelte';
   import type { Section } from '../types';
 
@@ -89,7 +89,13 @@
 
   {#if adding}
     <form class="composer" onsubmit={submit}>
-      <textarea bind:value={title} placeholder="Título da tarefa" rows="2" use:autofocus></textarea>
+      <textarea
+        bind:value={title}
+        placeholder="Título da tarefa (Enter cria, Esc fecha)"
+        rows="2"
+        use:autofocus
+        use:composerKeys={cancel}
+      ></textarea>
       <div class="row">
         <button type="submit" class="primary">Adicionar</button>
         <button type="button" class="ghost" onclick={cancel}>Fechar</button>
