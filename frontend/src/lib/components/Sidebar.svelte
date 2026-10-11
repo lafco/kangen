@@ -24,11 +24,24 @@
   <div class="brand">kanb</div>
 
   <nav>
+    <button
+      class="item"
+      class:active={store.showGlobalCalendar}
+      onclick={() => store.openGlobalCalendar()}
+    >
+      🗓 Calendário
+    </button>
+
+    <div class="sep"></div>
+
     {#each store.projects as project (project.id)}
       <button
         class="item"
-        class:active={project.id === store.selectedProjectId}
-        onclick={() => store.selectProject(project.id)}
+        class:active={!store.showGlobalCalendar && project.id === store.selectedProjectId}
+        onclick={() => {
+          store.showGlobalCalendar = false;
+          store.selectProject(project.id);
+        }}
       >
         {project.name}
       </button>
@@ -95,6 +108,12 @@
   .item.active {
     background: var(--panel-2);
     border-color: var(--border);
+  }
+
+  .sep {
+    height: 1px;
+    margin: 4px 2px;
+    background: var(--border);
   }
 
   .add {

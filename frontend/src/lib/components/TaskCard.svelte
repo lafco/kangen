@@ -2,7 +2,11 @@
   import { store } from '../store.svelte.js';
   import type { Task } from '../types';
 
-  let { task, mode = 'board' }: { task: Task; mode?: 'board' | 'calendar' } = $props();
+  let { task, mode = 'board', global = false }: {
+    task: Task;
+    mode?: 'board' | 'calendar';
+    global?: boolean;
+  } = $props();
 
   let dragOver = $state(false);
   let showChecklist = $state(false);
@@ -13,6 +17,14 @@
   let cardEl = $state<HTMLElement | null>(null);
 
   const labels = $derived(store.labelsOfTask(task.id));
+  const project = $derived(store.projects.find((p) => p.id === task.project_id) ?? null);
+
+  /** Cor estável derivada do id do projeto (projetos não têm cor própria). */
+  function projectColor(id: string): string {
+    let hash = 0;
+    for (let i = 0; i < id.length; i++) hash = (hash * 31 + id.charCodeAt(i)) | 0;
+    return `hsl(${Math.abs(hash) % 360} 60% 60%)`;
+  }
   const checklist = $derived(store.checklistOfTask(task.id));
   const doneChecklist = $derived(checklist.filter((i) => i.done).length);
 
@@ -143,7 +155,8 @@
   ondragleave={() => (dragOver = false)}
   ondrop={onDrop}
   onclick={() => store.selectTask(task.id)}
-  ondblclick={() => store.openTask(task.id)}
+  ondblclick={() =>
+    global ? store.openTaskInProject(task.project_id, task.id) : store.openTask(task.id)}
 >
   <div class="top">
     <button
@@ -156,6 +169,10 @@
     </button>
     <span class="title">{task.title}</span>
   </div>
+
+  {#if global && project}
+    <span class="project" style="--c: {projectColor(project.id)}">{project.name}</span>
+  {/if}
 
   {#if labels.length > 0}
     <div class="labels">
@@ -270,6 +287,18 @@
   .title {
     flex: 1;
     word-break: break-word;
+  }
+
+  .project {
+    align-self: flex-start;
+    max-width: 100%;
+    padding-left: 6px;
+    border-left: 3px solid var(--c, var(--border));
+    color: var(--muted);
+    font-size: 11px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .check {

@@ -4,6 +4,10 @@
   import TaskCard from './TaskCard.svelte';
   import type { Task } from '../types';
 
+  /** `tasks` inclui todas as tarefas a exibir; `global` mostra o projeto e
+   *  permite escolher onde criar (usado na aba de calendário global). */
+  let { tasks, global = false }: { tasks: Task[]; global?: boolean } = $props();
+
   const WEEKDAYS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
   const MONTHS = [
     'janeiro',
@@ -43,12 +47,16 @@
   /** Dia (YYYY-MM-DD) cujo composer de nova tarefa está aberto. */
   let addingDay = $state<string | null>(null);
   let newTitle = $state('');
+  /** Projeto-alvo ao criar pela aba global (a tarefa vai para a Inbox dele). */
+  let newProjectId = $state<string | null>(null);
+
+  const projects = $derived(store.projects);
 
   const todayKey = dateKey(now.getFullYear(), now.getMonth(), now.getDate());
   const monthLabel = $derived(`${MONTHS[month]} de ${year}`);
 
   /** Só tarefas com vencimento entram no calendário (mesmos cards do board). */
-  const datedTasks = $derived(store.tasks.filter((t) => t.due_date !== null));
+  const datedTasks = $derived(tasks.filter((t) => t.due_date !== null));
 
   /** Agrupa por dia (YYYY-MM-DD), casando por igualdade de string. */
   const tasksByDay = $derived.by(() => {
@@ -132,6 +140,9 @@
     if (addingDay === key) return;
     addingDay = key;
     newTitle = '';
+    if (global) {
+      newProjectId = store.selectedProjectId ?? projects[0]?.id ?? null;
+    }
   }
 
   /** Clicar no dia fora de um card existente abre o composer (evita resetar o texto). */
@@ -163,8 +174,18 @@
     event.preventDefault();
     const value = newTitle.trim();
     if (!value) return;
-    // Cria na Inbox, com o próprio dia como vencimento.
-    await store.createTask({ title: value, section_id: null, due_date: key });
+    // Cria na Inbox do projeto, com o próprio dia como vencimento.
+    if (global) {
+      const projectId = newProjectId ?? store.selectedProjectId;
+      if (!projectId) return;
+      await store.createTaskInProject(projectId, {
+        title: value,
+        section_id: null,
+        due_date: key,
+      });
+    } else {
+      await store.createTask({ title: value, section_id: null, due_date: key });
+    }
     newTitle = '';
     // Mantém aberto para adicionar várias em sequência.
   }
@@ -220,6 +241,17 @@
         </div>
         {#if addingDay === day.key}
           <form class="day-composer" onsubmit={(event) => submitNew(event, day.key)}>
+            {#if global}
+              <select
+                class="composer-project"
+                bind:value={newProjectId}
+                aria-label="Projeto da nova tarefa"
+              >
+                {#each projects as project (project.id)}
+                  <option value={project.id}>{project.name}</option>
+                {/each}
+              </select>
+            {/if}
             <input
               bind:value={newTitle}
               placeholder="Nova tarefa"
@@ -235,7 +267,7 @@
         {/if}
         <div class="day-cards">
           {#each tasksByDay.get(day.key) ?? [] as task (task.id)}
-            <TaskCard {task} mode="calendar" />
+            <TaskCard {task} mode="calendar" {global} />
           {/each}
         </div>
       </div>
@@ -353,7 +385,8 @@
     gap: 4px;
   }
 
-  .day-composer input {
+  .day-composer input,
+  .day-composer select {
     padding: 4px 6px;
     font-size: 13px;
   }

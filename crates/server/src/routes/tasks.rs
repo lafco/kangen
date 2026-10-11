@@ -73,6 +73,17 @@ pub async fn list_tasks(
     Ok(Json(tasks))
 }
 
+/// Lista todas as tarefas de todos os projetos (para o calendário global).
+pub async fn list_all_tasks(State(state): State<AppState>) -> AppResult<Json<Vec<Task>>> {
+    let tasks = sqlx::query_as::<_, Task>(
+        "SELECT * FROM tasks ORDER BY due_date NULLS LAST, position, created_at",
+    )
+    .fetch_all(&state.pool)
+    .await?;
+
+    Ok(Json(tasks))
+}
+
 /// Busca uma tarefa por id.
 pub async fn get_task(State(state): State<AppState>, Path(id): Path<Uuid>) -> AppResult<Json<Task>> {
     let task = fetch_task(&state, id).await?;

@@ -24,6 +24,8 @@
 
     {#if store.loading}
       <div class="placeholder">Carregando…</div>
+    {:else if store.showGlobalCalendar}
+      <Calendar tasks={store.calendarTasks} global />
     {:else if store.selectedProject}
       <div class="view-switch">
         <button
@@ -44,7 +46,7 @@
       {#if store.view === 'board'}
         <Board />
       {:else}
-        <Calendar />
+        <Calendar tasks={store.tasks} />
       {/if}
     {:else}
       <div class="placeholder">Crie um projeto para começar</div>

@@ -23,6 +23,8 @@ class Store {
   projects = $state<Project[]>([]);
   sections = $state<Section[]>([]);
   tasks = $state<Task[]>([]);
+  /** Tarefas de todos os projetos (calendário global). */
+  calendarTasks = $state<Task[]>([]);
   labels = $state<Label[]>([]);
   taskLabels = $state<TaskLabel[]>([]);
   taskComments = $state<Comment[]>([]);
@@ -36,6 +38,8 @@ class Store {
     hideCompleted: boolean;
   }>({ q: '', priority: null, labelId: null, hideCompleted: false });
   selectedProjectId = $state<string | null>(null);
+  /** Se a aba do calendário global está ativa (acima dos projetos). */
+  showGlobalCalendar = $state(false);
   /** Visão atual do projeto: board (Kanban) ou calendário. */
   view = $state<'board' | 'calendar'>('board');
   editingTaskId = $state<string | null>(null);
@@ -117,6 +121,9 @@ class Store {
     this.projects = projects;
     if (projects.length > 0) {
       await this.selectProject(projects[0].id);
+      await this.loadCalendarTasks();
+      // O calendário global é o ponto de entrada ao abrir o app.
+      this.showGlobalCalendar = true;
     }
   }
 
@@ -128,6 +135,19 @@ class Store {
 
   setView(view: 'board' | 'calendar'): void {
     this.view = view;
+  }
+
+  /** Abre a aba do calendário global (acima dos projetos). */
+  openGlobalCalendar(): void {
+    this.showGlobalCalendar = true;
+    void this.loadCalendarTasks();
+  }
+
+  /** Carrega as tarefas de todos os projetos para o calendário global. */
+  async loadCalendarTasks(): Promise<void> {
+    const tasks = await this.run(() => api.listAllTasks());
+    if (!tasks) return;
+    this.calendarTasks = tasks;
   }
 
   /** Seleciona um card (navegação por teclado); `null` limpa a seleção. */
@@ -244,11 +264,11 @@ class Store {
       return;
     }
 
-    const relevant =
-      event.entity === 'project' || event.project_id === this.selectedProjectId;
-    if (!relevant) return;
-
-    this.scheduleRefresh();
+    // O calendário global depende de eventos de todos os projetos, então
+    // qualquer mudança relevante agenda uma recarga.
+    if (event.entity === 'project' || event.project_id !== null) {
+      this.scheduleRefresh();
+    }
   }
 
   /** Agrupa vários eventos seguidos numa única recarga. */
@@ -272,6 +292,7 @@ class Store {
         const next = projects[0];
         if (next) {
           await this.selectProject(next.id);
+          await this.loadCalendarTasks();
           return;
         }
         this.selectedProjectId = null;
@@ -281,6 +302,7 @@ class Store {
       }
     }
     await this.refresh();
+    await this.loadCalendarTasks();
     if (this.editingTaskId) {
       if (this.tasks.some((t) => t.id === this.editingTaskId)) {
         await this.loadTaskDetails(this.editingTaskId);
@@ -350,15 +372,27 @@ class Store {
   }): Promise<void> {
     const pid = this.selectedProjectId;
     if (!pid) return;
-    const task = await this.run(() => api.createTask(pid, input));
+    await this.createTaskInProject(pid, input);
+  }
+
+  /** Cria uma tarefa em um projeto específico (ex.: pelo calendário global). */
+  async createTaskInProject(
+    projectId: string,
+    input: { title: string; section_id: string | null; due_date?: string | null },
+  ): Promise<void> {
+    const task = await this.run(() => api.createTask(projectId, input));
     if (!task) return;
-    this.tasks = [...this.tasks, task];
+    if (task.project_id === this.selectedProjectId) {
+      this.tasks = [...this.tasks, task];
+    }
+    this.calendarTasks = [...this.calendarTasks, task];
   }
 
   async updateTask(id: string, patch: UpdateTask): Promise<void> {
     const updated = await this.run(() => api.updateTask(id, patch));
     if (!updated) return;
     this.tasks = this.tasks.map((t) => (t.id === updated.id ? updated : t));
+    this.calendarTasks = this.calendarTasks.map((t) => (t.id === updated.id ? updated : t));
   }
 
   async deleteTask(id: string): Promise<void> {
@@ -369,6 +403,7 @@ class Store {
     if (!done) return;
 
     this.tasks = this.tasks.filter((t) => t.id !== id);
+    this.calendarTasks = this.calendarTasks.filter((t) => t.id !== id);
     if (this.selectedTaskId === id) this.selectedTaskId = null;
     if (this.editingTaskId === id) this.editingTaskId = null;
   }
@@ -406,6 +441,14 @@ class Store {
   openTask(id: string): void {
     this.editingTaskId = id;
     void this.loadTaskDetails(id);
+  }
+
+  /** Abre uma tarefa de qualquer projeto (ex.: clicada no calendário global). */
+  async openTaskInProject(projectId: string, taskId: string): Promise<void> {
+    if (projectId !== this.selectedProjectId) {
+      await this.selectProject(projectId);
+    }
+    this.openTask(taskId);
   }
 
   closeTask(): void {

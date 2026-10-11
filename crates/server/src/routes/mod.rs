@@ -42,6 +42,7 @@ pub fn router(state: AppState) -> Router {
             "/projects/{project_id}/tasks",
             get(tasks::list_tasks).post(tasks::create_task),
         )
+        .route("/tasks", get(tasks::list_all_tasks))
         .route(
             "/projects/{project_id}/labels",
             get(labels::list_labels).post(labels::create_label),

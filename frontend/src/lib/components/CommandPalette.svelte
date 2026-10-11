@@ -27,8 +27,8 @@
 
   function staticCommands(): Command[] {
     const cmds: Command[] = [
-      { id: 'view-board', label: 'Ir para o Board', hint: 'b', kind: 'command', run: () => store.setView('board') },
-      { id: 'view-calendar', label: 'Ir para o Calendário', hint: 'c', kind: 'command', run: () => store.setView('calendar') },
+      { id: 'view-board', label: 'Ir para o Board', hint: 'b', kind: 'command', run: () => { store.showGlobalCalendar = false; store.setView('board'); } },
+      { id: 'view-calendar', label: 'Ir para o Calendário global', hint: 'c', kind: 'command', run: () => store.openGlobalCalendar() },
       { id: 'help', label: 'Mostrar atalhos de teclado', hint: '?', kind: 'command', run: () => onhelp() },
       { id: 'search', label: 'Buscar tarefas', hint: '/', kind: 'command', run: () => onsearch() },
       {
@@ -78,6 +78,7 @@
         label: `Ir para projeto: ${project.name}`,
         kind: 'project',
         run: () => {
+          store.showGlobalCalendar = false;
           store.selectProject(project.id);
           store.setView('board');
         },

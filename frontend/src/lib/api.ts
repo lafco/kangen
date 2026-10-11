@@ -63,6 +63,7 @@ export const api = {
 
   listTasks: (projectId: string, query = '') =>
     request<Task[]>('GET', `/projects/${projectId}/tasks${query}`),
+  listAllTasks: () => request<Task[]>('GET', '/tasks'),
   createTask: (projectId: string, body: CreateTask) =>
     request<Task>('POST', `/projects/${projectId}/tasks`, body),
   updateTask: (id: string, body: UpdateTask) => request<Task>('PATCH', `/tasks/${id}`, body),

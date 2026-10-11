@@ -98,7 +98,8 @@
 
   /** Navega no calendário pela ordem de vencimento (e posição como desempate). */
   function navigateCalendar(dRow: number): void {
-    const tasks = store.tasks
+    const source = store.showGlobalCalendar ? store.calendarTasks : store.tasks;
+    const tasks = source
       .filter((t) => t.due_date !== null)
       .slice()
       .sort((a, b) =>
@@ -121,13 +122,21 @@
   }
 
   function navigate(dRow: number, dCol: number): void {
+    if (store.showGlobalCalendar) {
+      navigateCalendar(dRow);
+      return;
+    }
     if (!store.selectedProjectId) return;
     if (store.view === 'calendar') navigateCalendar(dRow);
     else navigateBoard(dCol, dRow);
   }
 
   function selectedTask() {
-    return store.tasks.find((t) => t.id === store.selectedTaskId) ?? null;
+    return (
+      store.tasks.find((t) => t.id === store.selectedTaskId) ??
+      store.calendarTasks.find((t) => t.id === store.selectedTaskId) ??
+      null
+    );
   }
 
   function deleteSelected(): void {
@@ -149,7 +158,8 @@
   }
 
   function focusSearch(): void {
-    if (store.view !== 'board') {
+    if (store.showGlobalCalendar || store.view !== 'board') {
+      store.showGlobalCalendar = false;
       store.setView('board');
       setTimeout(() => document.getElementById('task-search')?.focus(), 0);
     } else {
@@ -186,11 +196,12 @@
         break;
       case 'b':
         event.preventDefault();
+        store.showGlobalCalendar = false;
         store.setView('board');
         break;
       case 'c':
         event.preventDefault();
-        store.setView('calendar');
+        store.openGlobalCalendar();
         break;
       case 'n':
         event.preventDefault();
@@ -216,7 +227,7 @@
         const task = selectedTask();
         if (task) {
           event.preventDefault();
-          store.openTask(task.id);
+          store.openTaskInProject(task.project_id, task.id);
         }
         break;
       }
