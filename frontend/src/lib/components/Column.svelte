@@ -56,6 +56,14 @@
     adding = false;
     title = '';
   }
+
+  // Atalho `n`: abre o composer de nova tarefa no Inbox.
+  $effect(() => {
+    if (store.pendingNewTask && sectionId === null) {
+      store.pendingNewTask = false;
+      adding = true;
+    }
+  });
 </script>
 
 <section

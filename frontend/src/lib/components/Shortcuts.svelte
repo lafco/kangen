@@ -1,0 +1,363 @@
+<script lang="ts">
+  import { store } from '../store.svelte.js';
+
+  let showHelp = $state(false);
+
+  const groups: { title: string; items: [string, string][] }[] = [
+    {
+      title: 'Global',
+      items: [
+        ['?', 'Ajuda'],
+        ['/', 'Buscar'],
+        ['b', 'Visão Board'],
+        ['c', 'Visão Calendário'],
+        ['n', 'Nova tarefa'],
+      ],
+    },
+    {
+      title: 'Card selecionado',
+      items: [
+        ['j / k', 'Próximo / anterior'],
+        ['h / l', 'Coluna anterior / próxima'],
+        ['Enter', 'Abrir'],
+        ['x', 'Concluir / reabrir'],
+        ['t', 'Checklist'],
+        ['[ / ]', 'Seção anterior / próxima'],
+        ['Delete', 'Remover'],
+      ],
+    },
+    {
+      title: 'Modal e compositores',
+      items: [
+        ['Enter', 'Próximo campo / confirmar'],
+        ['Ctrl+Enter', 'Campo anterior (modal)'],
+        ['Shift+Enter', 'Quebra de linha'],
+        ['Esc', 'Fechar / salvar e fechar'],
+      ],
+    },
+  ];
+
+  function isTyping(target: EventTarget | null): boolean {
+    const el = target as HTMLElement | null;
+    if (!el) return false;
+    if (el.isContentEditable) return true;
+    const tag = el.tagName;
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+  }
+
+  /** Colunas do board na ordem exibida: Inbox primeiro, depois as seções. */
+  function columns(): (string | null)[] {
+    const pid = store.selectedProjectId;
+    if (!pid) return [];
+    return [null, ...store.sectionsFor(pid).map((s) => s.id)];
+  }
+
+  function scrollToSelected(): void {
+    const id = store.selectedTaskId;
+    if (!id) return;
+    document
+      .querySelector(`[data-task-id="${id}"]`)
+      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+
+  /** Navega no board: `dCol` troca de coluna, `dRow` move dentro da coluna. */
+  function navigateBoard(dCol: number, dRow: number): void {
+    const cols = columns();
+    const colTasks = cols.map((c) => store.tasksInSection(c));
+    let col = cols.findIndex((_, i) => colTasks[i].some((t) => t.id === store.selectedTaskId));
+
+    if (col === -1) {
+      const first = colTasks.findIndex((list) => list.length > 0);
+      if (first === -1) return;
+      store.selectTask(colTasks[first][0].id);
+      scrollToSelected();
+      return;
+    }
+
+    let row = colTasks[col].findIndex((t) => t.id === store.selectedTaskId);
+
+    if (dCol !== 0) {
+      let nc = col + dCol;
+      while (nc >= 0 && nc < cols.length && colTasks[nc].length === 0) nc += dCol;
+      if (nc < 0 || nc >= cols.length) return;
+      col = nc;
+      row = Math.min(row, colTasks[col].length - 1);
+    }
+    if (dRow !== 0) {
+      const nr = row + dRow;
+      if (nr < 0 || nr >= colTasks[col].length) return;
+      row = nr;
+    }
+
+    store.selectTask(colTasks[col][row].id);
+    scrollToSelected();
+  }
+
+  /** Navega no calendário pela ordem de vencimento (e posição como desempate). */
+  function navigateCalendar(dRow: number): void {
+    const tasks = store.tasks
+      .filter((t) => t.due_date !== null)
+      .slice()
+      .sort((a, b) =>
+        a.due_date !== b.due_date
+          ? (a.due_date ?? '').localeCompare(b.due_date ?? '')
+          : a.position - b.position,
+      );
+    if (tasks.length === 0) return;
+
+    let idx = tasks.findIndex((t) => t.id === store.selectedTaskId);
+    if (idx === -1) {
+      idx = 0;
+    } else {
+      const next = idx + dRow;
+      if (next < 0 || next >= tasks.length) return;
+      idx = next;
+    }
+    store.selectTask(tasks[idx].id);
+    scrollToSelected();
+  }
+
+  function navigate(dRow: number, dCol: number): void {
+    if (!store.selectedProjectId) return;
+    if (store.view === 'calendar') navigateCalendar(dRow);
+    else navigateBoard(dCol, dRow);
+  }
+
+  function selectedTask() {
+    return store.tasks.find((t) => t.id === store.selectedTaskId) ?? null;
+  }
+
+  function deleteSelected(): void {
+    const task = selectedTask();
+    if (task && confirm(`Remover a tarefa "${task.title}"?`)) store.deleteTask(task.id);
+  }
+
+  /** Move o card selecionado para a seção vizinha (fim dela). */
+  function moveSelectedSection(direction: number): void {
+    const task = selectedTask();
+    if (!task) return;
+    const cols = columns();
+    const col = cols.findIndex((_, i) =>
+      store.tasksInSection(cols[i]).some((t) => t.id === task.id),
+    );
+    const target = col + direction;
+    if (col === -1 || target < 0 || target >= cols.length) return;
+    store.moveTaskBefore(task.id, cols[target], null);
+  }
+
+  function focusSearch(): void {
+    if (store.view !== 'board') {
+      store.setView('board');
+      setTimeout(() => document.getElementById('task-search')?.focus(), 0);
+    } else {
+      document.getElementById('task-search')?.focus();
+    }
+  }
+
+  function onKeydown(event: KeyboardEvent): void {
+    if (showHelp && event.key === 'Escape') {
+      event.preventDefault();
+      showHelp = false;
+      return;
+    }
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    // O modal de edição tem os próprios atalhos.
+    if (store.editingTaskId) return;
+    if (isTyping(event.target)) return;
+
+    switch (event.key) {
+      case '?':
+        event.preventDefault();
+        showHelp = !showHelp;
+        break;
+      case '/':
+        event.preventDefault();
+        focusSearch();
+        break;
+      case 'b':
+        event.preventDefault();
+        store.setView('board');
+        break;
+      case 'c':
+        event.preventDefault();
+        store.setView('calendar');
+        break;
+      case 'n':
+        event.preventDefault();
+        store.requestNewTask();
+        break;
+      case 'j':
+        event.preventDefault();
+        navigate(1, 0);
+        break;
+      case 'k':
+        event.preventDefault();
+        navigate(-1, 0);
+        break;
+      case 'h':
+        event.preventDefault();
+        navigate(0, -1);
+        break;
+      case 'l':
+        event.preventDefault();
+        navigate(0, 1);
+        break;
+      case 'Enter': {
+        const task = selectedTask();
+        if (task) {
+          event.preventDefault();
+          store.openTask(task.id);
+        }
+        break;
+      }
+      case 'x': {
+        const task = selectedTask();
+        if (task) {
+          event.preventDefault();
+          store.toggleComplete(task);
+        }
+        break;
+      }
+      case 't':
+        if (store.selectedTaskId) {
+          event.preventDefault();
+          store.requestChecklist();
+        }
+        break;
+      case '[':
+        if (store.selectedTaskId) {
+          event.preventDefault();
+          moveSelectedSection(-1);
+        }
+        break;
+      case ']':
+        if (store.selectedTaskId) {
+          event.preventDefault();
+          moveSelectedSection(1);
+        }
+        break;
+      case 'Delete':
+      case 'Backspace':
+        if (store.selectedTaskId) {
+          event.preventDefault();
+          deleteSelected();
+        }
+        break;
+    }
+  }
+</script>
+
+<svelte:window onkeydown={onKeydown} />
+
+{#if showHelp}
+  <div class="overlay">
+    <button class="backdrop" aria-label="Fechar ajuda" onclick={() => (showHelp = false)}></button>
+    <div class="help" role="dialog" aria-modal="true" aria-label="Atalhos de teclado">
+      <header>
+        <h2>Atalhos de teclado</h2>
+        <button class="ghost" onclick={() => (showHelp = false)}>×</button>
+      </header>
+      <div class="groups">
+        {#each groups as group (group.title)}
+          <section>
+            <h3>{group.title}</h3>
+            {#each group.items as [keys, label] (keys)}
+              <div class="row">
+                <kbd>{keys}</kbd>
+                <span>{label}</span>
+              </div>
+            {/each}
+          </section>
+        {/each}
+      </div>
+    </div>
+  </div>
+{/if}
+
+<style>
+  .overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 48px 16px;
+    overflow-y: auto;
+  }
+
+  .backdrop {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    background: rgba(0, 0, 0, 0.55);
+    cursor: default;
+  }
+
+  .backdrop:hover {
+    border: none;
+  }
+
+  .help {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    max-width: 520px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--panel);
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+  }
+
+  .help header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 18px 0;
+  }
+
+  .help h2 {
+    margin: 0;
+    font-size: 16px;
+  }
+
+  .groups {
+    display: grid;
+    gap: 18px;
+    padding: 14px 18px 18px;
+  }
+
+  .groups section h3 {
+    margin: 0 0 8px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  .row {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    padding: 2px 0;
+  }
+
+  kbd {
+    flex: 0 0 120px;
+    font: inherit;
+    font-size: 12px;
+    color: var(--text);
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 1px 6px;
+    text-align: center;
+  }
+
+  .row span {
+    color: var(--muted);
+    font-size: 13px;
+  }
+</style>

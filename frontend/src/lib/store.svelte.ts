@@ -41,6 +41,12 @@ class Store {
   /** Visão atual do projeto: board (Kanban) ou calendário. */
   view = $state<'board' | 'calendar'>('board');
   editingTaskId = $state<string | null>(null);
+  /** Card selecionado para navegação e ações por teclado. */
+  selectedTaskId = $state<string | null>(null);
+  /** Pedido do atalho `n`: abrir o composer de nova tarefa no Inbox. */
+  pendingNewTask = $state(false);
+  /** Pedido do atalho `t`: abrir o checklist do card selecionado. */
+  pendingChecklist = $state(false);
   loading = $state(false);
   error = $state<string | null>(null);
   /** Se o WebSocket de tempo real está conectado. */
@@ -118,11 +124,28 @@ class Store {
 
   async selectProject(id: string): Promise<void> {
     this.selectedProjectId = id;
+    this.selectedTaskId = null;
     await this.refresh();
   }
 
   setView(view: 'board' | 'calendar'): void {
     this.view = view;
+  }
+
+  /** Seleciona um card (navegação por teclado); `null` limpa a seleção. */
+  selectTask(id: string | null): void {
+    this.selectedTaskId = id;
+  }
+
+  /** Atalho `n`: vai para o Board e pede o composer de nova tarefa. */
+  requestNewTask(): void {
+    this.setView('board');
+    this.pendingNewTask = true;
+  }
+
+  /** Atalho `t`: pede abrir o checklist do card selecionado. */
+  requestChecklist(): void {
+    this.pendingChecklist = true;
   }
 
   async refresh(): Promise<void> {
@@ -133,6 +156,7 @@ class Store {
       this.labels = [];
       this.taskLabels = [];
       this.checklistItems = [];
+      this.selectedTaskId = null;
       return;
     }
     const result = await this.run(() =>
@@ -150,6 +174,9 @@ class Store {
     this.labels = result[2];
     this.taskLabels = result[3];
     this.checklistItems = result[4];
+    if (this.selectedTaskId && !this.tasks.some((t) => t.id === this.selectedTaskId)) {
+      this.selectedTaskId = null;
+    }
   }
 
   /** Monta a query string a partir dos filtros ativos. */
@@ -344,6 +371,7 @@ class Store {
     if (!done) return;
 
     this.tasks = this.tasks.filter((t) => t.id !== id);
+    if (this.selectedTaskId === id) this.selectedTaskId = null;
     if (this.editingTaskId === id) this.editingTaskId = null;
   }
 

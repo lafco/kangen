@@ -53,6 +53,7 @@
 
   <div class="toolbar">
     <input
+      id="task-search"
       class="search"
       bind:value={store.filters.q}
       oninput={onSearch}

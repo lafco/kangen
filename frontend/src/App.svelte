@@ -5,6 +5,7 @@
   import Board from './lib/components/Board.svelte';
   import Calendar from './lib/components/Calendar.svelte';
   import TaskModal from './lib/components/TaskModal.svelte';
+  import Shortcuts from './lib/components/Shortcuts.svelte';
 
   onMount(() => {
     store.initialize();
@@ -52,6 +53,7 @@
 </div>
 
 <TaskModal />
+<Shortcuts />
 
 <style>
   .app {

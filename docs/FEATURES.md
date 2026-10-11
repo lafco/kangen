@@ -82,7 +82,7 @@ que o **kanb** já tem hoje.
 | Caixa de entrada (Inbox/notificações) | ⬜ | |
 | Home (painel inicial) | ⬜ | |
 | Quick Add (criação rápida) | ⬜ | |
-| Atalhos de teclado | ⬜ | |
+| Atalhos de teclado | ✅ | soltas para navegar/operar; ver `docs/KEYMAPS.md` |
 | Pomodoro / modo foco | ⬜ | Asana tem no app desktop |
 
 ## Colaboração e comunicação

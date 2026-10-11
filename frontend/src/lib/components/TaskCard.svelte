@@ -9,6 +9,8 @@
   let popLeft = $state(0);
   let popTop = $state(0);
   let newItem = $state('');
+  let badgeEl = $state<HTMLButtonElement | null>(null);
+  let cardEl = $state<HTMLElement | null>(null);
 
   const labels = $derived(store.labelsOfTask(task.id));
   const checklist = $derived(store.checklistOfTask(task.id));
@@ -53,19 +55,24 @@
     }
   }
 
-  /** Abre o balão do checklist posicionado sob o badge, sem abrir a edição. */
+  /** Posiciona o balão do checklist logo abaixo do elemento âncora. */
+  function placeChecklist(anchor: HTMLElement) {
+    const rect = anchor.getBoundingClientRect();
+    const width = 240;
+    const height = 280;
+    popLeft = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+    popTop = Math.max(8, Math.min(rect.bottom + 6, window.innerHeight - height - 8));
+    showChecklist = true;
+  }
+
+  /** Abre/echa o balão do checklist sem abrir a edição. */
   function toggleChecklist(event: MouseEvent) {
     event.stopPropagation();
     if (showChecklist) {
       showChecklist = false;
       return;
     }
-    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
-    const width = 240;
-    const height = 280;
-    popLeft = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
-    popTop = Math.max(8, Math.min(rect.bottom + 6, window.innerHeight - height - 8));
-    showChecklist = true;
+    placeChecklist(event.currentTarget as HTMLElement);
   }
 
   function closeChecklist() {
@@ -94,6 +101,24 @@
     if (store.editingTaskId === task.id) showChecklist = false;
   });
 
+  // Atalho `t`: abre o checklist do card selecionado.
+  $effect(() => {
+    if (store.pendingChecklist && store.selectedTaskId === task.id) {
+      store.pendingChecklist = false;
+      if (badgeEl) placeChecklist(badgeEl);
+    }
+  });
+
+  // Mantém o card selecionado visível ao navegar por teclado.
+  let wasSelected = false;
+  $effect(() => {
+    const selected = store.selectedTaskId === task.id;
+    if (selected && !wasSelected) {
+      cardEl?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+    wasSelected = selected;
+  });
+
   function formatDue(date: string | null): string {
     if (!date) return '';
     const [year, month, day] = date.split('-');
@@ -101,16 +126,23 @@
   }
 </script>
 
+<!-- O card é um contêiner com elementos interativos aninhados; a seleção por clique
+     é um extra e toda a operação por teclado é tratada globalmente em Shortcuts. -->
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <article
   class="card"
   class:compact={mode === 'calendar'}
   class:completed={task.completed}
   class:dragover={dragOver}
+  class:selected={store.selectedTaskId === task.id}
+  data-task-id={task.id}
+  bind:this={cardEl}
   draggable="true"
   ondragstart={onDragStart}
   ondragover={onDragOver}
   ondragleave={() => (dragOver = false)}
   ondrop={onDrop}
+  onclick={() => store.selectTask(task.id)}
   ondblclick={() => store.openTask(task.id)}
 >
   <div class="top">
@@ -147,6 +179,7 @@
       {#if checklist.length > 0}
         <button
           class="badge sub"
+          bind:this={badgeEl}
           title="Ver checklist"
           onclick={toggleChecklist}
           ondblclick={(event) => event.stopPropagation()}
@@ -216,6 +249,11 @@
 
   .card.dragover {
     border-color: var(--accent);
+  }
+
+  .card.selected {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent);
   }
 
   .card.completed .title {
