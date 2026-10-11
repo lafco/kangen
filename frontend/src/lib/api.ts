@@ -1,5 +1,4 @@
 import type {
-  Activity,
   ChecklistItem,
   Comment,
   CreateLabel,
@@ -99,10 +98,6 @@ export const api = {
   updateChecklistItem: (id: string, body: UpdateChecklistItem) =>
     request<ChecklistItem>('PATCH', `/checklist/${id}`, body),
   deleteChecklistItem: (id: string) => request<void>('DELETE', `/checklist/${id}`),
-
-  // Fase 4: histórico
-  listActivities: (taskId: string) =>
-    request<Activity[]>('GET', `/tasks/${taskId}/activities`),
 };
 
 /** URL do WebSocket de eventos, respeitando `VITE_API_BASE` e o token. */

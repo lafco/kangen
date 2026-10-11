@@ -24,7 +24,6 @@
   );
   const checklist = $derived(task ? store.checklistOfTask(task.id) : []);
   const comments = $derived(store.taskComments);
-  const activities = $derived(store.taskActivities);
 
   /** Se algum campo principal foi alterado em relação à tarefa salva. */
   const dirty = $derived(
@@ -343,21 +342,6 @@
             <button type="submit" class="primary">Enviar</button>
           </form>
         </section>
-
-        <details class="history">
-          <summary>Histórico ({activities.length})</summary>
-          <ul class="activity">
-            {#each activities as activity (activity.id)}
-              <li>
-                <span class="kind">{activity.kind}</span>
-                {#if activity.detail}<span class="detail">{activity.detail}</span>{/if}
-                <time>{formatTime(activity.created_at)}</time>
-              </li>
-            {:else}
-              <li class="empty">Sem histórico</li>
-            {/each}
-          </ul>
-        </details>
       </div>
 
       <footer>
@@ -608,42 +592,9 @@
     word-break: break-word;
   }
 
-  .comment time,
-  .activity time {
+  .comment time {
     color: var(--muted);
     font-size: 11px;
-  }
-
-  .history summary {
-    cursor: pointer;
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--text);
-  }
-
-  .history summary::marker {
-    color: var(--muted);
-  }
-
-  .history .activity {
-    margin-top: 8px;
-  }
-
-  .activity li {
-    align-items: baseline;
-    font-size: 13px;
-  }
-
-  .activity .kind {
-    flex: 0 0 auto;
-    color: var(--accent);
-    font-size: 11px;
-    text-transform: uppercase;
-  }
-
-  .activity .detail {
-    flex: 1;
-    color: var(--muted);
   }
 
   footer {

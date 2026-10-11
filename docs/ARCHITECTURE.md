@@ -134,14 +134,14 @@ erDiagram
     SECTION ||--o{ TASK : agrupa
     TASK ||--o{ COMMENT : tem
     TASK ||--o{ CHECKLIST_ITEM : tem
-    TASK ||--o{ ACTIVITY : registra
     TASK }o--o{ LABEL : etiquetada
 ```
 
 Migrações: `0001_init` (projects, sections, tasks), `0002_phase4` (labels,
-task_labels, comments, checklist_items, activities + busca full-text em tasks),
-`0003_recurrence` (recorrência) e `0004_remove_subtasks` (remove o campo de
-subtarefa). Anexos entram na Fase 6.
+task_labels, comments, checklist_items + busca full-text em tasks),
+`0003_recurrence` (recorrência), `0004_remove_subtasks` (remove o campo de
+subtarefa) e `0005_remove_activities` (remove o histórico por tarefa). Anexos
+entram na Fase 6.
 
 ### Ordenação (fractional indexing)
 
@@ -164,7 +164,7 @@ Para inserir entre dois itens, usa-se a **média** das posições vizinhas. O
 
 Modelo **"avança ao concluir"**: `PATCH { "completed": true }` numa tarefa com
 recorrência **não** fecha a tarefa — recalcula `due_date` para a próxima
-ocorrência (`shared::next_occurrence`) e registra no histórico. Para encerrar,
+ocorrência (`shared::next_occurrence`). Para encerrar,
 remova a recorrência (`recurrence_freq: null`) e conclua.
 
 Datas mensais/anuais são limitadas ao último dia do mês (ex.: 31/01 + 1 mês →
@@ -192,7 +192,7 @@ e unicidade → 409).
 | POST | `/api/v1/projects/{id}/tasks` | cria tarefa |
 | GET | `/api/v1/tasks/{id}` | busca tarefa |
 | PATCH | `/api/v1/tasks/{id}` | atualiza / move de seção / conclui |
-| DELETE | `/api/v1/tasks/{id}` | remove tarefa (cascata em comentários/checklist/histórico) |
+| DELETE | `/api/v1/tasks/{id}` | remove tarefa (cascata em comentários/checklist) |
 | GET/POST | `/api/v1/projects/{id}/labels` | lista/cria etiquetas |
 | PATCH/DELETE | `/api/v1/labels/{id}` | atualiza/remove etiqueta |
 | GET | `/api/v1/projects/{id}/task-labels` | associações tarefa ↔ etiqueta |
@@ -202,7 +202,6 @@ e unicidade → 409).
 | GET/POST | `/api/v1/tasks/{id}/checklist` | lista/cria itens de checklist |
 | GET | `/api/v1/projects/{id}/checklist-items` | itens de checklist do projeto (progresso nos cards) |
 | PATCH/DELETE | `/api/v1/checklist/{id}` | atualiza/remove item |
-| GET | `/api/v1/tasks/{id}/activities` | histórico da tarefa |
 
 ### Busca e filtros
 
@@ -268,6 +267,6 @@ fechar a tarefa (ver *Recorrência* em Modelo de dados).
 - **Encerramento:** o servidor trata SIGINT/SIGTERM (parada graciosa do axum).
 - **Backups:** `scripts/backup.sh` (`pg_dump` custom + rotação em `backups/`).
   Anexos (quando existirem, Fase 6) devem ser copiados à parte.
-- **Manutenção:** `scripts/maintenance.sh` (`VACUUM ANALYZE` + poda de `activities`).
+- **Manutenção:** `scripts/maintenance.sh` (`VACUUM ANALYZE`).
 - **Logs:** `journalctl --user -u kanb-server -f`.
 - **Acesso externo:** `tailscale serve --bg https / http://127.0.0.1:8787`.

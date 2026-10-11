@@ -27,7 +27,7 @@ que o **kanb** já tem hoje.
 | Comentários/conversa na tarefa | ✅ | |
 | Checklist dentro da tarefa | ✅ | progresso no card, com popover para adicionar/marcar direto (board/calendário) |
 | Anexos (arquivos/imagens) | ⬜ | decidir armazenamento (disco local) e limites |
-| Histórico/atividade da tarefa | ✅ | |
+| Histórico/atividade da tarefa | ➖ | removido; dados considerados desnecessários |
 | Tarefas recorrentes | ✅ | `daily/weekly/monthly/yearly` + intervalo |
 | Etiquetas (tags) | ✅ | |
 | Campos personalizados na tarefa | ⬜ | Asana tem ~17 tipos e cores |
@@ -131,7 +131,7 @@ que o **kanb** já tem hoje.
 | Login / SSO / SAML | ➖ | Tailscale + `APP_TOKEN` |
 | Papéis e permissões | ➖ | |
 | Console de administração | ➖ | |
-| Auditoria | 🟡 | temos histórico por tarefa |
+| Auditoria | ➖ | sem histórico por tarefa |
 | Gestão de convidados | ➖ | |
 
 ## IA e automação inteligente
@@ -157,7 +157,7 @@ que o **kanb** já tem hoje.
 ## Leitura rápida
 
 - **Já cobrimos** o núcleo do plano *Personal* + etiquetas, comentários,
-  checklist, recorrência, busca, histórico e tempo real — mais que o tier base.
+  checklist, recorrência, busca e tempo real — mais que o tier base.
 - **Melhores candidatos** (custo/benefício, single-user): PWA instalável, markdown
   nas notas, busca global, visão **Lista**, **Calendário** + feed iCal,
   **dependências**, **campos personalizados**, **anexos**, "minhas tarefas".

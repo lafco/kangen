@@ -151,8 +151,6 @@ pub async fn create_task(
         task.id,
     ));
 
-    super::log_activity(&state.pool, task.id, project_id, "created", title).await?;
-
     Ok((StatusCode::CREATED, Json(task)))
 }
 
@@ -175,9 +173,6 @@ pub async fn update_task(
         }
     }
 
-    // Descrição das mudanças para o histórico.
-    let mut changes: Vec<String> = Vec::new();
-
     let mut qb = QueryBuilder::<Postgres>::new("UPDATE tasks SET updated_at = now()");
 
     if let Some(title) = payload.title {
@@ -185,24 +180,19 @@ pub async fn update_task(
         if title.is_empty() {
             return Err(AppError::BadRequest("título é obrigatório".into()));
         }
-        changes.push("título".into());
         qb.push(", title = ").push_bind(title);
     }
     if let Some(notes) = payload.notes {
-        changes.push("notas".into());
         qb.push(", notes = ").push_bind(notes);
     }
     if let Some(completed) = payload.completed {
         if let Some(next) = advance_due {
-            changes.push(format!("recorrente: próxima em {next}"));
             qb.push(", due_date = ").push_bind(next);
         } else {
-            changes.push(if completed { "concluída" } else { "reaberta" }.into());
             qb.push(", completed = ").push_bind(completed);
         }
     }
     if let Some(priority) = payload.priority {
-        changes.push("prioridade".into());
         qb.push(", priority = ").push_bind(priority);
     }
     if let Some(position) = payload.position {
@@ -211,14 +201,6 @@ pub async fn update_task(
     // A due_date só é aplicada se a recorrência não tiver gerado uma nova data.
     if advance_due.is_none() {
         if let Some(due_date) = payload.due_date {
-            changes.push(
-                if due_date.is_some() {
-                    "vencimento"
-                } else {
-                    "vencimento removido"
-                }
-                .into(),
-            );
             qb.push(", due_date = ").push_bind(due_date);
         }
     }
@@ -229,9 +211,6 @@ pub async fn update_task(
                     "frequência de recorrência inválida".into(),
                 ));
             }
-            changes.push("repetição".into());
-        } else {
-            changes.push("repetição removida".into());
         }
         qb.push(", recurrence_freq = ").push_bind(freq);
     }
@@ -246,9 +225,6 @@ pub async fn update_task(
     if let Some(section_id) = payload.section_id {
         if let Some(sid) = section_id {
             ensure_section_in_project(&state, sid, current.project_id).await?;
-            changes.push("movida de seção".into());
-        } else {
-            changes.push("movida para o Inbox".into());
         }
         qb.push(", section_id = ").push_bind(section_id);
     }
@@ -261,17 +237,6 @@ pub async fn update_task(
         .await?
         .ok_or(AppError::NotFound)?;
 
-    if !changes.is_empty() {
-        super::log_activity(
-            &state.pool,
-            task.id,
-            task.project_id,
-            "updated",
-            &changes.join("; "),
-        )
-        .await?;
-    }
-
     state.publish(ChangeEvent::new(
         Entity::Task,
         Action::Updated,
@@ -282,7 +247,7 @@ pub async fn update_task(
     Ok(Json(task))
 }
 
-/// Remove uma tarefa (cascata em comentários, checklist e histórico).
+/// Remove uma tarefa (cascata em comentários e checklist).
 pub async fn delete_task(
     State(state): State<AppState>,
     Path(id): Path<Uuid>,

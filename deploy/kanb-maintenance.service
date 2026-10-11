@@ -1,5 +1,5 @@
 [Unit]
-Description=Manutenção do banco do kanb (VACUUM + poda de histórico)
+Description=Manutenção do banco do kanb (VACUUM)
 
 [Service]
 Type=oneshot

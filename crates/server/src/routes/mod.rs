@@ -1,4 +1,3 @@
-mod activities;
 mod checklist;
 mod comments;
 mod health;
@@ -76,10 +75,6 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/tasks/{task_id}/checklist",
             get(checklist::list_checklist).post(checklist::create_checklist_item),
-        )
-        .route(
-            "/tasks/{task_id}/activities",
-            get(activities::list_activities),
         )
         .route(
             "/labels/{label_id}",
@@ -177,26 +172,4 @@ pub(crate) async fn project_of_checklist_item(pool: &PgPool, item_id: Uuid) -> A
     .fetch_optional(pool)
     .await?
     .ok_or(AppError::NotFound)
-}
-
-/// Registra um evento no histórico da tarefa.
-pub(crate) async fn log_activity(
-    pool: &PgPool,
-    task_id: Uuid,
-    project_id: Uuid,
-    kind: &str,
-    detail: &str,
-) -> AppResult<()> {
-    sqlx::query(
-        "INSERT INTO activities (id, task_id, project_id, kind, detail) VALUES ($1, $2, $3, $4, $5)",
-    )
-    .bind(Uuid::new_v4())
-    .bind(task_id)
-    .bind(project_id)
-    .bind(kind)
-    .bind(detail)
-    .execute(pool)
-    .await?;
-
-    Ok(())
 }

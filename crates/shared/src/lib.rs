@@ -203,7 +203,6 @@ pub enum Entity {
     Label,
     Comment,
     ChecklistItem,
-    Activity,
 }
 
 /// Tipo de mudança.
@@ -328,18 +327,4 @@ pub struct UpdateChecklistItem {
     pub done: Option<bool>,
     #[serde(default)]
     pub position: Option<f64>,
-}
-
-// ---------------------------------------------------------------------------
-// Activity (histórico)
-// ---------------------------------------------------------------------------
-
-#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
-pub struct Activity {
-    pub id: Uuid,
-    pub task_id: Uuid,
-    pub project_id: Uuid,
-    pub kind: String,
-    pub detail: String,
-    pub created_at: DateTime<Utc>,
 }

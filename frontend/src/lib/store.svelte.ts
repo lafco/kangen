@@ -1,7 +1,6 @@
 import { api, wsUrl } from './api';
 import { positionBetween } from './position';
 import type {
-  Activity,
   ChangeEvent,
   ChecklistItem,
   Comment,
@@ -29,7 +28,6 @@ class Store {
   taskComments = $state<Comment[]>([]);
   /** Itens de checklist de todas as tarefas do projeto (para os cards). */
   checklistItems = $state<ChecklistItem[]>([]);
-  taskActivities = $state<Activity[]>([]);
   /** Filtros ativos do board (enviados na listagem de tarefas). */
   filters = $state<{
     q: string;
@@ -413,7 +411,6 @@ class Store {
   closeTask(): void {
     this.editingTaskId = null;
     this.taskComments = [];
-    this.taskActivities = [];
   }
 
   // --- Fase 4: etiquetas -----------------------------------------------------
@@ -454,15 +451,12 @@ class Store {
     }
   }
 
-  // --- Fase 4: comentários, checklist e histórico ---------------------------
+  // --- Fase 4: comentários e checklist --------------------------------------
 
   async loadTaskDetails(taskId: string): Promise<void> {
-    const result = await this.run(() =>
-      Promise.all([api.listComments(taskId), api.listActivities(taskId)]),
-    );
-    if (!result) return;
-    this.taskComments = result[0];
-    this.taskActivities = result[1];
+    const comments = await this.run(() => api.listComments(taskId));
+    if (!comments) return;
+    this.taskComments = comments;
   }
 
   async createComment(body: string): Promise<void> {

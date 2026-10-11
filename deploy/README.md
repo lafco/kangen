@@ -47,7 +47,6 @@ Lidas do `.env` (ou do ambiente):
 |---|---|---|
 | `backup.sh` | `BACKUP_DIR` | `<repo>/backups` |
 | `backup.sh` | `KEEP` | `14` (quantos dumps manter) |
-| `maintenance.sh` | `RETENTION_DAYS` | `180` (0 = não poda histórico) |
 
 ## Acesso externo
 

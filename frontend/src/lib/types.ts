@@ -82,7 +82,7 @@ export interface UpdateTask {
   section_id?: string | null;
 }
 
-export type Entity = 'project' | 'section' | 'task' | 'label' | 'comment' | 'checklist_item' | 'activity';
+export type Entity = 'project' | 'section' | 'task' | 'label' | 'comment' | 'checklist_item';
 export type Action = 'created' | 'updated' | 'deleted';
 
 /** Evento enviado pelo servidor via WebSocket. */
@@ -136,13 +136,4 @@ export interface UpdateChecklistItem {
   content?: string;
   done?: boolean;
   position?: number;
-}
-
-export interface Activity {
-  id: string;
-  task_id: string;
-  project_id: string;
-  kind: string;
-  detail: string;
-  created_at: string;
 }

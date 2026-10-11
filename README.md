@@ -12,8 +12,8 @@ Backend em Rust (`axum` + `sqlx`) com PostgreSQL.
 ## Estado atual
 
 **Fase 4.** Backend e SPA com: CRUD de projetos/seções/tarefas, reordenação por
-drag & drop, **etiquetas**, **comentários**, **checklist**,
-**busca/filtros** e **histórico** por tarefa. Tempo real via WebSocket, SPA
+drag & drop, **etiquetas**, **comentários**, **checklist** e
+**busca/filtros**. Tempo real via WebSocket, SPA
 servido pelo próprio `axum` e app desktop (Tauri).
 
 ## Requisitos
@@ -178,7 +178,7 @@ systemctl --user enable --now kanb-server kanb-backup.timer kanb-maintenance.tim
 ```
 
 - **Backups:** `scripts/backup.sh` (`pg_dump` + rotação em `backups/`, ignorado no git)
-- **Manutenção:** `scripts/maintenance.sh` (`VACUUM ANALYZE` + poda de histórico)
+- **Manutenção:** `scripts/maintenance.sh` (`VACUUM ANALYZE`)
 - **Logs:** `journalctl --user -u kanb-server -f`
 
 Detalhes (linger, variáveis, timer) em [`deploy/README.md`](deploy/README.md).
