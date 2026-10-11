@@ -8,6 +8,7 @@
   let showChecklist = $state(false);
   let popLeft = $state(0);
   let popTop = $state(0);
+  let newItem = $state('');
 
   const labels = $derived(store.labelsOfTask(task.id));
   const checklist = $derived(store.checklistOfTask(task.id));
@@ -69,6 +70,14 @@
 
   function closeChecklist() {
     showChecklist = false;
+  }
+
+  async function addChecklistItem(event: SubmitEvent) {
+    event.preventDefault();
+    const value = newItem.trim();
+    if (!value) return;
+    await store.addChecklistItem(task.id, value);
+    newItem = '';
   }
 
   // Fecha com Esc e quando a edição da tarefa é aberta.
@@ -160,18 +169,25 @@
     <span class="pop-head">Checklist</span>
     <ul>
       {#each checklist as item (item.id)}
-        <li class:done={item.done}>
+        <li>
           <button
-            class="check"
+            class="check-row"
             class:done={item.done}
+            title={item.done ? 'Desmarcar' : 'Marcar como concluído'}
             onclick={() => store.updateChecklistItem(item.id, { done: !item.done })}
           >
-            {item.done ? '✓' : ''}
+            <span class="check" class:done={item.done}>{item.done ? '✓' : ''}</span>
+            <span class="check-label">{item.content}</span>
           </button>
-          <span>{item.content}</span>
         </li>
       {/each}
     </ul>
+    <form class="pop-add" onsubmit={addChecklistItem}>
+      <input bind:value={newItem} placeholder="Novo item" />
+      <button type="submit" class="primary" title="Adicionar item" aria-label="Adicionar item">
+        +
+      </button>
+    </form>
   </div>
 {/if}
 
@@ -314,7 +330,7 @@
     border-radius: 10px;
     background: var(--panel);
     box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
-    overflow-y: auto;
+    overflow: hidden;
   }
 
   .pop-head {
@@ -328,25 +344,55 @@
     list-style: none;
     margin: 0;
     padding: 0;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 2px;
   }
 
-  .checklist-pop li {
+  .check-row {
+    width: 100%;
     display: flex;
     align-items: center;
     gap: 8px;
+    padding: 4px 6px;
+    background: transparent;
+    border-color: transparent;
+    border-radius: 6px;
+    text-align: left;
   }
 
-  .checklist-pop li > span {
+  .check-row:hover {
+    background: var(--panel-2);
+    border-color: var(--border);
+  }
+
+  .check-label {
     flex: 1;
     word-break: break-word;
   }
 
-  .checklist-pop li.done > span {
+  .check-row.done .check-label {
     color: var(--muted);
     text-decoration: line-through;
+  }
+
+  .pop-add {
+    display: flex;
+    gap: 6px;
+  }
+
+  .pop-add input {
+    flex: 1;
+    min-width: 0;
+    padding: 5px 7px;
+  }
+
+  .pop-add button {
+    flex: 0 0 auto;
+    padding: 5px 10px;
   }
 
   .checklist-pop .check {

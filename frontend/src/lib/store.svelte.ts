@@ -453,6 +453,11 @@ class Store {
   async createChecklistItem(content: string): Promise<void> {
     const taskId = this.editingTaskId;
     if (!taskId) return;
+    await this.addChecklistItem(taskId, content);
+  }
+
+  /** Adiciona um item de checklist a uma tarefa específica (ex.: pelo card). */
+  async addChecklistItem(taskId: string, content: string): Promise<void> {
     const item = await this.run(() => api.createChecklistItem(taskId, { content }));
     if (!item) return;
     this.checklistItems = [...this.checklistItems, item];

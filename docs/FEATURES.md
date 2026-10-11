@@ -25,7 +25,7 @@ que o **kanb** já tem hoje.
 | Subtarefas | ➖ | removido; decomposição via **checklist** |
 | Subtarefas aninhadas (vários níveis) | ➖ | não fazemos subtarefas |
 | Comentários/conversa na tarefa | ✅ | |
-| Checklist dentro da tarefa | ✅ | progresso no card, com popover para marcar direto (board/calendário) |
+| Checklist dentro da tarefa | ✅ | progresso no card, com popover para adicionar/marcar direto (board/calendário) |
 | Anexos (arquivos/imagens) | ⬜ | decidir armazenamento (disco local) e limites |
 | Histórico/atividade da tarefa | ✅ | |
 | Tarefas recorrentes | ✅ | `daily/weekly/monthly/yearly` + intervalo |
