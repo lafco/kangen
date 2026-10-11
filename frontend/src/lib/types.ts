@@ -23,7 +23,6 @@ export interface Task {
   id: string;
   project_id: string;
   section_id: string | null;
-  parent_id: string | null;
   title: string;
   notes: string;
   completed: boolean;
@@ -63,7 +62,6 @@ export interface CreateTask {
   title: string;
   notes?: string;
   section_id?: string | null;
-  parent_id?: string | null;
   priority?: number;
   due_date?: string | null;
   recurrence_freq?: string | null;
@@ -82,7 +80,6 @@ export interface UpdateTask {
   recurrence_freq?: string | null;
   recurrence_interval?: number;
   section_id?: string | null;
-  parent_id?: string | null;
 }
 
 export type Entity = 'project' | 'section' | 'task' | 'label' | 'comment' | 'checklist_item' | 'activity';

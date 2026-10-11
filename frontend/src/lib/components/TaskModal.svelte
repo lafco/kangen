@@ -10,7 +10,6 @@
   let recurrenceFreq = $state('');
   let recurrenceInterval = $state(1);
 
-  let newSubtask = $state('');
   let newChecklist = $state('');
   let newComment = $state('');
   let newLabel = $state('');
@@ -20,7 +19,6 @@
   const sections = $derived(
     store.selectedProject ? store.sectionsFor(store.selectedProject.id) : [],
   );
-  const subtasks = $derived(task ? store.subtasksOf(task.id) : []);
   const checklist = $derived(store.taskChecklist);
   const comments = $derived(store.taskComments);
   const activities = $derived(store.taskActivities);
@@ -37,7 +35,6 @@
     completed = current.completed;
     recurrenceFreq = current.recurrence_freq ?? '';
     recurrenceInterval = current.recurrence_interval;
-    newSubtask = '';
     newChecklist = '';
     newComment = '';
   });
@@ -61,18 +58,6 @@
     if (task && confirm('Remover esta tarefa?')) {
       await store.deleteTask(task.id);
     }
-  }
-
-  async function addSubtask(event: SubmitEvent) {
-    event.preventDefault();
-    const value = newSubtask.trim();
-    if (!value || !task) return;
-    await store.createTask({
-      title: value,
-      section_id: task.section_id,
-      parent_id: task.id,
-    });
-    newSubtask = '';
   }
 
   async function addChecklistItem(event: SubmitEvent) {
@@ -207,31 +192,6 @@
             <input bind:value={newLabel} placeholder="Nova etiqueta" />
             <input class="color" type="color" bind:value={newLabelColor} aria-label="Cor" />
             <button type="submit" class="primary">Criar</button>
-          </form>
-        </section>
-
-        <section>
-          <h3>Subtarefas</h3>
-          <ul>
-            {#each subtasks as sub (sub.id)}
-              <li class:done={sub.completed}>
-                <button
-                  class="check"
-                  class:done={sub.completed}
-                  onclick={() => store.updateTask(sub.id, { completed: !sub.completed })}
-                >
-                  {sub.completed ? '✓' : ''}
-                </button>
-                <span>{sub.title}</span>
-                <button class="ghost danger" onclick={() => store.deleteTask(sub.id)}>×</button>
-              </li>
-            {:else}
-              <li class="empty">Nenhuma subtarefa</li>
-            {/each}
-          </ul>
-          <form class="inline-form" onsubmit={addSubtask}>
-            <input bind:value={newSubtask} placeholder="Nova subtarefa" />
-            <button type="submit" class="primary">Adicionar</button>
           </form>
         </section>
 

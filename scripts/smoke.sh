@@ -72,9 +72,6 @@ api "$BASE/api/v1/projects/$PID/tasks" | jq -c '.[] | {title}'
 echo "== conclui 'Tarefa 1' =="
 api -X PATCH "$BASE/api/v1/tasks/$T1" -d '{"completed":true}' | jq -c '{title,completed}'
 
-echo "== cria subtarefa de 'Tarefa 3' =="
-api -X POST "$BASE/api/v1/projects/$PID/tasks" -d "{\"title\":\"Sub 3\",\"section_id\":\"$S2\",\"parent_id\":\"$T3\"}" | jq -c '{title,parent_id}'
-
 echo "== define due_date e depois limpa (null) =="
 api -X PATCH "$BASE/api/v1/tasks/$T3" -d '{"due_date":"2026-12-31"}' | jq -c '{title,due_date}'
 api -X PATCH "$BASE/api/v1/tasks/$T3" -d '{"due_date":null}' | jq -c '{title,due_date}'

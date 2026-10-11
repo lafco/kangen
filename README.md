@@ -11,7 +11,7 @@ Backend em Rust (`axum` + `sqlx`) com PostgreSQL.
 ## Estado atual
 
 **Fase 4.** Backend e SPA com: CRUD de projetos/seções/tarefas, reordenação por
-drag & drop, subtarefas, **etiquetas**, **comentários**, **checklist**,
+drag & drop, **etiquetas**, **comentários**, **checklist**,
 **busca/filtros** e **histórico** por tarefa. Tempo real via WebSocket, SPA
 servido pelo próprio `axum` e app desktop (Tauri).
 

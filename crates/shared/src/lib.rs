@@ -125,8 +125,6 @@ pub struct Task {
     pub id: Uuid,
     pub project_id: Uuid,
     pub section_id: Option<Uuid>,
-    /// Tarefa-mãe quando esta é uma subtarefa.
-    pub parent_id: Option<Uuid>,
     pub title: String,
     pub notes: String,
     pub completed: bool,
@@ -149,8 +147,6 @@ pub struct CreateTask {
     #[serde(default)]
     pub section_id: Option<Uuid>,
     #[serde(default)]
-    pub parent_id: Option<Uuid>,
-    #[serde(default)]
     pub priority: Option<i16>,
     #[serde(default)]
     pub due_date: Option<NaiveDate>,
@@ -166,7 +162,7 @@ pub struct CreateTask {
 }
 
 /// Payload para atualizar uma tarefa. Campos ausentes são mantidos; para os
-/// campos nuláveis (`due_date`, `section_id`, `parent_id`), enviar `null`
+/// campos nuláveis (`due_date`, `section_id`, `recurrence_freq`), enviar `null`
 /// limpa o valor.
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct UpdateTask {
@@ -191,8 +187,6 @@ pub struct UpdateTask {
     pub recurrence_interval: Option<i32>,
     #[serde(default, deserialize_with = "double_option")]
     pub section_id: Option<Option<Uuid>>,
-    #[serde(default, deserialize_with = "double_option")]
-    pub parent_id: Option<Option<Uuid>>,
 }
 
 // ---------------------------------------------------------------------------

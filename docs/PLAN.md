@@ -7,7 +7,7 @@ no sentido de login.
 ## Visão
 
 Ter um quadro de tarefas rápido e pessoal, com a flexibilidade de um Kanban (colunas,
-drag & drop) e o poder de um Asana (subtarefas, etiquetas, prazos, múltiplas visões),
+drag & drop) e o poder de um Asana (etiquetas, prazos, múltiplas visões),
 hospedado na sua máquina e acessível pelo tailnet de qualquer dispositivo.
 
 ## Decisões já tomadas
@@ -47,7 +47,7 @@ o app nativo, e ambos conversam com o mesmo backend.
 - CRUD de **projeto**, **seção** e **task** (rotas abaixo)
 - Reordenação com *fractional indexing* (o cliente envia a nova `position`)
 - Mover task entre seções; concluir/reabrir; arquivar/desarquivar
-- Subtarefas (`parent_id`) e limpeza de campos nuláveis via `null` no PATCH
+- Limpeza de campos nuláveis via `null` no PATCH
 - API REST `/api/v1` (ver `docs/ARCHITECTURE.md`)
 - Smoke test: `scripts/smoke.sh`
 
@@ -55,7 +55,7 @@ o app nativo, e ambos conversam com o mesmo backend.
 - SPA em **Svelte 5** (+ Vite, TypeScript) em `frontend/`
 - Board Kanban com **drag & drop** (nativo, sem dependência) e colunas/seções
 - CRUD na UI: criar/remover projeto e seção, criar/editar/remover tarefa,
-  concluir/reabrir, subtarefas, prioridade, vencimento, mover entre seções
+  concluir/reabrir, prioridade, vencimento, mover entre seções
 - Dev server com proxy para o backend; `npm run build` gera `frontend/dist`
 
 ### Fase 3 — Tempo real + empacotamento (concluída)

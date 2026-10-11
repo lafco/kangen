@@ -129,16 +129,16 @@ erDiagram
     PROJECT ||--o{ TASK : contem
     PROJECT ||--o{ LABEL : contem
     SECTION ||--o{ TASK : agrupa
-    TASK ||--o{ TASK : subtask_de
     TASK ||--o{ COMMENT : tem
     TASK ||--o{ CHECKLIST_ITEM : tem
     TASK ||--o{ ACTIVITY : registra
     TASK }o--o{ LABEL : etiquetada
 ```
 
-Migrações: `0001_init` (projects, sections, tasks) e `0002_phase4`
-(labels, task_labels, comments, checklist_items, activities + busca full-text em
-tasks). Anexos entram na Fase 6.
+Migrações: `0001_init` (projects, sections, tasks), `0002_phase4` (labels,
+task_labels, comments, checklist_items, activities + busca full-text em tasks),
+`0003_recurrence` (recorrência) e `0004_remove_subtasks` (remove o campo de
+subtarefa). Anexos entram na Fase 6.
 
 ### Ordenação (fractional indexing)
 
@@ -154,7 +154,6 @@ Para inserir entre dois itens, usa-se a **média** das posições vizinhas. O
 - `title`, `notes` (markdown), `completed`, `priority` (`smallint`)
 - `due_date` (`date`, opcional)
 - `section_id` (coluna atual; `NULL` = backlog/inbox)
-- `parent_id` (subtarefa)
 - `recurrence_freq` (`daily`/`weekly`/`monthly`/`yearly`, opcional) e
   `recurrence_interval` ("a cada N", `>= 1`)
 
@@ -190,7 +189,7 @@ e unicidade → 409).
 | POST | `/api/v1/projects/{id}/tasks` | cria tarefa |
 | GET | `/api/v1/tasks/{id}` | busca tarefa |
 | PATCH | `/api/v1/tasks/{id}` | atualiza / move de seção / conclui |
-| DELETE | `/api/v1/tasks/{id}` | remove tarefa (cascata nas subtarefas) |
+| DELETE | `/api/v1/tasks/{id}` | remove tarefa (cascata em comentários/checklist/histórico) |
 | GET/POST | `/api/v1/projects/{id}/labels` | lista/cria etiquetas |
 | PATCH/DELETE | `/api/v1/labels/{id}` | atualiza/remove etiqueta |
 | GET | `/api/v1/projects/{id}/task-labels` | associações tarefa ↔ etiqueta |
@@ -221,7 +220,7 @@ Ex.: mover uma tarefa para o topo de uma seção → `position = min(vizinhos) -
 ### PATCH parcial
 
 Campos ausentes são mantidos. Para **limpar** um campo nulável de tarefa
-(`due_date`, `section_id`, `parent_id`, `recurrence_freq`), envie `null`
+(`due_date`, `section_id`, `recurrence_freq`), envie `null`
 explicitamente — tratado por `shared::double_option`.
 
 Com recorrência definida, `completed: true` **avança** a `due_date` em vez de

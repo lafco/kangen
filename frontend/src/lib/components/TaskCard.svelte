@@ -6,8 +6,6 @@
 
   let dragOver = $state(false);
 
-  const subtasks = $derived(store.subtasksOf(task.id));
-  const doneSubtasks = $derived(subtasks.filter((s) => s.completed).length);
   const labels = $derived(store.labelsOfTask(task.id));
 
   const priorityLabels = ['', 'Baixa', 'Média', 'Alta'];
@@ -87,15 +85,12 @@
     </div>
   {/if}
 
-  {#if task.due_date || task.priority > 0 || subtasks.length > 0 || task.recurrence_freq}
+  {#if task.due_date || task.priority > 0 || task.recurrence_freq}
     <div class="meta">
       {#if task.due_date}<span class="badge due">{formatDue(task.due_date)}</span>{/if}
       {#if task.priority > 0}<span class="badge prio">{priorityLabel}</span>{/if}
       {#if task.recurrence_freq}
         <span class="badge repeat">🔁 {recurrenceLabel}</span>
-      {/if}
-      {#if subtasks.length > 0}
-        <span class="badge sub">☑ {doneSubtasks}/{subtasks.length}</span>
       {/if}
     </div>
   {/if}
@@ -189,11 +184,6 @@
   .badge.due {
     color: var(--warn);
     border-color: var(--warn);
-  }
-
-  .badge.sub {
-    color: var(--accent);
-    border-color: var(--accent);
   }
 
   .badge.repeat {

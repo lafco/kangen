@@ -22,8 +22,8 @@ que o **kanb** já tem hoje.
 | Recurso do Asana | kanb | Notas |
 |---|---|---|
 | Tarefas com prazo e dono | 🟡 | temos prazo/prioridade; "dono" não faz sentido single-user |
-| Subtarefas | ✅ | via `parent_id` |
-| Subtarefas aninhadas (vários níveis) | 🟡 | o modelo suporta; a UI trata 1 nível |
+| Subtarefas | ➖ | removido; decomposição via **checklist** |
+| Subtarefas aninhadas (vários níveis) | ➖ | não fazemos subtarefas |
 | Comentários/conversa na tarefa | ✅ | |
 | Checklist dentro da tarefa | ✅ | |
 | Anexos (arquivos/imagens) | ⬜ | decidir armazenamento (disco local) e limites |

@@ -95,9 +95,6 @@ pub async fn create_task(
     if let Some(section_id) = payload.section_id {
         ensure_section_in_project(&state, section_id, project_id).await?;
     }
-    if let Some(parent_id) = payload.parent_id {
-        ensure_parent_in_project(&state, parent_id, project_id).await?;
-    }
 
     if let Some(freq) = payload.recurrence_freq.as_deref() {
         if !is_valid_recurrence_freq(freq) {
@@ -129,15 +126,14 @@ pub async fn create_task(
 
     let task = sqlx::query_as::<_, Task>(
         "INSERT INTO tasks \
-            (id, project_id, section_id, parent_id, title, notes, priority, due_date, position, \
+            (id, project_id, section_id, title, notes, priority, due_date, position, \
              recurrence_freq, recurrence_interval) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) \
          RETURNING *",
     )
     .bind(Uuid::new_v4())
     .bind(project_id)
     .bind(payload.section_id)
-    .bind(payload.parent_id)
     .bind(title)
     .bind(payload.notes.unwrap_or_default())
     .bind(payload.priority.unwrap_or(0))
@@ -256,18 +252,6 @@ pub async fn update_task(
         }
         qb.push(", section_id = ").push_bind(section_id);
     }
-    if let Some(parent_id) = payload.parent_id {
-        if let Some(pid) = parent_id {
-            if pid == id {
-                return Err(AppError::BadRequest(
-                    "uma tarefa não pode ser subtarefa de si mesma".into(),
-                ));
-            }
-            ensure_parent_in_project(&state, pid, current.project_id).await?;
-        }
-        qb.push(", parent_id = ").push_bind(parent_id);
-    }
-
     qb.push(" WHERE id = ").push_bind(id);
     qb.push(" RETURNING *");
 
@@ -298,7 +282,7 @@ pub async fn update_task(
     Ok(Json(task))
 }
 
-/// Remove uma tarefa e, por cascata, suas subtarefas.
+/// Remove uma tarefa (cascata em comentários, checklist e histórico).
 pub async fn delete_task(
     State(state): State<AppState>,
     Path(id): Path<Uuid>,
@@ -344,27 +328,6 @@ async fn ensure_section_in_project(
 
     if !exists {
         return Err(AppError::BadRequest("seção não pertence ao projeto".into()));
-    }
-    Ok(())
-}
-
-async fn ensure_parent_in_project(
-    state: &AppState,
-    parent_id: Uuid,
-    project_id: Uuid,
-) -> AppResult<()> {
-    let exists = sqlx::query_scalar::<_, bool>(
-        "SELECT EXISTS(SELECT 1 FROM tasks WHERE id = $1 AND project_id = $2)",
-    )
-    .bind(parent_id)
-    .bind(project_id)
-    .fetch_one(&state.pool)
-    .await?;
-
-    if !exists {
-        return Err(AppError::BadRequest(
-            "tarefa-mãe não pertence ao projeto".into(),
-        ));
     }
     Ok(())
 }

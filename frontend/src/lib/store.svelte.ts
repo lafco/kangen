@@ -62,17 +62,10 @@ class Store {
       .sort((a, b) => a.position - b.position);
   }
 
-  /** Tarefas de topo (sem tarefa-mãe) numa seção (`null` = Inbox). */
+  /** Tarefas numa seção (`null` = Inbox). */
   tasksInSection(sectionId: string | null): Task[] {
     return this.tasks
-      .filter((t) => t.section_id === sectionId && t.parent_id === null)
-      .sort((a, b) => a.position - b.position);
-  }
-
-  /** Subtarefas diretas de uma tarefa. */
-  subtasksOf(taskId: string): Task[] {
-    return this.tasks
-      .filter((t) => t.parent_id === taskId)
+      .filter((t) => t.section_id === sectionId)
       .sort((a, b) => a.position - b.position);
   }
 
@@ -308,11 +301,7 @@ class Store {
     await this.refresh();
   }
 
-  async createTask(input: {
-    title: string;
-    section_id: string | null;
-    parent_id?: string | null;
-  }): Promise<void> {
+  async createTask(input: { title: string; section_id: string | null }): Promise<void> {
     const pid = this.selectedProjectId;
     if (!pid) return;
     const task = await this.run(() => api.createTask(pid, input));
@@ -333,7 +322,7 @@ class Store {
     });
     if (!done) return;
 
-    this.tasks = this.tasks.filter((t) => t.id !== id && t.parent_id !== id);
+    this.tasks = this.tasks.filter((t) => t.id !== id);
     if (this.editingTaskId === id) this.editingTaskId = null;
   }
 
