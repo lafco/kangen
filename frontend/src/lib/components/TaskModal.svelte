@@ -253,8 +253,8 @@
           </form>
         </section>
 
-        <section>
-          <h3>Histórico</h3>
+        <details class="history">
+          <summary>Histórico ({activities.length})</summary>
           <ul class="activity">
             {#each activities as activity (activity.id)}
               <li>
@@ -266,7 +266,7 @@
               <li class="empty">Sem histórico</li>
             {/each}
           </ul>
-        </section>
+        </details>
       </div>
 
       <footer>
@@ -494,6 +494,21 @@
   .activity time {
     color: var(--muted);
     font-size: 11px;
+  }
+
+  .history summary {
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  .history summary::marker {
+    color: var(--muted);
+  }
+
+  .history .activity {
+    margin-top: 8px;
   }
 
   .activity li {

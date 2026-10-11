@@ -5,6 +5,9 @@
   let { task, mode = 'board' }: { task: Task; mode?: 'board' | 'calendar' } = $props();
 
   let dragOver = $state(false);
+  let showChecklist = $state(false);
+  let popLeft = $state(0);
+  let popTop = $state(0);
 
   const labels = $derived(store.labelsOfTask(task.id));
   const checklist = $derived(store.checklistOfTask(task.id));
@@ -48,6 +51,39 @@
       store.moveTaskBefore(draggedId, task.section_id, task.id);
     }
   }
+
+  /** Abre o balão do checklist posicionado sob o badge, sem abrir a edição. */
+  function toggleChecklist(event: MouseEvent) {
+    event.stopPropagation();
+    if (showChecklist) {
+      showChecklist = false;
+      return;
+    }
+    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    const width = 240;
+    const height = 280;
+    popLeft = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+    popTop = Math.max(8, Math.min(rect.bottom + 6, window.innerHeight - height - 8));
+    showChecklist = true;
+  }
+
+  function closeChecklist() {
+    showChecklist = false;
+  }
+
+  // Fecha com Esc e quando a edição da tarefa é aberta.
+  $effect(() => {
+    if (!showChecklist) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') showChecklist = false;
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  $effect(() => {
+    if (store.editingTaskId === task.id) showChecklist = false;
+  });
 
   function formatDue(date: string | null): string {
     if (!date) return '';
@@ -100,11 +136,44 @@
         <span class="badge repeat">🔁 {recurrenceLabel}</span>
       {/if}
       {#if checklist.length > 0}
-        <span class="badge sub">☑ {doneChecklist}/{checklist.length}</span>
+        <button
+          class="badge sub"
+          title="Ver checklist"
+          onclick={toggleChecklist}
+          ondblclick={(event) => event.stopPropagation()}
+        >
+          ☑ {doneChecklist}/{checklist.length}
+        </button>
       {/if}
     </div>
   {/if}
 </article>
+
+{#if showChecklist}
+  <button class="pop-backdrop" aria-label="Fechar checklist" onclick={closeChecklist}></button>
+  <div
+    class="checklist-pop"
+    style="left: {popLeft}px; top: {popTop}px"
+    role="dialog"
+    aria-label="Checklist"
+  >
+    <span class="pop-head">Checklist</span>
+    <ul>
+      {#each checklist as item (item.id)}
+        <li class:done={item.done}>
+          <button
+            class="check"
+            class:done={item.done}
+            onclick={() => store.updateChecklistItem(item.id, { done: !item.done })}
+          >
+            {item.done ? '✓' : ''}
+          </button>
+          <span>{item.content}</span>
+        </li>
+      {/each}
+    </ul>
+  </div>
+{/if}
 
 <style>
   .card {
@@ -211,5 +280,93 @@
   .badge.repeat {
     color: var(--ok);
     border-color: var(--ok);
+  }
+
+  .badge.sub {
+    cursor: pointer;
+  }
+
+  .pop-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    cursor: default;
+  }
+
+  .pop-backdrop:hover {
+    border: none;
+  }
+
+  .checklist-pop {
+    position: fixed;
+    z-index: 1001;
+    width: 240px;
+    max-height: 280px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--panel);
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+    overflow-y: auto;
+  }
+
+  .pop-head {
+    font-size: 12px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  .checklist-pop ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .checklist-pop li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .checklist-pop li > span {
+    flex: 1;
+    word-break: break-word;
+  }
+
+  .checklist-pop li.done > span {
+    color: var(--muted);
+    text-decoration: line-through;
+  }
+
+  .checklist-pop .check {
+    flex: 0 0 auto;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 5px;
+    background: transparent;
+    border: 1px solid var(--border);
+    font-size: 12px;
+    line-height: 1;
+  }
+
+  .checklist-pop .check.done {
+    background: var(--ok);
+    border-color: var(--ok);
+    color: #05130b;
   }
 </style>
