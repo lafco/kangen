@@ -115,19 +115,33 @@
   }
 
   /**
-   * Enter pula para o próximo campo de digitação (input/select/textarea),
-   * ignorando botões e checkboxes intermediários.
+   * Campos de digitação do modal em ordem de documento (ignora botões e
+   * checkboxes), usados para navegar com Enter / Ctrl+Enter.
    */
-  function focusNextField(current: Element) {
-    if (!modalEl) return;
-    const fields = Array.from(
+  function editableFields(): HTMLElement[] {
+    if (!modalEl) return [];
+    return Array.from(
       modalEl.querySelectorAll<HTMLElement>(
         'input:not([type="checkbox"]):not([type="radio"]), select, textarea',
       ),
     ).filter((el) => !el.hasAttribute('disabled') && el.offsetParent !== null);
-    const next = fields.find(
-      (el) => current.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING,
-    );
+  }
+
+  /** Foca o campo seguinte (`1`) ou o anterior (`-1`) ao campo atual. */
+  function focusAdjacentField(current: Element, direction: 1 | -1) {
+    const fields = editableFields();
+    const next =
+      direction === 1
+        ? fields.find(
+            (el) =>
+              current.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING,
+          )
+        : fields
+            .filter(
+              (el) =>
+                el.compareDocumentPosition(current) & Node.DOCUMENT_POSITION_FOLLOWING,
+            )
+            .pop();
     next?.focus();
   }
 
@@ -139,24 +153,25 @@
     }
     if (event.key !== 'Enter') return;
 
-    // Ctrl/Cmd + Enter também salva.
-    if (event.metaKey || event.ctrlKey) {
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) return;
+    if (!target.matches('input, select, textarea')) return;
+
+    // Ctrl/Cmd + Enter volta para o campo anterior.
+    if (event.ctrlKey || event.metaKey) {
       event.preventDefault();
-      saveAndClose();
+      focusAdjacentField(target, -1);
       return;
     }
 
-    const target = event.target;
-    if (!(target instanceof HTMLElement)) return;
     // Nos formulários inline (checklist, comentário, etiqueta) o Enter continua
     // confirmando o item em vez de avançar.
     if (target.closest('form')) return;
-    if (!target.matches('input, select, textarea')) return;
     // Em <textarea>, Shift+Enter quebra linha em vez de avançar.
     if (target instanceof HTMLTextAreaElement && event.shiftKey) return;
 
     event.preventDefault();
-    focusNextField(target);
+    focusAdjacentField(target, 1);
   }
 
   // Atalhos valem enquanto o modal está aberto.
