@@ -63,11 +63,11 @@ que o **kanb** já tem hoje.
 |---|---|---|
 | Board / Kanban | ✅ | |
 | Lista | ⬜ | ordenar/agrupar |
-| Calendário | ⬜ | por `due_date`; base p/ feed iCal |
+| Calendário | ✅ | mensal por `due_date`; reusa os mesmos cards do board; base p/ feed iCal |
 | Linha do tempo (Timeline) | ⬜ | exige data de início |
 | Gantt | ⬜ | exige início + dependências |
 | Dashboards | ⬜ | |
-| Trocar de visão sem duplicar tarefas | ⬜ | hoje só board |
+| Trocar de visão sem duplicar tarefas | 🟡 | Board + Calendário sobre as mesmas tarefas |
 
 ## Busca, filtros e organização do dia
 

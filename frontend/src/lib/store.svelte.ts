@@ -37,6 +37,8 @@ class Store {
     hideCompleted: boolean;
   }>({ q: '', priority: null, labelId: null, hideCompleted: false });
   selectedProjectId = $state<string | null>(null);
+  /** Visão atual do projeto: board (Kanban) ou calendário. */
+  view = $state<'board' | 'calendar'>('board');
   editingTaskId = $state<string | null>(null);
   loading = $state(false);
   error = $state<string | null>(null);
@@ -109,6 +111,10 @@ class Store {
   async selectProject(id: string): Promise<void> {
     this.selectedProjectId = id;
     await this.refresh();
+  }
+
+  setView(view: 'board' | 'calendar'): void {
+    this.view = view;
   }
 
   async refresh(): Promise<void> {

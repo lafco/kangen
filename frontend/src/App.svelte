@@ -3,6 +3,7 @@
   import { store } from './lib/store.svelte.js';
   import Sidebar from './lib/components/Sidebar.svelte';
   import Board from './lib/components/Board.svelte';
+  import Calendar from './lib/components/Calendar.svelte';
   import TaskModal from './lib/components/TaskModal.svelte';
 
   onMount(() => {
@@ -23,7 +24,27 @@
     {#if store.loading}
       <div class="placeholder">Carregando…</div>
     {:else if store.selectedProject}
-      <Board />
+      <div class="view-switch">
+        <button
+          class="ghost"
+          class:active={store.view === 'board'}
+          onclick={() => store.setView('board')}
+        >
+          Board
+        </button>
+        <button
+          class="ghost"
+          class:active={store.view === 'calendar'}
+          onclick={() => store.setView('calendar')}
+        >
+          Calendário
+        </button>
+      </div>
+      {#if store.view === 'board'}
+        <Board />
+      {:else}
+        <Calendar />
+      {/if}
     {:else}
       <div class="placeholder">Crie um projeto para começar</div>
     {/if}
@@ -62,5 +83,27 @@
     padding: 48px;
     color: var(--muted);
     text-align: center;
+  }
+
+  .view-switch {
+    display: inline-flex;
+    gap: 4px;
+    margin-bottom: 12px;
+    padding: 2px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--panel);
+  }
+
+  .view-switch button {
+    border-color: transparent;
+    border-radius: 999px;
+    padding: 4px 14px;
+  }
+
+  .view-switch button.active {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--text);
   }
 </style>

@@ -87,6 +87,9 @@ flowchart LR
 
 - **Reordenação**: o drag & drop calcula a nova `position` (`positionBetween`)
   e envia via PATCH, movendo de seção quando necessário.
+- **Calendário**: visão client-side que reusa as tarefas já carregadas
+  (`store.tasks`) e posiciona por `due_date` (só tarefas com prazo). Sem endpoints
+  novos; arrastar um card para um dia atualiza a `due_date` via o mesmo PATCH.
 - **Token**: se o backend usar `APP_TOKEN`, defina `VITE_APP_TOKEN` (enviado como
   `Authorization: Bearer`) e, para o WebSocket, ele vai na query (`?token=`).
 

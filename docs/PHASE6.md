@@ -70,6 +70,12 @@ e **decisões em aberto**.
   - Sem RRULE/BYDAY por ora (ex.: "toda segunda e quarta"); pode ser adicionado depois.
   - Sem geração de instâncias/histórico por ocorrência (modelo alternativo, se um dia fizer falta).
 
+- **Calendário** (implementado):
+  - Visão mensal (domingo primeiro) que reusa os **mesmos cards** do board.
+  - Só entram tarefas com `due_date`.
+  - Arrastar um card para um dia define a `due_date`; concluir/editar refletem em
+    todas as visões (mesmo store). Base para o futuro feed iCal.
+
 ## Decisões que preciso de você
 
 1. **Prioridade**: começamos pelo **6a** (recomendado) ou você quer puxar algo do 6b/6c primeiro?

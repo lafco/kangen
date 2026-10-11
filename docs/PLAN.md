@@ -88,9 +88,11 @@ Nada entra sem escolha explícita.
 **Feito:**
 - **Tarefas recorrentes** (modelo "avança ao concluir"):
   `daily` / `weekly` / `monthly` / `yearly`, com intervalo ("a cada N")
+- **Visão Calendário** (por `due_date`): reusa os mesmos cards do board; só
+  aparecem tarefas com vencimento; arrastar um card para um dia muda a `due_date`
 
 **Ainda em aberto:**
-- Visões Lista / Calendário / Timeline (Gantt)
+- Visões Lista / Timeline (Gantt)
 - Campos customizados (select, número, data, moeda)
 - Anexos (imagem/documento) com preview
 - Dependências entre tasks (bloqueia/bloqueado por)

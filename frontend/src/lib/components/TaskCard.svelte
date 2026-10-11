@@ -2,7 +2,7 @@
   import { store } from '../store.svelte.js';
   import type { Task } from '../types';
 
-  let { task }: { task: Task } = $props();
+  let { task, mode = 'board' }: { task: Task; mode?: 'board' | 'calendar' } = $props();
 
   let dragOver = $state(false);
 
@@ -29,12 +29,14 @@
   }
 
   function onDragOver(event: DragEvent) {
+    if (mode === 'calendar') return;
     event.preventDefault();
     event.stopPropagation();
     dragOver = true;
   }
 
   function onDrop(event: DragEvent) {
+    if (mode === 'calendar') return;
     event.preventDefault();
     event.stopPropagation();
     dragOver = false;
