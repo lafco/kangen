@@ -249,6 +249,15 @@
 
 <svelte:window onkeydown={onKeydown} />
 
+<button
+  class="help-fab"
+  title="Atalhos de teclado (?)"
+  aria-label="Atalhos de teclado"
+  onclick={() => (showHelp = true)}
+>
+  ⌨
+</button>
+
 {#if showHelp}
   <div class="overlay">
     <button class="backdrop" aria-label="Fechar ajuda" onclick={() => (showHelp = false)}></button>
@@ -275,6 +284,31 @@
 {/if}
 
 <style>
+  .help-fab {
+    position: fixed;
+    right: 16px;
+    bottom: 16px;
+    z-index: 900;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    font-size: 18px;
+    line-height: 1;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+  }
+
+  .help-fab:hover {
+    color: var(--text);
+    border-color: var(--accent);
+  }
+
   .overlay {
     position: fixed;
     inset: 0;

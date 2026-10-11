@@ -3,6 +3,9 @@
 Fluxos pensados para operar o app **só com o teclado**. As teclas "soltas" só
 funcionam quando o foco **não** está num campo de digitação.
 
+> O botão **⌨** no canto inferior direito (ou a tecla `?`) abre esta lista a
+> qualquer momento.
+
 ## Regras de contexto
 
 - Ignorados quando o foco está em `input`, `textarea`, `select` ou `contenteditable`.
