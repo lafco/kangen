@@ -203,6 +203,16 @@
       </header>
 
       <div class="body">
+        <label>
+          Coluna
+          <select bind:value={sectionId}>
+            <option value={null}>Inbox</option>
+            {#each sections as section (section.id)}
+              <option value={section.id}>{section.name}</option>
+            {/each}
+          </select>
+        </label>
+
         <div class="title-row">
           <label>
             Título
@@ -286,16 +296,6 @@
             <button type="submit" class="primary">Adicionar</button>
           </form>
         </section>
-
-        <label>
-          Seção
-          <select bind:value={sectionId}>
-            <option value={null}>Inbox</option>
-            {#each sections as section (section.id)}
-              <option value={section.id}>{section.name}</option>
-            {/each}
-          </select>
-        </label>
 
         <section>
           <h3>Etiquetas</h3>
