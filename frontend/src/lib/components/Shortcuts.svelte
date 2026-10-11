@@ -1,12 +1,15 @@
 <script lang="ts">
   import { store } from '../store.svelte.js';
+  import CommandPalette from './CommandPalette.svelte';
 
   let showHelp = $state(false);
+  let paletteOpen = $state(false);
 
   const groups: { title: string; items: [string, string][] }[] = [
     {
       title: 'Global',
       items: [
+        ['Ctrl+K', 'Command palette'],
         ['?', 'Ajuda'],
         ['/', 'Buscar'],
         ['b', 'Visão Board'],
@@ -160,6 +163,12 @@
       showHelp = false;
       return;
     }
+    // Command palette: Ctrl/Cmd+K (funciona mesmo digitando).
+    if ((event.metaKey || event.ctrlKey) && (event.key === 'k' || event.key === 'K')) {
+      event.preventDefault();
+      paletteOpen = !paletteOpen;
+      return;
+    }
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     // O modal de edição tem os próprios atalhos.
     if (store.editingTaskId) return;
@@ -248,6 +257,20 @@
 </script>
 
 <svelte:window onkeydown={onKeydown} />
+
+{#if paletteOpen}
+  <CommandPalette
+    onclose={() => (paletteOpen = false)}
+    onhelp={() => {
+      paletteOpen = false;
+      showHelp = true;
+    }}
+    onsearch={() => {
+      paletteOpen = false;
+      focusSearch();
+    }}
+  />
+{/if}
 
 <button
   class="help-fab"

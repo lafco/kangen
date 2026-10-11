@@ -17,6 +17,7 @@ funcionam quando o foco **não** está num campo de digitação.
 
 | Tecla | Ação |
 |---|---|
+| `Ctrl/Cmd+K` | Abre/fecha o **command palette** |
 | `?` | Abre/fecha a ajuda de atalhos |
 | `/` | Foca a busca (troca para o Board se estiver no Calendário) |
 | `b` | Visão **Board** |
