@@ -91,7 +91,7 @@
     <form class="composer" onsubmit={submit}>
       <textarea
         bind:value={title}
-        placeholder="Título da tarefa (Enter cria, Esc fecha)"
+        placeholder="Título da tarefa"
         rows="2"
         use:autofocus
         use:composerKeys={cancel}
@@ -100,6 +100,7 @@
         <button type="submit" class="primary">Adicionar</button>
         <button type="button" class="ghost" onclick={cancel}>Fechar</button>
       </div>
+      <small class="hint">Enter cria · Esc fecha</small>
     </form>
   {:else}
     <button class="ghost add-card" onclick={() => (adding = true)}>+ Adicionar tarefa</button>
@@ -177,5 +178,12 @@
 
   .add-card {
     text-align: left;
+  }
+
+  .composer .hint {
+    display: block;
+    margin-top: 4px;
+    color: var(--muted);
+    font-size: 10px;
   }
 </style>

@@ -16,6 +16,8 @@
   let newLabel = $state('');
   let newLabelColor = $state('#4f8cff');
 
+  let modalEl = $state<HTMLDivElement | null>(null);
+
   const task = $derived(store.editingTask);
   const sections = $derived(
     store.selectedProject ? store.sectionsFor(store.selectedProject.id) : [],
@@ -23,6 +25,19 @@
   const checklist = $derived(task ? store.checklistOfTask(task.id) : []);
   const comments = $derived(store.taskComments);
   const activities = $derived(store.taskActivities);
+
+  /** Se algum campo principal foi alterado em relação à tarefa salva. */
+  const dirty = $derived(
+    task !== null &&
+      (title !== task.title ||
+        notes !== task.notes ||
+        (dueDate === '' ? null : dueDate) !== task.due_date ||
+        priority !== task.priority ||
+        sectionId !== task.section_id ||
+        completed !== task.completed ||
+        (recurrenceFreq === '' ? null : recurrenceFreq) !== task.recurrence_freq ||
+        recurrenceInterval !== task.recurrence_interval),
+  );
 
   // Sincroniza os campos locais só ao abrir outra tarefa. Comparar por `id`
   // evita que um refresh vindo do WebSocket (ex.: ao criar um item de checklist)
@@ -93,24 +108,63 @@
     newLabel = '';
   }
 
+  /** Fecha salvando se algo mudou; senão apenas fecha. */
+  function saveAndClose() {
+    if (dirty) void save();
+    else store.closeTask();
+  }
+
+  /**
+   * Enter pula para o próximo campo de digitação (input/select/textarea),
+   * ignorando botões e checkboxes intermediários.
+   */
+  function focusNextField(current: Element) {
+    if (!modalEl) return;
+    const fields = Array.from(
+      modalEl.querySelectorAll<HTMLElement>(
+        'input:not([type="checkbox"]):not([type="radio"]), select, textarea',
+      ),
+    ).filter((el) => !el.hasAttribute('disabled') && el.offsetParent !== null);
+    const next = fields.find(
+      (el) => current.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    next?.focus();
+  }
+
   function onKeydown(event: KeyboardEvent) {
     if (event.key === 'Escape') {
       event.preventDefault();
-      store.closeTask();
+      saveAndClose();
       return;
     }
-    // Ctrl/Cmd + Enter salva sem tirar as mãos do teclado.
-    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+    if (event.key !== 'Enter') return;
+
+    // Ctrl/Cmd + Enter também salva.
+    if (event.metaKey || event.ctrlKey) {
       event.preventDefault();
-      void save();
+      saveAndClose();
+      return;
     }
+
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) return;
+    // Nos formulários inline (checklist, comentário, etiqueta) o Enter continua
+    // confirmando o item em vez de avançar.
+    if (target.closest('form')) return;
+    if (!target.matches('input, select, textarea')) return;
+    // Em <textarea>, Shift+Enter quebra linha em vez de avançar.
+    if (target instanceof HTMLTextAreaElement && event.shiftKey) return;
+
+    event.preventDefault();
+    focusNextField(target);
   }
 
-  // Atalhos valem enquanto o modal está aberto. Ocultar só quando não há tarefa.
+  // Atalhos valem enquanto o modal está aberto.
   $effect(() => {
-    if (!task) return;
-    window.addEventListener('keydown', onKeydown);
-    return () => window.removeEventListener('keydown', onKeydown);
+    const el = modalEl;
+    if (!el) return;
+    el.addEventListener('keydown', onKeydown);
+    return () => el.removeEventListener('keydown', onKeydown);
   });
 
   function formatTime(iso: string): string {
@@ -128,7 +182,7 @@
   <div class="overlay">
     <button class="backdrop" aria-label="Fechar" onclick={() => store.closeTask()}></button>
 
-    <div class="modal" role="dialog" aria-modal="true" aria-label="Editar tarefa">
+    <div class="modal" role="dialog" aria-modal="true" aria-label="Editar tarefa" bind:this={modalEl}>
       <header>
         <h2>Editar tarefa</h2>
         <button class="ghost" onclick={() => store.closeTask()}>×</button>
@@ -197,13 +251,14 @@
             {#each checklist as item (item.id)}
               <li class:done={item.done}>
                 <button
-                  class="check"
+                  class="check-row"
                   class:done={item.done}
+                  title={item.done ? 'Desmarcar' : 'Marcar como concluído'}
                   onclick={() => store.updateChecklistItem(item.id, { done: !item.done })}
                 >
-                  {item.done ? '✓' : ''}
+                  <span class="check" class:done={item.done}>{item.done ? '✓' : ''}</span>
+                  <span class="check-label">{item.content}</span>
                 </button>
-                <span>{item.content}</span>
                 <button class="ghost danger" onclick={() => store.deleteChecklistItem(item.id)}>
                   ×
                 </button>
@@ -435,11 +490,29 @@
     gap: 8px;
   }
 
-  section li > span {
+  .check-row {
     flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 6px;
+    background: transparent;
+    border-color: transparent;
+    border-radius: 6px;
+    text-align: left;
   }
 
-  section li.done > span {
+  .check-row:hover {
+    background: var(--panel-2);
+    border-color: var(--border);
+  }
+
+  .check-label {
+    flex: 1;
+    word-break: break-word;
+  }
+
+  .check-row.done .check-label {
     color: var(--muted);
     text-decoration: line-through;
   }

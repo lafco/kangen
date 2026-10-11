@@ -129,8 +129,29 @@
 
   /** Abre o composer de nova tarefa no dia, já com o vencimento preenchido. */
   function startAdding(key: string) {
+    if (addingDay === key) return;
     addingDay = key;
     newTitle = '';
+  }
+
+  /** Clicar no dia fora de um card existente abre o composer (evita resetar o texto). */
+  function onDayClick(event: MouseEvent, key: string) {
+    if (isDayChrome(event.target)) return;
+    startAdding(key);
+  }
+
+  /** Mesma ação do clique, via teclado (Enter/Espaço) quando o dia está focado. */
+  function onDayKeydown(event: KeyboardEvent, key: string) {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    if (isDayChrome(event.target)) return;
+    event.preventDefault();
+    startAdding(key);
+  }
+
+  /** Cliques dentro de cards ou elementos flutuantes (composer, popover) não contam. */
+  function isDayChrome(target: EventTarget | null): boolean {
+    const el = target as HTMLElement | null;
+    return !!el?.closest('.card, .day-composer, .checklist-pop, .pop-backdrop');
   }
 
   function cancelAdding() {
@@ -180,6 +201,8 @@
         class:out={!day.inMonth}
         class:today={day.key === todayKey}
         class:dragover={dragOverDay === day.key}
+        onclick={(event) => onDayClick(event, day.key)}
+        onkeydown={(event) => onDayKeydown(event, day.key)}
         ondragover={(event) => onDragOver(event, day.key)}
         ondragleave={(event) => onDragLeave(event, day.key)}
         ondrop={(event) => onDrop(event, day.key)}
@@ -274,6 +297,7 @@
     border: 1px solid var(--border);
     border-radius: 10px;
     background: var(--panel);
+    cursor: pointer;
   }
 
   .day.out {
