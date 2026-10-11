@@ -58,6 +58,7 @@
 
 <article
   class="card"
+  class:compact={mode === 'calendar'}
   class:completed={task.completed}
   class:dragover={dragOver}
   draggable="true"
@@ -89,9 +90,11 @@
     </div>
   {/if}
 
-  {#if task.due_date || task.priority > 0 || task.recurrence_freq || checklist.length > 0}
+  {#if (mode !== 'calendar' && task.due_date) || task.priority > 0 || task.recurrence_freq || checklist.length > 0}
     <div class="meta">
-      {#if task.due_date}<span class="badge due">{formatDue(task.due_date)}</span>{/if}
+      {#if mode !== 'calendar' && task.due_date}
+        <span class="badge due">{formatDue(task.due_date)}</span>
+      {/if}
       {#if task.priority > 0}<span class="badge prio">{priorityLabel}</span>{/if}
       {#if task.recurrence_freq}
         <span class="badge repeat">🔁 {recurrenceLabel}</span>
@@ -117,6 +120,13 @@
 
   .card:active {
     cursor: grabbing;
+  }
+
+  /* No calendário o card fica mais enxuto: a data já é a sua posição no grid. */
+  .card.compact {
+    gap: 6px;
+    padding: 7px 8px;
+    font-size: 13px;
   }
 
   .card.dragover {
