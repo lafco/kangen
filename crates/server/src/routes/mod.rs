@@ -52,6 +52,10 @@ pub fn router(state: AppState) -> Router {
             get(labels::list_task_labels),
         )
         .route(
+            "/projects/{project_id}/checklist-items",
+            get(checklist::list_project_checklist),
+        )
+        .route(
             "/sections/{section_id}",
             patch(sections::update_section).delete(sections::delete_section),
         )

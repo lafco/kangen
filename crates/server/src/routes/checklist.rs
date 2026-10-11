@@ -29,6 +29,28 @@ pub async fn list_checklist(
     Ok(Json(items))
 }
 
+/// Lista todos os itens de checklist das tarefas de um projeto.
+/// Usado pelo front para mostrar o progresso do checklist nos cards.
+pub async fn list_project_checklist(
+    State(state): State<AppState>,
+    Path(project_id): Path<Uuid>,
+) -> AppResult<Json<Vec<ChecklistItem>>> {
+    super::ensure_project(&state.pool, project_id).await?;
+
+    let items = sqlx::query_as::<_, ChecklistItem>(
+        "SELECT ci.id, ci.task_id, ci.content, ci.done, ci.position, ci.created_at, ci.updated_at \
+         FROM checklist_items ci \
+         JOIN tasks t ON t.id = ci.task_id \
+         WHERE t.project_id = $1 \
+         ORDER BY ci.task_id, ci.position, ci.created_at",
+    )
+    .bind(project_id)
+    .fetch_all(&state.pool)
+    .await?;
+
+    Ok(Json(items))
+}
+
 /// Adiciona um item ao checklist (no fim, sem `position`).
 pub async fn create_checklist_item(
     State(state): State<AppState>,

@@ -119,6 +119,8 @@ api -X POST "$BASE/api/v1/tasks/$T3/checklist" -d '{"content":"passo 1"}' >/dev/
 CI="$(api -X POST "$BASE/api/v1/tasks/$T3/checklist" -d '{"content":"passo 2"}' | jq -r .id)"
 api -X PATCH "$BASE/api/v1/checklist/$CI" -d '{"done":true}' | jq -c '{content,done}'
 api "$BASE/api/v1/tasks/$T3/checklist" | jq -c '.[] | {content,done,position}'
+echo "progresso do checklist no projeto (para os cards):"
+api "$BASE/api/v1/projects/$PID/checklist-items" | jq -c '.[] | {task_id,content,done}'
 
 echo "== busca e filtros =="
 api "$BASE/api/v1/projects/$PID/tasks?q=Tarefa" | jq -c '[.[].title]'

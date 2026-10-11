@@ -200,6 +200,7 @@ e unicidade → 409).
 | GET/POST | `/api/v1/tasks/{id}/comments` | lista/cria comentários |
 | PATCH/DELETE | `/api/v1/comments/{id}` | edita/remove comentário |
 | GET/POST | `/api/v1/tasks/{id}/checklist` | lista/cria itens de checklist |
+| GET | `/api/v1/projects/{id}/checklist-items` | itens de checklist do projeto (progresso nos cards) |
 | PATCH/DELETE | `/api/v1/checklist/{id}` | atualiza/remove item |
 | GET | `/api/v1/tasks/{id}/activities` | histórico da tarefa |
 

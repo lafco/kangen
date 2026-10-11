@@ -19,7 +19,7 @@
   const sections = $derived(
     store.selectedProject ? store.sectionsFor(store.selectedProject.id) : [],
   );
-  const checklist = $derived(store.taskChecklist);
+  const checklist = $derived(task ? store.checklistOfTask(task.id) : []);
   const comments = $derived(store.taskComments);
   const activities = $derived(store.taskActivities);
 

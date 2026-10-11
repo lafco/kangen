@@ -27,7 +27,8 @@ class Store {
   labels = $state<Label[]>([]);
   taskLabels = $state<TaskLabel[]>([]);
   taskComments = $state<Comment[]>([]);
-  taskChecklist = $state<ChecklistItem[]>([]);
+  /** Itens de checklist de todas as tarefas do projeto (para os cards). */
+  checklistItems = $state<ChecklistItem[]>([]);
   taskActivities = $state<Activity[]>([]);
   /** Filtros ativos do board (enviados na listagem de tarefas). */
   filters = $state<{
@@ -79,6 +80,13 @@ class Store {
     return this.labels.filter((label) => ids.includes(label.id));
   }
 
+  /** Itens de checklist de uma tarefa (ordem de posição). */
+  checklistOfTask(taskId: string): ChecklistItem[] {
+    return this.checklistItems
+      .filter((i) => i.task_id === taskId)
+      .sort((a, b) => a.position - b.position);
+  }
+
   isLabelAttached(taskId: string, labelId: string): boolean {
     return this.taskLabels.some(
       (tl) => tl.task_id === taskId && tl.label_id === labelId,
@@ -124,6 +132,7 @@ class Store {
       this.tasks = [];
       this.labels = [];
       this.taskLabels = [];
+      this.checklistItems = [];
       return;
     }
     const result = await this.run(() =>
@@ -132,6 +141,7 @@ class Store {
         api.listTasks(pid, this.taskQuery()),
         api.listLabels(pid),
         api.listTaskLabels(pid),
+        api.listProjectChecklist(pid),
       ]),
     );
     if (!result) return;
@@ -139,6 +149,7 @@ class Store {
     this.tasks = result[1];
     this.labels = result[2];
     this.taskLabels = result[3];
+    this.checklistItems = result[4];
   }
 
   /** Monta a query string a partir dos filtros ativos. */
@@ -370,7 +381,6 @@ class Store {
   closeTask(): void {
     this.editingTaskId = null;
     this.taskComments = [];
-    this.taskChecklist = [];
     this.taskActivities = [];
   }
 
@@ -416,16 +426,11 @@ class Store {
 
   async loadTaskDetails(taskId: string): Promise<void> {
     const result = await this.run(() =>
-      Promise.all([
-        api.listComments(taskId),
-        api.listChecklist(taskId),
-        api.listActivities(taskId),
-      ]),
+      Promise.all([api.listComments(taskId), api.listActivities(taskId)]),
     );
     if (!result) return;
     this.taskComments = result[0];
-    this.taskChecklist = result[1];
-    this.taskActivities = result[2];
+    this.taskActivities = result[1];
   }
 
   async createComment(body: string): Promise<void> {
@@ -450,13 +455,13 @@ class Store {
     if (!taskId) return;
     const item = await this.run(() => api.createChecklistItem(taskId, { content }));
     if (!item) return;
-    this.taskChecklist = [...this.taskChecklist, item];
+    this.checklistItems = [...this.checklistItems, item];
   }
 
   async updateChecklistItem(id: string, patch: UpdateChecklistItem): Promise<void> {
     const updated = await this.run(() => api.updateChecklistItem(id, patch));
     if (!updated) return;
-    this.taskChecklist = this.taskChecklist.map((i) => (i.id === updated.id ? updated : i));
+    this.checklistItems = this.checklistItems.map((i) => (i.id === updated.id ? updated : i));
   }
 
   async deleteChecklistItem(id: string): Promise<void> {
@@ -465,7 +470,7 @@ class Store {
       return true;
     });
     if (!done) return;
-    this.taskChecklist = this.taskChecklist.filter((i) => i.id !== id);
+    this.checklistItems = this.checklistItems.filter((i) => i.id !== id);
   }
 }
 

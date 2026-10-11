@@ -7,6 +7,8 @@
   let dragOver = $state(false);
 
   const labels = $derived(store.labelsOfTask(task.id));
+  const checklist = $derived(store.checklistOfTask(task.id));
+  const doneChecklist = $derived(checklist.filter((i) => i.done).length);
 
   const priorityLabels = ['', 'Baixa', 'Média', 'Alta'];
   const priorityLabel = $derived(priorityLabels[task.priority] ?? '');
@@ -87,12 +89,15 @@
     </div>
   {/if}
 
-  {#if task.due_date || task.priority > 0 || task.recurrence_freq}
+  {#if task.due_date || task.priority > 0 || task.recurrence_freq || checklist.length > 0}
     <div class="meta">
       {#if task.due_date}<span class="badge due">{formatDue(task.due_date)}</span>{/if}
       {#if task.priority > 0}<span class="badge prio">{priorityLabel}</span>{/if}
       {#if task.recurrence_freq}
         <span class="badge repeat">🔁 {recurrenceLabel}</span>
+      {/if}
+      {#if checklist.length > 0}
+        <span class="badge sub">☑ {doneChecklist}/{checklist.length}</span>
       {/if}
     </div>
   {/if}
@@ -186,6 +191,11 @@
   .badge.due {
     color: var(--warn);
     border-color: var(--warn);
+  }
+
+  .badge.sub {
+    color: var(--accent);
+    border-color: var(--accent);
   }
 
   .badge.repeat {
