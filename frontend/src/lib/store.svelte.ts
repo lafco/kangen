@@ -318,7 +318,11 @@ class Store {
     await this.refresh();
   }
 
-  async createTask(input: { title: string; section_id: string | null }): Promise<void> {
+  async createTask(input: {
+    title: string;
+    section_id: string | null;
+    due_date?: string | null;
+  }): Promise<void> {
     const pid = this.selectedProjectId;
     if (!pid) return;
     const task = await this.run(() => api.createTask(pid, input));

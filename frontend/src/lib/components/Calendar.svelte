@@ -1,5 +1,6 @@
 <script lang="ts">
   import { store } from '../store.svelte.js';
+  import { autofocus, composerKeys } from '../actions';
   import TaskCard from './TaskCard.svelte';
   import type { Task } from '../types';
 
@@ -39,6 +40,9 @@
   let year = $state(now.getFullYear());
   let month = $state(now.getMonth()); // 0-11
   let dragOverDay = $state<string | null>(null);
+  /** Dia (YYYY-MM-DD) cujo composer de nova tarefa está aberto. */
+  let addingDay = $state<string | null>(null);
+  let newTitle = $state('');
 
   const todayKey = dateKey(now.getFullYear(), now.getMonth(), now.getDate());
   const monthLabel = $derived(`${MONTHS[month]} de ${year}`);
@@ -122,6 +126,29 @@
       store.updateTask(taskId, { due_date: key });
     }
   }
+
+  /** Abre o composer de nova tarefa no dia, já com o vencimento preenchido. */
+  function startAdding(key: string) {
+    addingDay = key;
+    newTitle = '';
+  }
+
+  function cancelAdding() {
+    addingDay = null;
+    newTitle = '';
+  }
+
+  async function submitNew(event: SubmitEvent, key: string) {
+    event.preventDefault();
+    const value = newTitle.trim();
+    if (!value) return;
+    // Cria na Inbox, com o próprio dia como vencimento.
+    await store.createTask({ title: value, section_id: null, due_date: key });
+    newTitle = '';
+    // Mantém aberto para adicionar várias em sequência.
+  }
+
+
 </script>
 
 <div class="calendar">
@@ -157,7 +184,32 @@
         ondragleave={(event) => onDragLeave(event, day.key)}
         ondrop={(event) => onDrop(event, day.key)}
       >
-        <span class="day-number">{day.day}</span>
+        <div class="day-header">
+          <button
+            class="add-day"
+            title="Adicionar tarefa neste dia"
+            aria-label="Adicionar tarefa neste dia"
+            onclick={() => startAdding(day.key)}
+          >
+            +
+          </button>
+          <span class="day-number">{day.day}</span>
+        </div>
+        {#if addingDay === day.key}
+          <form class="day-composer" onsubmit={(event) => submitNew(event, day.key)}>
+            <input
+              bind:value={newTitle}
+              placeholder="Nova tarefa"
+              aria-label="Título da nova tarefa"
+              use:autofocus
+              use:composerKeys={cancelAdding}
+            />
+            <div class="composer-row">
+              <button type="submit" class="primary" title="Adicionar">Adicionar</button>
+              <button type="button" class="ghost" title="Cancelar" onclick={cancelAdding}>×</button>
+            </div>
+          </form>
+        {/if}
         <div class="day-cards">
           {#each tasksByDay.get(day.key) ?? [] as task (task.id)}
             <TaskCard {task} mode="calendar" />
@@ -237,9 +289,58 @@
     background: var(--accent-soft);
   }
 
-  .day-number {
-    align-self: flex-end;
+  .day-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .add-day {
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 6px;
+    background: transparent;
+    border-color: transparent;
     color: var(--muted);
+    font-size: 15px;
+    line-height: 1;
+    opacity: 0.5;
+    transition: opacity 0.12s;
+  }
+
+  .day:hover .add-day,
+  .add-day:focus-visible {
+    opacity: 1;
+  }
+
+  .day-number {
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  .day-composer {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .day-composer input {
+    padding: 4px 6px;
+    font-size: 13px;
+  }
+
+  .composer-row {
+    display: flex;
+    gap: 4px;
+  }
+
+  .composer-row button {
+    padding: 2px 8px;
     font-size: 12px;
   }
 
