@@ -148,6 +148,7 @@
   }
 
   function onKeydown(event: KeyboardEvent) {
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
     if (event.key === 'Escape') {
       event.preventDefault();
       if (inputFor) {
@@ -172,6 +173,8 @@
   }
 </script>
 
+<svelte:window onkeydown={onKeydown} />
+
 <div class="overlay">
   <button class="backdrop" aria-label="Fechar" onclick={onclose}></button>
 
@@ -186,7 +189,6 @@
         class="search"
         bind:value={q}
         oninput={() => (active = 0)}
-        onkeydown={onKeydown}
         placeholder="Digite um comando, projeto ou tarefa…  ( > só comandos )"
         aria-label="Command palette"
         use:autofocus

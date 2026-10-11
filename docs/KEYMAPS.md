@@ -11,7 +11,7 @@ funcionam quando o foco **não** está num campo de digitação.
 - Ignorados quando o foco está em `input`, `textarea`, `select` ou `contenteditable`.
 - Ignorados com `Ctrl`/`Cmd`/`Alt` pressionados.
 - Desativados enquanto o **modal de edição** está aberto (ele tem atalhos próprios).
-- `Esc` fecha a sobreposição atual (ajuda → popover → modal).
+- `Esc` fecha a sobreposição atual (command palette → ajuda → popover → modal).
 
 ## Global
 

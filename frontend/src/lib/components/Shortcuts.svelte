@@ -169,6 +169,7 @@
       paletteOpen = !paletteOpen;
       return;
     }
+    if (paletteOpen) return;
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     // O modal de edição tem os próprios atalhos.
     if (store.editingTaskId) return;
