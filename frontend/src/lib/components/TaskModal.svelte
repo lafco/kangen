@@ -23,10 +23,18 @@
   const comments = $derived(store.taskComments);
   const activities = $derived(store.taskActivities);
 
-  // Sincroniza os campos locais quando a tarefa editada muda.
+  // Sincroniza os campos locais só ao abrir outra tarefa. Comparar por `id`
+  // evita que um refresh vindo do WebSocket (ex.: ao criar um item de checklist)
+  // sobrescreva edições ainda não salvas no modal.
+  let syncedTaskId: string | null = null;
   $effect(() => {
     const current = task;
-    if (!current) return;
+    if (!current) {
+      syncedTaskId = null;
+      return;
+    }
+    if (current.id === syncedTaskId) return;
+    syncedTaskId = current.id;
     title = current.title;
     notes = current.notes;
     dueDate = current.due_date ?? '';
