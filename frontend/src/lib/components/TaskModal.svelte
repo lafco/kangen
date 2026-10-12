@@ -1,10 +1,16 @@
 <script lang="ts">
   import { store } from '../store.svelte.js';
   import { autofocus } from '../actions';
+  import Icon from './Icon.svelte';
+
+  /** Ano padrão do vencimento: usado quando o ano não é informado. */
+  const currentYear = new Date().getFullYear();
 
   let title = $state('');
   let notes = $state('');
-  let dueDate = $state('');
+  let dueDay = $state('');
+  let dueMonth = $state('');
+  let dueYear = $state(String(currentYear));
   let priority = $state(0);
   let sectionId = $state<string | null>(null);
   let completed = $state(false);
@@ -17,9 +23,9 @@
   let newLabelColor = $state('#4f8cff');
 
   let modalEl = $state<HTMLDivElement | null>(null);
-
-  /** Ano padrão do vencimento: quando o ano é omitido, usa o ano atual. */
-  const currentYear = new Date().getFullYear();
+  let monthEl = $state<HTMLInputElement | null>(null);
+  let yearEl = $state<HTMLInputElement | null>(null);
+  let datePickerEl = $state<HTMLInputElement | null>(null);
 
   const task = $derived(store.editingTask);
   const sections = $derived(
@@ -28,8 +34,8 @@
   const checklist = $derived(task ? store.checklistOfTask(task.id) : []);
   const comments = $derived(store.taskComments);
 
-  /** Vencimento efetivo em ISO (`yyyy-mm-dd`); `null` se o campo está vazio. */
-  const dueDateIso = $derived(dueDate === '' ? null : brToIso(dueDate));
+  /** Vencimento efetivo em ISO (`yyyy-mm-dd`); `null` se o dia/mês estão vazios. */
+  const dueDateIso = $derived(buildIso());
 
   /** Se algum campo principal foi alterado em relação à tarefa salva. */
   const dirty = $derived(
@@ -58,7 +64,17 @@
     syncedTaskId = current.id;
     title = current.title;
     notes = current.notes;
-    dueDate = isoToBr(current.due_date);
+    const due = current.due_date;
+    if (due) {
+      const [year, month, day] = due.split('-');
+      dueDay = day ?? '';
+      dueMonth = month ?? '';
+      dueYear = year ?? String(currentYear);
+    } else {
+      dueDay = '';
+      dueMonth = '';
+      dueYear = String(currentYear);
+    }
     priority = current.priority;
     sectionId = current.section_id;
     completed = current.completed;
@@ -73,7 +89,7 @@
     await store.updateTask(task.id, {
       title,
       notes,
-      due_date: dueDate === '' ? null : (dueDateIso ?? task.due_date),
+      due_date: dueDay === '' && dueMonth === '' ? null : (dueDateIso ?? task.due_date),
       priority,
       section_id: sectionId,
       completed,
@@ -129,7 +145,7 @@
       modalEl.querySelectorAll<HTMLElement>(
         'input:not([type="checkbox"]):not([type="radio"]), select, textarea',
       ),
-    ).filter((el) => !el.hasAttribute('disabled') && el.offsetParent !== null);
+    ).filter((el) => !el.hasAttribute('disabled') && el.tabIndex >= 0 && el.offsetParent !== null);
   }
 
   /** Foca o campo seguinte (`1`) ou o anterior (`-1`) ao campo atual. */
@@ -187,24 +203,12 @@
     return () => el.removeEventListener('keydown', onKeydown);
   });
 
-  /** Converte a data ISO do backend (`yyyy-mm-dd`) para exibição (`dd/mm/yyyy`). */
-  function isoToBr(iso: string | null): string {
-    if (!iso) return '';
-    const [year, month, day] = iso.split('-');
-    if (!year || !month || !day) return '';
-    return `${day}/${month}/${year}`;
-  }
-
-  /**
-   * Converte a data digitada (`dd/mm` ou `dd/mm/yyyy`) para ISO. Quando o ano
-   * é omitido, assume o ano atual. Retorna `null` se a data for inválida.
-   */
-  function brToIso(br: string): string | null {
-    const match = br.match(/^(\d{2})\/(\d{2})(?:\/(\d{4}))?$/);
-    if (!match) return null;
-    const day = Number(match[1]);
-    const month = Number(match[2]);
-    const year = match[3] ? Number(match[3]) : currentYear;
+  /** Monta a data ISO (`yyyy-mm-dd`) a partir dos campos; `null` se inválida. */
+  function buildIso(): string | null {
+    if (dueDay === '' || dueMonth === '' || dueYear.length !== 4) return null;
+    const day = Number(dueDay);
+    const month = Number(dueMonth);
+    const year = Number(dueYear);
     const date = new Date(year, month - 1, day);
     if (
       date.getFullYear() !== year ||
@@ -217,29 +221,65 @@
     return `${year}-${pad(month)}-${pad(day)}`;
   }
 
-  /** Aplica a máscara `dd/mm/yyyy` enquanto o usuário digita. */
-  function maskDueDate(raw: string): string {
-    const digits = raw.replace(/\D/g, '').slice(0, 8);
-    const day = digits.slice(0, 2);
-    const month = digits.slice(2, 4);
-    const year = digits.slice(4, 8);
-    let out = day;
-    if (month) out += `/${month}`;
-    if (year) out += `/${year}`;
-    return out;
+  /** Mantém apenas dígitos, limitando ao número de caracteres do campo. */
+  function onlyDigits(value: string, max: number): string {
+    return value.replace(/\D/g, '').slice(0, max);
   }
 
-  function onDueInput(event: Event) {
+  function onDayInput(event: Event) {
     const input = event.currentTarget as HTMLInputElement;
-    const masked = maskDueDate(input.value);
-    dueDate = masked;
-    input.value = masked;
+    const value = onlyDigits(input.value, 2);
+    dueDay = value;
+    input.value = value;
+    // Avança para o mês ao completar 2 dígitos (ou ao digitar 4-9).
+    if (value.length === 2 || Number(value[0]) > 3) monthEl?.focus();
   }
 
-  /** Ao sair do campo, completa o ano com o atual se ele foi omitido. */
-  function completeDueYear() {
-    const match = dueDate.match(/^(\d{2})\/(\d{2})$/);
-    if (match) dueDate = `${match[1]}/${match[2]}/${currentYear}`;
+  function onMonthInput(event: Event) {
+    const input = event.currentTarget as HTMLInputElement;
+    const value = onlyDigits(input.value, 2);
+    dueMonth = value;
+    input.value = value;
+    // Avança para o ano ao completar 2 dígitos (ou ao digitar 2-9).
+    if (value.length === 2 || Number(value[0]) > 1) yearEl?.focus();
+  }
+
+  function onYearInput(event: Event) {
+    const input = event.currentTarget as HTMLInputElement;
+    const value = onlyDigits(input.value, 4);
+    dueYear = value;
+    input.value = value;
+  }
+
+  /** Abre o seletor de calendário nativo. */
+  function openCalendar() {
+    const el = datePickerEl;
+    if (!el) return;
+    if (typeof el.showPicker === 'function') {
+      try {
+        el.showPicker();
+        return;
+      } catch {
+        // Alguns navegadores exigem que o gatilho seja um clique direto.
+      }
+    }
+    el.focus();
+    el.click();
+  }
+
+  /** Ao escolher no calendário nativo, distribui a data nos três campos. */
+  function onPickDate(event: Event) {
+    const input = event.currentTarget as HTMLInputElement;
+    if (!input.value) {
+      dueDay = '';
+      dueMonth = '';
+      dueYear = String(currentYear);
+      return;
+    }
+    const [year, month, day] = input.value.split('-');
+    dueDay = day ?? '';
+    dueMonth = month ?? '';
+    dueYear = year ?? String(currentYear);
   }
 
   function formatTime(iso: string): string {
@@ -287,15 +327,60 @@
 
         <label>
           Vencimento
-          <input
-            type="text"
-            inputmode="numeric"
-            maxlength="10"
-            placeholder={`dd/mm/${currentYear}`}
-            value={dueDate}
-            oninput={onDueInput}
-            onblur={completeDueYear}
-          />
+          <div class="due-row">
+            <input
+              class="due-part"
+              type="text"
+              inputmode="numeric"
+              maxlength="2"
+              placeholder="dd"
+              aria-label="Dia"
+              value={dueDay}
+              oninput={onDayInput}
+            />
+            <span class="sep">/</span>
+            <input
+              class="due-part"
+              type="text"
+              inputmode="numeric"
+              maxlength="2"
+              placeholder="mm"
+              aria-label="Mês"
+              bind:this={monthEl}
+              value={dueMonth}
+              oninput={onMonthInput}
+            />
+            <span class="sep">/</span>
+            <input
+              class="due-part year"
+              type="text"
+              inputmode="numeric"
+              maxlength="4"
+              placeholder="aaaa"
+              aria-label="Ano"
+              bind:this={yearEl}
+              value={dueYear}
+              oninput={onYearInput}
+            />
+            <button
+              type="button"
+              class="calendar-btn"
+              title="Escolher no calendário"
+              aria-label="Escolher no calendário"
+              onclick={openCalendar}
+            >
+              <Icon name="calendar" size="1.05em" />
+            </button>
+            <input
+              class="calendar-input"
+              type="date"
+              tabindex="-1"
+              aria-hidden="true"
+              bind:this={datePickerEl}
+              value={dueDateIso ?? ''}
+              onchange={onPickDate}
+            />
+          </div>
         </label>
 
         <label>
@@ -536,6 +621,51 @@
   .hint {
     margin-top: 2px;
     color: var(--muted);
+  }
+
+  .due-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    position: relative;
+  }
+
+  .due-part {
+    width: 46px;
+    text-align: center;
+  }
+
+  .due-part.year {
+    width: 64px;
+  }
+
+  .sep {
+    color: var(--muted);
+  }
+
+  .calendar-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 6px 8px;
+    color: var(--muted);
+  }
+
+  .calendar-btn:hover {
+    color: var(--text);
+  }
+
+  /* Input nativo mantido renderizado (para `showPicker()`), mas invisível. */
+  .calendar-input {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    border: none;
+    opacity: 0;
+    pointer-events: none;
   }
 
   section h3 {

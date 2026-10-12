@@ -14,6 +14,7 @@
         ['/', 'Buscar'],
         ['b', 'Visão Board'],
         ['c', 'Visão Agenda'],
+        ['f', 'Abrir as Notas'],
         ['n', 'Nova tarefa'],
         ['J / K', 'Projeto seguinte / anterior'],
       ],
@@ -231,6 +232,10 @@
       case 'c':
         event.preventDefault();
         store.openGlobalCalendar();
+        break;
+      case 'f':
+        event.preventDefault();
+        store.openJournal();
         break;
       case 'n':
         event.preventDefault();

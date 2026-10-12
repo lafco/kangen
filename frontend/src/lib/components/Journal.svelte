@@ -21,6 +21,8 @@
 
   const textareas = new Map<string, HTMLTextAreaElement>();
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
+  /** Dia em que o editor já foi focado (evita refocar a cada render). */
+  let focusedDate: string | null = null;
 
   const date = $derived(store.journalDate);
   const entries = $derived(store.journalEntries);
@@ -52,6 +54,11 @@
 
   function registerTextarea(node: HTMLTextAreaElement, id: string) {
     textareas.set(id, node);
+    // Foca o primeiro editor do dia (ao entrar pela aba ou pelo atalho `f`).
+    if (focusedDate !== store.journalDate && store.journalEntries[0]?.id === id) {
+      focusedDate = store.journalDate;
+      node.focus();
+    }
     return {
       destroy() {
         textareas.delete(id);
