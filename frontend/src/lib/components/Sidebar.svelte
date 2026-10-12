@@ -21,7 +21,17 @@
 </script>
 
 <aside class="sidebar">
-  <div class="brand">kanb</div>
+  <div class="brand-row">
+    <span class="brand">kanb</span>
+    <button
+      class="ghost gear"
+      title="Configurações"
+      aria-label="Configurações"
+      onclick={() => (store.settingsOpen = true)}
+    >
+      ⚙
+    </button>
+  </div>
 
   <nav>
     <button
@@ -29,22 +39,35 @@
       class:active={store.showGlobalCalendar}
       onclick={() => store.openGlobalCalendar()}
     >
-      🗓 Calendário
+      🗓 Agenda
     </button>
 
     <div class="sep"></div>
 
     {#each store.projects as project (project.id)}
-      <button
-        class="item"
+      <div
+        class="project-row"
         class:active={!store.showGlobalCalendar && project.id === store.selectedProjectId}
-        onclick={() => {
-          store.showGlobalCalendar = false;
-          store.selectProject(project.id);
-        }}
       >
-        {project.name}
-      </button>
+        <input
+          type="color"
+          class="swatch"
+          value={project.color}
+          title="Cor do projeto"
+          aria-label="Cor do projeto {project.name}"
+          onchange={(event) =>
+            store.updateProject(project.id, { color: event.currentTarget.value })}
+        />
+        <button
+          class="item"
+          onclick={() => {
+            store.showGlobalCalendar = false;
+            store.selectProject(project.id);
+          }}
+        >
+          {project.name}
+        </button>
+      </div>
     {:else}
       <p class="empty">Nenhum projeto</p>
     {/each}
@@ -84,11 +107,23 @@
     overflow-y: auto;
   }
 
+  .brand-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
   .brand {
     font-size: 18px;
     font-weight: 700;
     letter-spacing: 0.5px;
     padding: 0 4px;
+  }
+
+  .gear {
+    padding: 4px 8px;
+    font-size: 15px;
+    line-height: 1;
   }
 
   nav {
@@ -108,6 +143,58 @@
   .item.active {
     background: var(--panel-2);
     border-color: var(--border);
+  }
+
+  .project-row {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+  }
+
+  .project-row.active {
+    background: var(--panel-2);
+    border-color: var(--border);
+  }
+
+  .project-row .item {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Pequeno quadrado de cor que abre o seletor nativo ao clicar. */
+  .swatch {
+    flex: 0 0 auto;
+    width: 16px;
+    height: 16px;
+    min-width: 16px;
+    padding: 0;
+    margin-left: 6px;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    background: transparent;
+    cursor: pointer;
+    -webkit-appearance: none;
+    appearance: none;
+    overflow: hidden;
+  }
+
+  .swatch::-webkit-color-swatch-wrapper {
+    padding: 0;
+  }
+
+  .swatch::-webkit-color-swatch {
+    border: none;
+    border-radius: 3px;
+  }
+
+  .swatch::-moz-color-swatch {
+    border: none;
+    border-radius: 3px;
   }
 
   .sep {

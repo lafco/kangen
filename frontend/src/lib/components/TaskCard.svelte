@@ -2,10 +2,11 @@
   import { store } from '../store.svelte.js';
   import type { Task } from '../types';
 
-  let { task, mode = 'board', global = false }: {
+  let { task, mode = 'board', global = false, showProject = false }: {
     task: Task;
     mode?: 'board' | 'calendar';
     global?: boolean;
+    showProject?: boolean;
   } = $props();
 
   let dragOver = $state(false);
@@ -19,12 +20,8 @@
   const labels = $derived(store.labelsOfTask(task.id));
   const project = $derived(store.projects.find((p) => p.id === task.project_id) ?? null);
 
-  /** Cor estável derivada do id do projeto (projetos não têm cor própria). */
-  function projectColor(id: string): string {
-    let hash = 0;
-    for (let i = 0; i < id.length; i++) hash = (hash * 31 + id.charCodeAt(i)) | 0;
-    return `hsl(${Math.abs(hash) % 360} 60% 60%)`;
-  }
+  /** Cor do projeto (definida pelo usuário), usada para diferenciar os cards. */
+  const projectColor = $derived(project?.color ?? 'var(--accent)');
   const checklist = $derived(store.checklistOfTask(task.id));
   const doneChecklist = $derived(checklist.filter((i) => i.done).length);
 
@@ -147,6 +144,8 @@
   class:completed={task.completed}
   class:dragover={dragOver}
   class:selected={store.selectedTaskId === task.id}
+  class:project-colored={global}
+  style="--card-color: {projectColor}"
   data-task-id={task.id}
   bind:this={cardEl}
   draggable="true"
@@ -170,8 +169,8 @@
     <span class="title">{task.title}</span>
   </div>
 
-  {#if global && project}
-    <span class="project" style="--c: {projectColor(project.id)}">{project.name}</span>
+  {#if showProject && project}
+    <span class="project" style="--c: {projectColor}">{project.name}</span>
   {/if}
 
   {#if labels.length > 0}
@@ -245,8 +244,9 @@
   .card {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    padding: 10px;
+    gap: var(--board-card-gap, 8px);
+    padding: var(--board-card-pad, 10px);
+    font-size: var(--board-card-font, 14px);
     border: 1px solid var(--border);
     border-radius: 8px;
     background: var(--panel-2);
@@ -259,13 +259,50 @@
 
   /* No calendário o card fica mais enxuto: a data já é a sua posição no grid. */
   .card.compact {
+    gap: var(--agenda-card-gap, 2px);
+    padding: var(--agenda-card-pad, 3px 6px);
+    font-size: var(--agenda-card-font, 12px);
+    border-radius: 6px;
+  }
+
+  .card.compact .top {
     gap: 6px;
-    padding: 7px 8px;
-    font-size: 13px;
+  }
+
+  .card.compact .check {
+    width: 14px;
+    height: 14px;
+    font-size: 10px;
+    border-radius: 4px;
+  }
+
+  .card.compact .meta {
+    gap: 4px;
+  }
+
+  .card.compact .labels {
+    gap: 3px;
+  }
+
+  .card.compact .badge,
+  .card.compact .label {
+    font-size: 10px;
+    padding: 0 5px;
+  }
+
+  .card.compact .project {
+    font-size: 10px;
+    padding-left: 5px;
   }
 
   .card.dragover {
     border-color: var(--accent);
+  }
+
+  /* Na Agenda (calendário global) o card recebe a cor do projeto para
+     diferenciar visualmente a qual projeto cada tarefa pertence. */
+  .card.project-colored {
+    background: color-mix(in srgb, var(--card-color) 16%, var(--panel-2));
   }
 
   .card.selected {
@@ -310,8 +347,11 @@
     align-items: center;
     justify-content: center;
     border-radius: 5px;
-    background: transparent;
-    border: 1px solid var(--border);
+    /* Fundo opaco e borda clara, independentes da cor do projeto: o checkbox
+       fica sempre visível (não some sobre o fundo colorido do card). */
+    background: var(--panel);
+    border: 1px solid var(--muted);
+    color: var(--muted);
     font-size: 12px;
     line-height: 1;
   }
@@ -339,34 +379,6 @@
     padding: 0 6px;
     border: 1px solid;
     border-radius: 999px;
-  }
-
-  .badge {
-    font-size: 11px;
-    padding: 1px 7px;
-    border-radius: 999px;
-    background: var(--panel);
-    border: 1px solid var(--border);
-    color: var(--muted);
-  }
-
-  .badge.due {
-    color: var(--warn);
-    border-color: var(--warn);
-  }
-
-  .badge.sub {
-    color: var(--accent);
-    border-color: var(--accent);
-  }
-
-  .badge.repeat {
-    color: var(--ok);
-    border-color: var(--ok);
-  }
-
-  .badge.sub {
-    cursor: pointer;
   }
 
   .pop-backdrop {
@@ -471,8 +483,9 @@
     align-items: center;
     justify-content: center;
     border-radius: 5px;
-    background: transparent;
-    border: 1px solid var(--border);
+    background: var(--panel);
+    border: 1px solid var(--muted);
+    color: var(--muted);
     font-size: 12px;
     line-height: 1;
   }

@@ -101,15 +101,33 @@ npm run build      # gera frontend/dist
 npm run check      # svelte-check (tipos)
 ```
 
+> **Importante:** o `cargo build`/`cargo run` recompila o backend e aplica as
+> migrações, mas **não** recompila o SPA — o servidor só entrega o que estiver em
+> `frontend/dist`. Depois de mexer em `frontend/src`, rode `npm run build`
+> (ou o script único abaixo) e faça um *hard refresh* no navegador.
+
 Se o backend estiver com `APP_TOKEN`, exporte `VITE_APP_TOKEN` antes de subir o dev
 server para que o token seja enviado nas requisições (e no WebSocket, via query).
 
-### Servir o SPA pelo backend (produção)
+### Build único (SPA + servidor)
 
-Depois de `npm run build`, um único processo serve o app inteiro:
+Para compilar frontend e backend de uma vez:
 
 ```sh
-cargo run -p kanb-server   # http://127.0.0.1:8787 abre o board
+scripts/build.sh            # desenvolvimento (target/debug)
+scripts/build.sh --release  # produção (target/release)
+```
+
+O script roda `npm run build` em `frontend/` e `cargo build -p kanb-server`,
+repassando `VITE_APP_TOKEN`/`VITE_API_BASE` (do ambiente ou do `.env`).
+
+### Servir o SPA pelo backend (produção)
+
+Depois de compilar o SPA (`scripts/build.sh`), um único processo serve o app inteiro:
+
+```sh
+scripts/build.sh --release
+cargo run --release -p kanb-server   # http://127.0.0.1:8787 abre o board
 ```
 
 O servidor entrega `frontend/dist/assets/*` e cai para `index.html` nas demais rotas.
@@ -139,7 +157,7 @@ crates/
   server/     # servidor axum + sqlx + migrações
 frontend/     # SPA Svelte 5 (Vite)
   src-tauri/  # app desktop Tauri
-scripts/      # smoke, ws-check, ícones, backup, manutenção
+scripts/      # build, smoke, ws-check, ícones, backup, manutenção
 deploy/       # unidades systemd (usuário)
 shell.nix     # ambiente de build do Tauri (NixOS)
 docs/         # plano e arquitetura
@@ -150,8 +168,8 @@ docs/         # plano e arquitetura
 Mantenha o bind em `127.0.0.1` e exponha via Tailscale (nada aberto na internet):
 
 ```sh
-npm --prefix frontend run build     # compila o SPA que o servidor vai servir
-cargo run -p kanb-server            # escuta em 127.0.0.1:8787
+scripts/build.sh                    # compila o SPA + backend
+cargo run --release -p kanb-server  # escuta em 127.0.0.1:8787
 tailscale serve --bg https / http://127.0.0.1:8787
 ```
 
@@ -169,8 +187,7 @@ Há unidades de **usuário** em `deploy/` para manter o servidor rodando e agend
 backup/manutenção:
 
 ```sh
-cargo build --release -p kanb-server
-npm --prefix frontend run build
+scripts/build.sh --release
 mkdir -p ~/.config/systemd/user
 cp deploy/*.service deploy/*.timer ~/.config/systemd/user/
 systemctl --user daemon-reload

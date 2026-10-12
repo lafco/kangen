@@ -28,7 +28,7 @@
   function staticCommands(): Command[] {
     const cmds: Command[] = [
       { id: 'view-board', label: 'Ir para o Board', hint: 'b', kind: 'command', run: () => { store.showGlobalCalendar = false; store.setView('board'); } },
-      { id: 'view-calendar', label: 'Ir para o Calendário global', hint: 'c', kind: 'command', run: () => store.openGlobalCalendar() },
+      { id: 'view-calendar', label: 'Ir para a Agenda', hint: 'c', kind: 'command', run: () => store.openGlobalCalendar() },
       { id: 'help', label: 'Mostrar atalhos de teclado', hint: '?', kind: 'command', run: () => onhelp() },
       { id: 'search', label: 'Buscar tarefas', hint: '/', kind: 'command', run: () => onsearch() },
       {

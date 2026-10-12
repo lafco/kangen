@@ -4,6 +4,8 @@ export interface Project {
   id: string;
   name: string;
   description: string;
+  /** Cor em formato CSS (ex.: `#4f8cff`), usada na Agenda e no sidebar. */
+  color: string;
   position: number;
   archived: boolean;
   created_at: string;
@@ -38,12 +40,14 @@ export interface Task {
 export interface CreateProject {
   name: string;
   description?: string;
+  color?: string;
   position?: number;
 }
 
 export interface UpdateProject {
   name?: string;
   description?: string;
+  color?: string;
   archived?: boolean;
   position?: number;
 }

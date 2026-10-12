@@ -10,6 +10,7 @@ import type {
   Task,
   TaskLabel,
   UpdateChecklistItem,
+  UpdateProject,
   UpdateTask,
 } from './types';
 
@@ -19,11 +20,13 @@ import type {
  * Guarda projetos, seções e tarefas do projeto selecionado e expõe as
  * operações que falam com a API, mantendo o estado local sincronizado.
  */
+const PREFS_KEY = 'kanb.preferences';
+
 class Store {
   projects = $state<Project[]>([]);
   sections = $state<Section[]>([]);
   tasks = $state<Task[]>([]);
-  /** Tarefas de todos os projetos (calendário global). */
+  /** Tarefas de todos os projetos (Agenda). */
   calendarTasks = $state<Task[]>([]);
   labels = $state<Label[]>([]);
   taskLabels = $state<TaskLabel[]>([]);
@@ -38,10 +41,21 @@ class Store {
     hideCompleted: boolean;
   }>({ q: '', priority: null, labelId: null, hideCompleted: false });
   selectedProjectId = $state<string | null>(null);
-  /** Se a aba do calendário global está ativa (acima dos projetos). */
+  /** Se a aba da Agenda (calendário global) está ativa (acima dos projetos). */
   showGlobalCalendar = $state(false);
   /** Visão atual do projeto: board (Kanban) ou calendário. */
   view = $state<'board' | 'calendar'>('board');
+
+  // --- Preferências de exibição (painel de Configurações) ---
+  settingsOpen = $state(false);
+  fontFamily = $state('noto-sans');
+  fontSize = $state(14);
+  fontWeight = $state(400);
+  boardCardSize = $state<'compact' | 'normal' | 'comfortable'>('normal');
+  agendaCardSize = $state<'compact' | 'normal' | 'comfortable'>('compact');
+  showProjectOnAgenda = $state(true);
+  badgeStyle = $state<'outline' | 'soft' | 'solid' | 'ghost'>('outline');
+  badgeRadius = $state<'pill' | 'rounded' | 'square'>('pill');
   editingTaskId = $state<string | null>(null);
   /** Card selecionado para navegação e ações por teclado. */
   selectedTaskId = $state<string | null>(null);
@@ -57,6 +71,67 @@ class Store {
   private socket: WebSocket | null = null;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private refreshTimer: ReturnType<typeof setTimeout> | null = null;
+
+  constructor() {
+    this.loadPreferences();
+  }
+
+  /** Carrega as preferências salvas (localStorage) ao iniciar. */
+  private loadPreferences(): void {
+    if (typeof localStorage === 'undefined') return;
+    let saved: Record<string, unknown>;
+    try {
+      const raw = localStorage.getItem(PREFS_KEY);
+      if (!raw) return;
+      saved = JSON.parse(raw) as Record<string, unknown>;
+    } catch {
+      return;
+    }
+
+    const size = (v: unknown): 'compact' | 'normal' | 'comfortable' | null =>
+      v === 'compact' || v === 'normal' || v === 'comfortable' ? v : null;
+    const style = (v: unknown): 'outline' | 'soft' | 'solid' | 'ghost' | null =>
+      v === 'outline' || v === 'soft' || v === 'solid' || v === 'ghost' ? v : null;
+    const radius = (v: unknown): 'pill' | 'rounded' | 'square' | null =>
+      v === 'pill' || v === 'rounded' || v === 'square' ? v : null;
+
+    if (typeof saved.fontFamily === 'string') this.fontFamily = saved.fontFamily;
+    if (typeof saved.fontSize === 'number') this.fontSize = saved.fontSize;
+    if (typeof saved.fontWeight === 'number') this.fontWeight = saved.fontWeight;
+    if (typeof saved.showProjectOnAgenda === 'boolean') {
+      this.showProjectOnAgenda = saved.showProjectOnAgenda;
+    }
+    const board = size(saved.boardCardSize);
+    if (board) this.boardCardSize = board;
+    const agenda = size(saved.agendaCardSize);
+    if (agenda) this.agendaCardSize = agenda;
+    const badge = style(saved.badgeStyle);
+    if (badge) this.badgeStyle = badge;
+    const badgeR = radius(saved.badgeRadius);
+    if (badgeR) this.badgeRadius = badgeR;
+  }
+
+  /** Persiste as preferências no localStorage. */
+  savePreferences(): void {
+    if (typeof localStorage === 'undefined') return;
+    try {
+      localStorage.setItem(
+        PREFS_KEY,
+        JSON.stringify({
+          fontFamily: this.fontFamily,
+          fontSize: this.fontSize,
+          fontWeight: this.fontWeight,
+          showProjectOnAgenda: this.showProjectOnAgenda,
+          boardCardSize: this.boardCardSize,
+          agendaCardSize: this.agendaCardSize,
+          badgeStyle: this.badgeStyle,
+          badgeRadius: this.badgeRadius,
+        }),
+      );
+    } catch {
+      // ignora falhas de quota/privacidade
+    }
+  }
 
   get selectedProject(): Project | null {
     return this.projects.find((p) => p.id === this.selectedProjectId) ?? null;
@@ -122,7 +197,7 @@ class Store {
     if (projects.length > 0) {
       await this.selectProject(projects[0].id);
       await this.loadCalendarTasks();
-      // O calendário global é o ponto de entrada ao abrir o app.
+      // A Agenda é o ponto de entrada ao abrir o app.
       this.showGlobalCalendar = true;
     }
   }
@@ -137,13 +212,13 @@ class Store {
     this.view = view;
   }
 
-  /** Abre a aba do calendário global (acima dos projetos). */
+  /** Abre a aba da Agenda (acima dos projetos). */
   openGlobalCalendar(): void {
     this.showGlobalCalendar = true;
     void this.loadCalendarTasks();
   }
 
-  /** Carrega as tarefas de todos os projetos para o calendário global. */
+  /** Carrega as tarefas de todos os projetos para a Agenda. */
   async loadCalendarTasks(): Promise<void> {
     const tasks = await this.run(() => api.listAllTasks());
     if (!tasks) return;
@@ -317,6 +392,13 @@ class Store {
     if (!project) return;
     this.projects = [...this.projects, project];
     await this.selectProject(project.id);
+  }
+
+  /** Atualiza um projeto (ex.: a cor usada nos cards da Agenda). */
+  async updateProject(id: string, patch: UpdateProject): Promise<void> {
+    const updated = await this.run(() => api.updateProject(id, patch));
+    if (!updated) return;
+    this.projects = this.projects.map((p) => (p.id === updated.id ? updated : p));
   }
 
   async deleteProject(id: string): Promise<void> {

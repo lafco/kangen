@@ -1,14 +1,44 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { store } from './lib/store.svelte.js';
+  import { fontStack } from './lib/fonts';
+  import { applyPreferences } from './lib/preferences';
   import Sidebar from './lib/components/Sidebar.svelte';
   import Board from './lib/components/Board.svelte';
   import Calendar from './lib/components/Calendar.svelte';
   import TaskModal from './lib/components/TaskModal.svelte';
+  import Settings from './lib/components/Settings.svelte';
   import Shortcuts from './lib/components/Shortcuts.svelte';
 
   onMount(() => {
     store.initialize();
+  });
+
+  // Aplica as preferências de exibição (fonte, tamanhos, balões) globalmente.
+  $effect(() => {
+    const root = document.documentElement;
+    root.style.setProperty('--font-app', fontStack(store.fontFamily));
+    applyPreferences(root, {
+      boardCardSize: store.boardCardSize,
+      agendaCardSize: store.agendaCardSize,
+      badgeStyle: store.badgeStyle,
+      badgeRadius: store.badgeRadius,
+      fontSize: store.fontSize,
+      fontWeight: store.fontWeight,
+    });
+  });
+
+  // Persiste as preferências no localStorage sempre que alguma mudar.
+  $effect(() => {
+    void store.fontFamily;
+    void store.fontSize;
+    void store.fontWeight;
+    void store.showProjectOnAgenda;
+    void store.boardCardSize;
+    void store.agendaCardSize;
+    void store.badgeStyle;
+    void store.badgeRadius;
+    store.savePreferences();
   });
 </script>
 
@@ -55,6 +85,7 @@
 </div>
 
 <TaskModal />
+<Settings />
 <Shortcuts />
 
 <style>

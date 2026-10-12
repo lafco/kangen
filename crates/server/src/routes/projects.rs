@@ -8,10 +8,15 @@ use uuid::Uuid;
 use crate::error::{AppError, AppResult};
 use crate::state::AppState;
 
+/// Paleta padrão para novos projetos (a cor escolhida é atribuída em rodízio).
+const PROJECT_COLORS: [&str; 8] = [
+    "#4f8cff", "#22c55e", "#f59e0b", "#ef4444", "#a855f7", "#14b8a6", "#ec4899", "#eab308",
+];
+
 /// Lista os projetos ativos, ordenados por `position`.
 pub async fn list_projects(State(state): State<AppState>) -> AppResult<Json<Vec<Project>>> {
     let projects = sqlx::query_as::<_, Project>(
-        "SELECT id, name, description, position, archived, created_at, updated_at \
+        "SELECT id, name, description, color, position, archived, created_at, updated_at \
          FROM projects WHERE archived = false ORDER BY position, created_at",
     )
     .fetch_all(&state.pool)
@@ -35,13 +40,20 @@ pub async fn create_project(
         None => next_position(&state).await?,
     };
 
+    let color = match payload.color {
+        Some(color) => color,
+        None => default_color(&state).await?,
+    };
+
     let project = sqlx::query_as::<_, Project>(
-        "INSERT INTO projects (id, name, description, position) VALUES ($1, $2, $3, $4) \
-         RETURNING id, name, description, position, archived, created_at, updated_at",
+        "INSERT INTO projects (id, name, description, color, position) \
+         VALUES ($1, $2, $3, $4, $5) \
+         RETURNING id, name, description, color, position, archived, created_at, updated_at",
     )
     .bind(Uuid::new_v4())
     .bind(name)
     .bind(payload.description.unwrap_or_default())
+    .bind(color)
     .bind(position)
     .fetch_one(&state.pool)
     .await?;
@@ -62,7 +74,7 @@ pub async fn get_project(
     Path(id): Path<Uuid>,
 ) -> AppResult<Json<Project>> {
     let project = sqlx::query_as::<_, Project>(
-        "SELECT id, name, description, position, archived, created_at, updated_at \
+        "SELECT id, name, description, color, position, archived, created_at, updated_at \
          FROM projects WHERE id = $1",
     )
     .bind(id)
@@ -91,6 +103,9 @@ pub async fn update_project(
     if let Some(description) = payload.description {
         qb.push(", description = ").push_bind(description);
     }
+    if let Some(color) = payload.color {
+        qb.push(", color = ").push_bind(color);
+    }
     if let Some(archived) = payload.archived {
         qb.push(", archived = ").push_bind(archived);
     }
@@ -99,7 +114,7 @@ pub async fn update_project(
     }
 
     qb.push(" WHERE id = ").push_bind(id);
-    qb.push(" RETURNING id, name, description, position, archived, created_at, updated_at");
+    qb.push(" RETURNING id, name, description, color, position, archived, created_at, updated_at");
 
     let project = qb
         .build_query_as::<Project>()
@@ -146,4 +161,12 @@ async fn next_position(state: &AppState) -> AppResult<f64> {
         .fetch_one(&state.pool)
         .await?;
     Ok(next)
+}
+
+/// Cor padrão para um novo projeto, escolhida em rodízio pela paleta.
+async fn default_color(state: &AppState) -> AppResult<String> {
+    let count = sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM projects")
+        .fetch_one(&state.pool)
+        .await?;
+    Ok(PROJECT_COLORS[(count as usize) % PROJECT_COLORS.len()].to_string())
 }

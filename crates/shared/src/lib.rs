@@ -53,6 +53,9 @@ pub struct Project {
     pub id: Uuid,
     pub name: String,
     pub description: String,
+    /// Cor em formato CSS (ex.: `#4f8cff`), usada para diferenciar os cards
+    /// de cada projeto na Agenda.
+    pub color: String,
     /// Posição de ordenação entre projetos (fractional index).
     pub position: f64,
     pub archived: bool,
@@ -66,6 +69,9 @@ pub struct CreateProject {
     pub name: String,
     #[serde(default)]
     pub description: Option<String>,
+    /// Cor inicial; quando omitida, o projeto recebe uma cor da paleta padrão.
+    #[serde(default)]
+    pub color: Option<String>,
     /// Quando omitida, o projeto vai para o fim da lista.
     #[serde(default)]
     pub position: Option<f64>,
@@ -78,6 +84,8 @@ pub struct UpdateProject {
     pub name: Option<String>,
     #[serde(default)]
     pub description: Option<String>,
+    #[serde(default)]
+    pub color: Option<String>,
     #[serde(default)]
     pub archived: Option<bool>,
     #[serde(default)]

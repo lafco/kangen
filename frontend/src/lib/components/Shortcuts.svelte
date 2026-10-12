@@ -13,7 +13,7 @@
         ['?', 'Ajuda'],
         ['/', 'Buscar'],
         ['b', 'Visão Board'],
-        ['c', 'Visão Calendário'],
+        ['c', 'Visão Agenda'],
         ['n', 'Nova tarefa'],
       ],
     },

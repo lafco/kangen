@@ -5,7 +5,7 @@
   import type { Task } from '../types';
 
   /** `tasks` inclui todas as tarefas a exibir; `global` mostra o projeto e
-   *  permite escolher onde criar (usado na aba de calendário global). */
+   *  permite escolher onde criar (usado na aba da Agenda). */
   let { tasks, global = false }: { tasks: Task[]; global?: boolean } = $props();
 
   const WEEKDAYS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
@@ -200,7 +200,9 @@
       <button class="ghost" title="Próximo mês" onclick={nextMonth}>›</button>
     </div>
     <h2 class="month">{monthLabel}</h2>
-    <button class="ghost" onclick={goToday}>Hoje</button>
+    <div class="tools">
+      <button class="ghost" onclick={goToday}>Hoje</button>
+    </div>
   </header>
 
   {#if datedTasks.length === 0}
@@ -267,7 +269,12 @@
         {/if}
         <div class="day-cards">
           {#each tasksByDay.get(day.key) ?? [] as task (task.id)}
-            <TaskCard {task} mode="calendar" {global} />
+            <TaskCard
+              {task}
+              mode="calendar"
+              {global}
+              showProject={global && store.showProjectOnAgenda}
+            />
           {/each}
         </div>
       </div>
@@ -293,6 +300,13 @@
     margin: 0;
     font-size: 18px;
     text-transform: capitalize;
+  }
+
+  .tools {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
   }
 
   .nav {
