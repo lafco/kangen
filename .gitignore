@@ -13,5 +13,8 @@ frontend/dist
 # logs / temporários
 *.log
 
+# editor / obsidian
+.obsidian/
+
 # backups locais (pg_dump)
 backups/
