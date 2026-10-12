@@ -49,13 +49,13 @@ class Store {
   // --- Preferências de exibição (painel de Configurações) ---
   settingsOpen = $state(false);
   fontFamily = $state('noto-sans');
-  fontSize = $state(14);
+  fontSize = $state(12);
   fontWeight = $state(400);
-  boardCardSize = $state<'compact' | 'normal' | 'comfortable'>('normal');
+  boardCardSize = $state<'compact' | 'normal' | 'comfortable'>('compact');
   agendaCardSize = $state<'compact' | 'normal' | 'comfortable'>('compact');
   showProjectOnAgenda = $state(true);
-  badgeStyle = $state<'outline' | 'soft' | 'solid' | 'ghost'>('outline');
-  badgeRadius = $state<'pill' | 'rounded' | 'square'>('pill');
+  badgeStyle = $state<'outline' | 'soft' | 'solid' | 'ghost'>('soft');
+  badgeRadius = $state<'pill' | 'rounded' | 'square'>('rounded');
   editingTaskId = $state<string | null>(null);
   /** Card selecionado para navegação e ações por teclado. */
   selectedTaskId = $state<string | null>(null);
