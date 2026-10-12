@@ -24,6 +24,7 @@
   const labels = $derived(store.labelsOfTask(task.id));
   const project = $derived(store.projects.find((p) => p.id === task.project_id) ?? null);
 
+  /** Cor do projeto (definida pelo usuário), usada para diferenciar os cards. */
   const projectColor = $derived(project?.color ?? 'var(--accent)');
   const checklist = $derived(store.checklistOfTask(task.id));
   const doneChecklist = $derived(checklist.filter((i) => i.done).length);
@@ -62,10 +63,12 @@
     dragOver = false;
     const draggedId = event.dataTransfer?.getData('text/plain');
     if (draggedId && draggedId !== task.id) {
+      // Insere antes deste cartão.
       store.moveTaskBefore(draggedId, task.section_id, task.id);
     }
   }
 
+  /** Posiciona o balão do checklist logo abaixo do elemento âncora. */
   function placeChecklist(anchor: HTMLElement) {
     const rect = anchor.getBoundingClientRect();
     const width = 240;
@@ -76,6 +79,7 @@
     store.checklistTaskId = task.id;
   }
 
+  /** Abre/echa o balão do checklist sem abrir a edição. */
   function toggleChecklist(event: MouseEvent) {
     event.stopPropagation();
     if (showChecklist) {
@@ -90,10 +94,12 @@
     if (store.checklistTaskId === task.id) store.checklistTaskId = null;
   }
 
+  /** Itens de marcar/desmarcar do balão, na ordem exibida. */
   function checkRows(): HTMLButtonElement[] {
     return popEl ? Array.from(popEl.querySelectorAll<HTMLButtonElement>('.check-row')) : [];
   }
 
+  /** Foca o item de índice `i` (limitado à lista), mantendo-o visível. */
   function focusRow(i: number): void {
     const rows = checkRows();
     if (rows.length === 0) return;
@@ -102,6 +108,7 @@
     row.scrollIntoView({ block: 'nearest' });
   }
 
+  /** Move o foco entre os itens com `j`/`k`, a partir do item atual. */
   function moveRow(delta: number): void {
     const rows = checkRows();
     if (rows.length === 0) return;
@@ -113,11 +120,13 @@
     focusRow(current + delta);
   }
 
+  /** Foca o campo de novo item (atalho `a`). */
   function focusAddInput(): void {
     addInputEl?.focus();
     addInputEl?.select();
   }
 
+  /** Marca/desmarca o item focado (atalho `x`). */
   function toggleActiveRow(): void {
     const idx = checkRows().indexOf(document.activeElement as HTMLButtonElement);
     const item = idx >= 0 ? checklist[idx] : undefined;
@@ -132,6 +141,7 @@
     newItem = '';
   }
 
+  // Atalhos do balão de checklist, que tem o foco enquanto está aberto.
   $effect(() => {
     if (!showChecklist) return;
     const onKey = (event: KeyboardEvent) => {
@@ -141,6 +151,7 @@
         !!el && (el.isContentEditable || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA');
 
       if (event.key === 'Escape') {
+        // No campo de novo item, Esc volta para a lista em vez de fechar.
         if (typing && el === addInputEl) {
           event.preventDefault();
           el.blur();
@@ -151,7 +162,7 @@
         }
         return;
       }
-      if (typing) return;
+      if (typing) return; // digitando: deixa o campo tratar as teclas
 
       switch (event.key) {
         case 'j':
@@ -182,11 +193,14 @@
     return () => window.removeEventListener('keydown', onKey);
   });
 
+  // Ao abrir, foca o primeiro item para permitir navegar com j/k de imediato
+  // (ou o campo de texto, se ainda não há itens).
   $effect(() => {
     if (!showChecklist) return;
     void tick().then(() => (checkRows().length > 0 ? focusRow(0) : focusAddInput()));
   });
 
+  // Ao desmontar o card, libera o keymap global se este balão estava aberto.
   $effect(() => () => {
     if (store.checklistTaskId === task.id) store.checklistTaskId = null;
   });
@@ -195,6 +209,7 @@
     if (store.editingTaskId === task.id) closeChecklist();
   });
 
+  // Atalho `t`: abre o checklist do card selecionado.
   $effect(() => {
     if (store.pendingChecklist && store.selectedTaskId === task.id) {
       store.pendingChecklist = false;
@@ -202,6 +217,7 @@
     }
   });
 
+  // Mantém o card selecionado visível ao navegar por teclado.
   let wasSelected = false;
   $effect(() => {
     const selected = store.selectedTaskId === task.id;
@@ -218,6 +234,8 @@
   }
 </script>
 
+<!-- O card é um contêiner com elementos interativos aninhados; a seleção por clique
+     é um extra e toda a operação por teclado é tratada globalmente em Shortcuts. -->
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <article
   class="card"
@@ -341,6 +359,7 @@
     cursor: grabbing;
   }
 
+  /* No calendário o card fica mais enxuto: a data já é a sua posição no grid. */
   .card.compact {
     gap: var(--agenda-card-gap, 2px);
     padding: var(--agenda-card-pad, 3px 6px);
@@ -386,6 +405,8 @@
     border-color: var(--accent);
   }
 
+  /* Na Agenda (calendário global) o card recebe a cor do projeto para
+     diferenciar visualmente a qual projeto cada tarefa pertence. */
   .card.project-colored {
     background: color-mix(in srgb, var(--card-color) 16%, var(--panel-2));
   }
@@ -432,6 +453,8 @@
     align-items: center;
     justify-content: center;
     border-radius: 5px;
+    /* Fundo opaco e borda clara, independentes da cor do projeto: o checkbox
+       fica sempre visível (não some sobre o fundo colorido do card). */
     background: var(--panel);
     border: 1px solid var(--muted);
     color: var(--muted);
@@ -532,6 +555,8 @@
     border-color: var(--border);
   }
 
+  /* O item focado pela navegação j/k usa o mesmo realce do hover, em vez do
+     contorno padrão do navegador. */
   .check-row:focus {
     outline: none;
   }
