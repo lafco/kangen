@@ -20,15 +20,45 @@
     'dezembro',
   ];
 
+  interface SlashCommand {
+    id: string;
+    label: string;
+    hint: string;
+  }
+
+  const SLASH_COMMANDS: SlashCommand[] = [
+    { id: 'card', label: 'Criar card desta anotação', hint: 'título + notas + checklist' },
+    { id: 'checklist', label: 'Adicionar item de checklist', hint: '1.' },
+    { id: 'data', label: 'Inserir a data de hoje', hint: '' },
+    { id: 'hora', label: 'Inserir a hora atual', hint: '' },
+  ];
+
   const textareas = new Map<string, HTMLTextAreaElement>();
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
-  /** Dia em que o editor já foi focado (evita refocar a cada render). */
   let focusedDate: string | null = null;
+  let charWidth = 0;
+
+  let slash = $state<{
+    entryId: string;
+    start: number;
+    end: number;
+    query: string;
+    top: number;
+    left: number;
+  } | null>(null);
+  let slashIndex = $state(0);
 
   const date = $derived(store.journalDate);
   const entries = $derived(store.journalEntries);
   const cards = $derived(store.journalDayTasks);
   const projects = $derived(store.projects.filter((p) => !p.is_journal));
+
+  const slashMatches = $derived.by(() => {
+    const current = slash;
+    if (!current) return [];
+    const query = current.query.toLowerCase();
+    return SLASH_COMMANDS.filter((c) => c.id.startsWith(query));
+  });
 
   function pad(n: number): string {
     return n < 10 ? `0${n}` : String(n);
@@ -53,9 +83,10 @@
     store.setJournalDate(`${next.getFullYear()}-${pad(next.getMonth() + 1)}-${pad(next.getDate())}`);
   }
 
+  // --- Autosave --------------------------------------------------------------
+
   function registerTextarea(node: HTMLTextAreaElement, id: string) {
     textareas.set(id, node);
-    // Foca o primeiro editor do dia (ao entrar pela aba ou pelo atalho `f`).
     if (focusedDate !== store.journalDate && store.journalEntries[0]?.id === id) {
       focusedDate = store.journalDate;
       node.focus();
@@ -86,8 +117,39 @@
     void store.updateJournalEntry(entry.id, value);
   }
 
-  function onBlur(entry: JournalEntry, event: FocusEvent) {
-    saveNow(entry, (event.currentTarget as HTMLTextAreaElement).value);
+  // --- Convenção: 1ª linha = título; listas = checklist; resto = notas -------
+
+  function parseCardNote(content: string): {
+    title: string;
+    notes: string;
+    checklist: string[];
+  } {
+    const lines = content.split('\n');
+    let title = '';
+    let i = 0;
+    for (; i < lines.length; i++) {
+      if (lines[i].trim()) {
+        title = lines[i].trim();
+        i++;
+        break;
+      }
+    }
+    const notes: string[] = [];
+    const checklist: string[] = [];
+    for (; i < lines.length; i++) {
+      const numbered = lines[i].match(/^\s*\d+[.)]\s+(.+)$/);
+      const bullet = lines[i].match(/^\s*[-*]\s+(?:\[[ xX]?\]\s*)?(.+)$/);
+      if (numbered) checklist.push(numbered[1].trim());
+      else if (bullet) checklist.push(bullet[1].trim());
+      else notes.push(lines[i]);
+    }
+    return { title, notes: notes.join('\n').trim(), checklist };
+  }
+
+  async function createCardFromContent(content: string) {
+    const { title, notes, checklist } = parseCardNote(content);
+    if (!title) return;
+    await store.createCardFromNote({ title, notes, checklist });
   }
 
   /** Linha atual do cursor (quando não há seleção). */
@@ -98,30 +160,23 @@
     return el.value.slice(start, end === -1 ? undefined : end);
   }
 
-  /** Cria um card a partir do texto selecionado (ou da linha atual). */
   function createFromSelection(entry: JournalEntry) {
     const el = textareas.get(entry.id);
     if (!el) return;
     const selection = el.value.slice(el.selectionStart, el.selectionEnd).trim();
     const title = selection || currentLine(el).trim();
-    if (title) void store.createCardFromNote(title);
+    if (title) void store.createCardFromNote({ title });
   }
 
-  const CHECK_ITEM = /^\s*[-*]\s*\[ \]\s+(.+)$/;
-
-  function uncheckedItems(content: string): string[] {
-    return content
-      .split('\n')
-      .map((line) => line.match(CHECK_ITEM)?.[1]?.trim())
-      .filter((v): v is string => !!v);
-  }
-
-  /** Converte os itens `- [ ]` não marcados em cards e os marca como enviados. */
+  /** Um card para cada item `- [ ]` não marcado (marca-os como enviados). */
   async function createFromChecklist(entry: JournalEntry) {
-    const items = uncheckedItems(entry.content);
+    const items = entry.content
+      .split('\n')
+      .map((line) => line.match(/^\s*[-*]\s*\[ \]\s+(.+)$/)?.[1]?.trim())
+      .filter((v): v is string => !!v);
     if (items.length === 0) return;
     for (const title of items) {
-      await store.createCardFromNote(title);
+      await store.createCardFromNote({ title });
     }
     const updated = entry.content.replace(/^(\s*[-*]\s*)\[ \](\s+)/gm, '$1[x]$2');
     await store.updateJournalEntry(entry.id, updated);
@@ -130,6 +185,113 @@
   function migrateCard(cardId: string, event: Event) {
     const projectId = (event.currentTarget as HTMLSelectElement).value;
     if (projectId) void store.updateTask(cardId, { project_id: projectId });
+  }
+
+  // --- Menu de comandos "/" --------------------------------------------------
+
+  function measureChar(el: HTMLTextAreaElement): number {
+    if (charWidth) return charWidth;
+    const style = getComputedStyle(el);
+    const span = document.createElement('span');
+    span.style.fontFamily = style.fontFamily;
+    span.style.fontSize = style.fontSize;
+    span.style.fontWeight = style.fontWeight;
+    span.style.whiteSpace = 'pre';
+    span.textContent = '0000000000';
+    document.body.appendChild(span);
+    charWidth = span.getBoundingClientRect().width / 10;
+    span.remove();
+    return charWidth;
+  }
+
+  function caretCoords(el: HTMLTextAreaElement, pos: number): { top: number; left: number } {
+    const rect = el.getBoundingClientRect();
+    const style = getComputedStyle(el);
+    const lineHeight = parseFloat(style.lineHeight) || 18;
+    const padTop = parseFloat(style.paddingTop) || 0;
+    const padLeft = parseFloat(style.paddingLeft) || 0;
+    const width = measureChar(el);
+    const before = el.value.slice(0, pos);
+    const lineIndex = (before.match(/\n/g)?.length ?? 0) + 1;
+    const col = pos - before.lastIndexOf('\n') - 1;
+    return {
+      top: rect.top + padTop + lineIndex * lineHeight - el.scrollTop,
+      left: rect.left + padLeft + col * width - el.scrollLeft,
+    };
+  }
+
+  function updateSlash(entry: JournalEntry, el: HTMLTextAreaElement) {
+    const pos = el.selectionStart;
+    const lineStart = el.value.lastIndexOf('\n', pos - 1) + 1;
+    const line = el.value.slice(lineStart, pos);
+    const match = line.match(/^\/(\w*)$/);
+    if (!match) {
+      slash = null;
+      return;
+    }
+    const { top, left } = caretCoords(el, pos);
+    slash = { entryId: entry.id, start: lineStart, end: pos, query: match[1], top, left };
+    slashIndex = 0;
+  }
+
+  function replaceToken(el: HTMLTextAreaElement, start: number, end: number, text: string): string {
+    const next = el.value.slice(0, start) + text + el.value.slice(end);
+    el.value = next;
+    const caret = start + text.length;
+    el.focus();
+    el.setSelectionRange(caret, caret);
+    return next;
+  }
+
+  async function applySlash(entryId: string, commandId: string) {
+    const current = slash;
+    slash = null;
+    const entry = store.journalEntries.find((e) => e.id === entryId);
+    const el = textareas.get(entryId);
+    if (!current || !entry || !el) return;
+
+    let inserted = '';
+    if (commandId === 'checklist') inserted = '1. ';
+    else if (commandId === 'data') {
+      const [year, month, day] = store.journalDate.split('-');
+      inserted = `${day}/${month}/${year}`;
+    } else if (commandId === 'hora') {
+      inserted = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    }
+
+    const next = replaceToken(el, current.start, current.end, inserted);
+    await store.updateJournalEntry(entry.id, next);
+    if (commandId === 'card') await createCardFromContent(next);
+  }
+
+  function onInput(entry: JournalEntry, event: Event) {
+    const el = event.currentTarget as HTMLTextAreaElement;
+    scheduleSave(entry, el.value);
+    updateSlash(entry, el);
+  }
+
+  function onKeydown(entry: JournalEntry, event: KeyboardEvent) {
+    if (!slash || slash.entryId !== entry.id || slashMatches.length === 0) return;
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      slashIndex = (slashIndex + 1) % slashMatches.length;
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      slashIndex = (slashIndex - 1 + slashMatches.length) % slashMatches.length;
+    } else if (event.key === 'Enter' || event.key === 'Tab') {
+      event.preventDefault();
+      void applySlash(entry.id, slashMatches[slashIndex].id);
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      slash = null;
+    }
+  }
+
+  function onBlur(entry: JournalEntry, event: FocusEvent) {
+    saveNow(entry, (event.currentTarget as HTMLTextAreaElement).value);
+    setTimeout(() => {
+      if (slash && slash.entryId === entry.id) slash = null;
+    }, 150);
   }
 </script>
 
@@ -151,19 +313,24 @@
         <article class="entry">
           <textarea
             value={entry.content}
-            placeholder="Escreva sobre o dia… (markdown: **negrito**, - [ ] tarefa)"
+            placeholder="1ª linha = título do card · resto = notas · listas (1. ou -) = checklist · digite / para comandos"
             use:registerTextarea={entry.id}
-            oninput={(event) => scheduleSave(entry, event.currentTarget.value)}
+            oninput={(event) => onInput(entry, event)}
+            onkeydown={(event) => onKeydown(entry, event)}
             onblur={(event) => onBlur(entry, event)}
           ></textarea>
           <div class="entry-actions">
-            <button class="ghost" onclick={() => createFromSelection(entry)}>
+            <button class="ghost" onclick={() => createCardFromContent(entry.content)}>
               <Icon name="card" size="1em" />
-              Card da seleção
+              Card
+            </button>
+            <button class="ghost" onclick={() => createFromSelection(entry)}>
+              <Icon name="plus" size="1em" />
+              Seleção
             </button>
             <button class="ghost" onclick={() => createFromChecklist(entry)}>
               <Icon name="checklist" size="1em" />
-              Cards dos itens
+              Itens
             </button>
             <div class="spacer"></div>
             <button
@@ -206,6 +373,21 @@
     </aside>
   </div>
 </div>
+
+{#if slash && slashMatches.length > 0}
+  <div class="slash-menu" style="top: {slash.top}px; left: {slash.left}px">
+    {#each slashMatches as command, index (command.id)}
+      <button
+        class="slash-item"
+        class:active={index === slashIndex}
+        onclick={() => applySlash(slash!.entryId, command.id)}
+      >
+        <span>{command.label}</span>
+        {#if command.hint}<small>{command.hint}</small>{/if}
+      </button>
+    {/each}
+  </div>
+{/if}
 
 <style>
   .journal {
@@ -324,5 +506,39 @@
   .empty {
     color: var(--muted);
     font-size: 13px;
+  }
+
+  .slash-menu {
+    position: fixed;
+    z-index: 2000;
+    min-width: 220px;
+    display: flex;
+    flex-direction: column;
+    padding: 4px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--panel);
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+  }
+
+  .slash-item {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
+    padding: 6px 8px;
+    background: transparent;
+    border: none;
+    border-radius: 7px;
+    text-align: left;
+  }
+
+  .slash-item.active {
+    background: var(--accent-soft);
+  }
+
+  .slash-item small {
+    color: var(--muted);
+    font-size: 11px;
   }
 </style>

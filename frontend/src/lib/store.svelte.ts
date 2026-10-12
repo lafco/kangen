@@ -320,16 +320,25 @@ class Store {
     this.journalEntries = this.journalEntries.filter((e) => e.id !== id);
   }
 
-  /** Cria um card a partir de um trecho da anotação (vai para o container Notas). */
-  async createCardFromNote(title: string): Promise<void> {
+  /** Cria um card a partir de uma anotação (vai para o container Notas). */
+  async createCardFromNote(input: {
+    title: string;
+    notes?: string;
+    checklist?: string[];
+  }): Promise<void> {
     const project = this.journalProject;
-    const value = title.trim();
-    if (!project || !value) return;
-    await this.createTaskInProject(project.id, {
-      title: value,
+    const title = input.title.trim();
+    if (!project || !title) return;
+    const task = await this.createTaskInProject(project.id, {
+      title,
+      notes: input.notes ?? '',
       section_id: null,
       due_date: this.journalDate,
     });
+    if (!task) return;
+    for (const content of input.checklist ?? []) {
+      await this.addChecklistItem(task.id, content);
+    }
   }
 
   /** Seleciona um card (navegação por teclado); `null` limpa a seleção. */
@@ -572,14 +581,15 @@ class Store {
   /** Cria uma tarefa em um projeto específico (ex.: pelo calendário global). */
   async createTaskInProject(
     projectId: string,
-    input: { title: string; section_id: string | null; due_date?: string | null },
-  ): Promise<void> {
+    input: { title: string; notes?: string; section_id: string | null; due_date?: string | null },
+  ): Promise<Task | null> {
     const task = await this.run(() => api.createTask(projectId, input));
-    if (!task) return;
+    if (!task) return null;
     if (task.project_id === this.selectedProjectId) {
       this.tasks = [...this.tasks, task];
     }
     this.calendarTasks = [...this.calendarTasks, task];
+    return task;
   }
 
   async updateTask(id: string, patch: UpdateTask): Promise<void> {
