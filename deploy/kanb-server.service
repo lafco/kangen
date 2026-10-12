@@ -1,6 +1,6 @@
 [Unit]
 Description=kanb-server (API REST + WebSocket + SPA)
-Documentation=file:%h/Projects/kanb/docs/ARCHITECTURE.md
+Documentation=file:%h/Projects/kanb/README.md
 After=network-online.target
 Wants=network-online.target
 
