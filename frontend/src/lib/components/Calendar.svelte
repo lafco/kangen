@@ -55,13 +55,6 @@
   const todayKey = dateKey(now.getFullYear(), now.getMonth(), now.getDate());
   const monthLabel = $derived(`${MONTHS[month]} de ${year}`);
 
-  // Marca os dias do mês visível que têm anotação nas Notas.
-  const monthStart = $derived(dateKey(year, month, 1));
-  const monthEnd = $derived(dateKey(year, month, new Date(year, month + 1, 0).getDate()));
-  $effect(() => {
-    void store.loadJournalDates(monthStart, monthEnd);
-  });
-
   /** Só tarefas com vencimento entram no calendário (mesmos cards do board). */
   const datedTasks = $derived(tasks.filter((t) => t.due_date !== null));
 
@@ -247,16 +240,6 @@
             +
           </button>
           <span class="day-number">{day.day}</span>
-          {#if store.journalDates.includes(day.key)}
-            <button
-              class="note-dot"
-              title="Abrir as Notas deste dia"
-              aria-label="Abrir as Notas deste dia"
-              onclick={() => store.openJournal(day.key)}
-            >
-              📝
-            </button>
-          {/if}
         </div>
         {#if addingDay === day.key}
           <form class="day-composer" onsubmit={(event) => submitNew(event, day.key)}>
@@ -408,15 +391,6 @@
   .day-number {
     color: var(--muted);
     font-size: 12px;
-  }
-
-  .note-dot {
-    padding: 0;
-    background: transparent;
-    border: none;
-    font-size: 11px;
-    line-height: 1;
-    cursor: pointer;
   }
 
   .day-composer {

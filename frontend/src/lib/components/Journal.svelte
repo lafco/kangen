@@ -1,6 +1,7 @@
 <script lang="ts">
   import { store } from '../store.svelte.js';
   import TaskCard from './TaskCard.svelte';
+  import Icon from './Icon.svelte';
   import type { JournalEntry } from '../types';
 
   const WEEKDAYS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
@@ -157,10 +158,12 @@
           ></textarea>
           <div class="entry-actions">
             <button class="ghost" onclick={() => createFromSelection(entry)}>
-              ＋ Card da seleção
+              <Icon name="card" size="1em" />
+              Card da seleção
             </button>
             <button class="ghost" onclick={() => createFromChecklist(entry)}>
-              ＋ Cards dos itens
+              <Icon name="checklist" size="1em" />
+              Cards dos itens
             </button>
             <div class="spacer"></div>
             <button
@@ -177,7 +180,8 @@
       {/each}
 
       <button class="ghost add-note" onclick={() => store.createJournalEntry()}>
-        + Nova anotação
+        <Icon name="plus" size="1em" />
+        Nova anotação
       </button>
     </section>
 
@@ -264,6 +268,13 @@
     display: flex;
     align-items: center;
     gap: 6px;
+  }
+
+  .entry-actions button,
+  .add-note {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
   }
 
   .entry-actions .spacer {
