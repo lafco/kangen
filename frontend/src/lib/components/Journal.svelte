@@ -27,10 +27,10 @@
   }
 
   const SLASH_COMMANDS: SlashCommand[] = [
-    { id: 'card', label: 'Criar card desta anotação', hint: 'título + notas + checklist' },
-    { id: 'checklist', label: 'Adicionar item de checklist', hint: '1.' },
-    { id: 'data', label: 'Inserir a data de hoje', hint: '' },
-    { id: 'hora', label: 'Inserir a hora atual', hint: '' },
+    { id: 'card', label: 'Criar card', hint: 'título + notas + checklist' },
+    { id: 'checklist', label: 'Checklist', hint: '1.' },
+    { id: 'data', label: 'Data de hoje', hint: '' },
+    { id: 'hora', label: 'Hora atual', hint: '' },
   ];
 
   const textareas = new Map<string, HTMLTextAreaElement>();
@@ -271,7 +271,15 @@
   }
 
   function onKeydown(entry: JournalEntry, event: KeyboardEvent) {
-    if (!slash || slash.entryId !== entry.id || slashMatches.length === 0) return;
+    const menuOpen = !!slash && slash.entryId === entry.id && slashMatches.length > 0;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      // Fecha o menu de comandos; fora dele, tira o foco para liberar os atalhos.
+      if (menuOpen) slash = null;
+      else (event.currentTarget as HTMLTextAreaElement).blur();
+      return;
+    }
+    if (!menuOpen) return;
     if (event.key === 'ArrowDown') {
       event.preventDefault();
       slashIndex = (slashIndex + 1) % slashMatches.length;
@@ -281,9 +289,6 @@
     } else if (event.key === 'Enter' || event.key === 'Tab') {
       event.preventDefault();
       void applySlash(entry.id, slashMatches[slashIndex].id);
-    } else if (event.key === 'Escape') {
-      event.preventDefault();
-      slash = null;
     }
   }
 
@@ -313,7 +318,6 @@
         <article class="entry">
           <textarea
             value={entry.content}
-            placeholder="1ª linha = título do card · resto = notas · listas (1. ou -) = checklist · digite / para comandos"
             use:registerTextarea={entry.id}
             oninput={(event) => onInput(entry, event)}
             onkeydown={(event) => onKeydown(entry, event)}
@@ -341,6 +345,7 @@
               ×
             </button>
           </div>
+          <small class="entry-hint">Digite / para comandos</small>
         </article>
       {:else}
         <p class="empty">Nenhuma anotação neste dia.</p>
@@ -444,6 +449,12 @@
     font-family: ui-monospace, monospace;
     font-size: 13px;
     line-height: 1.5;
+  }
+
+  .entry-hint {
+    align-self: flex-end;
+    color: var(--muted);
+    font-size: 10px;
   }
 
   .entry-actions {
