@@ -157,6 +157,10 @@
     gap: 8px;
   }
 
+  .item.agenda:hover {
+    background: var(--panel-2);
+  }
+
   .item.active {
     background: var(--panel-2);
     border-color: var(--border);
@@ -168,6 +172,10 @@
     gap: 2px;
     border: 1px solid transparent;
     border-radius: 8px;
+  }
+
+  .project-row:hover {
+    background: var(--panel-2);
   }
 
   .project-row.active {
