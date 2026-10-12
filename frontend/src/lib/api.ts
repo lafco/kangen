@@ -1,6 +1,5 @@
 import type {
   ChecklistItem,
-  Comment,
   CreateJournalEntry,
   CreateLabel,
   CreateProject,
@@ -85,12 +84,6 @@ export const api = {
     request<void>('PUT', `/tasks/${taskId}/labels/${labelId}`),
   detachLabel: (taskId: string, labelId: string) =>
     request<void>('DELETE', `/tasks/${taskId}/labels/${labelId}`),
-
-  // Fase 4: comentários
-  listComments: (taskId: string) => request<Comment[]>('GET', `/tasks/${taskId}/comments`),
-  createComment: (taskId: string, body: { body: string }) =>
-    request<Comment>('POST', `/tasks/${taskId}/comments`, body),
-  deleteComment: (id: string) => request<void>('DELETE', `/comments/${id}`),
 
   // Fase 4: checklist
   listChecklist: (taskId: string) =>

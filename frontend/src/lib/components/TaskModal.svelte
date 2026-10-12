@@ -18,7 +18,6 @@
   let recurrenceInterval = $state(1);
 
   let newChecklist = $state('');
-  let newComment = $state('');
   let newLabel = $state('');
   let newLabelColor = $state('#4f8cff');
 
@@ -32,7 +31,6 @@
     store.selectedProject ? store.sectionsFor(store.selectedProject.id) : [],
   );
   const checklist = $derived(task ? store.checklistOfTask(task.id) : []);
-  const comments = $derived(store.taskComments);
 
   /** Vencimento efetivo em ISO (`yyyy-mm-dd`); `null` se o dia/mês estão vazios. */
   const dueDateIso = $derived(buildIso());
@@ -81,7 +79,6 @@
     recurrenceFreq = current.recurrence_freq ?? '';
     recurrenceInterval = current.recurrence_interval;
     newChecklist = '';
-    newComment = '';
   });
 
   async function save() {
@@ -111,14 +108,6 @@
     if (!value) return;
     await store.createChecklistItem(value);
     newChecklist = '';
-  }
-
-  async function addComment(event: SubmitEvent) {
-    event.preventDefault();
-    const value = newComment.trim();
-    if (!value) return;
-    await store.createComment(value);
-    newComment = '';
   }
 
   async function addLabel(event: SubmitEvent) {
@@ -185,7 +174,7 @@
       return;
     }
 
-    // Nos formulários inline (checklist, comentário, etiqueta) o Enter continua
+    // Nos formulários inline (checklist, etiqueta) o Enter continua
     // confirmando o item em vez de avançar.
     if (target.closest('form')) return;
     // Em <textarea>, Shift+Enter quebra linha em vez de avançar.
@@ -282,15 +271,6 @@
     dueYear = year ?? String(currentYear);
   }
 
-  function formatTime(iso: string): string {
-    const date = new Date(iso);
-    return date.toLocaleString('pt-BR', {
-      day: '2-digit',
-      month: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  }
 </script>
 
 {#if task}
@@ -471,29 +451,6 @@
             <input bind:value={newLabel} placeholder="Nova etiqueta" />
             <input class="color" type="color" bind:value={newLabelColor} aria-label="Cor" />
             <button type="submit" class="primary">Criar</button>
-          </form>
-        </section>
-
-        <section>
-          <h3>Comentários</h3>
-          <ul class="comments">
-            {#each comments as comment (comment.id)}
-              <li>
-                <div class="comment">
-                  <p>{comment.body}</p>
-                  <time>{formatTime(comment.created_at)}</time>
-                </div>
-                <button class="ghost danger" onclick={() => store.deleteComment(comment.id)}>
-                  ×
-                </button>
-              </li>
-            {:else}
-              <li class="empty">Nenhum comentário</li>
-            {/each}
-          </ul>
-          <form class="inline-form" onsubmit={addComment}>
-            <input bind:value={newComment} placeholder="Escrever comentário" />
-            <button type="submit" class="primary">Enviar</button>
           </form>
         </section>
       </div>
@@ -771,29 +728,6 @@
     background: var(--ok);
     border-color: var(--ok);
     color: #05130b;
-  }
-
-  .comments li {
-    align-items: flex-start;
-  }
-
-  .comment {
-    flex: 1;
-    background: var(--panel-2);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 8px 10px;
-  }
-
-  .comment p {
-    margin: 0 0 4px;
-    white-space: pre-wrap;
-    word-break: break-word;
-  }
-
-  .comment time {
-    color: var(--muted);
-    font-size: 11px;
   }
 
   footer {

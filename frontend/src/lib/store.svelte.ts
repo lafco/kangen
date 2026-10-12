@@ -3,7 +3,6 @@ import { positionBetween } from './position';
 import type {
   ChangeEvent,
   ChecklistItem,
-  Comment,
   JournalEntry,
   Label,
   Project,
@@ -37,7 +36,6 @@ class Store {
   calendarTasks = $state<Task[]>([]);
   labels = $state<Label[]>([]);
   taskLabels = $state<TaskLabel[]>([]);
-  taskComments = $state<Comment[]>([]);
   /** Itens de checklist de todas as tarefas do projeto (para os cards). */
   checklistItems = $state<ChecklistItem[]>([]);
   /** Filtros ativos do board (enviados na listagem de tarefas). */
@@ -499,12 +497,8 @@ class Store {
     await this.refresh();
     await this.loadCalendarTasks();
     if (this.showJournal) await this.loadJournalDay();
-    if (this.editingTaskId) {
-      if (this.tasks.some((t) => t.id === this.editingTaskId)) {
-        await this.loadTaskDetails(this.editingTaskId);
-      } else {
-        this.closeTask();
-      }
+    if (this.editingTaskId && !this.tasks.some((t) => t.id === this.editingTaskId)) {
+      this.closeTask();
     }
   }
 
@@ -649,7 +643,6 @@ class Store {
 
   openTask(id: string): void {
     this.editingTaskId = id;
-    void this.loadTaskDetails(id);
   }
 
   /** Abre uma tarefa de qualquer projeto (ex.: clicada no calendário global). */
@@ -662,7 +655,6 @@ class Store {
 
   closeTask(): void {
     this.editingTaskId = null;
-    this.taskComments = [];
   }
 
   // --- Fase 4: etiquetas -----------------------------------------------------
@@ -703,30 +695,7 @@ class Store {
     }
   }
 
-  // --- Fase 4: comentários e checklist --------------------------------------
-
-  async loadTaskDetails(taskId: string): Promise<void> {
-    const comments = await this.run(() => api.listComments(taskId));
-    if (!comments) return;
-    this.taskComments = comments;
-  }
-
-  async createComment(body: string): Promise<void> {
-    const taskId = this.editingTaskId;
-    if (!taskId) return;
-    const comment = await this.run(() => api.createComment(taskId, { body }));
-    if (!comment) return;
-    this.taskComments = [...this.taskComments, comment];
-  }
-
-  async deleteComment(id: string): Promise<void> {
-    const done = await this.run(async () => {
-      await api.deleteComment(id);
-      return true;
-    });
-    if (!done) return;
-    this.taskComments = this.taskComments.filter((c) => c.id !== id);
-  }
+  // --- Fase 4: checklist ------------------------------------------------------
 
   async createChecklistItem(content: string): Promise<void> {
     const taskId = this.editingTaskId;
