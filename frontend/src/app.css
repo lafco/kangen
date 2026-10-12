@@ -97,7 +97,11 @@ select:focus {
    O estilo é controlado pelas preferências (classe `.badge-style-*` no <html>)
    e o raio pela variável `--badge-radius`. Cada tipo define `--badge-color`. */
 .badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-size: 11px;
+  line-height: 1.5;
   padding: 1px 7px;
   border-radius: var(--badge-radius, 999px);
   background: var(--panel);

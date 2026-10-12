@@ -38,6 +38,7 @@
     void store.agendaCardSize;
     void store.badgeStyle;
     void store.badgeRadius;
+    void store.badgeIcon;
     store.savePreferences();
   });
 </script>

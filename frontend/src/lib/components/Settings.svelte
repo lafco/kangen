@@ -1,6 +1,7 @@
 <script lang="ts">
   import { store } from '../store.svelte.js';
   import { FONTS } from '../fonts';
+  import BadgeIcon from './BadgeIcon.svelte';
 
   const sizes = [
     { id: 'compact', label: 'Compacto' },
@@ -19,6 +20,12 @@
     { id: 'pill', label: 'Pílula' },
     { id: 'rounded', label: 'Arredondado' },
     { id: 'square', label: 'Quadrado' },
+  ];
+
+  const badgeIcons = [
+    { id: 'line', label: 'Traço (limpo)' },
+    { id: 'emoji', label: 'Emoji' },
+    { id: 'none', label: 'Sem ícone' },
   ];
 
   function close() {
@@ -95,10 +102,10 @@
         <legend>Balões (data, checklist, prioridade, repetição)</legend>
 
         <div class="preview">
-          <span class="badge due">12/07/2026</span>
-          <span class="badge prio">Alta</span>
-          <span class="badge repeat">🔁 semanal</span>
-          <span class="badge sub">☑ 2/5</span>
+          <span class="badge due"><BadgeIcon type="due" />12/07/2026</span>
+          <span class="badge prio"><BadgeIcon type="prio" />Alta</span>
+          <span class="badge repeat"><BadgeIcon type="repeat" />semanal</span>
+          <span class="badge sub"><BadgeIcon type="sub" />2/5</span>
         </div>
 
         <label>
@@ -115,6 +122,15 @@
           <select bind:value={store.badgeRadius}>
             {#each badgeRadii as radius (radius.id)}
               <option value={radius.id}>{radius.label}</option>
+            {/each}
+          </select>
+        </label>
+
+        <label>
+          Ícones
+          <select bind:value={store.badgeIcon}>
+            {#each badgeIcons as icon (icon.id)}
+              <option value={icon.id}>{icon.label}</option>
             {/each}
           </select>
         </label>

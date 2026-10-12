@@ -1,6 +1,7 @@
 <script lang="ts">
   import { store } from '../store.svelte.js';
   import { autofocus, composerKeys } from '../actions';
+  import Icon from './Icon.svelte';
 
   let adding = $state(false);
   let name = $state('');
@@ -22,24 +23,24 @@
 
 <aside class="sidebar">
   <div class="brand-row">
-    <span class="brand">kanb</span>
     <button
       class="ghost gear"
       title="Configurações"
       aria-label="Configurações"
       onclick={() => (store.settingsOpen = true)}
     >
-      ⚙
+      <Icon name="gear" size="1em" />
     </button>
   </div>
 
   <nav>
     <button
-      class="item"
+      class="item agenda"
       class:active={store.showGlobalCalendar}
       onclick={() => store.openGlobalCalendar()}
     >
-      🗓 Agenda
+      <Icon name="calendar" size="1.05em" />
+      <span>Agenda</span>
     </button>
 
     <div class="sep"></div>
@@ -110,19 +111,14 @@
   .brand-row {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-  }
-
-  .brand {
-    font-size: 18px;
-    font-weight: 700;
-    letter-spacing: 0.5px;
-    padding: 0 4px;
+    justify-content: flex-end;
   }
 
   .gear {
-    padding: 4px 8px;
-    font-size: 15px;
+    display: inline-flex;
+    align-items: center;
+    padding: 5px 7px;
+    font-size: 16px;
     line-height: 1;
   }
 
@@ -138,6 +134,12 @@
     border-color: transparent;
     padding: 8px 10px;
     border-radius: 8px;
+  }
+
+  .item.agenda {
+    display: flex;
+    align-items: center;
+    gap: 8px;
   }
 
   .item.active {

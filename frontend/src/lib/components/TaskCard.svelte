@@ -1,5 +1,6 @@
 <script lang="ts">
   import { store } from '../store.svelte.js';
+  import BadgeIcon from './BadgeIcon.svelte';
   import type { Task } from '../types';
 
   let { task, mode = 'board', global = false, showProject = false }: {
@@ -186,11 +187,13 @@
   {#if (mode !== 'calendar' && task.due_date) || task.priority > 0 || task.recurrence_freq || checklist.length > 0}
     <div class="meta">
       {#if mode !== 'calendar' && task.due_date}
-        <span class="badge due">{formatDue(task.due_date)}</span>
+        <span class="badge due"><BadgeIcon type="due" />{formatDue(task.due_date)}</span>
       {/if}
-      {#if task.priority > 0}<span class="badge prio">{priorityLabel}</span>{/if}
+      {#if task.priority > 0}
+        <span class="badge prio"><BadgeIcon type="prio" />{priorityLabel}</span>
+      {/if}
       {#if task.recurrence_freq}
-        <span class="badge repeat">🔁 {recurrenceLabel}</span>
+        <span class="badge repeat"><BadgeIcon type="repeat" />{recurrenceLabel}</span>
       {/if}
       {#if checklist.length > 0}
         <button
@@ -200,7 +203,7 @@
           onclick={toggleChecklist}
           ondblclick={(event) => event.stopPropagation()}
         >
-          ☑ {doneChecklist}/{checklist.length}
+          <BadgeIcon type="sub" />{doneChecklist}/{checklist.length}
         </button>
       {/if}
     </div>
@@ -288,6 +291,10 @@
   .card.compact .label {
     font-size: 10px;
     padding: 0 5px;
+  }
+
+  .card.compact .badge {
+    gap: 3px;
   }
 
   .card.compact .project {

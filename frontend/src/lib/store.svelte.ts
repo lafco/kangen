@@ -56,6 +56,7 @@ class Store {
   showProjectOnAgenda = $state(true);
   badgeStyle = $state<'outline' | 'soft' | 'solid' | 'ghost'>('soft');
   badgeRadius = $state<'pill' | 'rounded' | 'square'>('rounded');
+  badgeIcon = $state<'line' | 'emoji' | 'none'>('line');
   editingTaskId = $state<string | null>(null);
   /** Card selecionado para navegação e ações por teclado. */
   selectedTaskId = $state<string | null>(null);
@@ -94,6 +95,8 @@ class Store {
       v === 'outline' || v === 'soft' || v === 'solid' || v === 'ghost' ? v : null;
     const radius = (v: unknown): 'pill' | 'rounded' | 'square' | null =>
       v === 'pill' || v === 'rounded' || v === 'square' ? v : null;
+    const icon = (v: unknown): 'line' | 'emoji' | 'none' | null =>
+      v === 'line' || v === 'emoji' || v === 'none' ? v : null;
 
     if (typeof saved.fontFamily === 'string') this.fontFamily = saved.fontFamily;
     if (typeof saved.fontSize === 'number') this.fontSize = saved.fontSize;
@@ -109,6 +112,8 @@ class Store {
     if (badge) this.badgeStyle = badge;
     const badgeR = radius(saved.badgeRadius);
     if (badgeR) this.badgeRadius = badgeR;
+    const badgeI = icon(saved.badgeIcon);
+    if (badgeI) this.badgeIcon = badgeI;
   }
 
   /** Persiste as preferências no localStorage. */
@@ -126,6 +131,7 @@ class Store {
           agendaCardSize: this.agendaCardSize,
           badgeStyle: this.badgeStyle,
           badgeRadius: this.badgeRadius,
+          badgeIcon: this.badgeIcon,
         }),
       );
     } catch {
