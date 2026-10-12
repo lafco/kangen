@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import { store } from '../store.svelte.js';
   import BadgeIcon from './BadgeIcon.svelte';
   import type { Task } from '../types';
@@ -17,6 +18,8 @@
   let newItem = $state('');
   let badgeEl = $state<HTMLButtonElement | null>(null);
   let cardEl = $state<HTMLElement | null>(null);
+  let popEl = $state<HTMLDivElement | null>(null);
+  let addInputEl = $state<HTMLInputElement | null>(null);
 
   const labels = $derived(store.labelsOfTask(task.id));
   const project = $derived(store.projects.find((p) => p.id === task.project_id) ?? null);
@@ -73,6 +76,7 @@
     popLeft = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
     popTop = Math.max(8, Math.min(rect.bottom + 6, window.innerHeight - height - 8));
     showChecklist = true;
+    store.checklistTaskId = task.id;
   }
 
   /** Abre/echa o balão do checklist sem abrir a edição. */
@@ -87,6 +91,46 @@
 
   function closeChecklist() {
     showChecklist = false;
+    if (store.checklistTaskId === task.id) store.checklistTaskId = null;
+  }
+
+  /** Itens de marcar/desmarcar do balão, na ordem exibida. */
+  function checkRows(): HTMLButtonElement[] {
+    return popEl ? Array.from(popEl.querySelectorAll<HTMLButtonElement>('.check-row')) : [];
+  }
+
+  /** Foca o item de índice `i` (limitado à lista), mantendo-o visível. */
+  function focusRow(i: number): void {
+    const rows = checkRows();
+    if (rows.length === 0) return;
+    const row = rows[Math.max(0, Math.min(i, rows.length - 1))];
+    row.focus({ preventScroll: true });
+    row.scrollIntoView({ block: 'nearest' });
+  }
+
+  /** Move o foco entre os itens com `j`/`k`, a partir do item atual. */
+  function moveRow(delta: number): void {
+    const rows = checkRows();
+    if (rows.length === 0) return;
+    const current = rows.indexOf(document.activeElement as HTMLButtonElement);
+    if (current === -1) {
+      focusRow(delta > 0 ? 0 : rows.length - 1);
+      return;
+    }
+    focusRow(current + delta);
+  }
+
+  /** Foca o campo de novo item (atalho `a`). */
+  function focusAddInput(): void {
+    addInputEl?.focus();
+    addInputEl?.select();
+  }
+
+  /** Marca/desmarca o item focado (atalho `x`). */
+  function toggleActiveRow(): void {
+    const idx = checkRows().indexOf(document.activeElement as HTMLButtonElement);
+    const item = idx >= 0 ? checklist[idx] : undefined;
+    if (item) void store.updateChecklistItem(item.id, { done: !item.done });
   }
 
   async function addChecklistItem(event: SubmitEvent) {
@@ -97,18 +141,72 @@
     newItem = '';
   }
 
-  // Fecha com Esc e quando a edição da tarefa é aberta.
+  // Atalhos do balão de checklist, que tem o foco enquanto está aberto.
   $effect(() => {
     if (!showChecklist) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') showChecklist = false;
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      const el = event.target instanceof HTMLElement ? event.target : null;
+      const typing =
+        !!el && (el.isContentEditable || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA');
+
+      if (event.key === 'Escape') {
+        // No campo de novo item, Esc volta para a lista em vez de fechar.
+        if (typing && el === addInputEl) {
+          event.preventDefault();
+          el.blur();
+          focusRow(0);
+        } else if (!typing) {
+          event.preventDefault();
+          closeChecklist();
+        }
+        return;
+      }
+      if (typing) return; // digitando: deixa o campo tratar as teclas
+
+      switch (event.key) {
+        case 'j':
+        case 'ArrowDown':
+          event.preventDefault();
+          moveRow(1);
+          break;
+        case 'k':
+        case 'ArrowUp':
+          event.preventDefault();
+          moveRow(-1);
+          break;
+        case 'a':
+          event.preventDefault();
+          focusAddInput();
+          break;
+        case 'x':
+          event.preventDefault();
+          toggleActiveRow();
+          break;
+        case 't':
+          event.preventDefault();
+          closeChecklist();
+          break;
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   });
 
+  // Ao abrir, foca o primeiro item para permitir navegar com j/k de imediato
+  // (ou o campo de texto, se ainda não há itens).
   $effect(() => {
-    if (store.editingTaskId === task.id) showChecklist = false;
+    if (!showChecklist) return;
+    void tick().then(() => (checkRows().length > 0 ? focusRow(0) : focusAddInput()));
+  });
+
+  // Ao desmontar o card, libera o keymap global se este balão estava aberto.
+  $effect(() => () => {
+    if (store.checklistTaskId === task.id) store.checklistTaskId = null;
+  });
+
+  $effect(() => {
+    if (store.editingTaskId === task.id) closeChecklist();
   });
 
   // Atalho `t`: abre o checklist do card selecionado.
@@ -217,6 +315,7 @@
     style="left: {popLeft}px; top: {popTop}px"
     role="dialog"
     aria-label="Checklist"
+    bind:this={popEl}
   >
     <span class="pop-head">Checklist</span>
     <ul>
@@ -235,7 +334,7 @@
       {/each}
     </ul>
     <form class="pop-add" onsubmit={addChecklistItem}>
-      <input bind:value={newItem} placeholder="Novo item" />
+      <input bind:value={newItem} bind:this={addInputEl} placeholder="Novo item" />
       <button type="submit" class="primary" title="Adicionar item" aria-label="Adicionar item">
         +
       </button>
@@ -450,9 +549,16 @@
     text-align: left;
   }
 
-  .check-row:hover {
+  .check-row:hover,
+  .check-row:focus {
     background: var(--panel-2);
     border-color: var(--border);
+  }
+
+  /* O item focado pela navegação j/k usa o mesmo realce do hover, em vez do
+     contorno padrão do navegador. */
+  .check-row:focus {
+    outline: none;
   }
 
   .check-label {

@@ -8,6 +8,8 @@ export interface Project {
   color: string;
   position: number;
   archived: boolean;
+  /** Projeto especial que guarda os cards das anotações ("Notas"). */
+  is_journal: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -83,10 +85,19 @@ export interface UpdateTask {
   due_date?: string | null;
   recurrence_freq?: string | null;
   recurrence_interval?: number;
+  /** Move a tarefa para outro projeto (vai para a Inbox do destino). */
+  project_id?: string;
   section_id?: string | null;
 }
 
-export type Entity = 'project' | 'section' | 'task' | 'label' | 'comment' | 'checklist_item';
+export type Entity =
+  | 'project'
+  | 'section'
+  | 'task'
+  | 'label'
+  | 'comment'
+  | 'checklist_item'
+  | 'journal';
 export type Action = 'created' | 'updated' | 'deleted';
 
 /** Evento enviado pelo servidor via WebSocket. */
@@ -139,5 +150,28 @@ export interface ChecklistItem {
 export interface UpdateChecklistItem {
   content?: string;
   done?: boolean;
+  position?: number;
+}
+
+// --- Notas/Diário -----------------------------------------------------------
+
+/** Uma anotação markdown de um dia (várias por data). */
+export interface JournalEntry {
+  id: string;
+  entry_date: string;
+  position: number;
+  content: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreateJournalEntry {
+  entry_date: string;
+  content?: string;
+  position?: number;
+}
+
+export interface UpdateJournalEntry {
+  content?: string;
   position?: number;
 }

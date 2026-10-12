@@ -1,5 +1,5 @@
 <script lang="ts">
-  type IconName = 'calendar' | 'flag' | 'repeat' | 'checklist' | 'gear';
+  type IconName = 'calendar' | 'flag' | 'repeat' | 'checklist' | 'gear' | 'notes';
 
   let { name, size = '1em' }: { name: IconName; size?: string } = $props();
 </script>
@@ -30,6 +30,10 @@
     <path d="m3 17 2 2 4-4" />
     <path d="m3 7 2 2 4-4" />
     <path d="M13 6h8M13 12h8M13 18h8" />
+  {:else if name === 'notes'}
+    <path d="M4 4a2 2 0 0 1 2-2h9l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" />
+    <path d="M14 2v6h6" />
+    <path d="M8 13h8M8 17h6" />
   {:else if name === 'gear'}
     <path
       d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"

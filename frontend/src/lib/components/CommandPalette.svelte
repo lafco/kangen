@@ -28,7 +28,8 @@
   function staticCommands(): Command[] {
     const cmds: Command[] = [
       { id: 'view-board', label: 'Ir para o Board', hint: 'b', kind: 'command', run: () => { store.showGlobalCalendar = false; store.setView('board'); } },
-      { id: 'view-calendar', label: 'Ir para a Agenda', hint: 'c', kind: 'command', run: () => store.openGlobalCalendar() },
+      { id: 'view-calendar', label: 'Ir para o Calendário global', hint: 'c', kind: 'command', run: () => store.openGlobalCalendar() },
+      { id: 'view-journal', label: 'Ir para as Notas', kind: 'command', run: () => store.openJournal() },
       { id: 'help', label: 'Mostrar atalhos de teclado', hint: '?', kind: 'command', run: () => onhelp() },
       { id: 'search', label: 'Buscar tarefas', hint: '/', kind: 'command', run: () => onsearch() },
       {
@@ -72,6 +73,7 @@
     const items: Command[] = [];
 
     for (const project of store.projects) {
+      if (project.is_journal) continue;
       if (project.id === store.selectedProjectId) continue;
       items.push({
         id: `project-${project.id}`,
@@ -79,6 +81,7 @@
         kind: 'project',
         run: () => {
           store.showGlobalCalendar = false;
+          store.showJournal = false;
           store.selectProject(project.id);
           store.setView('board');
         },

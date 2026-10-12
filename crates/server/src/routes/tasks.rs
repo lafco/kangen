@@ -184,6 +184,9 @@ pub async fn update_task(
         }
     }
 
+    // Migrar para outro projeto (troca de `project_id`): vai para a Inbox do destino.
+    let moving_project = payload.project_id.filter(|pid| *pid != current.project_id);
+
     let mut qb = QueryBuilder::<Postgres>::new("UPDATE tasks SET updated_at = now()");
 
     if let Some(title) = payload.title {
@@ -206,8 +209,10 @@ pub async fn update_task(
     if let Some(priority) = payload.priority {
         qb.push(", priority = ").push_bind(priority);
     }
-    if let Some(position) = payload.position {
-        qb.push(", position = ").push_bind(position);
+    if moving_project.is_none() {
+        if let Some(position) = payload.position {
+            qb.push(", position = ").push_bind(position);
+        }
     }
     // A due_date só é aplicada se a recorrência não tiver gerado uma nova data.
     if advance_due.is_none() {
@@ -233,12 +238,30 @@ pub async fn update_task(
         }
         qb.push(", recurrence_interval = ").push_bind(interval);
     }
-    if let Some(section_id) = payload.section_id {
-        if let Some(sid) = section_id {
-            ensure_section_in_project(&state, sid, current.project_id).await?;
+    if moving_project.is_none() {
+        if let Some(section_id) = payload.section_id {
+            if let Some(sid) = section_id {
+                ensure_section_in_project(&state, sid, current.project_id).await?;
+            }
+            qb.push(", section_id = ").push_bind(section_id);
         }
-        qb.push(", section_id = ").push_bind(section_id);
     }
+
+    // Migração entre projetos: move para a Inbox do destino.
+    if let Some(project_id) = moving_project {
+        super::ensure_project(&state.pool, project_id).await?;
+        let position = sqlx::query_scalar::<_, f64>(
+            "SELECT COALESCE(MAX(position), 0) + 1 FROM tasks \
+             WHERE project_id = $1 AND section_id IS NULL",
+        )
+        .bind(project_id)
+        .fetch_one(&state.pool)
+        .await?;
+        qb.push(", project_id = ").push_bind(project_id);
+        qb.push(", section_id = ").push_bind(Option::<Uuid>::None);
+        qb.push(", position = ").push_bind(position);
+    }
+
     qb.push(" WHERE id = ").push_bind(id);
     qb.push(" RETURNING *");
 
@@ -254,6 +277,16 @@ pub async fn update_task(
         Some(task.project_id),
         task.id,
     ));
+
+    // Ao migrar, avisa também o projeto de origem.
+    if moving_project.is_some() {
+        state.publish(ChangeEvent::new(
+            Entity::Task,
+            Action::Updated,
+            Some(current.project_id),
+            task.id,
+        ));
+    }
 
     Ok(Json(task))
 }

@@ -6,6 +6,7 @@
   import Sidebar from './lib/components/Sidebar.svelte';
   import Board from './lib/components/Board.svelte';
   import Calendar from './lib/components/Calendar.svelte';
+  import Journal from './lib/components/Journal.svelte';
   import TaskModal from './lib/components/TaskModal.svelte';
   import Settings from './lib/components/Settings.svelte';
   import Shortcuts from './lib/components/Shortcuts.svelte';
@@ -57,6 +58,8 @@
       <div class="placeholder">Carregando…</div>
     {:else if store.showGlobalCalendar}
       <Calendar tasks={store.calendarTasks} global />
+    {:else if store.showJournal}
+      <Journal />
     {:else if store.selectedProject}
       <div class="view-switch">
         <button

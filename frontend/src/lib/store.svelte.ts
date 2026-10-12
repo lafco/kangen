@@ -4,6 +4,7 @@ import type {
   ChangeEvent,
   ChecklistItem,
   Comment,
+  JournalEntry,
   Label,
   Project,
   Section,
@@ -21,6 +22,12 @@ import type {
  * operações que falam com a API, mantendo o estado local sincronizado.
  */
 const PREFS_KEY = 'kanb.preferences';
+
+/** Data (YYYY-MM-DD), sem conversões de fuso. */
+function dateKey(date = new Date()): string {
+  const pad = (n: number) => (n < 10 ? `0${n}` : String(n));
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
 
 class Store {
   projects = $state<Project[]>([]);
@@ -56,6 +63,16 @@ class Store {
   showProjectOnAgenda = $state(true);
   badgeStyle = $state<'outline' | 'soft' | 'solid' | 'ghost'>('soft');
   badgeRadius = $state<'pill' | 'rounded' | 'square'>('rounded');
+
+  // --- Aba Notas (diário) ---
+  /** Se a aba "Notas" está ativa. */
+  showJournal = $state(false);
+  /** Dia em exibição nas Notas (YYYY-MM-DD). */
+  journalDate = $state(dateKey());
+  /** Anotações do dia em exibição. */
+  journalEntries = $state<JournalEntry[]>([]);
+  /** Dias (YYYY-MM-DD) com anotação no intervalo carregado (marcadores do calendário). */
+  journalDates = $state<string[]>([]);
   badgeIcon = $state<'line' | 'emoji' | 'none'>('line');
   editingTaskId = $state<string | null>(null);
   /** Card selecionado para navegação e ações por teclado. */
@@ -64,6 +81,8 @@ class Store {
   pendingNewTask = $state(false);
   /** Pedido do atalho `t`: abrir o checklist do card selecionado. */
   pendingChecklist = $state(false);
+  /** Tarefa cujo balão de checklist está aberto (coordena o keymap global). */
+  checklistTaskId = $state<string | null>(null);
   loading = $state(false);
   error = $state<string | null>(null);
   /** Se o WebSocket de tempo real está conectado. */
@@ -143,6 +162,16 @@ class Store {
     return this.projects.find((p) => p.id === this.selectedProjectId) ?? null;
   }
 
+  /** Projeto-container das Notas (oculto na lista de projetos). */
+  get journalProject(): Project | null {
+    return this.projects.find((p) => p.is_journal) ?? null;
+  }
+
+  /** Cards do dia em exibição (tarefas do container Notas com esse vencimento). */
+  get journalDayTasks(): Task[] {
+    return this.tasks.filter((t) => t.due_date === this.journalDate);
+  }
+
   get editingTask(): Task | null {
     return this.tasks.find((t) => t.id === this.editingTaskId) ?? null;
   }
@@ -201,9 +230,10 @@ class Store {
 
     this.projects = projects;
     if (projects.length > 0) {
-      await this.selectProject(projects[0].id);
+      const first = projects.find((p) => !p.is_journal) ?? projects[0];
+      await this.selectProject(first.id);
       await this.loadCalendarTasks();
-      // A Agenda é o ponto de entrada ao abrir o app.
+      // O calendário global é o ponto de entrada ao abrir o app.
       this.showGlobalCalendar = true;
     }
   }
@@ -219,16 +249,87 @@ class Store {
   }
 
   /** Abre a aba da Agenda (acima dos projetos). */
+  /** Abre a aba do calendário global (acima dos projetos). */
   openGlobalCalendar(): void {
     this.showGlobalCalendar = true;
+    this.showJournal = false;
     void this.loadCalendarTasks();
   }
 
-  /** Carrega as tarefas de todos os projetos para a Agenda. */
+  /** Carrega as tarefas de todos os projetos para o calendário global. */
   async loadCalendarTasks(): Promise<void> {
     const tasks = await this.run(() => api.listAllTasks());
     if (!tasks) return;
     this.calendarTasks = tasks;
+  }
+
+  // --- Aba Notas (diário) ---------------------------------------------------
+
+  /** Abre a aba "Notas": seleciona o container e carrega o dia. */
+  openJournal(date?: string): void {
+    this.showJournal = true;
+    this.showGlobalCalendar = false;
+    if (date) this.journalDate = date;
+    const project = this.journalProject;
+    if (project && this.selectedProjectId !== project.id) {
+      void this.selectProject(project.id);
+    }
+    void this.loadJournalDay();
+  }
+
+  setJournalDate(date: string): void {
+    this.journalDate = date;
+    void this.loadJournalDay();
+  }
+
+  /** Carrega as anotações do dia em exibição. */
+  async loadJournalDay(): Promise<void> {
+    const date = this.journalDate;
+    const entries = await this.run(() => api.listJournal(`?from=${date}&to=${date}`));
+    if (!entries) return;
+    this.journalEntries = entries.slice().sort((a, b) => a.position - b.position);
+  }
+
+  /** Carrega os dias com anotação num intervalo (marcadores do calendário). */
+  async loadJournalDates(from: string, to: string): Promise<void> {
+    const entries = await this.run(() => api.listJournal(`?from=${from}&to=${to}`));
+    if (!entries) return;
+    this.journalDates = [...new Set(entries.map((e) => e.entry_date))];
+  }
+
+  async createJournalEntry(content = ''): Promise<void> {
+    const entry = await this.run(() =>
+      api.createJournal({ entry_date: this.journalDate, content }),
+    );
+    if (!entry) return;
+    this.journalEntries = [...this.journalEntries, entry];
+  }
+
+  async updateJournalEntry(id: string, content: string): Promise<void> {
+    const updated = await this.run(() => api.updateJournal(id, { content }));
+    if (!updated) return;
+    this.journalEntries = this.journalEntries.map((e) => (e.id === id ? updated : e));
+  }
+
+  async deleteJournalEntry(id: string): Promise<void> {
+    const done = await this.run(async () => {
+      await api.deleteJournal(id);
+      return true;
+    });
+    if (!done) return;
+    this.journalEntries = this.journalEntries.filter((e) => e.id !== id);
+  }
+
+  /** Cria um card a partir de um trecho da anotação (vai para o container Notas). */
+  async createCardFromNote(title: string): Promise<void> {
+    const project = this.journalProject;
+    const value = title.trim();
+    if (!project || !value) return;
+    await this.createTaskInProject(project.id, {
+      title: value,
+      section_id: null,
+      due_date: this.journalDate,
+    });
   }
 
   /** Seleciona um card (navegação por teclado); `null` limpa a seleção. */
@@ -347,7 +448,11 @@ class Store {
 
     // O calendário global depende de eventos de todos os projetos, então
     // qualquer mudança relevante agenda uma recarga.
-    if (event.entity === 'project' || event.project_id !== null) {
+    if (
+      event.entity === 'project' ||
+      event.entity === 'journal' ||
+      event.project_id !== null
+    ) {
       this.scheduleRefresh();
     }
   }
@@ -384,6 +489,7 @@ class Store {
     }
     await this.refresh();
     await this.loadCalendarTasks();
+    if (this.showJournal) await this.loadJournalDay();
     if (this.editingTaskId) {
       if (this.tasks.some((t) => t.id === this.editingTaskId)) {
         await this.loadTaskDetails(this.editingTaskId);
@@ -479,7 +585,12 @@ class Store {
   async updateTask(id: string, patch: UpdateTask): Promise<void> {
     const updated = await this.run(() => api.updateTask(id, patch));
     if (!updated) return;
-    this.tasks = this.tasks.map((t) => (t.id === updated.id ? updated : t));
+    if (updated.project_id === this.selectedProjectId) {
+      this.tasks = this.tasks.map((t) => (t.id === updated.id ? updated : t));
+    } else {
+      // Migrou para outro projeto: sai da lista do projeto atual.
+      this.tasks = this.tasks.filter((t) => t.id !== updated.id);
+    }
     this.calendarTasks = this.calendarTasks.map((t) => (t.id === updated.id ? updated : t));
   }
 

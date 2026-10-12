@@ -59,6 +59,8 @@ pub struct Project {
     /// Posição de ordenação entre projetos (fractional index).
     pub position: f64,
     pub archived: bool,
+    /// Projeto especial que guarda os cards das anotações ("Notas").
+    pub is_journal: bool,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -193,6 +195,9 @@ pub struct UpdateTask {
     /// Intervalo da recorrência ("a cada N").
     #[serde(default)]
     pub recurrence_interval: Option<i32>,
+    /// Move a tarefa para outro projeto (vai para a Inbox do destino).
+    #[serde(default)]
+    pub project_id: Option<Uuid>,
     #[serde(default, deserialize_with = "double_option")]
     pub section_id: Option<Option<Uuid>>,
 }
@@ -211,6 +216,7 @@ pub enum Entity {
     Label,
     Comment,
     ChecklistItem,
+    Journal,
 }
 
 /// Tipo de mudança.
@@ -333,6 +339,38 @@ pub struct UpdateChecklistItem {
     pub content: Option<String>,
     #[serde(default)]
     pub done: Option<bool>,
+    #[serde(default)]
+    pub position: Option<f64>,
+}
+
+// ---------------------------------------------------------------------------
+// Journal (anotações)
+// ---------------------------------------------------------------------------
+
+/// Uma anotação markdown de um dia (várias por data).
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+pub struct JournalEntry {
+    pub id: Uuid,
+    pub entry_date: NaiveDate,
+    pub position: f64,
+    pub content: String,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct CreateJournalEntry {
+    pub entry_date: NaiveDate,
+    #[serde(default)]
+    pub content: Option<String>,
+    #[serde(default)]
+    pub position: Option<f64>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct UpdateJournalEntry {
+    #[serde(default)]
+    pub content: Option<String>,
     #[serde(default)]
     pub position: Option<f64>,
 }

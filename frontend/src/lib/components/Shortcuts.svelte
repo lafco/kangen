@@ -15,6 +15,7 @@
         ['b', 'Visão Board'],
         ['c', 'Visão Agenda'],
         ['n', 'Nova tarefa'],
+        ['J / K', 'Projeto seguinte / anterior'],
       ],
     },
     {
@@ -27,6 +28,15 @@
         ['t', 'Checklist'],
         ['[ / ]', 'Seção anterior / próxima'],
         ['Delete', 'Remover'],
+      ],
+    },
+    {
+      title: 'Checklist aberto (t)',
+      items: [
+        ['j / k', 'Item seguinte / anterior'],
+        ['a', 'Novo item'],
+        ['x', 'Marcar / desmarcar item'],
+        ['Esc / t', 'Fechar checklist'],
       ],
     },
     {
@@ -167,6 +177,22 @@
     }
   }
 
+  /** Alterna entre os projetos com J/K (com ciclo), saindo de Agenda/Notas. */
+  function switchProject(dir: number): void {
+    const projects = store.projects.filter((p) => !p.is_journal);
+    if (projects.length === 0) return;
+    const current = projects.findIndex((p) => p.id === store.selectedProjectId);
+    const index =
+      current === -1
+        ? dir > 0
+          ? 0
+          : projects.length - 1
+        : (current + dir + projects.length) % projects.length;
+    store.showGlobalCalendar = false;
+    store.showJournal = false;
+    void store.selectProject(projects[index].id);
+  }
+
   function onKeydown(event: KeyboardEvent): void {
     if (showHelp && event.key === 'Escape') {
       event.preventDefault();
@@ -183,6 +209,8 @@
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     // O modal de edição tem os próprios atalhos.
     if (store.editingTaskId) return;
+    // O balão de checklist aberto tem os próprios atalhos (j/k, `a`, ...).
+    if (store.checklistTaskId) return;
     if (isTyping(event.target)) return;
 
     switch (event.key) {
@@ -197,6 +225,7 @@
       case 'b':
         event.preventDefault();
         store.showGlobalCalendar = false;
+        store.showJournal = false;
         store.setView('board');
         break;
       case 'c':
@@ -206,6 +235,14 @@
       case 'n':
         event.preventDefault();
         store.requestNewTask();
+        break;
+      case 'J':
+        event.preventDefault();
+        switchProject(1);
+        break;
+      case 'K':
+        event.preventDefault();
+        switchProject(-1);
         break;
       case 'j':
         event.preventDefault();

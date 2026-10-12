@@ -1,0 +1,125 @@
+use axum::extract::{Path, Query, State};
+use axum::http::StatusCode;
+use axum::Json;
+use chrono::NaiveDate;
+use kanb_shared::{
+    Action, ChangeEvent, CreateJournalEntry, Entity, JournalEntry, UpdateJournalEntry,
+};
+use serde::Deserialize;
+use sqlx::{Postgres, QueryBuilder};
+use uuid::Uuid;
+
+use crate::error::{AppError, AppResult};
+use crate::state::AppState;
+
+/// Filtro por intervalo de datas (ambos opcionais).
+#[derive(Debug, Default, Deserialize)]
+pub struct JournalFilter {
+    #[serde(default)]
+    pub from: Option<NaiveDate>,
+    #[serde(default)]
+    pub to: Option<NaiveDate>,
+}
+
+/// Lista anotações, opcionalmente filtrando por intervalo de datas.
+pub async fn list_entries(
+    State(state): State<AppState>,
+    Query(filter): Query<JournalFilter>,
+) -> AppResult<Json<Vec<JournalEntry>>> {
+    let mut qb = QueryBuilder::<Postgres>::new(
+        "SELECT id, entry_date, position, content, created_at, updated_at \
+         FROM journal_entries WHERE 1 = 1",
+    );
+    if let Some(from) = filter.from {
+        qb.push(" AND entry_date >= ").push_bind(from);
+    }
+    if let Some(to) = filter.to {
+        qb.push(" AND entry_date <= ").push_bind(to);
+    }
+    qb.push(" ORDER BY entry_date, position, created_at");
+
+    let entries = qb.build_query_as::<JournalEntry>().fetch_all(&state.pool).await?;
+    Ok(Json(entries))
+}
+
+/// Cria uma anotação. Sem `position`, vai para o fim do dia.
+pub async fn create_entry(
+    State(state): State<AppState>,
+    Json(payload): Json<CreateJournalEntry>,
+) -> AppResult<(StatusCode, Json<JournalEntry>)> {
+    let position = match payload.position {
+        Some(position) => position,
+        None => {
+            sqlx::query_scalar::<_, f64>(
+                "SELECT COALESCE(MAX(position), 0) + 1 FROM journal_entries WHERE entry_date = $1",
+            )
+            .bind(payload.entry_date)
+            .fetch_one(&state.pool)
+            .await?
+        }
+    };
+
+    let entry = sqlx::query_as::<_, JournalEntry>(
+        "INSERT INTO journal_entries (id, entry_date, position, content) \
+         VALUES ($1, $2, $3, $4) \
+         RETURNING id, entry_date, position, content, created_at, updated_at",
+    )
+    .bind(Uuid::new_v4())
+    .bind(payload.entry_date)
+    .bind(position)
+    .bind(payload.content.unwrap_or_default())
+    .fetch_one(&state.pool)
+    .await?;
+
+    state.publish(ChangeEvent::new(Entity::Journal, Action::Created, None, entry.id));
+
+    Ok((StatusCode::CREATED, Json(entry)))
+}
+
+/// Atualiza o conteúdo/posição de uma anotação.
+pub async fn update_entry(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+    Json(payload): Json<UpdateJournalEntry>,
+) -> AppResult<Json<JournalEntry>> {
+    let mut qb = QueryBuilder::<Postgres>::new("UPDATE journal_entries SET updated_at = now()");
+
+    if let Some(content) = payload.content {
+        qb.push(", content = ").push_bind(content);
+    }
+    if let Some(position) = payload.position {
+        qb.push(", position = ").push_bind(position);
+    }
+
+    qb.push(" WHERE id = ").push_bind(id);
+    qb.push(" RETURNING id, entry_date, position, content, created_at, updated_at");
+
+    let entry = qb
+        .build_query_as::<JournalEntry>()
+        .fetch_optional(&state.pool)
+        .await?
+        .ok_or(AppError::NotFound)?;
+
+    state.publish(ChangeEvent::new(Entity::Journal, Action::Updated, None, entry.id));
+
+    Ok(Json(entry))
+}
+
+/// Remove uma anotação.
+pub async fn delete_entry(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+) -> AppResult<StatusCode> {
+    let result = sqlx::query("DELETE FROM journal_entries WHERE id = $1")
+        .bind(id)
+        .execute(&state.pool)
+        .await?;
+
+    if result.rows_affected() == 0 {
+        return Err(AppError::NotFound);
+    }
+
+    state.publish(ChangeEvent::new(Entity::Journal, Action::Deleted, None, id));
+
+    Ok(StatusCode::NO_CONTENT)
+}

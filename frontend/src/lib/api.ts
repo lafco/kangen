@@ -1,16 +1,19 @@
 import type {
   ChecklistItem,
   Comment,
+  CreateJournalEntry,
   CreateLabel,
   CreateProject,
   CreateSection,
   CreateTask,
+  JournalEntry,
   Label,
   Project,
   Section,
   Task,
   TaskLabel,
   UpdateChecklistItem,
+  UpdateJournalEntry,
   UpdateProject,
   UpdateSection,
   UpdateTask,
@@ -99,6 +102,13 @@ export const api = {
   updateChecklistItem: (id: string, body: UpdateChecklistItem) =>
     request<ChecklistItem>('PATCH', `/checklist/${id}`, body),
   deleteChecklistItem: (id: string) => request<void>('DELETE', `/checklist/${id}`),
+
+  // Notas/Diário
+  listJournal: (query = '') => request<JournalEntry[]>('GET', `/journal${query}`),
+  createJournal: (body: CreateJournalEntry) => request<JournalEntry>('POST', '/journal', body),
+  updateJournal: (id: string, body: UpdateJournalEntry) =>
+    request<JournalEntry>('PATCH', `/journal/${id}`, body),
+  deleteJournal: (id: string) => request<void>('DELETE', `/journal/${id}`),
 };
 
 /** URL do WebSocket de eventos, respeitando `VITE_API_BASE` e o token. */

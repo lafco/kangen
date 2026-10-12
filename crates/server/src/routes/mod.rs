@@ -1,6 +1,7 @@
 mod checklist;
 mod comments;
 mod health;
+mod journal;
 mod labels;
 mod projects;
 mod sections;
@@ -84,6 +85,14 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/comments/{comment_id}",
             patch(comments::update_comment).delete(comments::delete_comment),
+        )
+        .route(
+            "/journal",
+            get(journal::list_entries).post(journal::create_entry),
+        )
+        .route(
+            "/journal/{id}",
+            patch(journal::update_entry).delete(journal::delete_entry),
         )
         .route(
             "/checklist/{item_id}",

@@ -18,6 +18,9 @@
 
   let modalEl = $state<HTMLDivElement | null>(null);
 
+  /** Ano padrão do vencimento: quando o ano é omitido, usa o ano atual. */
+  const currentYear = new Date().getFullYear();
+
   const task = $derived(store.editingTask);
   const sections = $derived(
     store.selectedProject ? store.sectionsFor(store.selectedProject.id) : [],
@@ -25,12 +28,15 @@
   const checklist = $derived(task ? store.checklistOfTask(task.id) : []);
   const comments = $derived(store.taskComments);
 
+  /** Vencimento efetivo em ISO (`yyyy-mm-dd`); `null` se o campo está vazio. */
+  const dueDateIso = $derived(dueDate === '' ? null : brToIso(dueDate));
+
   /** Se algum campo principal foi alterado em relação à tarefa salva. */
   const dirty = $derived(
     task !== null &&
       (title !== task.title ||
         notes !== task.notes ||
-        (dueDate === '' ? null : dueDate) !== task.due_date ||
+        dueDateIso !== task.due_date ||
         priority !== task.priority ||
         sectionId !== task.section_id ||
         completed !== task.completed ||
@@ -52,7 +58,7 @@
     syncedTaskId = current.id;
     title = current.title;
     notes = current.notes;
-    dueDate = current.due_date ?? '';
+    dueDate = isoToBr(current.due_date);
     priority = current.priority;
     sectionId = current.section_id;
     completed = current.completed;
@@ -67,7 +73,7 @@
     await store.updateTask(task.id, {
       title,
       notes,
-      due_date: dueDate === '' ? null : dueDate,
+      due_date: dueDate === '' ? null : (dueDateIso ?? task.due_date),
       priority,
       section_id: sectionId,
       completed,
@@ -181,6 +187,61 @@
     return () => el.removeEventListener('keydown', onKeydown);
   });
 
+  /** Converte a data ISO do backend (`yyyy-mm-dd`) para exibição (`dd/mm/yyyy`). */
+  function isoToBr(iso: string | null): string {
+    if (!iso) return '';
+    const [year, month, day] = iso.split('-');
+    if (!year || !month || !day) return '';
+    return `${day}/${month}/${year}`;
+  }
+
+  /**
+   * Converte a data digitada (`dd/mm` ou `dd/mm/yyyy`) para ISO. Quando o ano
+   * é omitido, assume o ano atual. Retorna `null` se a data for inválida.
+   */
+  function brToIso(br: string): string | null {
+    const match = br.match(/^(\d{2})\/(\d{2})(?:\/(\d{4}))?$/);
+    if (!match) return null;
+    const day = Number(match[1]);
+    const month = Number(match[2]);
+    const year = match[3] ? Number(match[3]) : currentYear;
+    const date = new Date(year, month - 1, day);
+    if (
+      date.getFullYear() !== year ||
+      date.getMonth() !== month - 1 ||
+      date.getDate() !== day
+    ) {
+      return null;
+    }
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${year}-${pad(month)}-${pad(day)}`;
+  }
+
+  /** Aplica a máscara `dd/mm/yyyy` enquanto o usuário digita. */
+  function maskDueDate(raw: string): string {
+    const digits = raw.replace(/\D/g, '').slice(0, 8);
+    const day = digits.slice(0, 2);
+    const month = digits.slice(2, 4);
+    const year = digits.slice(4, 8);
+    let out = day;
+    if (month) out += `/${month}`;
+    if (year) out += `/${year}`;
+    return out;
+  }
+
+  function onDueInput(event: Event) {
+    const input = event.currentTarget as HTMLInputElement;
+    const masked = maskDueDate(input.value);
+    dueDate = masked;
+    input.value = masked;
+  }
+
+  /** Ao sair do campo, completa o ano com o atual se ele foi omitido. */
+  function completeDueYear() {
+    const match = dueDate.match(/^(\d{2})\/(\d{2})$/);
+    if (match) dueDate = `${match[1]}/${match[2]}/${currentYear}`;
+  }
+
   function formatTime(iso: string): string {
     const date = new Date(iso);
     return date.toLocaleString('pt-BR', {
@@ -226,7 +287,15 @@
 
         <label>
           Vencimento
-          <input type="date" bind:value={dueDate} />
+          <input
+            type="text"
+            inputmode="numeric"
+            maxlength="10"
+            placeholder={`dd/mm/${currentYear}`}
+            value={dueDate}
+            oninput={onDueInput}
+            onblur={completeDueYear}
+          />
         </label>
 
         <label>

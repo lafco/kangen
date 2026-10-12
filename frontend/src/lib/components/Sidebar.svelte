@@ -6,6 +6,9 @@
   let adding = $state(false);
   let name = $state('');
 
+  /** Projetos comuns (o container "Notas" é acessado pela aba própria). */
+  const projects = $derived(store.projects.filter((p) => !p.is_journal));
+
   async function submit(event: SubmitEvent) {
     event.preventDefault();
     const value = name.trim();
@@ -43,12 +46,23 @@
       <span>Agenda</span>
     </button>
 
+    <button
+      class="item agenda"
+      class:active={store.showJournal}
+      onclick={() => store.openJournal()}
+    >
+      <Icon name="notes" size="1.05em" />
+      <span>Notas</span>
+    </button>
+
     <div class="sep"></div>
 
-    {#each store.projects as project (project.id)}
+    {#each projects as project (project.id)}
       <div
         class="project-row"
-        class:active={!store.showGlobalCalendar && project.id === store.selectedProjectId}
+        class:active={!store.showGlobalCalendar &&
+          !store.showJournal &&
+          project.id === store.selectedProjectId}
       >
         <input
           type="color"
@@ -63,6 +77,7 @@
           class="item"
           onclick={() => {
             store.showGlobalCalendar = false;
+            store.showJournal = false;
             store.selectProject(project.id);
           }}
         >
