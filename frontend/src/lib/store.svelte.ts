@@ -410,6 +410,22 @@ class Store {
     return this.tasks.filter((t) => t.parent_id === taskId);
   }
 
+  /** Cards filhos ainda não concluídos. */
+  openChildren(taskId: string): Task[] {
+    return this.childrenOfTask(taskId).filter((c) => !c.completed);
+  }
+
+  /** Card cuja conclusão foi bloqueada por ter filhos abertos (para a UI). */
+  completionBlockedId = $state<string | null>(null);
+
+  /** Sinaliza (por alguns segundos) que a conclusão de um card foi bloqueada. */
+  blockCompletion(id: string): void {
+    this.completionBlockedId = id;
+    setTimeout(() => {
+      if (this.completionBlockedId === id) this.completionBlockedId = null;
+    }, 1600);
+  }
+
   /** Cria um card filho vinculado a `parentId`. */
   async createChildCard(parentId: string, title: string): Promise<void> {
     const project = this.selectedProjectId;
@@ -699,6 +715,11 @@ class Store {
   }
 
   toggleComplete(task: Task): Promise<void> {
+    // Não conclui um card com filhos ainda abertos: desmarca e sinaliza.
+    if (!task.completed && this.openChildren(task.id).length > 0) {
+      this.blockCompletion(task.id);
+      return Promise.resolve();
+    }
     return this.updateTask(task.id, { completed: !task.completed });
   }
 

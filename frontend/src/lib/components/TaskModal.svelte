@@ -18,8 +18,7 @@
   let recurrenceInterval = $state(1);
 
   let newChecklist = $state('');
-  let newChild = $state('');
-  let linkChildId = $state('');
+  let childInput = $state('');
 
   let modalEl = $state<HTMLDivElement | null>(null);
   let monthEl = $state<HTMLInputElement | null>(null);
@@ -32,6 +31,10 @@
   );
   const checklist = $derived(task ? store.checklistOfTask(task.id) : []);
   const children = $derived(task ? store.childrenOfTask(task.id) : []);
+  const parentTask = $derived(
+    task && task.parent_id ? (store.tasks.find((t) => t.id === task.parent_id) ?? null) : null,
+  );
+  const sectionBlocked = $derived(task !== null && store.completionBlockedId === task.id);
 
   /** Cards que podem ser vinculados como filhos (raízes, exceto o próprio). */
   const linkableTasks = $derived(
@@ -85,8 +88,7 @@
     recurrenceFreq = current.recurrence_freq ?? '';
     recurrenceInterval = current.recurrence_interval;
     newChecklist = '';
-    newChild = '';
-    linkChildId = '';
+    childInput = '';
   });
 
   async function save() {
@@ -118,19 +120,26 @@
     newChecklist = '';
   }
 
-  async function addChild(event: SubmitEvent) {
+  async function addOrLinkChild(event: SubmitEvent) {
     event.preventDefault();
     if (!task) return;
-    const value = newChild.trim();
+    const value = childInput.trim();
     if (!value) return;
-    await store.createChildCard(task.id, value);
-    newChild = '';
+    const existing = linkableTasks.find((t) => t.title.toLowerCase() === value.toLowerCase());
+    if (existing) await store.setTaskParent(existing.id, task.id);
+    else await store.createChildCard(task.id, value);
+    childInput = '';
   }
 
-  function linkExisting() {
-    if (!task || !linkChildId) return;
-    void store.setTaskParent(linkChildId, task.id);
-    linkChildId = '';
+  /** Marca/desmarca; bloqueia concluir um card com filhos ainda abertos. */
+  function toggleCompleted(event: Event) {
+    const input = event.currentTarget as HTMLInputElement;
+    if (input.checked && task && store.openChildren(task.id).length > 0) {
+      input.checked = false;
+      store.blockCompletion(task.id);
+      return;
+    }
+    completed = input.checked;
   }
 
   /** Fecha salvando se algo mudou; senão apenas fecha. */
@@ -299,6 +308,18 @@
       </header>
 
       <div class="body">
+        {#if parentTask}
+          <button
+            type="button"
+            class="parent-link"
+            title="Abrir card pai"
+            onclick={() => store.openTask(parentTask.id)}
+          >
+            <Icon name="children" size="1em" />
+            <span>Card pai: {parentTask.title}</span>
+          </button>
+        {/if}
+
         <label>
           Coluna
           <select bind:value={sectionId}>
@@ -315,7 +336,7 @@
             <input bind:value={title} use:autofocus />
           </label>
           <label class="inline">
-            <input type="checkbox" bind:checked={completed} />
+            <input type="checkbox" checked={completed} onchange={toggleCompleted} />
             Concluída
           </label>
         </div>
@@ -446,7 +467,7 @@
           </form>
         </section>
 
-        <section>
+        <section class:blocked={sectionBlocked}>
           <h3>Cards filhos</h3>
           <ul>
             {#each children as child (child.id)}
@@ -474,21 +495,19 @@
               <li class="empty">Sem cards filhos</li>
             {/each}
           </ul>
-          <form class="inline-form" onsubmit={addChild}>
-            <input bind:value={newChild} placeholder="Novo card filho" />
-            <button type="submit" class="primary">Criar</button>
+          <form class="inline-form" onsubmit={addOrLinkChild}>
+            <input
+              bind:value={childInput}
+              list="child-options"
+              placeholder="Criar ou vincular card filho"
+            />
+            <button type="submit" class="primary" disabled={!childInput.trim()}>Adicionar</button>
           </form>
-          {#if linkableTasks.length > 0}
-            <form class="inline-form" onsubmit={(event) => { event.preventDefault(); linkExisting(); }}>
-              <select bind:value={linkChildId}>
-                <option value="">Vincular card existente…</option>
-                {#each linkableTasks as option (option.id)}
-                  <option value={option.id}>{option.title}</option>
-                {/each}
-              </select>
-              <button type="submit" class="primary" disabled={!linkChildId}>Vincular</button>
-            </form>
-          {/if}
+          <datalist id="child-options">
+            {#each linkableTasks as option (option.id)}
+              <option value={option.title}></option>
+            {/each}
+          </datalist>
         </section>
       </div>
 
@@ -561,6 +580,33 @@
     gap: 12px;
     padding: 14px 18px;
     overflow-y: auto;
+  }
+
+  /* Aviso do card pai: linha fina e clicável no topo do modal. */
+  .parent-link {
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-start;
+    gap: 6px;
+    max-width: 100%;
+    padding: 3px 8px;
+    border-color: transparent;
+    border-radius: 6px;
+    background: var(--panel-2);
+    color: var(--muted);
+    font-size: 12px;
+    text-align: left;
+  }
+
+  .parent-link:hover {
+    color: var(--text);
+    border-color: var(--border);
+  }
+
+  .parent-link span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   label {
@@ -665,6 +711,13 @@
   section h3 {
     margin: 0 0 6px;
     font-size: 13px;
+  }
+
+  /* Realça a seção de filhos quando a conclusão do pai é bloqueada. */
+  section.blocked {
+    padding: 8px;
+    border: 1px solid var(--danger);
+    border-radius: 8px;
   }
 
   section ul {

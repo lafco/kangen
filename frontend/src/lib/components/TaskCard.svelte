@@ -31,6 +31,7 @@
   const checklist = $derived(store.checklistOfTask(task.id));
   const doneChecklist = $derived(checklist.filter((i) => i.done).length);
   const children = $derived(store.childrenOfTask(task.id));
+  const kidsBlocked = $derived(store.completionBlockedId === task.id);
 
   const priorityLabels = ['', 'Baixa', 'Média', 'Alta'];
   const priorityLabel = $derived(priorityLabels[task.priority] ?? '');
@@ -335,6 +336,7 @@
       {#if children.length > 0}
         <button
           class="badge kids"
+          class:blocked={kidsBlocked}
           title="Ver cards filhos"
           onclick={toggleChildren}
           ondblclick={(event) => event.stopPropagation()}
@@ -384,6 +386,7 @@
   <button class="pop-backdrop" aria-label="Fechar cards filhos" onclick={closeChildren}></button>
   <div
     class="checklist-pop"
+    class:blocked={kidsBlocked}
     style="left: {kidsLeft}px; top: {kidsTop}px"
     role="dialog"
     aria-label="Cards filhos"
@@ -463,6 +466,16 @@
 
   .card.dragover {
     border-color: var(--accent);
+  }
+
+  /* Borda vermelha no balão dos filhos quando a conclusão do pai é bloqueada. */
+  .badge.blocked {
+    box-shadow: 0 0 0 1.5px var(--danger);
+  }
+
+  .checklist-pop.blocked {
+    border-color: var(--danger);
+    box-shadow: 0 0 0 1px var(--danger);
   }
 
   /* Na Agenda (calendário global) o card recebe a cor do projeto para
