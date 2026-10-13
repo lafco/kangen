@@ -22,6 +22,6 @@ fi
 echo "== VACUUM (ANALYZE) =="
 # Só as nossas tabelas: evita avisos em catálogos compartilhados (não-superuser).
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c \
-  "VACUUM (ANALYZE) projects, sections, tasks, labels, task_labels, comments, checklist_items;"
+  "VACUUM (ANALYZE) projects, sections, tasks, comments, checklist_items;"
 
 echo "manutenção concluída"

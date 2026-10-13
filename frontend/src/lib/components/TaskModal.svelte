@@ -18,8 +18,8 @@
   let recurrenceInterval = $state(1);
 
   let newChecklist = $state('');
-  let newLabel = $state('');
-  let newLabelColor = $state('#4f8cff');
+  let newChild = $state('');
+  let linkChildId = $state('');
 
   let modalEl = $state<HTMLDivElement | null>(null);
   let monthEl = $state<HTMLInputElement | null>(null);
@@ -31,6 +31,12 @@
     store.selectedProject ? store.sectionsFor(store.selectedProject.id) : [],
   );
   const checklist = $derived(task ? store.checklistOfTask(task.id) : []);
+  const children = $derived(task ? store.childrenOfTask(task.id) : []);
+
+  /** Cards que podem ser vinculados como filhos (raízes, exceto o próprio). */
+  const linkableTasks = $derived(
+    task ? store.tasks.filter((t) => t.id !== task.id && t.parent_id === null) : [],
+  );
 
   /** Vencimento efetivo em ISO (`yyyy-mm-dd`); `null` se o dia/mês estão vazios. */
   const dueDateIso = $derived(buildIso());
@@ -79,6 +85,8 @@
     recurrenceFreq = current.recurrence_freq ?? '';
     recurrenceInterval = current.recurrence_interval;
     newChecklist = '';
+    newChild = '';
+    linkChildId = '';
   });
 
   async function save() {
@@ -110,12 +118,19 @@
     newChecklist = '';
   }
 
-  async function addLabel(event: SubmitEvent) {
+  async function addChild(event: SubmitEvent) {
     event.preventDefault();
-    const value = newLabel.trim();
+    if (!task) return;
+    const value = newChild.trim();
     if (!value) return;
-    await store.createLabel(value, newLabelColor);
-    newLabel = '';
+    await store.createChildCard(task.id, value);
+    newChild = '';
+  }
+
+  function linkExisting() {
+    if (!task || !linkChildId) return;
+    void store.setTaskParent(linkChildId, task.id);
+    linkChildId = '';
   }
 
   /** Fecha salvando se algo mudou; senão apenas fecha. */
@@ -174,7 +189,7 @@
       return;
     }
 
-    // Nos formulários inline (checklist, etiqueta) o Enter continua
+    // Nos formulários inline (checklist) o Enter continua
     // confirmando o item em vez de avançar.
     if (target.closest('form')) return;
     // Em <textarea>, Shift+Enter quebra linha em vez de avançar.
@@ -432,26 +447,48 @@
         </section>
 
         <section>
-          <h3>Etiquetas</h3>
-          <div class="chips">
-            {#each store.labels as label (label.id)}
-              <button
-                class="chip"
-                class:on={store.isLabelAttached(task.id, label.id)}
-                style="--c: {label.color}"
-                onclick={() => store.toggleTaskLabel(task.id, label.id)}
-              >
-                {label.name}
-              </button>
+          <h3>Cards filhos</h3>
+          <ul>
+            {#each children as child (child.id)}
+              <li class:done={child.completed}>
+                <button
+                  class="check-row"
+                  class:done={child.completed}
+                  title="Abrir card"
+                  onclick={() => store.openTask(child.id)}
+                >
+                  <span class="check" class:done={child.completed}>
+                    {child.completed ? '✓' : ''}
+                  </span>
+                  <span class="check-label">{child.title}</span>
+                </button>
+                <button
+                  class="ghost"
+                  title="Desvincular (tornar raiz)"
+                  onclick={() => store.setTaskParent(child.id, null)}
+                >
+                  ×
+                </button>
+              </li>
             {:else}
-              <span class="empty">Nenhuma etiqueta no projeto</span>
+              <li class="empty">Sem cards filhos</li>
             {/each}
-          </div>
-          <form class="inline-form" onsubmit={addLabel}>
-            <input bind:value={newLabel} placeholder="Nova etiqueta" />
-            <input class="color" type="color" bind:value={newLabelColor} aria-label="Cor" />
+          </ul>
+          <form class="inline-form" onsubmit={addChild}>
+            <input bind:value={newChild} placeholder="Novo card filho" />
             <button type="submit" class="primary">Criar</button>
           </form>
+          {#if linkableTasks.length > 0}
+            <form class="inline-form" onsubmit={(event) => { event.preventDefault(); linkExisting(); }}>
+              <select bind:value={linkChildId}>
+                <option value="">Vincular card existente…</option>
+                {#each linkableTasks as option (option.id)}
+                  <option value={option.id}>{option.title}</option>
+                {/each}
+              </select>
+              <button type="submit" class="primary" disabled={!linkChildId}>Vincular</button>
+            </form>
+          {/if}
         </section>
       </div>
 
@@ -678,35 +715,9 @@
     font-size: 13px;
   }
 
-  .chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    margin-bottom: 8px;
-  }
-
-  .chip {
-    padding: 2px 10px;
-    border-radius: 999px;
-    border: 1px solid var(--c, var(--border));
-    color: var(--c, var(--text));
-    background: transparent;
-    font-size: 12px;
-  }
-
-  .chip.on {
-    background: var(--c, var(--accent));
-    color: #05130b;
-  }
-
   .inline-form {
     display: flex;
     gap: 6px;
-  }
-
-  .inline-form .color {
-    width: 40px;
-    padding: 2px;
   }
 
   .check {

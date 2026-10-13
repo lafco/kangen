@@ -4,11 +4,9 @@ import type {
   ChangeEvent,
   ChecklistItem,
   JournalEntry,
-  Label,
   Project,
   Section,
   Task,
-  TaskLabel,
   UpdateChecklistItem,
   UpdateProject,
   UpdateTask,
@@ -34,17 +32,14 @@ class Store {
   tasks = $state<Task[]>([]);
   /** Tarefas de todos os projetos (Agenda). */
   calendarTasks = $state<Task[]>([]);
-  labels = $state<Label[]>([]);
-  taskLabels = $state<TaskLabel[]>([]);
   /** Itens de checklist de todas as tarefas do projeto (para os cards). */
   checklistItems = $state<ChecklistItem[]>([]);
   /** Filtros ativos do board (enviados na listagem de tarefas). */
   filters = $state<{
     q: string;
     priority: number | null;
-    labelId: string | null;
     hideCompleted: boolean;
-  }>({ q: '', priority: null, labelId: null, hideCompleted: false });
+  }>({ q: '', priority: null, hideCompleted: false });
   selectedProjectId = $state<string | null>(null);
   /** Se a aba da Agenda (calendário global) está ativa (acima dos projetos). */
   showGlobalCalendar = $state(false);
@@ -188,25 +183,11 @@ class Store {
       .sort((a, b) => a.position - b.position);
   }
 
-  /** Etiquetas aplicadas a uma tarefa. */
-  labelsOfTask(taskId: string): Label[] {
-    const ids = this.taskLabels
-      .filter((tl) => tl.task_id === taskId)
-      .map((tl) => tl.label_id);
-    return this.labels.filter((label) => ids.includes(label.id));
-  }
-
   /** Itens de checklist de uma tarefa (ordem de posição). */
   checklistOfTask(taskId: string): ChecklistItem[] {
     return this.checklistItems
       .filter((i) => i.task_id === taskId)
       .sort((a, b) => a.position - b.position);
-  }
-
-  isLabelAttached(taskId: string, labelId: string): boolean {
-    return this.taskLabels.some(
-      (tl) => tl.task_id === taskId && tl.label_id === labelId,
-    );
   }
 
   private async run<T>(fn: () => Promise<T>): Promise<T | undefined> {
@@ -339,6 +320,56 @@ class Store {
     }
   }
 
+  /** Cria um card pai e um card filho para cada item (na anotação do dia). */
+  async createCardWithChildren(input: {
+    title: string;
+    notes?: string;
+    children: string[];
+  }): Promise<void> {
+    const project = this.journalProject;
+    const title = input.title.trim();
+    if (!project || !title) return;
+    const parent = await this.createTaskInProject(project.id, {
+      title,
+      notes: input.notes ?? '',
+      section_id: null,
+      due_date: this.journalDate,
+    });
+    if (!parent) return;
+    for (const childTitle of input.children) {
+      const value = childTitle.trim();
+      if (!value) continue;
+      await this.createTaskInProject(project.id, {
+        title: value,
+        section_id: null,
+        due_date: this.journalDate,
+        parent_id: parent.id,
+      });
+    }
+  }
+
+  /** Cards filhos de uma tarefa (no projeto selecionado). */
+  childrenOfTask(taskId: string): Task[] {
+    return this.tasks.filter((t) => t.parent_id === taskId);
+  }
+
+  /** Cria um card filho vinculado a `parentId`. */
+  async createChildCard(parentId: string, title: string): Promise<void> {
+    const project = this.selectedProjectId;
+    const value = title.trim();
+    if (!project || !value) return;
+    await this.createTaskInProject(project, {
+      title: value,
+      section_id: null,
+      parent_id: parentId,
+    });
+  }
+
+  /** Vincula um card existente como filho (`parentId`) ou o torna raiz (`null`). */
+  async setTaskParent(taskId: string, parentId: string | null): Promise<void> {
+    await this.updateTask(taskId, { parent_id: parentId });
+  }
+
   /** Seleciona um card (navegação por teclado); `null` limpa a seleção. */
   selectTask(id: string | null): void {
     this.selectedTaskId = id;
@@ -360,8 +391,6 @@ class Store {
     if (!pid) {
       this.sections = [];
       this.tasks = [];
-      this.labels = [];
-      this.taskLabels = [];
       this.checklistItems = [];
       this.selectedTaskId = null;
       return;
@@ -370,17 +399,13 @@ class Store {
       Promise.all([
         api.listSections(pid),
         api.listTasks(pid, this.taskQuery()),
-        api.listLabels(pid),
-        api.listTaskLabels(pid),
         api.listProjectChecklist(pid),
       ]),
     );
     if (!result) return;
     this.sections = result[0];
     this.tasks = result[1];
-    this.labels = result[2];
-    this.taskLabels = result[3];
-    this.checklistItems = result[4];
+    this.checklistItems = result[2];
     if (this.selectedTaskId && !this.tasks.some((t) => t.id === this.selectedTaskId)) {
       this.selectedTaskId = null;
     }
@@ -392,7 +417,6 @@ class Store {
     const q = this.filters.q.trim();
     if (q) params.set('q', q);
     if (this.filters.priority !== null) params.set('priority', String(this.filters.priority));
-    if (this.filters.labelId) params.set('label_id', this.filters.labelId);
     if (this.filters.hideCompleted) params.set('completed', 'false');
     const query = params.toString();
     return query ? `?${query}` : '';
@@ -403,7 +427,7 @@ class Store {
   }
 
   clearFilters(): Promise<void> {
-    this.filters = { q: '', priority: null, labelId: null, hideCompleted: false };
+    this.filters = { q: '', priority: null, hideCompleted: false };
     return this.refresh();
   }
 
@@ -575,7 +599,13 @@ class Store {
   /** Cria uma tarefa em um projeto específico (ex.: pelo calendário global). */
   async createTaskInProject(
     projectId: string,
-    input: { title: string; notes?: string; section_id: string | null; due_date?: string | null },
+    input: {
+      title: string;
+      notes?: string;
+      section_id: string | null;
+      due_date?: string | null;
+      parent_id?: string | null;
+    },
   ): Promise<Task | null> {
     const task = await this.run(() => api.createTask(projectId, input));
     if (!task) return null;
@@ -655,44 +685,6 @@ class Store {
 
   closeTask(): void {
     this.editingTaskId = null;
-  }
-
-  // --- Fase 4: etiquetas -----------------------------------------------------
-
-  async createLabel(name: string, color?: string): Promise<void> {
-    const pid = this.selectedProjectId;
-    if (!pid) return;
-    const label = await this.run(() => api.createLabel(pid, { name, color }));
-    if (!label) return;
-    this.labels = [...this.labels, label];
-  }
-
-  async deleteLabel(id: string): Promise<void> {
-    const done = await this.run(async () => {
-      await api.deleteLabel(id);
-      return true;
-    });
-    if (!done) return;
-    this.labels = this.labels.filter((l) => l.id !== id);
-    this.taskLabels = this.taskLabels.filter((tl) => tl.label_id !== id);
-  }
-
-  async toggleTaskLabel(taskId: string, labelId: string): Promise<void> {
-    const attached = this.isLabelAttached(taskId, labelId);
-    const done = await this.run(async () => {
-      if (attached) await api.detachLabel(taskId, labelId);
-      else await api.attachLabel(taskId, labelId);
-      return true;
-    });
-    if (!done) return;
-
-    if (attached) {
-      this.taskLabels = this.taskLabels.filter(
-        (tl) => !(tl.task_id === taskId && tl.label_id === labelId),
-      );
-    } else {
-      this.taskLabels = [...this.taskLabels, { task_id: taskId, label_id: labelId }];
-    }
   }
 
   // --- Fase 4: checklist ------------------------------------------------------

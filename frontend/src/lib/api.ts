@@ -1,16 +1,13 @@
 import type {
   ChecklistItem,
   CreateJournalEntry,
-  CreateLabel,
   CreateProject,
   CreateSection,
   CreateTask,
   JournalEntry,
-  Label,
   Project,
   Section,
   Task,
-  TaskLabel,
   UpdateChecklistItem,
   UpdateJournalEntry,
   UpdateProject,
@@ -70,20 +67,6 @@ export const api = {
     request<Task>('POST', `/projects/${projectId}/tasks`, body),
   updateTask: (id: string, body: UpdateTask) => request<Task>('PATCH', `/tasks/${id}`, body),
   deleteTask: (id: string) => request<void>('DELETE', `/tasks/${id}`),
-
-  // Fase 4: etiquetas
-  listLabels: (projectId: string) => request<Label[]>('GET', `/projects/${projectId}/labels`),
-  createLabel: (projectId: string, body: CreateLabel) =>
-    request<Label>('POST', `/projects/${projectId}/labels`, body),
-  updateLabel: (id: string, body: Partial<CreateLabel>) =>
-    request<Label>('PATCH', `/labels/${id}`, body),
-  deleteLabel: (id: string) => request<void>('DELETE', `/labels/${id}`),
-  listTaskLabels: (projectId: string) =>
-    request<TaskLabel[]>('GET', `/projects/${projectId}/task-labels`),
-  attachLabel: (taskId: string, labelId: string) =>
-    request<void>('PUT', `/tasks/${taskId}/labels/${labelId}`),
-  detachLabel: (taskId: string, labelId: string) =>
-    request<void>('DELETE', `/tasks/${taskId}/labels/${labelId}`),
 
   // Fase 4: checklist
   listChecklist: (taskId: string) =>

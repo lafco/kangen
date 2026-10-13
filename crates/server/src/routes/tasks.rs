@@ -22,14 +22,12 @@ pub struct TaskFilter {
     #[serde(default)]
     pub priority: Option<i16>,
     #[serde(default)]
-    pub label_id: Option<Uuid>,
-    #[serde(default)]
     pub completed: Option<bool>,
 }
 
 /// Lista as tarefas de um projeto. Seções vêm primeiro (por `position`),
 /// tarefas sem seção (`inbox`) no topo; dentro de cada seção, por `position`.
-/// Aceita filtros de busca, prioridade, etiqueta e conclusão.
+/// Aceita filtros de busca, prioridade e conclusão.
 pub async fn list_tasks(
     State(state): State<AppState>,
     Path(project_id): Path<Uuid>,
@@ -50,13 +48,6 @@ pub async fn list_tasks(
     }
     if let Some(completed) = filter.completed {
         qb.push(" AND t.completed = ").push_bind(completed);
-    }
-    if let Some(label_id) = filter.label_id {
-        qb.push(
-            " AND EXISTS (SELECT 1 FROM task_labels tl WHERE tl.task_id = t.id AND tl.label_id = ",
-        )
-        .push_bind(label_id)
-        .push(")");
     }
     if let Some(query) = filter.q.as_ref().map(|q| q.trim()).filter(|q| !q.is_empty()) {
         qb.push(" AND (t.search @@ websearch_to_tsquery('portuguese', ")
@@ -138,8 +129,8 @@ pub async fn create_task(
     let task = sqlx::query_as::<_, Task>(
         "INSERT INTO tasks \
             (id, project_id, section_id, title, notes, priority, due_date, position, \
-             recurrence_freq, recurrence_interval) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) \
+             recurrence_freq, recurrence_interval, parent_id) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) \
          RETURNING *",
     )
     .bind(Uuid::new_v4())
@@ -152,6 +143,7 @@ pub async fn create_task(
     .bind(position)
     .bind(payload.recurrence_freq)
     .bind(recurrence_interval)
+    .bind(payload.parent_id)
     .fetch_one(&state.pool)
     .await?;
 
@@ -237,6 +229,9 @@ pub async fn update_task(
             ));
         }
         qb.push(", recurrence_interval = ").push_bind(interval);
+    }
+    if let Some(parent_id) = payload.parent_id {
+        qb.push(", parent_id = ").push_bind(parent_id);
     }
     if moving_project.is_none() {
         if let Some(section_id) = payload.section_id {

@@ -96,17 +96,6 @@ echo "== remove seção S1 (tarefas ficam sem seção) =="
 echo "delete seção: $(status -X DELETE "$BASE/api/v1/sections/$S1")"
 api "$BASE/api/v1/projects/$PID/tasks" | jq -c '.[] | {title, section_id}'
 
-echo "== FASE 4: etiquetas =="
-L1="$(api -X POST "$BASE/api/v1/projects/$PID/labels" -d '{"name":"bug","color":"#ff5c5c"}' | jq -r .id)"
-L2="$(api -X POST "$BASE/api/v1/projects/$PID/labels" -d '{"name":"melhoria"}' | jq -r .id)"
-api "$BASE/api/v1/projects/$PID/labels" | jq -c '.[] | {name,color}'
-
-echo "== aplica etiquetas na 'Tarefa 3' e filtra =="
-status -X PUT "$BASE/api/v1/tasks/$T3/labels/$L1" >/dev/null
-api -X PUT "$BASE/api/v1/tasks/$T3/labels/$L2" >/dev/null
-api "$BASE/api/v1/projects/$PID/task-labels" | jq -c --arg t "$T3" '[.[] | select(.task_id==$t) | .label_id]'
-api "$BASE/api/v1/projects/$PID/tasks?label_id=$L1" | jq -c '[.[].title]'
-
 echo "== comentários na 'Tarefa 3' =="
 C1="$(api -X POST "$BASE/api/v1/tasks/$T3/comments" -d '{"body":"primeiro comentário"}' | jq -r .id)"
 api -X POST "$BASE/api/v1/tasks/$T3/comments" -d '{"body":"segundo comentário"}' >/dev/null

@@ -146,6 +146,11 @@
     return { title, notes: notes.join('\n').trim(), checklist };
   }
 
+  /** Conteúdo atual do editor (o textarea é a fonte da verdade, evita defasagem). */
+  function currentContent(entry: JournalEntry): string {
+    return textareas.get(entry.id)?.value ?? entry.content;
+  }
+
   async function createCardFromContent(content: string) {
     const { title, notes, checklist } = parseCardNote(content);
     if (!title) return;
@@ -168,18 +173,19 @@
     if (title) void store.createCardFromNote({ title });
   }
 
-  /** Um card para cada item `- [ ]` não marcado (marca-os como enviados). */
+  /** Cria um card pai + um card filho para cada item de lista da anotação. */
   async function createFromChecklist(entry: JournalEntry) {
-    const items = entry.content
-      .split('\n')
-      .map((line) => line.match(/^\s*[-*]\s*\[ \]\s+(.+)$/)?.[1]?.trim())
-      .filter((v): v is string => !!v);
-    if (items.length === 0) return;
-    for (const title of items) {
-      await store.createCardFromNote({ title });
+    const el = textareas.get(entry.id);
+    const content = currentContent(entry);
+    const { title, notes, checklist } = parseCardNote(content);
+    if (!title || checklist.length === 0) return;
+    await store.createCardWithChildren({ title, notes, children: checklist });
+    // Marca os checkboxes `- [ ]` como enviados.
+    const updated = content.replace(/^(\s*[-*]\s*)\[ \](\s+)/gm, '$1[x]$2');
+    if (updated !== content) {
+      if (el) el.value = updated;
+      await store.updateJournalEntry(entry.id, updated);
     }
-    const updated = entry.content.replace(/^(\s*[-*]\s*)\[ \](\s+)/gm, '$1[x]$2');
-    await store.updateJournalEntry(entry.id, updated);
   }
 
   function migrateCard(cardId: string, event: Event) {
@@ -324,7 +330,7 @@
             onblur={(event) => onBlur(entry, event)}
           ></textarea>
           <div class="entry-actions">
-            <button class="ghost" onclick={() => createCardFromContent(entry.content)}>
+            <button class="ghost" onclick={() => createCardFromContent(currentContent(entry))}>
               <Icon name="card" size="1em" />
               Card
             </button>
@@ -332,7 +338,11 @@
               <Icon name="plus" size="1em" />
               Seleção
             </button>
-            <button class="ghost" onclick={() => createFromChecklist(entry)}>
+            <button
+              class="ghost"
+              title="Cria um card pai com um card filho para cada item"
+              onclick={() => createFromChecklist(entry)}
+            >
               <Icon name="checklist" size="1em" />
               Itens
             </button>

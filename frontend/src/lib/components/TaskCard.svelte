@@ -20,14 +20,17 @@
   let cardEl = $state<HTMLElement | null>(null);
   let popEl = $state<HTMLDivElement | null>(null);
   let addInputEl = $state<HTMLInputElement | null>(null);
+  let showChildren = $state(false);
+  let kidsLeft = $state(0);
+  let kidsTop = $state(0);
 
-  const labels = $derived(store.labelsOfTask(task.id));
   const project = $derived(store.projects.find((p) => p.id === task.project_id) ?? null);
 
   /** Cor do projeto (definida pelo usuário), usada para diferenciar os cards. */
   const projectColor = $derived(project?.color ?? 'var(--accent)');
   const checklist = $derived(store.checklistOfTask(task.id));
   const doneChecklist = $derived(checklist.filter((i) => i.done).length);
+  const children = $derived(store.childrenOfTask(task.id));
 
   const priorityLabels = ['', 'Baixa', 'Média', 'Alta'];
   const priorityLabel = $derived(priorityLabels[task.priority] ?? '');
@@ -232,6 +235,41 @@
     const [year, month, day] = date.split('-');
     return `${day}/${month}/${year}`;
   }
+
+  function placeChildren(anchor: HTMLElement) {
+    const rect = anchor.getBoundingClientRect();
+    const width = 260;
+    const height = 280;
+    kidsLeft = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+    kidsTop = Math.max(8, Math.min(rect.bottom + 6, window.innerHeight - height - 8));
+    showChildren = true;
+  }
+
+  function toggleChildren(event: MouseEvent) {
+    event.stopPropagation();
+    if (showChildren) {
+      showChildren = false;
+      return;
+    }
+    placeChildren(event.currentTarget as HTMLElement);
+  }
+
+  function closeChildren() {
+    showChildren = false;
+  }
+
+  $effect(() => {
+    if (!showChildren) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') showChildren = false;
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  $effect(() => {
+    if (store.editingTaskId === task.id) showChildren = false;
+  });
 </script>
 
 <!-- O card é um contêiner com elementos interativos aninhados; a seleção por clique
@@ -272,17 +310,7 @@
     <span class="project" style="--c: {projectColor}">{project.name}</span>
   {/if}
 
-  {#if labels.length > 0}
-    <div class="labels">
-      {#each labels as label (label.id)}
-        <span class="label" style="border-color: {label.color}; color: {label.color}">
-          {label.name}
-        </span>
-      {/each}
-    </div>
-  {/if}
-
-  {#if (mode !== 'calendar' && task.due_date) || task.priority > 0 || task.recurrence_freq || checklist.length > 0}
+  {#if (mode !== 'calendar' && task.due_date) || task.priority > 0 || task.recurrence_freq || checklist.length > 0 || children.length > 0}
     <div class="meta">
       {#if mode !== 'calendar' && task.due_date}
         <span class="badge due"><BadgeIcon type="due" />{formatDue(task.due_date)}</span>
@@ -302,6 +330,16 @@
           ondblclick={(event) => event.stopPropagation()}
         >
           <BadgeIcon type="sub" />{doneChecklist}/{checklist.length}
+        </button>
+      {/if}
+      {#if children.length > 0}
+        <button
+          class="badge kids"
+          title="Ver cards filhos"
+          onclick={toggleChildren}
+          ondblclick={(event) => event.stopPropagation()}
+        >
+          <BadgeIcon type="kids" />{children.length}
         </button>
       {/if}
     </div>
@@ -339,6 +377,33 @@
         +
       </button>
     </form>
+  </div>
+{/if}
+
+{#if showChildren}
+  <button class="pop-backdrop" aria-label="Fechar cards filhos" onclick={closeChildren}></button>
+  <div
+    class="checklist-pop"
+    style="left: {kidsLeft}px; top: {kidsTop}px"
+    role="dialog"
+    aria-label="Cards filhos"
+  >
+    <span class="pop-head">Cards filhos</span>
+    <ul>
+      {#each children as child (child.id)}
+        <li>
+          <button
+            class="check-row"
+            class:done={child.completed}
+            title="Abrir card"
+            onclick={() => store.openTask(child.id)}
+          >
+            <span class="check" class:done={child.completed}>{child.completed ? '✓' : ''}</span>
+            <span class="check-label">{child.title}</span>
+          </button>
+        </li>
+      {/each}
+    </ul>
   </div>
 {/if}
 
@@ -382,12 +447,7 @@
     gap: 4px;
   }
 
-  .card.compact .labels {
-    gap: 3px;
-  }
-
-  .card.compact .badge,
-  .card.compact .label {
+  .card.compact .badge {
     font-size: 10px;
     padding: 0 5px;
   }
@@ -472,19 +532,6 @@
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
-  }
-
-  .labels {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-  }
-
-  .label {
-    font-size: 11px;
-    padding: 0 6px;
-    border: 1px solid;
-    border-radius: 999px;
   }
 
   .pop-backdrop {

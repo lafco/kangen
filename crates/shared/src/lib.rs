@@ -144,6 +144,8 @@ pub struct Task {
     pub recurrence_freq: Option<String>,
     /// Intervalo da recorrência ("a cada N"). Sempre >= 1.
     pub recurrence_interval: i32,
+    /// Card pai (vínculo pai/filho). `None` = card raiz.
+    pub parent_id: Option<Uuid>,
     pub position: f64,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
@@ -166,6 +168,9 @@ pub struct CreateTask {
     /// Intervalo da recorrência ("a cada N"); padrão 1.
     #[serde(default)]
     pub recurrence_interval: Option<i32>,
+    /// Card pai, quando este card é criado como filho.
+    #[serde(default)]
+    pub parent_id: Option<Uuid>,
     /// Quando omitida, a tarefa vai para o fim da seção.
     #[serde(default)]
     pub position: Option<f64>,
@@ -195,6 +200,9 @@ pub struct UpdateTask {
     /// Intervalo da recorrência ("a cada N").
     #[serde(default)]
     pub recurrence_interval: Option<i32>,
+    /// Card pai; `null` remove o vínculo (torna raiz).
+    #[serde(default, deserialize_with = "double_option")]
+    pub parent_id: Option<Option<Uuid>>,
     /// Move a tarefa para outro projeto (vai para a Inbox do destino).
     #[serde(default)]
     pub project_id: Option<Uuid>,
@@ -213,7 +221,6 @@ pub enum Entity {
     Project,
     Section,
     Task,
-    Label,
     Comment,
     ChecklistItem,
     Journal,
@@ -248,43 +255,6 @@ impl ChangeEvent {
             id,
         }
     }
-}
-
-// ---------------------------------------------------------------------------
-// Label (etiqueta)
-// ---------------------------------------------------------------------------
-
-/// Etiqueta de um projeto, aplicável a tarefas.
-#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
-pub struct Label {
-    pub id: Uuid,
-    pub project_id: Uuid,
-    pub name: String,
-    pub color: String,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub struct CreateLabel {
-    pub name: String,
-    #[serde(default)]
-    pub color: Option<String>,
-}
-
-#[derive(Debug, Clone, Default, Deserialize)]
-pub struct UpdateLabel {
-    #[serde(default)]
-    pub name: Option<String>,
-    #[serde(default)]
-    pub color: Option<String>,
-}
-
-/// Associação tarefa <-> etiqueta.
-#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
-pub struct TaskLabel {
-    pub task_id: Uuid,
-    pub label_id: Uuid,
 }
 
 // ---------------------------------------------------------------------------

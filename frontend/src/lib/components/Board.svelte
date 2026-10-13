@@ -12,7 +12,6 @@
   const hasFilters = $derived(
     store.filters.q.trim() !== '' ||
       store.filters.priority !== null ||
-      store.filters.labelId !== null ||
       store.filters.hideCompleted,
   );
 
@@ -69,16 +68,6 @@
       <option value={1}>Baixa</option>
       <option value={2}>Média</option>
       <option value={3}>Alta</option>
-    </select>
-    <select
-      bind:value={store.filters.labelId}
-      onchange={() => store.applyFilters()}
-      aria-label="Etiqueta"
-    >
-      <option value={null}>Todas as etiquetas</option>
-      {#each store.labels as label (label.id)}
-        <option value={label.id}>{label.name}</option>
-      {/each}
     </select>
     <label class="toggle">
       <input

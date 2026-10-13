@@ -57,13 +57,6 @@
           kind: 'command',
           run: (value) => store.createSection(value ?? ''),
         },
-        {
-          id: 'new-label',
-          label: 'Nova etiqueta',
-          prompt: 'Nome da etiqueta',
-          kind: 'command',
-          run: (value) => store.createLabel(value ?? ''),
-        },
       );
     }
     return cmds;

@@ -2,14 +2,13 @@ mod checklist;
 mod comments;
 mod health;
 mod journal;
-mod labels;
 mod projects;
 mod sections;
 mod tasks;
 
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::routing::{get, patch, put};
+use axum::routing::{get, patch};
 use axum::Router;
 use sqlx::PgPool;
 use tower_http::services::{ServeDir, ServeFile};
@@ -45,14 +44,6 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/tasks", get(tasks::list_all_tasks))
         .route(
-            "/projects/{project_id}/labels",
-            get(labels::list_labels).post(labels::create_label),
-        )
-        .route(
-            "/projects/{project_id}/task-labels",
-            get(labels::list_task_labels),
-        )
-        .route(
             "/projects/{project_id}/checklist-items",
             get(checklist::list_project_checklist),
         )
@@ -67,20 +58,12 @@ pub fn router(state: AppState) -> Router {
                 .delete(tasks::delete_task),
         )
         .route(
-            "/tasks/{task_id}/labels/{label_id}",
-            put(labels::attach_label).delete(labels::detach_label),
-        )
-        .route(
             "/tasks/{task_id}/comments",
             get(comments::list_comments).post(comments::create_comment),
         )
         .route(
             "/tasks/{task_id}/checklist",
             get(checklist::list_checklist).post(checklist::create_checklist_item),
-        )
-        .route(
-            "/labels/{label_id}",
-            patch(labels::update_label).delete(labels::delete_label),
         )
         .route(
             "/comments/{comment_id}",

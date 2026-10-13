@@ -2,7 +2,7 @@
   import { store } from '../store.svelte.js';
   import Icon from './Icon.svelte';
 
-  type BadgeType = 'due' | 'prio' | 'repeat' | 'sub';
+  type BadgeType = 'due' | 'prio' | 'repeat' | 'sub' | 'kids';
 
   let { type }: { type: BadgeType } = $props();
 
@@ -12,6 +12,7 @@
     prio: '🚩',
     repeat: '🔁',
     sub: '✅',
+    kids: '🧩',
   };
 
   /** Ícone de linha correspondente a cada balão (estilo "traço"). */
@@ -22,7 +23,9 @@
         ? 'flag'
         : type === 'repeat'
           ? 'repeat'
-          : 'checklist',
+          : type === 'kids'
+            ? 'children'
+            : 'checklist',
   );
 </script>
 

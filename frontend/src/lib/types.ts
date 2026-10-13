@@ -34,6 +34,8 @@ export interface Task {
   due_date: string | null;
   recurrence_freq: string | null;
   recurrence_interval: number;
+  /** Card pai (vínculo pai/filho); `null` = card raiz. */
+  parent_id: string | null;
   position: number;
   created_at: string;
   updated_at: string;
@@ -72,6 +74,8 @@ export interface CreateTask {
   due_date?: string | null;
   recurrence_freq?: string | null;
   recurrence_interval?: number;
+  /** Cria o card já como filho deste card. */
+  parent_id?: string | null;
   position?: number;
 }
 
@@ -85,6 +89,8 @@ export interface UpdateTask {
   due_date?: string | null;
   recurrence_freq?: string | null;
   recurrence_interval?: number;
+  /** Card pai; `null` remove o vínculo (torna raiz). */
+  parent_id?: string | null;
   /** Move a tarefa para outro projeto (vai para a Inbox do destino). */
   project_id?: string;
   section_id?: string | null;
@@ -94,7 +100,6 @@ export type Entity =
   | 'project'
   | 'section'
   | 'task'
-  | 'label'
   | 'comment'
   | 'checklist_item'
   | 'journal';
@@ -109,25 +114,6 @@ export interface ChangeEvent {
 }
 
 // --- Fase 4 -----------------------------------------------------------------
-
-export interface Label {
-  id: string;
-  project_id: string;
-  name: string;
-  color: string;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface CreateLabel {
-  name: string;
-  color?: string;
-}
-
-export interface TaskLabel {
-  task_id: string;
-  label_id: string;
-}
 
 export interface Comment {
   id: string;

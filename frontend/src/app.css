@@ -127,6 +127,10 @@ select:focus {
   --badge-color: var(--ok);
 }
 
+.badge.kids {
+  --badge-color: var(--muted);
+}
+
 /* Estilos alternativos escolhidos nas configurações. */
 .badge-style-soft .badge {
   background: color-mix(in srgb, var(--badge-color) 18%, transparent);
