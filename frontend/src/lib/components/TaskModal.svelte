@@ -44,6 +44,21 @@
   /** Vencimento efetivo em ISO (`yyyy-mm-dd`); `null` se o dia/mês estão vazios. */
   const dueDateIso = $derived(buildIso());
 
+  /** Unidade textual da repetição por frequência: [singular, plural]. */
+  const recurrenceUnits: Record<string, [string, string]> = {
+    daily: ['dia', 'dias'],
+    weekly: ['semana', 'semanas'],
+    monthly: ['mês', 'meses'],
+    yearly: ['ano', 'anos'],
+  };
+
+  /** Unidade da repetição, singular/plural conforme o intervalo selecionado. */
+  const recurrenceUnit = $derived.by(() => {
+    const unit = recurrenceUnits[recurrenceFreq];
+    if (!unit) return '';
+    return (recurrenceInterval || 1) === 1 ? unit[0] : unit[1];
+  });
+
   /** Se algum campo principal foi alterado em relação à tarefa salva. */
   const dirty = $derived(
     task !== null &&
@@ -417,6 +432,7 @@
                 min="1"
                 bind:value={recurrenceInterval}
               />
+              <span class="unit">{recurrenceUnit}</span>
             {/if}
           </div>
           {#if recurrenceFreq}
@@ -650,12 +666,24 @@
     gap: 8px;
   }
 
+  /* Dropdown compacto: ocupa só o necessário e libera espaço para "a cada N". */
+  .repeat select {
+    width: auto;
+    flex: 0 0 auto;
+  }
+
   .repeat .every {
     color: var(--muted);
   }
 
   .repeat .interval {
-    width: 80px;
+    flex: 1 1 auto;
+    min-width: 72px;
+    max-width: 160px;
+  }
+
+  .repeat .unit {
+    color: var(--muted);
   }
 
   .hint {
