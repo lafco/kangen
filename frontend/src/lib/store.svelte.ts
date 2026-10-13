@@ -94,6 +94,8 @@ class Store {
 
   // --- Preferências de exibição (painel de Configurações) ---
   settingsOpen = $state(false);
+  /** Ajuda de atalhos de teclado (botão da sidebar / tecla `?`). */
+  helpOpen = $state(false);
   fontFamily = $state('noto-sans');
   fontSize = $state(12);
   fontWeight = $state(400);

@@ -2,69 +2,80 @@
   import { store } from '../store.svelte.js';
   import CommandPalette from './CommandPalette.svelte';
 
-  let showHelp = $state(false);
   let paletteOpen = $state(false);
 
-  const groups: { title: string; items: [string, string][] }[] = [
-    {
-      title: 'Global',
-      items: [
-        ['Ctrl+K', 'Command palette'],
-        ['?', 'Ajuda'],
-        ['/', 'Buscar'],
-        ['b', 'Visão Board'],
-        ['c', 'Visão Agenda'],
-        ['m', 'Canvas'],
-        ['f', 'Abrir a nota diária'],
-        ['d', 'Nota de hoje'],
-        ['n', 'Nova tarefa / anotação'],
-        ['J / K', 'Projeto seguinte / anterior'],
-        ['Ctrl+Z', 'Desfazer remoção'],
-      ],
-    },
-    {
-      title: 'Card selecionado',
-      items: [
-        ['j / k', 'Próximo / anterior'],
-        ['h / l', 'Coluna anterior / próxima'],
-        ['Enter', 'Abrir'],
-        ['x', 'Concluir / reabrir'],
-        ['t', 'Checklist'],
-        ['[ / ]', 'Seção anterior / próxima'],
-        ['Delete', 'Remover'],
-      ],
-    },
-    {
-      title: 'Canvas',
-      items: [
-        ['M', 'Abrir o Canvas'],
-        ['H / W / E', 'Mão / Lápis (write) / Borracha'],
-        ['N', 'Adicionar card'],
-        ['Shift+N', 'Adicionar nota'],
-        ['+ / −', 'Zoom'],
-        ['0', 'Restaurar zoom'],
-        ['Del', 'Remover seleção'],
-        ['Esc', 'Cancelar / fechar'],
-      ],
-    },
-    {
-      title: 'Checklist aberto (t)',
-      items: [
-        ['j / k', 'Item seguinte / anterior'],
-        ['a', 'Novo item'],
-        ['x', 'Marcar / desmarcar item'],
-        ['Esc / t', 'Fechar checklist'],
-      ],
-    },
-    {
-      title: 'Modal e compositores',
-      items: [
-        ['Enter', 'Próximo campo / confirmar'],
-        ['Ctrl+Enter', 'Campo anterior (modal)'],
-        ['Shift+Enter', 'Quebra de linha'],
-        ['Esc', 'Fechar / salvar e fechar'],
-      ],
-    },
+  type HelpGroup = { title: string; items: [string, string][] };
+
+  /** Layout do modal em 2 colunas x 2 linhas; o canto inferior direito
+   *  empilha os dois grupos menores. */
+  const cells: HelpGroup[][] = [
+    [
+      {
+        title: 'Global',
+        items: [
+          ['Ctrl+K', 'Command palette'],
+          ['?', 'Ajuda'],
+          ['/', 'Buscar'],
+          ['b', 'Visão Board'],
+          ['c', 'Visão Agenda'],
+          ['m', 'Canvas'],
+          ['f', 'Abrir a nota diária'],
+          ['d', 'Nota de hoje'],
+          ['n', 'Nova tarefa / anotação'],
+          ['J / K', 'Projeto seguinte / anterior'],
+          ['Ctrl+Z', 'Desfazer remoção'],
+        ],
+      },
+    ],
+    [
+      {
+        title: 'Card selecionado',
+        items: [
+          ['j / k', 'Próximo / anterior'],
+          ['h / l', 'Coluna anterior / próxima'],
+          ['Enter', 'Abrir'],
+          ['x', 'Concluir / reabrir'],
+          ['t', 'Checklist'],
+          ['[ / ]', 'Seção anterior / próxima'],
+          ['Delete', 'Remover'],
+        ],
+      },
+    ],
+    [
+      {
+        title: 'Canvas',
+        items: [
+          ['M', 'Abrir o Canvas'],
+          ['H / W / E', 'Mão / Lápis (write) / Borracha'],
+          ['N', 'Adicionar card'],
+          ['Shift+N', 'Adicionar nota'],
+          ['+ / −', 'Zoom'],
+          ['0', 'Restaurar zoom'],
+          ['Del', 'Remover seleção'],
+          ['Esc', 'Cancelar / fechar'],
+        ],
+      },
+    ],
+    [
+      {
+        title: 'Checklist aberto (t)',
+        items: [
+          ['j / k', 'Item seguinte / anterior'],
+          ['a', 'Novo item'],
+          ['x', 'Marcar / desmarcar item'],
+          ['Esc / t', 'Fechar checklist'],
+        ],
+      },
+      {
+        title: 'Modal e compositores',
+        items: [
+          ['Enter', 'Próximo campo / confirmar'],
+          ['Ctrl+Enter', 'Campo anterior (modal)'],
+          ['Shift+Enter', 'Quebra de linha'],
+          ['Esc', 'Fechar / salvar e fechar'],
+        ],
+      },
+    ],
   ];
 
   function isTyping(target: EventTarget | null): boolean {
@@ -218,9 +229,9 @@
   }
 
   function onKeydown(event: KeyboardEvent): void {
-    if (showHelp && event.key === 'Escape') {
+    if (store.helpOpen && event.key === 'Escape') {
       event.preventDefault();
-      showHelp = false;
+      store.helpOpen = false;
       return;
     }
     // Command palette: Ctrl/Cmd+K (funciona mesmo digitando).
@@ -250,7 +261,7 @@
     switch (event.key) {
       case '?':
         event.preventDefault();
-        showHelp = !showHelp;
+        store.helpOpen = !store.helpOpen;
         break;
       case '/':
         event.preventDefault();
@@ -359,34 +370,29 @@
   <CommandPalette onclose={() => (paletteOpen = false)} />
 {/if}
 
-<button
-  class="help-fab"
-  title="Atalhos de teclado (?)"
-  aria-label="Atalhos de teclado"
-  onclick={() => (showHelp = true)}
->
-  ⌨
-</button>
-
-{#if showHelp}
+{#if store.helpOpen}
   <div class="overlay">
-    <button class="backdrop" aria-label="Fechar ajuda" onclick={() => (showHelp = false)}></button>
+    <button class="backdrop" aria-label="Fechar ajuda" onclick={() => (store.helpOpen = false)}></button>
     <div class="help" role="dialog" aria-modal="true" aria-label="Atalhos de teclado">
       <header>
         <h2>Atalhos de teclado</h2>
-        <button class="ghost" onclick={() => (showHelp = false)}>×</button>
+        <button class="ghost" onclick={() => (store.helpOpen = false)}>×</button>
       </header>
       <div class="groups">
-        {#each groups as group (group.title)}
-          <section>
-            <h3>{group.title}</h3>
-            {#each group.items as [keys, label] (keys)}
-              <div class="row">
-                <kbd>{keys}</kbd>
-                <span>{label}</span>
-              </div>
+        {#each cells as cell, i (i)}
+          <div class="cell">
+            {#each cell as group (group.title)}
+              <section>
+                <h3>{group.title}</h3>
+                {#each group.items as [keys, label] (keys)}
+                  <div class="row">
+                    <kbd>{keys}</kbd>
+                    <span>{label}</span>
+                  </div>
+                {/each}
+              </section>
             {/each}
-          </section>
+          </div>
         {/each}
       </div>
     </div>
@@ -394,31 +400,6 @@
 {/if}
 
 <style>
-  .help-fab {
-    position: fixed;
-    right: 16px;
-    bottom: 16px;
-    z-index: 900;
-    width: 40px;
-    height: 40px;
-    padding: 0;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 50%;
-    font-size: 18px;
-    line-height: 1;
-    background: var(--panel);
-    border: 1px solid var(--border);
-    color: var(--muted);
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
-  }
-
-  .help-fab:hover {
-    color: var(--text);
-    border-color: var(--accent);
-  }
-
   .overlay {
     position: fixed;
     inset: 0;
@@ -450,7 +431,7 @@
     position: relative;
     z-index: 1;
     width: 100%;
-    max-width: 520px;
+    max-width: 780px;
     border: 1px solid var(--border);
     border-radius: 12px;
     background: var(--panel);
@@ -471,8 +452,21 @@
 
   .groups {
     display: grid;
-    gap: 18px;
+    grid-template-columns: 1fr 1fr;
+    gap: 18px 28px;
     padding: 14px 18px 18px;
+  }
+
+  .cell {
+    display: grid;
+    align-content: start;
+    gap: 18px;
+  }
+
+  @media (max-width: 720px) {
+    .groups {
+      grid-template-columns: 1fr;
+    }
   }
 
   .groups section h3 {

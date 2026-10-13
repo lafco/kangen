@@ -325,11 +325,13 @@
 
 <div class="journal">
   <header>
-    <div class="nav">
-      <button class="ghost" title="Dia anterior" onclick={() => shiftDay(-1)}>‹</button>
-      <button class="ghost" title="Próximo dia" onclick={() => shiftDay(1)}>›</button>
+    <div class="head-left">
+      <div class="nav">
+        <button class="ghost" title="Dia anterior" onclick={() => shiftDay(-1)}>‹</button>
+        <button class="ghost" title="Próximo dia" onclick={() => shiftDay(1)}>›</button>
+      </div>
+      <h2>{dateLabel}</h2>
     </div>
-    <h2>{dateLabel}</h2>
     <button class="ghost" disabled={isToday} onclick={() => store.setJournalDate(todayKey())}>
       Hoje
     </button>
@@ -430,17 +432,30 @@
     min-height: 0;
   }
 
+  /* Alinha o header ao mesmo grid de `.columns` para centralizar a data
+     sobre a coluna de escrita, não sobre a tela inteira. */
   header {
-    display: flex;
+    display: grid;
+    grid-template-columns: 1fr 300px;
     align-items: center;
-    justify-content: space-between;
-    gap: 12px;
+    gap: 16px;
+  }
+
+  .head-left {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
   }
 
   header h2 {
     margin: 0;
     font-size: 18px;
     text-transform: capitalize;
+    text-align: center;
+  }
+
+  header > button {
+    justify-self: end;
   }
 
   .nav {

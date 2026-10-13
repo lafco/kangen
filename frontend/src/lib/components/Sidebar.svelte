@@ -47,17 +47,6 @@
 </script>
 
 <aside class="sidebar">
-  <div class="brand-row">
-    <button
-      class="ghost gear"
-      title="Configurações"
-      aria-label="Configurações"
-      onclick={() => (store.settingsOpen = true)}
-    >
-      <Icon name="gear" size="1em" />
-    </button>
-  </div>
-
   <nav>
     <button
       class="item agenda"
@@ -177,9 +166,29 @@
     <button class="ghost add" onclick={() => (addingCanvas = true)}>+ Novo canvas</button>
   {/if}
 
-  <div class="status" class:online={store.connected}>
-    <span class="dot"></span>
-    {store.connected ? 'ao vivo' : 'offline'}
+  <div class="footer">
+    <div class="status" class:online={store.connected}>
+      <span class="dot"></span>
+      {store.connected ? 'ao vivo' : 'offline'}
+    </div>
+    <div class="footer-actions">
+      <button
+        class="ghost icon-btn"
+        title="Atalhos de teclado (?)"
+        aria-label="Atalhos de teclado"
+        onclick={() => (store.helpOpen = true)}
+      >
+        <Icon name="keyboard" size="1em" />
+      </button>
+      <button
+        class="ghost icon-btn"
+        title="Configurações"
+        aria-label="Configurações"
+        onclick={() => (store.settingsOpen = true)}
+      >
+        <Icon name="gear" size="1em" />
+      </button>
+    </div>
   </div>
 </aside>
 
@@ -194,13 +203,21 @@
     overflow-y: auto;
   }
 
-  .brand-row {
+  .footer {
     display: flex;
     align-items: center;
-    justify-content: flex-end;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: auto;
+    padding-top: 6px;
   }
 
-  .gear {
+  .footer-actions {
+    display: flex;
+    gap: 4px;
+  }
+
+  .icon-btn {
     display: inline-flex;
     align-items: center;
     padding: 5px 7px;
@@ -339,8 +356,7 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    margin-top: auto;
-    padding: 6px 10px 0;
+    padding-left: 10px;
     color: var(--muted);
     font-size: 12px;
   }
