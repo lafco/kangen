@@ -2,6 +2,7 @@
   import { store } from '../store.svelte.js';
   import { autofocus } from '../actions';
   import Icon from './Icon.svelte';
+  import FuzzySelect from './FuzzySelect.svelte';
 
   /** Ano padrão do vencimento: usado quando o ano não é informado. */
   const currentYear = new Date().getFullYear();
@@ -18,7 +19,6 @@
   let recurrenceInterval = $state(1);
 
   let newChecklist = $state('');
-  let childInput = $state('');
 
   let modalEl = $state<HTMLDivElement | null>(null);
   let monthEl = $state<HTMLInputElement | null>(null);
@@ -36,10 +36,15 @@
   );
   const sectionBlocked = $derived(task !== null && store.completionBlockedId === task.id);
 
-  /** Cards que podem ser vinculados como filhos (raízes, exceto o próprio). */
+  /** Cards abertos que podem virar filhos: raízes, exceto o próprio card. */
   const linkableTasks = $derived(
-    task ? store.tasks.filter((t) => t.id !== task.id && t.parent_id === null) : [],
+    task
+      ? store.tasks.filter((t) => t.id !== task.id && t.parent_id === null && !t.completed)
+      : [],
   );
+
+  /** Opções do seletor de vínculo, no formato esperado pelo `FuzzySelect`. */
+  const childOptions = $derived(linkableTasks.map((t) => ({ id: t.id, label: t.title })));
 
   /** Vencimento efetivo em ISO (`yyyy-mm-dd`); `null` se o dia/mês estão vazios. */
   const dueDateIso = $derived(buildIso());
@@ -103,7 +108,6 @@
     recurrenceFreq = current.recurrence_freq ?? '';
     recurrenceInterval = current.recurrence_interval;
     newChecklist = '';
-    childInput = '';
   });
 
   async function save() {
@@ -135,15 +139,14 @@
     newChecklist = '';
   }
 
-  async function addOrLinkChild(event: SubmitEvent) {
-    event.preventDefault();
-    if (!task) return;
-    const value = childInput.trim();
-    if (!value) return;
-    const existing = linkableTasks.find((t) => t.title.toLowerCase() === value.toLowerCase());
-    if (existing) await store.setTaskParent(existing.id, task.id);
-    else await store.createChildCard(task.id, value);
-    childInput = '';
+  /** Vincula um card existente como filho do card em edição. */
+  async function linkChild(id: string) {
+    if (task) await store.setTaskParent(id, task.id);
+  }
+
+  /** Cria um novo card já como filho do card em edição. */
+  async function createChild(title: string) {
+    if (task) await store.createChildCard(task.id, title);
   }
 
   /** Marca/desmarca; bloqueia concluir um card com filhos ainda abertos. */
@@ -511,19 +514,17 @@
               <li class="empty">Sem cards filhos</li>
             {/each}
           </ul>
-          <form class="inline-form" onsubmit={addOrLinkChild}>
-            <input
-              bind:value={childInput}
-              list="child-options"
+          {#key store.editingTaskId}
+            <!-- Busca fuzzy entre os cards abertos: cria um novo ou vincula um existente. -->
+            <FuzzySelect
+              options={childOptions}
               placeholder="Criar ou vincular card filho"
+              emptyText="Nenhum card aberto encontrado"
+              createLabel={(q) => `Criar card "${q}"`}
+              onSelect={linkChild}
+              onCreate={createChild}
             />
-            <button type="submit" class="primary" disabled={!childInput.trim()}>Adicionar</button>
-          </form>
-          <datalist id="child-options">
-            {#each linkableTasks as option (option.id)}
-              <option value={option.title}></option>
-            {/each}
-          </datalist>
+          {/key}
         </section>
       </div>
 
