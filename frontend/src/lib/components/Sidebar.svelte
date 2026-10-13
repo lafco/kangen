@@ -47,124 +47,126 @@
 </script>
 
 <aside class="sidebar">
-  <nav>
-    <button
-      class="item agenda"
-      class:active={store.showGlobalCalendar}
-      onclick={() => store.openGlobalCalendar()}
-    >
-      <Icon name="calendar" size="1.05em" />
-      <span>Agenda</span>
-    </button>
+  <div class="scroll">
+    <nav>
+      <button
+        class="item agenda"
+        class:active={store.showGlobalCalendar}
+        onclick={() => store.openGlobalCalendar()}
+      >
+        <Icon name="calendar" size="1.05em" />
+        <span>Agenda</span>
+      </button>
 
-    <button
-      class="item agenda"
-      class:active={store.showJournal}
-      onclick={() => void store.openDailyNote()}
-    >
-      <Icon name="notes" size="1.05em" />
-      <span>Notas</span>
-    </button>
+      <button
+        class="item agenda"
+        class:active={store.showJournal}
+        onclick={() => void store.openDailyNote()}
+      >
+        <Icon name="notes" size="1.05em" />
+        <span>Notas</span>
+      </button>
 
-    <button
-      class="item agenda"
-      class:active={store.showCanvas}
-      onclick={() => void store.openCanvas()}
-    >
-      <Icon name="map" size="1.05em" />
-      <span>Canvas</span>
-    </button>
+      <button
+        class="item agenda"
+        class:active={store.showCanvas}
+        onclick={() => void store.openCanvas()}
+      >
+        <Icon name="map" size="1.05em" />
+        <span>Canvas</span>
+      </button>
+
+      <div class="sep"></div>
+
+      {#each projects as project (project.id)}
+        <div
+          class="project-row"
+          class:active={!store.showGlobalCalendar &&
+            !store.showJournal &&
+            project.id === store.selectedProjectId}
+        >
+          <input
+            type="color"
+            class="swatch"
+            value={project.color}
+            title="Cor do projeto"
+            aria-label="Cor do projeto {project.name}"
+            onchange={(event) =>
+              store.updateProject(project.id, { color: event.currentTarget.value })}
+          />
+          <button
+            class="item"
+            onclick={() => {
+              store.showGlobalCalendar = false;
+              store.showJournal = false;
+              store.showCanvas = false;
+              store.selectProject(project.id);
+            }}
+          >
+            {project.name}
+          </button>
+        </div>
+      {:else}
+        <p class="empty">Nenhum projeto</p>
+      {/each}
+    </nav>
+
+    {#if adding}
+      <form onsubmit={submit}>
+        <input
+          bind:value={name}
+          placeholder="Nome do projeto"
+          use:autofocus
+          use:composerKeys={cancel}
+        />
+        <div class="row">
+          <button type="submit" class="primary">Criar</button>
+          <button type="button" class="ghost" onclick={cancel}>Cancelar</button>
+        </div>
+      </form>
+    {:else}
+      <button class="ghost add" onclick={() => (adding = true)}>+ Novo projeto</button>
+    {/if}
 
     <div class="sep"></div>
 
-    {#each projects as project (project.id)}
+    <div class="head">Canvas</div>
+    {#each store.canvases as canvas (canvas.id)}
       <div
         class="project-row"
-        class:active={!store.showGlobalCalendar &&
-          !store.showJournal &&
-          project.id === store.selectedProjectId}
+        class:active={store.showCanvas && canvas.id === store.selectedCanvasId}
       >
-        <input
-          type="color"
-          class="swatch"
-          value={project.color}
-          title="Cor do projeto"
-          aria-label="Cor do projeto {project.name}"
-          onchange={(event) =>
-            store.updateProject(project.id, { color: event.currentTarget.value })}
-        />
+        <button class="item" onclick={() => void store.openCanvas(canvas.id)}>{canvas.name}</button>
         <button
-          class="item"
-          onclick={() => {
-            store.showGlobalCalendar = false;
-            store.showJournal = false;
-            store.showCanvas = false;
-            store.selectProject(project.id);
-          }}
+          class="ghost mini"
+          title="Remover canvas"
+          aria-label="Remover canvas {canvas.name}"
+          onclick={() => removeCanvas(canvas)}
         >
-          {project.name}
+          <Icon name="trash" size="0.9em" />
         </button>
       </div>
     {:else}
-      <p class="empty">Nenhum projeto</p>
+      <p class="empty">Nenhum mapa</p>
     {/each}
-  </nav>
 
-  {#if adding}
-    <form onsubmit={submit}>
-      <input
-        bind:value={name}
-        placeholder="Nome do projeto"
-        use:autofocus
-        use:composerKeys={cancel}
-      />
-      <div class="row">
-        <button type="submit" class="primary">Criar</button>
-        <button type="button" class="ghost" onclick={cancel}>Cancelar</button>
-      </div>
-    </form>
-  {:else}
-    <button class="ghost add" onclick={() => (adding = true)}>+ Novo projeto</button>
-  {/if}
-
-  <div class="sep"></div>
-
-  <div class="head">Canvas</div>
-  {#each store.canvases as canvas (canvas.id)}
-    <div
-      class="project-row"
-      class:active={store.showCanvas && canvas.id === store.selectedCanvasId}
-    >
-      <button class="item" onclick={() => void store.openCanvas(canvas.id)}>{canvas.name}</button>
-      <button
-        class="ghost mini"
-        title="Remover canvas"
-        aria-label="Remover canvas {canvas.name}"
-        onclick={() => removeCanvas(canvas)}
-      >
-        <Icon name="trash" size="0.9em" />
-      </button>
-    </div>
-  {:else}
-    <p class="empty">Nenhum mapa</p>
-  {/each}
-
-  {#if addingCanvas}
-    <form onsubmit={submitCanvas}>
-      <input
-        bind:value={canvasName}
-        placeholder="Nome do canvas"
-        use:autofocus
-        use:composerKeys={cancelCanvas}
-      />
-      <div class="row">
-        <button type="submit" class="primary">Criar</button>
-        <button type="button" class="ghost" onclick={cancelCanvas}>Cancelar</button>
-      </div>
-    </form>
-  {:else}
-    <button class="ghost add" onclick={() => (addingCanvas = true)}>+ Novo canvas</button>
-  {/if}
+    {#if addingCanvas}
+      <form onsubmit={submitCanvas}>
+        <input
+          bind:value={canvasName}
+          placeholder="Nome do canvas"
+          use:autofocus
+          use:composerKeys={cancelCanvas}
+        />
+        <div class="row">
+          <button type="submit" class="primary">Criar</button>
+          <button type="button" class="ghost" onclick={cancelCanvas}>Cancelar</button>
+        </div>
+      </form>
+    {:else}
+      <button class="ghost add" onclick={() => (addingCanvas = true)}>+ Novo canvas</button>
+    {/if}
+  </div>
 
   <div class="footer">
     <div class="status" class:online={store.connected}>
@@ -197,18 +199,29 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
+    min-height: 0;
     padding: var(--sidebar-pad, 16px 12px);
     border-right: 1px solid var(--sidebar-border, var(--border));
     background: var(--sidebar-surface, var(--panel));
+    overflow: hidden;
+  }
+
+  /* Conteúdo rolável; o rodapé abaixo fica sempre visível dentro da sidebar. */
+  .scroll {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    gap: 12px;
     overflow-y: auto;
   }
 
   .footer {
     display: flex;
+    flex: 0 0 auto;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    margin-top: auto;
     padding-top: 6px;
   }
 
