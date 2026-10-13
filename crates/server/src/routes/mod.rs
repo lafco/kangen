@@ -110,6 +110,14 @@ pub fn router(state: AppState) -> Router {
             "/canvas-edges/{edge_id}",
             patch(canvas::update_edge).delete(canvas::delete_edge),
         )
+        .route(
+            "/canvases/{canvas_id}/strokes",
+            axum::routing::post(canvas::create_stroke),
+        )
+        .route(
+            "/canvas-strokes/{stroke_id}",
+            axum::routing::delete(canvas::delete_stroke),
+        )
         // Caminhos de API desconhecidos respondem JSON, não o SPA.
         .fallback(api_not_found)
         // O guard se aplica às rotas acima; `/ws` é adicionado depois para não

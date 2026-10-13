@@ -3,10 +3,12 @@ import type {
   CanvasEdge,
   CanvasGraph,
   CanvasNode,
+  CanvasStroke,
   ChecklistItem,
   CreateCanvas,
   CreateCanvasEdge,
   CreateCanvasNode,
+  CreateCanvasStroke,
   CreateJournalEntry,
   CreateProject,
   CreateSection,
@@ -114,6 +116,9 @@ export const api = {
   updateCanvasEdge: (id: string, body: UpdateCanvasEdge) =>
     request<CanvasEdge>('PATCH', `/canvas-edges/${id}`, body),
   deleteCanvasEdge: (id: string) => request<void>('DELETE', `/canvas-edges/${id}`),
+  createCanvasStroke: (canvasId: string, body: CreateCanvasStroke) =>
+    request<CanvasStroke>('POST', `/canvases/${canvasId}/strokes`, body),
+  deleteCanvasStroke: (id: string) => request<void>('DELETE', `/canvas-strokes/${id}`),
 };
 
 /** URL do WebSocket de eventos, respeitando `VITE_API_BASE` e o token. */

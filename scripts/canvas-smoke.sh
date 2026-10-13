@@ -70,8 +70,17 @@ echo "duplicada é idempotente (mesmo id): $(api -X POST "$BASE/api/v1/canvases/
 echo "nó para si mesmo (espera 400): status=$(status -X POST "$BASE/api/v1/canvases/$CID/edges" -d "{\"from_node_id\":\"$N1\",\"to_node_id\":\"$N1\"}")"
 echo "nó de outra origem (espera 400): status=$(status -X POST "$BASE/api/v1/canvases/$CID/edges" -d "{\"from_node_id\":\"99999999-0000-0000-0000-000000000000\",\"to_node_id\":\"$N2\"}")"
 
+echo "== traços (lápis) =="
+S1="$(api -X POST "$BASE/api/v1/canvases/$CID/strokes" -d '{"points":[0,0,10,10,20,5],"color":"#4f8cff","width":3}' | jq -r .id)"
+echo "stroke: $S1"
+echo "points ímpar (espera 400): status=$(status -X POST "$BASE/api/v1/canvases/$CID/strokes" -d '{"points":[0,0,10]}')"
+echo "width inválida (espera 400): status=$(status -X POST "$BASE/api/v1/canvases/$CID/strokes" -d '{"points":[0,0,10,10],"width":0}')"
+
 echo "== graph =="
-api "$BASE/api/v1/canvases/$CID/graph" | jq -c '{nodes: [.nodes[].kind], edges: [.edges[].label]}'
+api "$BASE/api/v1/canvases/$CID/graph" | jq -c '{nodes: [.nodes[].kind], edges: [.edges[].label], strokes: (.strokes|length)}'
+
+echo "== remove traço =="
+echo "delete traço: $(status -X DELETE "$BASE/api/v1/canvas-strokes/$S1")"
 
 echo "== remove nó N2 (cascata na conexão) =="
 echo "delete nó: $(status -X DELETE "$BASE/api/v1/canvas-nodes/$N2")"

@@ -3,7 +3,10 @@
   import { autofocus, composerKeys } from '../actions';
   import Icon from './Icon.svelte';
   import FuzzySelect from './FuzzySelect.svelte';
-  import type { CanvasEdge, CanvasNode } from '../types';
+  import type { CanvasEdge, CanvasNode, CanvasStroke } from '../types';
+
+  /** Ferramenta ativa do canvas. */
+  type Tool = 'hand' | 'pencil' | 'eraser';
 
   // --- Transformação do viewport (zoom e pan) --------------------------------
   const MIN_SCALE = 0.3;
@@ -43,6 +46,25 @@
   let focusNoteId = $state<string | null>(null);
   let pickerOpen = $state(false);
   let placeCount = 0;
+  /** Onde posicionar o próximo card/nota (do menu de contexto). */
+  let pendingSpot = $state<{ x: number; y: number } | null>(null);
+
+  // --- Ferramentas (mão, lápis, borracha) ------------------------------------
+  let tool = $state<Tool>('hand');
+  let pencilColor = $state('#4f8cff');
+  let pencilWidth = $state(2.5);
+  let drawing = $state(false);
+  let currentPoints = $state<number[]>([]);
+  let erasing = $state(false);
+
+  // --- Menu de contexto (botão direito) --------------------------------------
+  let menu = $state<{
+    x: number;
+    y: number;
+    worldX: number;
+    worldY: number;
+    nodeId: string | null;
+  } | null>(null);
 
   let renaming = $state(false);
   let nameDraft = $state('');
@@ -50,6 +72,7 @@
   const canvas = $derived(store.selectedCanvas);
   const nodes = $derived(store.canvasNodes);
   const edges = $derived(store.canvasEdges);
+  const strokes = $derived(store.canvasStrokes);
   const selectedEdge = $derived(edges.find((e) => e.id === selectedEdgeId) ?? null);
 
   /** Cards disponíveis para adicionar (todas as tarefas, de qualquer projeto). */
@@ -213,11 +236,100 @@
     };
   }
 
+  // --- Ferramentas: desenho (lápis) e borracha --------------------------------
+
+  function pathFromPoints(points: number[]): string {
+    if (points.length < 2) return '';
+    let d = `M ${points[0]} ${points[1]}`;
+    for (let i = 2; i + 1 < points.length; i += 2) {
+      d += ` L ${points[i]} ${points[i + 1]}`;
+    }
+    return d;
+  }
+
+  function distToSegment(
+    px: number,
+    py: number,
+    ax: number,
+    ay: number,
+    bx: number,
+    by: number,
+  ): number {
+    const dx = bx - ax;
+    const dy = by - ay;
+    const len2 = dx * dx + dy * dy;
+    const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2));
+    return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+  }
+
+  /** Se o ponto do mundo está sobre o traço (a menos de `threshold`). */
+  function strokeHit(stroke: CanvasStroke, wx: number, wy: number, threshold: number): boolean {
+    const p = stroke.points;
+    if (p.length < 4) {
+      return p.length >= 2 && Math.hypot(wx - p[0], wy - p[1]) <= threshold;
+    }
+    for (let i = 0; i + 3 < p.length; i += 2) {
+      if (distToSegment(wx, wy, p[i], p[i + 1], p[i + 2], p[i + 3]) <= threshold) return true;
+    }
+    return false;
+  }
+
+  function eraseAt(clientX: number, clientY: number) {
+    const w = toWorld(clientX, clientY);
+    const threshold = 10 / scale;
+    for (let i = strokes.length - 1; i >= 0; i--) {
+      if (strokeHit(strokes[i], w.x, w.y, threshold)) {
+        void store.deleteCanvasStroke(strokes[i].id);
+        return;
+      }
+    }
+  }
+
+  function startStroke(event: PointerEvent) {
+    drawing = true;
+    const w = toWorld(event.clientX, event.clientY);
+    currentPoints = [w.x, w.y];
+    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+  }
+
+  function finalizeStroke() {
+    if (!drawing) return;
+    drawing = false;
+    const points = currentPoints;
+    currentPoints = [];
+    if (points.length >= 4) void store.addCanvasStroke(points, pencilColor, pencilWidth);
+  }
+
   // --- Viewport ---------------------------------------------------------------
 
+  /** Troca a ferramenta ativa (fecha o menu e limpa a seleção ao desenhar). */
+  function setTool(next: Tool) {
+    tool = next;
+    menu = null;
+    if (next !== 'hand') selectedEdgeId = null;
+  }
+
   function onViewportPointerDown(event: PointerEvent) {
+    if (event.button === 2) return; // botão direito abre o menu de contexto
+
+    if (tool === 'pencil') {
+      if (event.button !== 0) return;
+      dismissMenu();
+      startStroke(event);
+      return;
+    }
+    if (tool === 'eraser') {
+      if (event.button !== 0) return;
+      dismissMenu();
+      erasing = true;
+      eraseAt(event.clientX, event.clientY);
+      (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+      return;
+    }
+
     if (event.button !== 0 && event.button !== 1) return;
-    if ((event.target as HTMLElement).closest('.node')) return;
+    const el = event.target as HTMLElement;
+    if (el.closest('.node') || el.closest('.ctx-menu') || el.closest('.edge-pop')) return;
     selectedEdgeId = null;
     linkingFrom = null;
     pan = { x: event.clientX, y: event.clientY, panX, panY };
@@ -225,7 +337,16 @@
   }
 
   function onViewportPointerMove(event: PointerEvent) {
-    pointerWorld = toWorld(event.clientX, event.clientY);
+    const w = toWorld(event.clientX, event.clientY);
+    pointerWorld = w;
+    if (drawing) {
+      currentPoints = [...currentPoints, w.x, w.y];
+      return;
+    }
+    if (erasing) {
+      eraseAt(event.clientX, event.clientY);
+      return;
+    }
     if (pan) {
       panX = pan.panX + (event.clientX - pan.x);
       panY = pan.panY + (event.clientY - pan.y);
@@ -233,8 +354,62 @@
   }
 
   function onViewportPointerUp(event: PointerEvent) {
+    if (drawing) finalizeStroke();
+    erasing = false;
     pan = null;
     (event.currentTarget as HTMLElement).releasePointerCapture?.(event.pointerId);
+  }
+
+  // --- Menu de contexto (botão direito) ---------------------------------------
+
+  function onContextMenu(event: MouseEvent) {
+    if (!canvas) return;
+    event.preventDefault();
+    const rect = viewportEl?.getBoundingClientRect();
+    if (!rect) return;
+    const nodeEl = (event.target as HTMLElement).closest('.node') as HTMLElement | null;
+    const w = toWorld(event.clientX, event.clientY);
+    linkingFrom = null;
+    menu = {
+      x: event.clientX - rect.left,
+      y: event.clientY - rect.top,
+      worldX: w.x,
+      worldY: w.y,
+      nodeId: nodeEl?.dataset.nodeId ?? null,
+    };
+  }
+
+  function dismissMenu() {
+    if (menu) menu = null;
+  }
+
+  function menuAddCard() {
+    pendingSpot = menu ? { x: menu.worldX - 110, y: menu.worldY - 28 } : null;
+    menu = null;
+    pickerOpen = true;
+  }
+
+  async function menuAddNote() {
+    const spot = menu ? { x: menu.worldX - 95, y: menu.worldY - 20 } : nextSpot();
+    menu = null;
+    const node = await store.addCanvasNoteNode(spot.x, spot.y);
+    if (node) focusNoteId = node.id;
+  }
+
+  function menuConnect() {
+    if (menu?.nodeId) {
+      tool = 'hand';
+      linkingFrom = menu.nodeId;
+    }
+    menu = null;
+  }
+
+  function menuRemove() {
+    const id = menu?.nodeId;
+    menu = null;
+    if (!id) return;
+    const node = nodeById(id);
+    if (node) removeNode(node);
   }
 
   function zoomBy(factor: number) {
@@ -259,6 +434,8 @@
   // --- Nós --------------------------------------------------------------------
 
   function onNodePointerDown(event: PointerEvent, node: CanvasNode) {
+    // Com lápis/borracha, o clique atravessa o nó e vai para o desenho.
+    if (tool !== 'hand') return;
     if (event.button !== 0) return;
 
     // Está criando uma conexão: este clique escolhe o destino.
@@ -348,7 +525,8 @@
 
   async function addCard(taskId: string) {
     pickerOpen = false;
-    const spot = nextSpot();
+    const spot = pendingSpot ?? nextSpot();
+    pendingSpot = null;
     await store.addCanvasCardNode(taskId, spot.x, spot.y);
   }
 
@@ -420,7 +598,9 @@
 
   function onKeydown(event: KeyboardEvent) {
     if (event.key !== 'Escape') return;
-    if (linkingFrom) {
+    if (menu) {
+      menu = null;
+    } else if (linkingFrom) {
       linkingFrom = null;
     } else if (selectedEdgeId) {
       selectedEdgeId = null;
@@ -428,7 +608,7 @@
   }
 </script>
 
-<svelte:window onkeydown={onKeydown} />
+<svelte:window onkeydown={onKeydown} onclick={dismissMenu} />
 
 <section class="canvas">
   <header class="toolbar">
@@ -437,12 +617,63 @@
         <input bind:value={nameDraft} use:autofocus use:composerKeys={cancelRename} />
       </form>
     {:else}
-      <h2 class="title">{canvas?.name ?? 'Mapa mental'}</h2>
+      <h2 class="title">{canvas?.name ?? 'Canvas'}</h2>
       {#if canvas}
-        <button class="ghost mini" title="Renomear mapa" onclick={startRename}>
+        <button class="ghost mini" title="Renomear canvas" onclick={startRename}>
           <Icon name="pencil" size="1em" />
         </button>
       {/if}
+    {/if}
+
+    {#if canvas}
+      <div class="tools">
+        <button
+          class="ghost mini"
+          class:active={tool === 'hand'}
+          title="Mão: selecionar e mover"
+          aria-label="Ferramenta mão"
+          onclick={() => setTool('hand')}
+        >
+          <Icon name="hand" size="1.05em" />
+        </button>
+        <button
+          class="ghost mini"
+          class:active={tool === 'pencil'}
+          title="Lápis: desenhar"
+          aria-label="Ferramenta lápis"
+          onclick={() => setTool('pencil')}
+        >
+          <Icon name="pencil" size="1.05em" />
+        </button>
+        <button
+          class="ghost mini"
+          class:active={tool === 'eraser'}
+          title="Borracha"
+          aria-label="Ferramenta borracha"
+          onclick={() => setTool('eraser')}
+        >
+          <Icon name="eraser" size="1.05em" />
+        </button>
+        {#if tool === 'pencil'}
+          <input
+            type="color"
+            class="swatch"
+            bind:value={pencilColor}
+            title="Cor do lápis"
+            aria-label="Cor do lápis"
+          />
+          <input
+            type="range"
+            class="width-range"
+            min="1"
+            max="10"
+            step="0.5"
+            bind:value={pencilWidth}
+            title="Espessura do lápis"
+            aria-label="Espessura do lápis"
+          />
+        {/if}
+      </div>
     {/if}
 
     <div class="spacer"></div>
@@ -478,20 +709,21 @@
 
   {#if !canvas}
     <div class="empty-state">
-      <p>Você ainda não tem nenhum mapa mental.</p>
-      <p class="hint">Crie um mapa na barra lateral (+ Novo mapa) para começar.</p>
+      <p>Você ainda não tem nenhum canvas.</p>
+      <p class="hint">Crie um canvas na barra lateral (+ Novo canvas) para começar.</p>
     </div>
   {:else}
     <div
-      class="viewport"
+      class="viewport tool-{tool}"
       role="application"
-      aria-label="Área do mapa mental"
+      aria-label="Área do canvas"
       bind:this={viewportEl}
       use:wheelZoom
       onpointerdown={onViewportPointerDown}
       onpointermove={onViewportPointerMove}
       onpointerup={onViewportPointerUp}
       onpointercancel={onViewportPointerUp}
+      oncontextmenu={onContextMenu}
       class:linking={linkingFrom !== null}
     >
       <div class="grid" style="--gs:{24 * scale}px; --gx:{panX}px; --gy:{panY}px"></div>
@@ -522,6 +754,22 @@
               <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--accent)" />
             </marker>
           </defs>
+
+          {#each strokes as stroke (stroke.id)}
+            <path
+              class="stroke"
+              d={pathFromPoints(stroke.points)}
+              style="stroke:{stroke.color || 'var(--accent)'}; stroke-width:{stroke.width}"
+            />
+          {/each}
+
+          {#if drawing && currentPoints.length >= 4}
+            <path
+              class="stroke"
+              d={pathFromPoints(currentPoints)}
+              style="stroke:{pencilColor}; stroke-width:{pencilWidth}"
+            />
+          {/if}
 
           {#each edges as edge (edge.id)}
             <path class="edge-hit" d={pathFor(edge)} use:hitEdge={edge.id} />
@@ -554,6 +802,7 @@
               : taskOf(node)
                 ? projectColor(taskOf(node)!.project_id)
                 : 'var(--muted)'}
+            data-node-id={node.id}
             use:measureNode={node.id}
             onpointerdown={(e) => onNodePointerDown(e, node)}
             onpointermove={onNodePointerMove}
@@ -644,6 +893,26 @@
           </button>
         </div>
       {/if}
+
+      {#if menu}
+        <div class="ctx-menu" style:left="{menu.x}px" style:top="{menu.y}px" role="menu">
+          <button role="menuitem" class="ctx-item" onclick={menuAddCard}>
+            <Icon name="card" size="1em" /> Adicionar card
+          </button>
+          <button role="menuitem" class="ctx-item" onclick={menuAddNote}>
+            <Icon name="notes" size="1em" /> Adicionar nota
+          </button>
+          {#if menu.nodeId}
+            <div class="ctx-sep"></div>
+            <button role="menuitem" class="ctx-item" onclick={menuConnect}>
+              <Icon name="link" size="1em" /> Criar seta para conectar
+            </button>
+            <button role="menuitem" class="ctx-item danger" onclick={menuRemove}>
+              <Icon name="trash" size="1em" /> Remover
+            </button>
+          {/if}
+        </div>
+      {/if}
     </div>
   {/if}
 </section>
@@ -690,6 +959,96 @@
   .mini {
     padding: 4px 6px;
     line-height: 1;
+  }
+
+  .tools {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    margin-left: 8px;
+    padding: 2px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+
+  .tools button.active {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--text);
+  }
+
+  .width-range {
+    width: 72px;
+    margin: 0 4px;
+    padding: 0;
+    background: transparent;
+    border: none;
+  }
+
+  .viewport.tool-pencil {
+    cursor: crosshair;
+  }
+
+  .viewport.tool-eraser {
+    cursor: cell;
+  }
+
+  /* Com lápis/borracha, nós e conexões não capturam o ponteiro (deixa desenhar por cima). */
+  .viewport.tool-pencil .node,
+  .viewport.tool-eraser .node,
+  .viewport.tool-pencil .edge-hit,
+  .viewport.tool-eraser .edge-hit {
+    pointer-events: none;
+  }
+
+  .stroke {
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .ctx-menu {
+    position: absolute;
+    z-index: 20;
+    min-width: 210px;
+    padding: 4px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--panel);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+  }
+
+  .ctx-item {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    border-color: transparent;
+    border-radius: 6px;
+    background: transparent;
+    text-align: left;
+  }
+
+  .ctx-item:hover,
+  .ctx-item:focus {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+  }
+
+  .ctx-item.danger:hover {
+    background: color-mix(in srgb, var(--danger) 18%, transparent);
+    border-color: var(--danger);
+    color: var(--danger);
+  }
+
+  .ctx-sep {
+    height: 1px;
+    margin: 3px 2px;
+    background: var(--border);
   }
 
   .picker {

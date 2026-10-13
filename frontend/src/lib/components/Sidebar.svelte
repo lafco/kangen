@@ -41,7 +41,7 @@
   }
 
   function removeCanvas(canvas: { id: string; name: string }) {
-    if (confirm(`Remover o mapa "${canvas.name}"?`)) void store.deleteCanvas(canvas.id);
+    if (confirm(`Remover o canvas "${canvas.name}"?`)) void store.deleteCanvas(canvas.id);
   }
 </script>
 
@@ -82,7 +82,7 @@
       onclick={() => void store.openCanvas()}
     >
       <Icon name="map" size="1.05em" />
-      <span>Mapa mental</span>
+      <span>Canvas</span>
     </button>
 
     <div class="sep"></div>
@@ -139,7 +139,7 @@
 
   <div class="sep"></div>
 
-  <div class="head">Mapas mentais</div>
+  <div class="head">Canvas</div>
   {#each store.canvases as canvas (canvas.id)}
     <div
       class="project-row"
@@ -148,8 +148,8 @@
       <button class="item" onclick={() => void store.openCanvas(canvas.id)}>{canvas.name}</button>
       <button
         class="ghost mini"
-        title="Remover mapa"
-        aria-label="Remover mapa {canvas.name}"
+        title="Remover canvas"
+        aria-label="Remover canvas {canvas.name}"
         onclick={() => removeCanvas(canvas)}
       >
         <Icon name="trash" size="0.9em" />
@@ -163,7 +163,7 @@
     <form onsubmit={submitCanvas}>
       <input
         bind:value={canvasName}
-        placeholder="Nome do mapa"
+        placeholder="Nome do canvas"
         use:autofocus
         use:composerKeys={cancelCanvas}
       />
@@ -173,7 +173,7 @@
       </div>
     </form>
   {:else}
-    <button class="ghost add" onclick={() => (addingCanvas = true)}>+ Novo mapa</button>
+    <button class="ghost add" onclick={() => (addingCanvas = true)}>+ Novo canvas</button>
   {/if}
 
   <div class="status" class:online={store.connected}>

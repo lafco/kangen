@@ -14,7 +14,7 @@
         ['/', 'Buscar'],
         ['b', 'Visão Board'],
         ['c', 'Visão Agenda'],
-        ['m', 'Mapa mental'],
+        ['m', 'Canvas'],
         ['f', 'Abrir a nota diária'],
         ['d', 'Nota de hoje'],
         ['n', 'Nova tarefa / anotação'],

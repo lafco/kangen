@@ -4,6 +4,7 @@ import type {
   Canvas,
   CanvasEdge,
   CanvasNode,
+  CanvasStroke,
   ChangeEvent,
   ChecklistItem,
   JournalEntry,
@@ -61,6 +62,8 @@ class Store {
   canvasNodes = $state<CanvasNode[]>([]);
   /** Conexões do canvas em exibição. */
   canvasEdges = $state<CanvasEdge[]>([]);
+  /** Traços livres (lápis) do canvas em exibição. */
+  canvasStrokes = $state<CanvasStroke[]>([]);
 
   // --- Preferências de exibição (painel de Configurações) ---
   settingsOpen = $state(false);
@@ -472,6 +475,7 @@ class Store {
       this.selectedCanvasId = null;
       this.canvasNodes = [];
       this.canvasEdges = [];
+      this.canvasStrokes = [];
     }
   }
 
@@ -487,6 +491,7 @@ class Store {
     if (!id) {
       this.canvasNodes = [];
       this.canvasEdges = [];
+      this.canvasStrokes = [];
       return;
     }
     const graph = await this.run(() => api.getCanvasGraph(id));
@@ -495,6 +500,7 @@ class Store {
     if (this.selectedCanvasId !== id) return;
     this.canvasNodes = graph.nodes;
     this.canvasEdges = graph.edges;
+    this.canvasStrokes = graph.strokes;
   }
 
   async createCanvas(name: string): Promise<Canvas | undefined> {
@@ -526,6 +532,7 @@ class Store {
         this.selectedCanvasId = null;
         this.canvasNodes = [];
         this.canvasEdges = [];
+        this.canvasStrokes = [];
       }
     }
   }
@@ -603,6 +610,27 @@ class Store {
     });
     if (!done) return;
     this.canvasEdges = this.canvasEdges.filter((e) => e.id !== id);
+  }
+
+  /** Adiciona um traço livre (lápis) ao canvas em exibição. */
+  async addCanvasStroke(points: number[], color: string, width: number): Promise<void> {
+    const canvasId = this.selectedCanvasId;
+    if (!canvasId || points.length < 4) return;
+    const stroke = await this.run(() =>
+      api.createCanvasStroke(canvasId, { points, color, width }),
+    );
+    if (!stroke) return;
+    if (this.selectedCanvasId !== canvasId) return;
+    this.canvasStrokes = [...this.canvasStrokes, stroke];
+  }
+
+  async deleteCanvasStroke(id: string): Promise<void> {
+    const done = await this.run(async () => {
+      await api.deleteCanvasStroke(id);
+      return true;
+    });
+    if (!done) return;
+    this.canvasStrokes = this.canvasStrokes.filter((s) => s.id !== id);
   }
 
   /** Tarefa referenciada por um nó de card (para exibir no canvas). */
@@ -817,6 +845,7 @@ class Store {
       event.entity === 'canvas' ||
       event.entity === 'canvas_node' ||
       event.entity === 'canvas_edge' ||
+      event.entity === 'canvas_stroke' ||
       event.project_id !== null
     ) {
       this.scheduleRefresh();

@@ -2,8 +2,9 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::Json;
 use kangen_shared::{
-    Action, Canvas, CanvasEdge, CanvasGraph, CanvasNode, ChangeEvent, CreateCanvas, CreateCanvasEdge,
-    CreateCanvasNode, Entity, UpdateCanvas, UpdateCanvasEdge, UpdateCanvasNode,
+    Action, Canvas, CanvasEdge, CanvasGraph, CanvasNode, CanvasStroke, ChangeEvent, CreateCanvas,
+    CreateCanvasEdge, CreateCanvasNode, CreateCanvasStroke, Entity, UpdateCanvas, UpdateCanvasEdge,
+    UpdateCanvasNode,
 };
 use sqlx::{Postgres, QueryBuilder};
 use uuid::Uuid;
@@ -150,7 +151,19 @@ pub async fn get_graph(
     .fetch_all(&state.pool)
     .await?;
 
-    Ok(Json(CanvasGraph { nodes, edges }))
+    let strokes = sqlx::query_as::<_, CanvasStroke>(
+        "SELECT id, canvas_id, points, color, width, created_at, updated_at \
+         FROM canvas_strokes WHERE canvas_id = $1 ORDER BY created_at",
+    )
+    .bind(id)
+    .fetch_all(&state.pool)
+    .await?;
+
+    Ok(Json(CanvasGraph {
+        nodes,
+        edges,
+        strokes,
+    }))
 }
 
 /// Adiciona um nó (card ou nota) ao canvas.
@@ -348,6 +361,72 @@ pub async fn delete_edge(
     }
 
     state.publish(ChangeEvent::new(Entity::CanvasEdge, Action::Deleted, None, id));
+
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Adiciona um traço livre (lápis) ao canvas.
+pub async fn create_stroke(
+    State(state): State<AppState>,
+    Path(canvas_id): Path<Uuid>,
+    Json(payload): Json<CreateCanvasStroke>,
+) -> AppResult<(StatusCode, Json<CanvasStroke>)> {
+    ensure_canvas(&state, canvas_id).await?;
+
+    if payload.points.len() < 4 || payload.points.len() % 2 != 0 {
+        return Err(AppError::BadRequest(
+            "`points` deve ter pelo menos dois pontos (x, y)".into(),
+        ));
+    }
+
+    let width = payload.width.unwrap_or(2.0);
+    if width <= 0.0 {
+        return Err(AppError::BadRequest("`width` deve ser positivo".into()));
+    }
+
+    let stroke = sqlx::query_as::<_, CanvasStroke>(
+        "INSERT INTO canvas_strokes (id, canvas_id, points, color, width) \
+         VALUES ($1, $2, $3, $4, $5) \
+         RETURNING id, canvas_id, points, color, width, created_at, updated_at",
+    )
+    .bind(Uuid::new_v4())
+    .bind(canvas_id)
+    .bind(payload.points)
+    .bind(payload.color.unwrap_or_default())
+    .bind(width)
+    .fetch_one(&state.pool)
+    .await?;
+
+    state.publish(ChangeEvent::new(
+        Entity::CanvasStroke,
+        Action::Created,
+        None,
+        stroke.id,
+    ));
+
+    Ok((StatusCode::CREATED, Json(stroke)))
+}
+
+/// Remove um traço livre.
+pub async fn delete_stroke(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+) -> AppResult<StatusCode> {
+    let result = sqlx::query("DELETE FROM canvas_strokes WHERE id = $1")
+        .bind(id)
+        .execute(&state.pool)
+        .await?;
+
+    if result.rows_affected() == 0 {
+        return Err(AppError::NotFound);
+    }
+
+    state.publish(ChangeEvent::new(
+        Entity::CanvasStroke,
+        Action::Deleted,
+        None,
+        id,
+    ));
 
     Ok(StatusCode::NO_CONTENT)
 }

@@ -227,6 +227,7 @@ pub enum Entity {
     Canvas,
     CanvasNode,
     CanvasEdge,
+    CanvasStroke,
 }
 
 /// Tipo de mudança.
@@ -394,11 +395,26 @@ pub struct CanvasEdge {
     pub updated_at: DateTime<Utc>,
 }
 
-/// Conteúdo completo de um canvas (nós + conexões), numa única resposta.
+/// Um traço livre desenhado com o lápis no canvas.
+///
+/// `points` é uma lista achatada de coordenadas do mundo: `[x0, y0, x1, y1, …]`.
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+pub struct CanvasStroke {
+    pub id: Uuid,
+    pub canvas_id: Uuid,
+    pub points: Vec<f64>,
+    pub color: String,
+    pub width: f64,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+/// Conteúdo completo de um canvas (nós + conexões + traços).
 #[derive(Debug, Clone, Serialize)]
 pub struct CanvasGraph {
     pub nodes: Vec<CanvasNode>,
     pub edges: Vec<CanvasEdge>,
+    pub strokes: Vec<CanvasStroke>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -458,4 +474,14 @@ pub struct CreateCanvasEdge {
 pub struct UpdateCanvasEdge {
     #[serde(default)]
     pub label: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct CreateCanvasStroke {
+    /// Coordenadas achatadas `[x0, y0, x1, y1, …]` (pelo menos dois pontos).
+    pub points: Vec<f64>,
+    #[serde(default)]
+    pub color: Option<String>,
+    #[serde(default)]
+    pub width: Option<f64>,
 }

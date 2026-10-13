@@ -105,7 +105,8 @@ export type Entity =
   | 'journal'
   | 'canvas'
   | 'canvas_node'
-  | 'canvas_edge';
+  | 'canvas_edge'
+  | 'canvas_stroke';
 export type Action = 'created' | 'updated' | 'deleted';
 
 /** Evento enviado pelo servidor via WebSocket. */
@@ -206,10 +207,22 @@ export interface CanvasEdge {
   updated_at: string;
 }
 
-/** Nós e conexões de um canvas. */
+/** Um traço livre desenhado com o lápis (`points` achatado: x0, y0, x1, y1, …). */
+export interface CanvasStroke {
+  id: string;
+  canvas_id: string;
+  points: number[];
+  color: string;
+  width: number;
+  created_at: string;
+  updated_at: string;
+}
+
+/** Nós, conexões e traços de um canvas. */
 export interface CanvasGraph {
   nodes: CanvasNode[];
   edges: CanvasEdge[];
+  strokes: CanvasStroke[];
 }
 
 export interface CreateCanvas {
@@ -247,4 +260,11 @@ export interface CreateCanvasEdge {
 
 export interface UpdateCanvasEdge {
   label?: string;
+}
+
+export interface CreateCanvasStroke {
+  /** Coordenadas achatadas `[x0, y0, x1, y1, …]`. */
+  points: number[];
+  color?: string;
+  width?: number;
 }
