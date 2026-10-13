@@ -1,163 +1,171 @@
 <script lang="ts">
   import { store } from '../store.svelte.js';
+  import { rankFuzzy } from '../fuzzy.js';
   import { autofocus } from '../actions';
 
-  let {
-    onclose,
-    onhelp,
-    onsearch,
-  }: { onclose: () => void; onhelp: () => void; onsearch: () => void } = $props();
+  let { onclose }: { onclose: () => void } = $props();
 
-  type Command = {
-    id: string;
-    label: string;
-    /** Tecla equivalente, quando existe. */
-    hint?: string;
-    /** Se presente, pede um texto antes de executar (ex.: nome). */
-    prompt?: string;
-    kind: 'command' | 'project' | 'task';
-    run: (value?: string) => void | Promise<void>;
-  };
+  type Scope = 'card' | 'project';
+
+  /**
+   * Entradas da fase inicial, mantidas curtas: escopos (pedem um termo)
+   * e comandos (executam direto).
+   */
+  type Entry =
+    | { kind: 'scope'; id: string; label: string; hint: string; prefix: string }
+    | { kind: 'command'; id: string; label: string; hint?: string; run: () => void };
+
+  const SCOPES: Entry[] = [
+    { kind: 'scope', id: 'card', label: 'Card:', hint: 'buscar um card', prefix: 'Card:' },
+    { kind: 'scope', id: 'project', label: 'Projeto:', hint: 'buscar um projeto', prefix: 'Projeto:' },
+  ];
+
+  const COMMANDS: Entry[] = [
+    {
+      kind: 'command',
+      id: 'daily-note',
+      label: 'Abrir a nota diária',
+      hint: 'Notas',
+      run: () => void store.openDailyNote(),
+    },
+  ];
+
+  /** Escopos primeiro, depois os comandos. */
+  const ENTRIES: Entry[] = [...SCOPES, ...COMMANDS];
+
+  /** Máximo de itens exibidos por escopo. */
+  const MAX = 30;
 
   let q = $state('');
   let active = $state(0);
-  /** Comando aguardando um texto (modo "input"). */
-  let inputFor = $state<Command | null>(null);
-  let inputValue = $state('');
+  let inputEl = $state<HTMLInputElement | null>(null);
 
-  function staticCommands(): Command[] {
-    const cmds: Command[] = [
-      { id: 'view-board', label: 'Ir para o Board', hint: 'b', kind: 'command', run: () => store.goToBoard() },
-      { id: 'view-calendar', label: 'Ir para o Calendário global', hint: 'c', kind: 'command', run: () => store.openGlobalCalendar() },
-      { id: 'view-journal', label: 'Ir para as Notas', kind: 'command', run: () => void store.openDailyNote() },
-      { id: 'today-note', label: 'Nota de hoje', hint: 'd', kind: 'command', run: () => store.openTodayNote() },
-      { id: 'help', label: 'Mostrar atalhos de teclado', hint: '?', kind: 'command', run: () => onhelp() },
-      { id: 'search', label: 'Buscar tarefas', hint: '/', kind: 'command', run: () => onsearch() },
-      {
-        id: 'new-project',
-        label: 'Novo projeto',
-        prompt: 'Nome do projeto',
-        kind: 'command',
-        run: (value) => store.createProject(value ?? ''),
-      },
-    ];
-    if (store.selectedProjectId) {
-      cmds.push(
-        {
-          id: 'new-task',
-          label: 'Nova tarefa',
-          hint: 'n',
-          prompt: 'Título da tarefa',
-          kind: 'command',
-          run: (value) => store.createTask({ title: value ?? '', section_id: null }),
-        },
-        {
-          id: 'new-section',
-          label: 'Nova seção',
-          prompt: 'Nome da seção',
-          kind: 'command',
-          run: (value) => store.createSection(value ?? ''),
-        },
-      );
-    }
-    return cmds;
-  }
+  type Item = {
+    id: string;
+    label: string;
+    /** Texto secundário (ex.: nome do projeto de um card). */
+    meta?: string;
+    /** Índices casados em `label`, para realçar. */
+    indices: number[];
+    /** Se `true`, escolher o item não fecha a palette (ex.: escolher um escopo). */
+    keepOpen?: boolean;
+    run: () => void;
+  };
 
-  function dynamicCommands(): Command[] {
-    const items: Command[] = [];
-
-    for (const project of store.projects) {
-      if (project.is_journal) continue;
-      if (project.id === store.selectedProjectId) continue;
-      items.push({
-        id: `project-${project.id}`,
-        label: `Ir para projeto: ${project.name}`,
-        kind: 'project',
-        run: () => {
-          store.showGlobalCalendar = false;
-          store.showJournal = false;
-          store.selectProject(project.id);
-          store.setView('board');
-        },
-      });
-    }
-
-    for (const task of store.tasks) {
-      items.push({
-        id: `task-${task.id}`,
-        label: `Abrir tarefa: ${task.title}`,
-        kind: 'task',
-        run: () => store.openTask(task.id),
-      });
-    }
-
-    return items;
-  }
-
-  /** Lista filtrada pelo texto; `>` restringe a comandos (sem projetos/tarefas). */
-  const results = $derived.by(() => {
-    const raw = q.trim();
-    const commandsOnly = raw.startsWith('>');
-    const term = (commandsOnly ? raw.slice(1) : raw).trim().toLowerCase();
-
-    let list = commandsOnly
-      ? staticCommands()
-      : [...staticCommands(), ...dynamicCommands()];
-
-    if (term) {
-      list = list.filter((c) => c.label.toLowerCase().includes(term));
-    } else {
-      // Sem termo, limita itens dinâmicos para não "trazer tudo".
-      let projects = 0;
-      let tasks = 0;
-      list = list.filter((c) => {
-        if (c.kind === 'project') return ++projects <= 6;
-        if (c.kind === 'task') return ++tasks <= 8;
-        return true;
-      });
-    }
-    return list;
+  /** Interpreta `<escopo>: <termo>`; sem escopo reconhecido, é a fase inicial. */
+  const parsed = $derived.by(() => {
+    const match = /^\s*(card|projeto)s?\s*:\s*(.*)$/i.exec(q);
+    if (!match) return { scope: null as Scope | null, term: q };
+    const scope: Scope = match[1].toLowerCase().startsWith('card') ? 'card' : 'project';
+    return { scope, term: match[2] ?? '' };
   });
 
+  const projectList = $derived(store.projects.filter((p) => !p.is_journal));
+
+  function projectName(id: string): string {
+    return store.projects.find((p) => p.id === id)?.name ?? '';
+  }
+
+  /** Avança para a fase seguinte, fixando o prefixo do escopo no campo. */
+  function enterScope(prefix: string) {
+    q = `${prefix} `;
+    active = 0;
+    inputEl?.focus();
+  }
+
+  function openProject(id: string) {
+    store.showGlobalCalendar = false;
+    store.showJournal = false;
+    void store.selectProject(id);
+    store.setView('board');
+  }
+
+  const rows = $derived.by<Item[]>(() => {
+    const { scope, term } = parsed;
+
+    // Fase 1: escopos (abrem a fase 2) ou comandos (executam direto).
+    if (!scope) {
+      return rankFuzzy(term, ENTRIES, (e) => e.label).map((m) => {
+        const entry = m.item;
+        if (entry.kind === 'scope') {
+          return {
+            id: `scope-${entry.id}`,
+            label: entry.label,
+            meta: entry.hint,
+            indices: m.indices,
+            keepOpen: true,
+            run: () => enterScope(entry.prefix),
+          };
+        }
+        return {
+          id: `cmd-${entry.id}`,
+          label: entry.label,
+          meta: entry.hint,
+          indices: m.indices,
+          run: entry.run,
+        };
+      });
+    }
+
+    // Fase 2a: cards de todos os projetos (abre em qualquer projeto).
+    if (scope === 'card') {
+      return rankFuzzy(term, store.calendarTasks, (t) => t.title, MAX).map((m) => ({
+        id: `card-${m.item.id}`,
+        label: m.item.title,
+        meta: projectName(m.item.project_id),
+        indices: m.indices,
+        run: () => void store.openTaskInProject(m.item.project_id, m.item.id),
+      }));
+    }
+
+    // Fase 2b: projetos.
+    return rankFuzzy(term, projectList, (p) => p.name, MAX).map((m) => ({
+      id: `project-${m.item.id}`,
+      label: m.item.name,
+      indices: m.indices,
+      run: () => openProject(m.item.id),
+    }));
+  });
+
+  /** Fatia o texto em trechos marcados/não marcados para realçar o casamento. */
+  function segments(text: string, indices: number[]) {
+    const hits = new Set(indices);
+    const parts: { text: string; hit: boolean }[] = [];
+    Array.from(text).forEach((char, i) => {
+      const hit = hits.has(i);
+      const last = parts[parts.length - 1];
+      if (last && last.hit === hit) last.text += char;
+      else parts.push({ text: char, hit });
+    });
+    return parts;
+  }
+
   function move(delta: number) {
-    const size = results.length;
+    const size = rows.length;
     if (size === 0) return;
     active = (active + delta + size) % size;
   }
 
   function choose() {
-    const cmd = results[active];
-    if (!cmd) return;
-    if (cmd.prompt) {
-      inputFor = cmd;
-      inputValue = '';
-      return;
-    }
-    void cmd.run();
-    onclose();
-  }
-
-  function confirmInput() {
-    if (!inputFor) return;
-    const value = inputValue.trim();
-    if (!value) return;
-    void inputFor.run(value);
-    onclose();
+    const row = rows[active];
+    if (!row) return;
+    row.run();
+    if (!row.keepOpen) onclose();
   }
 
   function onKeydown(event: KeyboardEvent) {
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     if (event.key === 'Escape') {
       event.preventDefault();
-      if (inputFor) {
-        inputFor = null;
-        inputValue = '';
+      // Esc volta um passo: com texto, limpa o escopo; vazio, fecha a palette.
+      if (q !== '') {
+        q = '';
+        active = 0;
       } else {
         onclose();
       }
       return;
     }
-    if (inputFor) return; // no modo input, o <form> cuida do Enter
     if (event.key === 'ArrowDown') {
       event.preventDefault();
       move(1);
@@ -177,38 +185,39 @@
   <button class="backdrop" aria-label="Fechar" onclick={onclose}></button>
 
   <div class="palette" role="dialog" aria-modal="true" aria-label="Command palette">
-    {#if inputFor}
-      <form class="prompt" onsubmit={(event) => { event.preventDefault(); confirmInput(); }}>
-        <span class="label">{inputFor.label}</span>
-        <input bind:value={inputValue} placeholder={inputFor.prompt} use:autofocus />
-      </form>
-    {:else}
-      <input
-        class="search"
-        bind:value={q}
-        oninput={() => (active = 0)}
-        placeholder="Digite um comando, projeto ou tarefa…  ( > só comandos )"
-        aria-label="Command palette"
-        use:autofocus
-      />
-      <ul class="list">
-        {#each results as cmd, i (cmd.id)}
-          <li>
-            <button
-              class="item"
-              class:active={i === active}
-              onclick={() => { active = i; choose(); }}
-              onmouseenter={() => (active = i)}
-            >
-              <span class="text">{cmd.label}</span>
-              {#if cmd.hint}<kbd>{cmd.hint}</kbd>{/if}
-            </button>
-          </li>
-        {:else}
-          <li class="empty">Nada encontrado</li>
-        {/each}
-      </ul>
-    {/if}
+    <input
+      class="search"
+      bind:this={inputEl}
+      bind:value={q}
+      oninput={() => (active = 0)}
+      placeholder="Card: ou Projeto:…"
+      aria-label="Command palette"
+      use:autofocus
+    />
+    <ul class="list">
+      {#each rows as row, i (row.id)}
+        <li>
+          <button
+            class="item"
+            class:active={i === active}
+            onclick={() => {
+              active = i;
+              choose();
+            }}
+            onmouseenter={() => (active = i)}
+          >
+            <span class="text">
+              {#each segments(row.label, row.indices) as part}{#if part.hit}<mark
+                    >{part.text}</mark
+                  >{:else}{part.text}{/if}{/each}
+            </span>
+            {#if row.meta}<span class="meta">{row.meta}</span>{/if}
+          </button>
+        </li>
+      {:else}
+        <li class="empty">Nada encontrado</li>
+      {/each}
+    </ul>
   </div>
 </div>
 
@@ -267,18 +276,6 @@
     border-color: var(--border);
   }
 
-  .prompt {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    padding: 14px 16px;
-  }
-
-  .prompt .label {
-    color: var(--muted);
-    font-size: 12px;
-  }
-
   .list {
     list-style: none;
     margin: 0;
@@ -312,15 +309,17 @@
     word-break: break-word;
   }
 
-  kbd {
+  .item .meta {
     flex: 0 0 auto;
-    font: inherit;
+    color: var(--muted);
     font-size: 12px;
-    color: var(--text);
-    background: var(--panel-2);
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    padding: 1px 7px;
+  }
+
+  mark {
+    padding: 0;
+    background: transparent;
+    color: var(--accent);
+    font-weight: 600;
   }
 
   .empty {

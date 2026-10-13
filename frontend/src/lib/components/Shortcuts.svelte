@@ -322,17 +322,7 @@
 <svelte:window onkeydown={onKeydown} />
 
 {#if paletteOpen}
-  <CommandPalette
-    onclose={() => (paletteOpen = false)}
-    onhelp={() => {
-      paletteOpen = false;
-      showHelp = true;
-    }}
-    onsearch={() => {
-      paletteOpen = false;
-      focusSearch();
-    }}
-  />
+  <CommandPalette onclose={() => (paletteOpen = false)} />
 {/if}
 
 <button
