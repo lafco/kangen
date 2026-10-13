@@ -1,7 +1,7 @@
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Query, State};
 use axum::response::Response;
-use kanb_shared::ChangeEvent;
+use kangen_shared::ChangeEvent;
 use serde::Deserialize;
 use tokio::sync::broadcast;
 

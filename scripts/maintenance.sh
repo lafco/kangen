@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Manutenção do banco do kanb: VACUUM ANALYZE.
+# Manutenção do banco do kangen: VACUUM ANALYZE.
 #
 # Variáveis (via ambiente ou .env):
 #   DATABASE_URL      conexão do Postgres (obrigatória)

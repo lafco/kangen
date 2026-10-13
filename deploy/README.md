@@ -6,16 +6,16 @@ simples de manter o servidor rodando e agendar backup/manutenção.
 ## Servidor
 
 ```sh
-cargo build --release -p kanb-server
+cargo build --release -p kangen-server
 npm --prefix frontend run build
 
 mkdir -p ~/.config/systemd/user
-cp deploy/kanb-server.service ~/.config/systemd/user/
+cp deploy/kangen-server.service ~/.config/systemd/user/
 
 systemctl --user daemon-reload
-systemctl --user enable --now kanb-server
-systemctl --user status kanb-server
-journalctl --user -u kanb-server -f
+systemctl --user enable --now kangen-server
+systemctl --user status kangen-server
+journalctl --user -u kangen-server -f
 ```
 
 Para o serviço continuar rodando sem sessão aberta: `loginctl enable-linger $USER`.
@@ -23,12 +23,12 @@ Para o serviço continuar rodando sem sessão aberta: `loginctl enable-linger $U
 ## Backup e manutenção
 
 ```sh
-cp deploy/kanb-backup.service deploy/kanb-backup.timer \
-   deploy/kanb-maintenance.service deploy/kanb-maintenance.timer \
+cp deploy/kangen-backup.service deploy/kangen-backup.timer \
+   deploy/kangen-maintenance.service deploy/kangen-maintenance.timer \
    ~/.config/systemd/user/
 
 systemctl --user daemon-reload
-systemctl --user enable --now kanb-backup.timer kanb-maintenance.timer
+systemctl --user enable --now kangen-backup.timer kangen-maintenance.timer
 systemctl --user list-timers
 ```
 

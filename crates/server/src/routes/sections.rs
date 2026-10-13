@@ -1,7 +1,7 @@
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::Json;
-use kanb_shared::{Action, ChangeEvent, CreateSection, Entity, Section, UpdateSection};
+use kangen_shared::{Action, ChangeEvent, CreateSection, Entity, Section, UpdateSection};
 use sqlx::{Postgres, QueryBuilder};
 use uuid::Uuid;
 

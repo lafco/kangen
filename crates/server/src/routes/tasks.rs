@@ -2,7 +2,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::Json;
 use chrono::{NaiveDate, Utc};
-use kanb_shared::{
+use kangen_shared::{
     is_valid_recurrence_freq, next_occurrence, Action, ChangeEvent, CreateTask, Entity, Task,
     UpdateTask,
 };

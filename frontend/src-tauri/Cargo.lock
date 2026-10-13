@@ -1637,7 +1637,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "kanb-desktop"
+name = "kangen-desktop"
 version = "0.1.0"
 dependencies = [
  "tauri",

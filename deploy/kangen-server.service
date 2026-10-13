@@ -1,0 +1,16 @@
+[Unit]
+Description=kangen-server (API REST + WebSocket + SPA)
+Documentation=file:%h/Projects/kangen/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/Projects/kangen
+EnvironmentFile=%h/Projects/kangen/.env
+ExecStart=%h/Projects/kangen/target/release/kangen-server
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target

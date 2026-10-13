@@ -1,7 +1,7 @@
 import { defineConfig } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 
-// O dev server faz proxy para o kanb-server (padrão 127.0.0.1:8787),
+// O dev server faz proxy para o kangen-server (padrão 127.0.0.1:8787),
 // então o front chama a API por caminhos relativos (/api, /health).
 export default defineConfig({
   plugins: [svelte()],

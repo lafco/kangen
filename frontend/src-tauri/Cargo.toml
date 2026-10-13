@@ -1,8 +1,8 @@
 [package]
-name = "kanb-desktop"
+name = "kangen-desktop"
 version = "0.1.0"
 edition = "2021"
-description = "App desktop do kanb (shell Tauri sobre o SPA servido pelo backend)"
+description = "App desktop do kangen (shell Tauri sobre o SPA servido pelo backend)"
 license = "MIT"
 
 [build-dependencies]

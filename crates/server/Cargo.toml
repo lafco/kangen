@@ -1,11 +1,11 @@
 [package]
-name = "kanb-server"
+name = "kangen-server"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [dependencies]
-kanb-shared = { workspace = true }
+kangen-shared = { workspace = true }
 
 axum = { workspace = true }
 tokio = { workspace = true }

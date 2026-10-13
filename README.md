@@ -18,8 +18,8 @@ O Postgres local usa autenticação `peer` via socket Unix. Já há um `.env`
 funcional neste repo (banco `lafco`). Para um banco dedicado:
 
 ```sh
-sudo -u postgres createdb -O lafco kanb
-# e troque o final da DATABASE_URL no .env para o banco "kanb"
+sudo -u postgres createdb -O lafco kangen
+# e troque o final da DATABASE_URL no .env para o banco "kangen"
 ```
 
 ### 2. Ambiente
@@ -36,13 +36,13 @@ Um único processo serve a API e o SPA:
 
 ```sh
 scripts/build.sh            # compila o SPA + o backend (debug)
-cargo run -p kanb-server    # http://127.0.0.1:8787
+cargo run -p kangen-server    # http://127.0.0.1:8787
 ```
 
 Para editar o front com recarregamento automático (dois terminais):
 
 ```sh
-cargo run -p kanb-server                     # terminal 1 — API em 8787
+cargo run -p kangen-server                     # terminal 1 — API em 8787
 cd frontend && npm install && npm run dev    # terminal 2 — http://localhost:5173
 ```
 
@@ -53,7 +53,7 @@ cd frontend && npm install && npm run dev    # terminal 2 — http://localhost:5
 
 ```sh
 scripts/build.sh --release
-cargo run --release -p kanb-server   # http://127.0.0.1:8787
+cargo run --release -p kangen-server   # http://127.0.0.1:8787
 ```
 
 ## Formas de conectar
@@ -70,7 +70,7 @@ Mantenha o bind em `127.0.0.1` e exponha pelo Tailscale (nada aberto na internet
 
 ```sh
 scripts/build.sh --release
-cargo run --release -p kanb-server
+cargo run --release -p kangen-server
 tailscale serve --bg https / http://127.0.0.1:8787
 ```
 
@@ -84,10 +84,10 @@ WebKitGTK; no NixOS use o `shell.nix` da raiz:
 
 ```sh
 nix-shell --run 'cargo build --manifest-path frontend/src-tauri/Cargo.toml'
-nix-shell --run 'KANB_URL=http://127.0.0.1:8787 frontend/src-tauri/target/debug/kanb-desktop'
+nix-shell --run 'KANGEN_URL=http://127.0.0.1:8787 frontend/src-tauri/target/debug/kangen-desktop'
 ```
 
-`KANB_URL` aponta para o front (padrão `http://127.0.0.1:8787`); use o host do
+`KANGEN_URL` aponta para o front (padrão `http://127.0.0.1:8787`); use o host do
 Tailscale para acessar de outro dispositivo.
 
 ## Configuração (`.env`)
@@ -99,7 +99,7 @@ Tailscale para acessar de outro dispositivo.
 | `APP_TOKEN` | — | Se definido, protege `/api/v1` (Bearer) |
 | `STATIC_DIR` | `frontend/dist` | Diretório do SPA compilado |
 | `PUBLIC_URL` | — | Apenas para logar a URL de acesso |
-| `RUST_LOG` | `kanb_server=debug,…` | Nível de log |
+| `RUST_LOG` | `kangen_server=debug,…` | Nível de log |
 
 Com `APP_TOKEN` definido, exporte `VITE_APP_TOKEN` antes de compilar o front
 (também enviado na query do WebSocket).

@@ -1,7 +1,7 @@
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::Json;
-use kanb_shared::{Action, ChangeEvent, Comment, CreateComment, Entity, UpdateComment};
+use kangen_shared::{Action, ChangeEvent, Comment, CreateComment, Entity, UpdateComment};
 use uuid::Uuid;
 
 use crate::error::{AppError, AppResult};

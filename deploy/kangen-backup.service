@@ -1,0 +1,9 @@
+[Unit]
+Description=Backup do Postgres do kangen (pg_dump)
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/Projects/kangen
+ExecStart=/usr/bin/env bash %h/Projects/kangen/scripts/backup.sh
+Nice=10
+IOSchedulingClass=idle

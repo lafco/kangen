@@ -1,9 +1,0 @@
-[Unit]
-Description=Backup do Postgres do kanb (pg_dump)
-
-[Service]
-Type=oneshot
-WorkingDirectory=%h/Projects/kanb
-ExecStart=/usr/bin/env bash %h/Projects/kanb/scripts/backup.sh
-Nice=10
-IOSchedulingClass=idle

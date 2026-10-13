@@ -1,7 +1,7 @@
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::Json;
-use kanb_shared::{
+use kangen_shared::{
     Action, ChangeEvent, ChecklistItem, CreateChecklistItem, Entity, UpdateChecklistItem,
 };
 use sqlx::{Postgres, QueryBuilder};

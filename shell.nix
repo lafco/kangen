@@ -6,7 +6,7 @@
 #   nix-shell                                   # entra no ambiente
 #   nix-shell --run 'cd frontend/src-tauri && cargo build'
 #
-# O `kanb-server` roda fora do shell (usa o cargo do perfil do usuário).
+# O `kangen-server` roda fora do shell (usa o cargo do perfil do usuário).
 pkgs.mkShell {
   nativeBuildInputs = with pkgs; [
     pkg-config

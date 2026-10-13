@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use kanb_shared::ChangeEvent;
+use kangen_shared::ChangeEvent;
 use sqlx::PgPool;
 use tokio::sync::broadcast;
 

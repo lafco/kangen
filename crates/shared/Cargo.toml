@@ -1,5 +1,5 @@
 [package]
-name = "kanb-shared"
+name = "kangen-shared"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

@@ -1,5 +1,5 @@
 [Unit]
-Description=Backup diário do kanb
+Description=Backup diário do kangen
 
 [Timer]
 OnCalendar=daily

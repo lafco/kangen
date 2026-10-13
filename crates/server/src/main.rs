@@ -63,7 +63,7 @@ async fn main() -> anyhow::Result<()> {
         .with_context(|| format!("falha ao escutar em {}", config.bind_addr))?;
 
     let local = listener.local_addr()?;
-    tracing::info!("kanb-server ouvindo em http://{local}");
+    tracing::info!("kangen-server ouvindo em http://{local}");
     if let Some(public_url) = &config.public_url {
         tracing::info!("acesso externo (Tailscale): {public_url}");
     }
@@ -105,7 +105,7 @@ async fn shutdown_signal() {
 
 fn init_tracing() {
     let filter = EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| EnvFilter::new("kanb_server=debug,tower_http=debug,info"));
+        .unwrap_or_else(|_| EnvFilter::new("kangen_server=debug,tower_http=debug,info"));
 
     tracing_subscriber::fmt()
         .with_env_filter(filter)

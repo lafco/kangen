@@ -12,7 +12,7 @@ authors = ["lafco"]
 
 [workspace.dependencies]
 # compartilhado entre crates
-kanb-shared = { path = "crates/shared" }
+kangen-shared = { path = "crates/shared" }
 
 # web / async
 axum = { version = "0.8", features = ["ws"] }

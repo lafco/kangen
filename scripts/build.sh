@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Build completo do kanb: SPA (frontend) + servidor (backend), numa tacada só.
+# Build completo do kangen: SPA (frontend) + servidor (backend), numa tacada só.
 #
 # Uso:
 #   scripts/build.sh            # build de desenvolvimento (cargo build)
@@ -41,9 +41,9 @@ fi
 echo "==> frontend: npm run build"
 npm --prefix frontend run build
 
-echo "==> backend: cargo build -p kanb-server ${CARGO_FLAGS[*]:-}"
-cargo build -p kanb-server "${CARGO_FLAGS[@]}"
+echo "==> backend: cargo build -p kangen-server ${CARGO_FLAGS[*]:-}"
+cargo build -p kangen-server "${CARGO_FLAGS[@]}"
 
 profile="debug"
 [[ "${CARGO_FLAGS[*]:-}" == *release* ]] && profile="release"
-echo "OK: SPA em frontend/dist e binário em target/$profile/kanb-server"
+echo "OK: SPA em frontend/dist e binário em target/$profile/kangen-server"

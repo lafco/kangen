@@ -5,13 +5,13 @@ services:
   db:
     image: postgres:17
     environment:
-      POSTGRES_USER: kanb
-      POSTGRES_PASSWORD: kanb
-      POSTGRES_DB: kanb
+      POSTGRES_USER: kangen
+      POSTGRES_PASSWORD: kangen
+      POSTGRES_DB: kangen
     ports:
       - "5432:5432"
     volumes:
-      - kanb_pgdata:/var/lib/postgresql/data
+      - kangen_pgdata:/var/lib/postgresql/data
 
 volumes:
-  kanb_pgdata:
+  kangen_pgdata:

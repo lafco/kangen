@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Smoke test de ponta a ponta da API do kanb.
+# Smoke test de ponta a ponta da API do kangen.
 # Sobe o servidor (usando o .env), exercita os endpoints e derruba no fim.
 #
 # Uso: bash scripts/smoke.sh
@@ -11,11 +11,11 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 BASE="${BASE:-http://127.0.0.1:8787}"
-BIN="$ROOT/target/debug/kanb-server"
+BIN="$ROOT/target/debug/kangen-server"
 LOG="$(mktemp)"
 
 if [[ ! -x "$BIN" ]]; then
-  echo "binário não encontrado em $BIN; rode: cargo build -p kanb-server" >&2
+  echo "binário não encontrado em $BIN; rode: cargo build -p kangen-server" >&2
   exit 1
 fi
 
@@ -39,7 +39,7 @@ if ! curl -sf "$BASE/health" >/dev/null 2>&1; then
 fi
 
 api() { curl -sf -H 'content-type: application/json' "$@"; }
-status() { curl -s -o /tmp/kanb_smoke_body.json -w '%{http_code}' -H 'content-type: application/json' "$@"; }
+status() { curl -s -o /tmp/kangen_smoke_body.json -w '%{http_code}' -H 'content-type: application/json' "$@"; }
 
 echo "== health =="
 curl -s "$BASE/health" | jq -c .
@@ -86,11 +86,11 @@ echo "== erro esperado: seção de outro projeto (400) =="
 OPID="$(api -X POST "$BASE/api/v1/projects" -d '{"name":"Outro"}' | jq -r .id)"
 OSEC="$(api -X POST "$BASE/api/v1/projects/$OPID/sections" -d '{"name":"X"}' | jq -r .id)"
 CODE="$(status -X POST "$BASE/api/v1/projects/$PID/tasks" -d "{\"title\":\"ruim\",\"section_id\":\"$OSEC\"}")"
-echo "status=$CODE body=$(jq -c . /tmp/kanb_smoke_body.json)"
+echo "status=$CODE body=$(jq -c . /tmp/kangen_smoke_body.json)"
 
 echo "== erro esperado: tarefa inexistente (404) =="
 CODE="$(status "$BASE/api/v1/tasks/00000000-0000-0000-0000-000000000000")"
-echo "status=$CODE body=$(jq -c . /tmp/kanb_smoke_body.json)"
+echo "status=$CODE body=$(jq -c . /tmp/kangen_smoke_body.json)"
 
 echo "== remove seção S1 (tarefas ficam sem seção) =="
 echo "delete seção: $(status -X DELETE "$BASE/api/v1/sections/$S1")"

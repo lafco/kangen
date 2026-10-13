@@ -2,7 +2,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::Json;
 use chrono::NaiveDate;
-use kanb_shared::{
+use kangen_shared::{
     Action, ChangeEvent, CreateJournalEntry, Entity, JournalEntry, UpdateJournalEntry,
 };
 use serde::Deserialize;

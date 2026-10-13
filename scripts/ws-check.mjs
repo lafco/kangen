@@ -1,4 +1,4 @@
-// Conecta ao WebSocket de eventos do kanb e imprime o que chegar.
+// Conecta ao WebSocket de eventos do kangen e imprime o que chegar.
 // Uso: node scripts/ws-check.mjs [ws://127.0.0.1:8787/api/v1/ws]
 const url = process.argv[2] ?? 'ws://127.0.0.1:8787/api/v1/ws';
 const token = process.env.APP_TOKEN;

@@ -1,5 +1,5 @@
 [Unit]
-Description=Manutenção semanal do kanb
+Description=Manutenção semanal do kangen
 
 [Timer]
 OnCalendar=weekly

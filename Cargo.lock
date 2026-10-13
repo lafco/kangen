@@ -792,14 +792,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "kanb-server"
+name = "kangen-server"
 version = "0.1.0"
 dependencies = [
  "anyhow",
  "axum",
  "chrono",
  "dotenvy",
- "kanb-shared",
+ "kangen-shared",
  "serde",
  "serde_json",
  "sqlx",
@@ -812,7 +812,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "kanb-shared"
+name = "kangen-shared"
 version = "0.1.0"
 dependencies = [
  "chrono",
