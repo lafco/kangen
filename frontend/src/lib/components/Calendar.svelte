@@ -2,6 +2,7 @@
   import { store } from '../store.svelte.js';
   import { autofocus, composerKeys } from '../actions';
   import TaskCard from './TaskCard.svelte';
+  import Icon from './Icon.svelte';
   import type { Task } from '../types';
 
   /** `tasks` inclui todas as tarefas a exibir; `global` mostra o projeto e
@@ -54,6 +55,13 @@
 
   const todayKey = dateKey(now.getFullYear(), now.getMonth(), now.getDate());
   const monthLabel = $derived(`${MONTHS[month]} de ${year}`);
+
+  // Dias do mês visível que têm anotação nas Notas (para mostrar o ícone).
+  const monthStart = $derived(dateKey(year, month, 1));
+  const monthEnd = $derived(dateKey(year, month, new Date(year, month + 1, 0).getDate()));
+  $effect(() => {
+    void store.loadJournalDates(monthStart, monthEnd);
+  });
 
   /** Só tarefas com vencimento entram no calendário (mesmos cards do board). */
   const datedTasks = $derived(tasks.filter((t) => t.due_date !== null));
@@ -162,7 +170,7 @@
   /** Cliques dentro de cards ou elementos flutuantes (composer, popover) não contam. */
   function isDayChrome(target: EventTarget | null): boolean {
     const el = target as HTMLElement | null;
-    return !!el?.closest('.card, .day-composer, .checklist-pop, .pop-backdrop');
+    return !!el?.closest('.card, .day-composer, .checklist-pop, .pop-backdrop, .note-dot');
   }
 
   function cancelAdding() {
@@ -239,7 +247,19 @@
           >
             +
           </button>
-          <span class="day-number">{day.day}</span>
+          <span class="day-right">
+            {#if store.journalDates.includes(day.key)}
+              <button
+                class="note-dot"
+                title="Abrir as Notas do dia"
+                aria-label="Abrir as Notas do dia"
+                onclick={() => store.openJournal(day.key)}
+              >
+                <Icon name="notes" size="0.95em" />
+              </button>
+            {/if}
+            <span class="day-number">{day.day}</span>
+          </span>
         </div>
         {#if addingDay === day.key}
           <form class="day-composer" onsubmit={(event) => submitNew(event, day.key)}>
@@ -391,6 +411,28 @@
   .day-number {
     color: var(--muted);
     font-size: 12px;
+  }
+
+  .day-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .note-dot {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    background: transparent;
+    border: none;
+    color: var(--accent);
+    cursor: pointer;
+    opacity: 0.85;
+  }
+
+  .note-dot:hover {
+    opacity: 1;
   }
 
   .day-composer {
