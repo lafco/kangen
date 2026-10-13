@@ -1,9 +1,3 @@
-# kanb
-
-Gerenciador de tarefas estilo **Asana/Kanban**. Local, acessível de fora via
-**Tailscale**. Backend em Rust (`axum` + `sqlx`) com PostgreSQL, que serve a API
-**e** o SPA (Svelte 5); o mesmo SPA roda como app desktop (Tauri).
-
 ## Requisitos
 
 - Rust (edição 2021)
