@@ -6,6 +6,9 @@
   let adding = $state(false);
   let name = $state('');
 
+  let addingCanvas = $state(false);
+  let canvasName = $state('');
+
   /** Projetos comuns (o container "Notas" é acessado pela aba própria). */
   const projects = $derived(store.projects.filter((p) => !p.is_journal));
 
@@ -21,6 +24,24 @@
   function cancel() {
     adding = false;
     name = '';
+  }
+
+  async function submitCanvas(event: SubmitEvent) {
+    event.preventDefault();
+    const value = canvasName.trim();
+    if (!value) return;
+    await store.createCanvas(value);
+    canvasName = '';
+    addingCanvas = false;
+  }
+
+  function cancelCanvas() {
+    addingCanvas = false;
+    canvasName = '';
+  }
+
+  function removeCanvas(canvas: { id: string; name: string }) {
+    if (confirm(`Remover o mapa "${canvas.name}"?`)) void store.deleteCanvas(canvas.id);
   }
 </script>
 
@@ -55,6 +76,15 @@
       <span>Notas</span>
     </button>
 
+    <button
+      class="item agenda"
+      class:active={store.showCanvas}
+      onclick={() => void store.openCanvas()}
+    >
+      <Icon name="map" size="1.05em" />
+      <span>Mapa mental</span>
+    </button>
+
     <div class="sep"></div>
 
     {#each projects as project (project.id)}
@@ -78,6 +108,7 @@
           onclick={() => {
             store.showGlobalCalendar = false;
             store.showJournal = false;
+            store.showCanvas = false;
             store.selectProject(project.id);
           }}
         >
@@ -106,6 +137,45 @@
     <button class="ghost add" onclick={() => (adding = true)}>+ Novo projeto</button>
   {/if}
 
+  <div class="sep"></div>
+
+  <div class="head">Mapas mentais</div>
+  {#each store.canvases as canvas (canvas.id)}
+    <div
+      class="project-row"
+      class:active={store.showCanvas && canvas.id === store.selectedCanvasId}
+    >
+      <button class="item" onclick={() => void store.openCanvas(canvas.id)}>{canvas.name}</button>
+      <button
+        class="ghost mini"
+        title="Remover mapa"
+        aria-label="Remover mapa {canvas.name}"
+        onclick={() => removeCanvas(canvas)}
+      >
+        <Icon name="trash" size="0.9em" />
+      </button>
+    </div>
+  {:else}
+    <p class="empty">Nenhum mapa</p>
+  {/each}
+
+  {#if addingCanvas}
+    <form onsubmit={submitCanvas}>
+      <input
+        bind:value={canvasName}
+        placeholder="Nome do mapa"
+        use:autofocus
+        use:composerKeys={cancelCanvas}
+      />
+      <div class="row">
+        <button type="submit" class="primary">Criar</button>
+        <button type="button" class="ghost" onclick={cancelCanvas}>Cancelar</button>
+      </div>
+    </form>
+  {:else}
+    <button class="ghost add" onclick={() => (addingCanvas = true)}>+ Novo mapa</button>
+  {/if}
+
   <div class="status" class:online={store.connected}>
     <span class="dot"></span>
     {store.connected ? 'ao vivo' : 'offline'}
@@ -117,9 +187,9 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
-    padding: 16px 12px;
-    border-right: 1px solid var(--border);
-    background: var(--panel);
+    padding: var(--sidebar-pad, 16px 12px);
+    border-right: 1px solid var(--sidebar-border, var(--border));
+    background: var(--sidebar-surface, var(--panel));
     overflow-y: auto;
   }
 
@@ -230,6 +300,27 @@
 
   .add {
     text-align: left;
+  }
+
+  .head {
+    padding: 2px 10px 4px;
+    color: var(--muted);
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  .mini {
+    flex: 0 0 auto;
+    padding: 4px 6px;
+    margin-right: 4px;
+    line-height: 1;
+    opacity: 0;
+  }
+
+  .project-row:hover .mini,
+  .project-row.active .mini {
+    opacity: 1;
   }
 
   .empty {

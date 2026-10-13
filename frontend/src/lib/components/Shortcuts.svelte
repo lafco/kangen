@@ -14,6 +14,7 @@
         ['/', 'Buscar'],
         ['b', 'Visão Board'],
         ['c', 'Visão Agenda'],
+        ['m', 'Mapa mental'],
         ['f', 'Abrir a nota diária'],
         ['d', 'Nota de hoje'],
         ['n', 'Nova tarefa / anotação'],
@@ -138,7 +139,7 @@
       navigateCalendar(dRow);
       return;
     }
-    if (store.showJournal) return;
+    if (store.showJournal || store.showCanvas) return;
     if (!store.selectedProjectId) return;
     if (store.view === 'calendar') navigateCalendar(dRow);
     else navigateBoard(dCol, dRow);
@@ -174,6 +175,7 @@
     if (
       store.showGlobalCalendar ||
       store.showJournal ||
+      store.showCanvas ||
       store.view !== 'board' ||
       store.selectedProject?.is_journal
     ) {
@@ -197,6 +199,7 @@
         : (current + dir + projects.length) % projects.length;
     store.showGlobalCalendar = false;
     store.showJournal = false;
+    store.showCanvas = false;
     void store.selectProject(projects[index].id);
   }
 
@@ -237,6 +240,10 @@
         event.preventDefault();
         store.openGlobalCalendar();
         break;
+      case 'm':
+        event.preventDefault();
+        void store.openCanvas();
+        break;
       case 'f':
         event.preventDefault();
         void store.openDailyNote();
@@ -246,6 +253,7 @@
         store.openTodayNote();
         break;
       case 'n':
+        if (store.showCanvas) break;
         event.preventDefault();
         if (store.showJournal) void store.addJournalEntry();
         else store.requestNewTask();
@@ -275,6 +283,7 @@
         navigate(0, 1);
         break;
       case 'Enter': {
+        if (store.showCanvas) break;
         const task = selectedTask();
         if (task) {
           event.preventDefault();
@@ -283,6 +292,7 @@
         break;
       }
       case 'x': {
+        if (store.showCanvas) break;
         const task = selectedTask();
         if (task) {
           event.preventDefault();
@@ -291,26 +301,26 @@
         break;
       }
       case 't':
-        if (store.selectedTaskId) {
+        if (!store.showCanvas && store.selectedTaskId) {
           event.preventDefault();
           store.requestChecklist();
         }
         break;
       case '[':
-        if (store.selectedTaskId) {
+        if (!store.showCanvas && store.selectedTaskId) {
           event.preventDefault();
           moveSelectedSection(-1);
         }
         break;
       case ']':
-        if (store.selectedTaskId) {
+        if (!store.showCanvas && store.selectedTaskId) {
           event.preventDefault();
           moveSelectedSection(1);
         }
         break;
       case 'Delete':
       case 'Backspace':
-        if (store.selectedTaskId) {
+        if (!store.showCanvas && store.selectedTaskId) {
           event.preventDefault();
           deleteSelected();
         }

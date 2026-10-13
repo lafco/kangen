@@ -166,7 +166,7 @@
   }
 
   .add-section {
-    flex: 0 0 240px;
+    flex: 0 0 var(--section-width, 280px);
   }
 
   .add-section form {

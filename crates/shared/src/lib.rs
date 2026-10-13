@@ -224,6 +224,9 @@ pub enum Entity {
     Comment,
     ChecklistItem,
     Journal,
+    Canvas,
+    CanvasNode,
+    CanvasEdge,
 }
 
 /// Tipo de mudança.
@@ -343,4 +346,116 @@ pub struct UpdateJournalEntry {
     pub content: Option<String>,
     #[serde(default)]
     pub position: Option<f64>,
+}
+
+// ---------------------------------------------------------------------------
+// Canvas (mapa mental)
+// ---------------------------------------------------------------------------
+
+/// Um quadro livre onde se dispõem cards e notas (mapa mental).
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+pub struct Canvas {
+    pub id: Uuid,
+    pub name: String,
+    /// Posição de ordenação entre canvas (fractional index).
+    pub position: f64,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+/// Um nó do canvas: um card (aponta para uma tarefa) ou uma nota (texto livre).
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+pub struct CanvasNode {
+    pub id: Uuid,
+    pub canvas_id: Uuid,
+    /// `card` ou `note`.
+    pub kind: String,
+    /// Tarefa referenciada (apenas para `kind = "card"`).
+    pub task_id: Option<Uuid>,
+    /// Conteúdo da nota (apenas para `kind = "note"`).
+    pub text: String,
+    /// Cor em formato CSS (opcional).
+    pub color: String,
+    pub x: f64,
+    pub y: f64,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+/// Uma conexão dirigida entre dois nós do mesmo canvas.
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+pub struct CanvasEdge {
+    pub id: Uuid,
+    pub canvas_id: Uuid,
+    pub from_node_id: Uuid,
+    pub to_node_id: Uuid,
+    pub label: String,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+/// Conteúdo completo de um canvas (nós + conexões), numa única resposta.
+#[derive(Debug, Clone, Serialize)]
+pub struct CanvasGraph {
+    pub nodes: Vec<CanvasNode>,
+    pub edges: Vec<CanvasEdge>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct CreateCanvas {
+    pub name: String,
+    /// Quando omitida, vai para o fim da lista.
+    #[serde(default)]
+    pub position: Option<f64>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct UpdateCanvas {
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub position: Option<f64>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct CreateCanvasNode {
+    /// `card` ou `note`.
+    pub kind: String,
+    /// Tarefa referenciada; obrigatória quando `kind = "card"`.
+    #[serde(default)]
+    pub task_id: Option<Uuid>,
+    #[serde(default)]
+    pub text: Option<String>,
+    #[serde(default)]
+    pub color: Option<String>,
+    #[serde(default)]
+    pub x: f64,
+    #[serde(default)]
+    pub y: f64,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct UpdateCanvasNode {
+    #[serde(default)]
+    pub x: Option<f64>,
+    #[serde(default)]
+    pub y: Option<f64>,
+    #[serde(default)]
+    pub text: Option<String>,
+    #[serde(default)]
+    pub color: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct CreateCanvasEdge {
+    pub from_node_id: Uuid,
+    pub to_node_id: Uuid,
+    #[serde(default)]
+    pub label: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct UpdateCanvasEdge {
+    #[serde(default)]
+    pub label: Option<String>,
 }

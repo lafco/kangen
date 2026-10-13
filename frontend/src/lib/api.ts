@@ -1,5 +1,12 @@
 import type {
+  Canvas,
+  CanvasEdge,
+  CanvasGraph,
+  CanvasNode,
   ChecklistItem,
+  CreateCanvas,
+  CreateCanvasEdge,
+  CreateCanvasNode,
   CreateJournalEntry,
   CreateProject,
   CreateSection,
@@ -8,6 +15,9 @@ import type {
   Project,
   Section,
   Task,
+  UpdateCanvas,
+  UpdateCanvasEdge,
+  UpdateCanvasNode,
   UpdateChecklistItem,
   UpdateJournalEntry,
   UpdateProject,
@@ -86,6 +96,24 @@ export const api = {
   updateJournal: (id: string, body: UpdateJournalEntry) =>
     request<JournalEntry>('PATCH', `/journal/${id}`, body),
   deleteJournal: (id: string) => request<void>('DELETE', `/journal/${id}`),
+
+  // Canvas (mapa mental)
+  listCanvases: () => request<Canvas[]>('GET', '/canvases'),
+  createCanvas: (body: CreateCanvas) => request<Canvas>('POST', '/canvases', body),
+  updateCanvas: (id: string, body: UpdateCanvas) =>
+    request<Canvas>('PATCH', `/canvases/${id}`, body),
+  deleteCanvas: (id: string) => request<void>('DELETE', `/canvases/${id}`),
+  getCanvasGraph: (id: string) => request<CanvasGraph>('GET', `/canvases/${id}/graph`),
+  createCanvasNode: (canvasId: string, body: CreateCanvasNode) =>
+    request<CanvasNode>('POST', `/canvases/${canvasId}/nodes`, body),
+  updateCanvasNode: (id: string, body: UpdateCanvasNode) =>
+    request<CanvasNode>('PATCH', `/canvas-nodes/${id}`, body),
+  deleteCanvasNode: (id: string) => request<void>('DELETE', `/canvas-nodes/${id}`),
+  createCanvasEdge: (canvasId: string, body: CreateCanvasEdge) =>
+    request<CanvasEdge>('POST', `/canvases/${canvasId}/edges`, body),
+  updateCanvasEdge: (id: string, body: UpdateCanvasEdge) =>
+    request<CanvasEdge>('PATCH', `/canvas-edges/${id}`, body),
+  deleteCanvasEdge: (id: string) => request<void>('DELETE', `/canvas-edges/${id}`),
 };
 
 /** URL do WebSocket de eventos, respeitando `VITE_API_BASE` e o token. */

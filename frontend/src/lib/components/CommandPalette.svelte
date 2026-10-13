@@ -75,6 +75,7 @@
   function openProject(id: string) {
     store.showGlobalCalendar = false;
     store.showJournal = false;
+    store.showCanvas = false;
     void store.selectProject(id);
     store.setView('board');
   }

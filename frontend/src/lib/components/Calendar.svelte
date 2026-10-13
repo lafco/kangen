@@ -25,10 +25,15 @@
     'dezembro',
   ];
 
-  type Day = { key: string; day: number; inMonth: boolean };
+  type Day = { key: string; day: number; inMonth: boolean; weekday: number };
 
   function pad(n: number): string {
     return n < 10 ? `0${n}` : String(n);
+  }
+
+  /** Dia da semana (0 = domingo) de uma data local, sem conversões de fuso. */
+  function weekdayOf(year: number, month: number, day: number): number {
+    return new Date(year, month, day).getDay();
   }
 
   /** Chave de data pura (YYYY-MM-DD), sem conversões de fuso. */
@@ -89,21 +94,50 @@
     const daysInPrev = new Date(prev.year, prev.month + 1, 0).getDate();
     for (let i = startWeekday - 1; i >= 0; i--) {
       const day = daysInPrev - i;
-      cells.push({ key: dateKey(prev.year, prev.month, day), day, inMonth: false });
+      cells.push({
+        key: dateKey(prev.year, prev.month, day),
+        day,
+        inMonth: false,
+        weekday: weekdayOf(prev.year, prev.month, day),
+      });
     }
 
     for (let day = 1; day <= daysInMonth; day++) {
-      cells.push({ key: dateKey(year, month, day), day, inMonth: true });
+      cells.push({
+        key: dateKey(year, month, day),
+        day,
+        inMonth: true,
+        weekday: weekdayOf(year, month, day),
+      });
     }
 
     const next = shiftMonth(year, month, 1);
     let nextDay = 1;
     while (cells.length % 7 !== 0) {
-      cells.push({ key: dateKey(next.year, next.month, nextDay), day: nextDay, inMonth: false });
+      cells.push({
+        key: dateKey(next.year, next.month, nextDay),
+        day: nextDay,
+        inMonth: false,
+        weekday: weekdayOf(next.year, next.month, nextDay),
+      });
       nextDay++;
     }
     return cells;
   });
+
+  /** Colunas de dias da semana a exibir (sáb/dom somem quando desativados). */
+  const weekdayHeads = $derived(
+    WEEKDAYS.map((label, index) => ({ label, index })).filter(
+      (w) => store.calendarShowWeekends || (w.index !== 0 && w.index !== 6),
+    ),
+  );
+
+  /** Células efetivamente renderizadas no grid. */
+  const visibleDays = $derived(
+    store.calendarShowWeekends
+      ? days
+      : days.filter((d) => d.weekday !== 0 && d.weekday !== 6),
+  );
 
   function previousMonth() {
     const p = shiftMonth(year, month, -1);
@@ -217,7 +251,7 @@
 
 </script>
 
-<div class="calendar">
+<div class="calendar" class:no-weekends={!store.calendarShowWeekends}>
   <header class="calendar-header">
     <div class="nav">
       <button class="ghost" title="Mês anterior" onclick={previousMonth}>‹</button>
@@ -234,13 +268,13 @@
   {/if}
 
   <div class="weekdays">
-    {#each WEEKDAYS as weekday (weekday)}
-      <span class="weekday">{weekday}</span>
+    {#each weekdayHeads as weekday (weekday.index)}
+      <span class="weekday">{weekday.label}</span>
     {/each}
   </div>
 
   <div class="grid" role="grid" aria-label="Calendário">
-    {#each days as day (day.key)}
+    {#each visibleDays as day (day.key)}
       <div
         class="day"
         role="gridcell"
@@ -370,8 +404,14 @@
     gap: 6px;
   }
 
+  /* Sem fins de semana: o grid passa a ter 5 colunas (seg a sex). */
+  .calendar.no-weekends .weekdays,
+  .calendar.no-weekends .grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
   .day {
-    min-height: 110px;
+    min-height: var(--calendar-min-height, 110px);
     display: flex;
     flex-direction: column;
     gap: 6px;

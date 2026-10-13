@@ -1,3 +1,4 @@
+mod canvas;
 mod checklist;
 mod comments;
 mod health;
@@ -81,6 +82,33 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/checklist/{item_id}",
             patch(checklist::update_checklist_item).delete(checklist::delete_checklist_item),
+        )
+        .route(
+            "/canvases",
+            get(canvas::list_canvases).post(canvas::create_canvas),
+        )
+        .route(
+            "/canvases/{canvas_id}",
+            get(canvas::get_canvas)
+                .patch(canvas::update_canvas)
+                .delete(canvas::delete_canvas),
+        )
+        .route("/canvases/{canvas_id}/graph", get(canvas::get_graph))
+        .route(
+            "/canvases/{canvas_id}/nodes",
+            axum::routing::post(canvas::create_node),
+        )
+        .route(
+            "/canvases/{canvas_id}/edges",
+            axum::routing::post(canvas::create_edge),
+        )
+        .route(
+            "/canvas-nodes/{node_id}",
+            patch(canvas::update_node).delete(canvas::delete_node),
+        )
+        .route(
+            "/canvas-edges/{edge_id}",
+            patch(canvas::update_edge).delete(canvas::delete_edge),
         )
         // Caminhos de API desconhecidos respondem JSON, não o SPA.
         .fallback(api_not_found)

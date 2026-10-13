@@ -1,6 +1,13 @@
 <script lang="ts">
   import { store } from '../store.svelte.js';
   import { FONTS } from '../fonts';
+  import {
+    ACCENT_PRESETS,
+    CALENDAR_DENSITIES,
+    SECTION_DISPLAYS,
+    SIDEBAR_DISPLAYS,
+    THEMES,
+  } from '../preferences';
   import BadgeIcon from './BadgeIcon.svelte';
 
   const sizes = [
@@ -33,8 +40,34 @@
     { id: 'none', label: 'Sem ícone' },
   ];
 
+  const sectionDisplays = [
+    { id: 'columns', label: 'Colunas (padrão)' },
+    { id: 'compact', label: 'Colunas estreitas' },
+    { id: 'wide', label: 'Colunas largas' },
+    { id: 'plain', label: 'Colunas sem fundo' },
+  ].filter((display) => display.id in SECTION_DISPLAYS);
+
+  const sidebarDisplays = [
+    { id: 'default', label: 'Padrão' },
+    { id: 'compact', label: 'Compacta' },
+    { id: 'wide', label: 'Larga' },
+    { id: 'minimal', label: 'Minimal (sem fundo)' },
+  ].filter((display) => display.id in SIDEBAR_DISPLAYS);
+
+  const calendarDensities = [
+    { id: 'compact', label: 'Compacto' },
+    { id: 'normal', label: 'Normal' },
+    { id: 'comfortable', label: 'Confortável' },
+  ].filter((density) => density.id in CALENDAR_DENSITIES);
+
   function close() {
     store.settingsOpen = false;
+  }
+
+  function reset() {
+    if (confirm('Restaurar todas as preferências de exibição para o padrão?')) {
+      store.resetPreferences();
+    }
   }
 
   $effect(() => {
@@ -149,6 +182,83 @@
           </select>
         </label>
       </fieldset>
+
+      <fieldset>
+        <legend>Seções (Board)</legend>
+        <label>
+          Exibição das seções
+          <select bind:value={store.sectionDisplay}>
+            {#each sectionDisplays as display (display.id)}
+              <option value={display.id}>{display.label}</option>
+            {/each}
+          </select>
+        </label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Barra lateral</legend>
+        <label>
+          Exibição
+          <select bind:value={store.sidebarDisplay}>
+            {#each sidebarDisplays as display (display.id)}
+              <option value={display.id}>{display.label}</option>
+            {/each}
+          </select>
+        </label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Calendário</legend>
+        <label>
+          Densidade das células
+          <select bind:value={store.calendarDensity}>
+            {#each calendarDensities as density (density.id)}
+              <option value={density.id}>{density.label}</option>
+            {/each}
+          </select>
+        </label>
+        <label class="inline">
+          <input type="checkbox" bind:checked={store.calendarShowWeekends} />
+          Mostrar fins de semana
+        </label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Cores</legend>
+        <label>
+          Tema
+          <select bind:value={store.theme}>
+            {#each THEMES as theme (theme.id)}
+              <option value={theme.id}>{theme.label}</option>
+            {/each}
+          </select>
+        </label>
+        <div class="field">
+          <span class="field-label">Cor de destaque</span>
+          <div class="swatches">
+            {#each ACCENT_PRESETS as preset (preset.id)}
+              <button
+                type="button"
+                class="swatch"
+                class:active={store.accentColor.toLowerCase() === preset.color.toLowerCase()}
+                style="--sw: {preset.color}"
+                title={preset.label}
+                aria-label={preset.label}
+                onclick={() => (store.accentColor = preset.color)}
+              ></button>
+            {/each}
+            <input
+              type="color"
+              class="accent-input"
+              bind:value={store.accentColor}
+              title="Cor personalizada"
+              aria-label="Cor personalizada"
+            />
+          </div>
+        </div>
+      </fieldset>
+
+      <button class="ghost reset" onclick={reset}>Restaurar padrão</button>
     </div>
   </div>
 {/if}
@@ -240,5 +350,70 @@
     padding: 8px;
     border-radius: 8px;
     background: var(--panel-2);
+  }
+
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .field-label {
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  .swatches {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .swatch {
+    width: 22px;
+    height: 22px;
+    min-width: 22px;
+    padding: 0;
+    border: 2px solid transparent;
+    border-radius: 50%;
+    background: var(--sw);
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25);
+  }
+
+  .swatch:hover {
+    border-color: var(--border);
+  }
+
+  .swatch.active {
+    border-color: var(--text);
+  }
+
+  .accent-input {
+    width: 28px;
+    height: 28px;
+    min-width: 28px;
+    padding: 2px;
+    border-radius: 50%;
+    cursor: pointer;
+  }
+
+  .accent-input::-webkit-color-swatch-wrapper {
+    padding: 0;
+  }
+
+  .accent-input::-webkit-color-swatch {
+    border: none;
+    border-radius: 50%;
+  }
+
+  .accent-input::-moz-color-swatch {
+    border: none;
+    border-radius: 50%;
+  }
+
+  .reset {
+    margin-top: 4px;
+    border-color: var(--border);
   }
 </style>

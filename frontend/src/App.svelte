@@ -7,6 +7,7 @@
   import Board from './lib/components/Board.svelte';
   import Calendar from './lib/components/Calendar.svelte';
   import Journal from './lib/components/Journal.svelte';
+  import Canvas from './lib/components/Canvas.svelte';
   import TaskModal from './lib/components/TaskModal.svelte';
   import Settings from './lib/components/Settings.svelte';
   import Shortcuts from './lib/components/Shortcuts.svelte';
@@ -26,6 +27,12 @@
       badgeRadius: store.badgeRadius,
       fontSize: store.fontSize,
       fontWeight: store.fontWeight,
+      sectionDisplay: store.sectionDisplay,
+      sidebarDisplay: store.sidebarDisplay,
+      calendarDensity: store.calendarDensity,
+      calendarShowWeekends: store.calendarShowWeekends,
+      theme: store.theme,
+      accentColor: store.accentColor,
     });
   });
 
@@ -40,13 +47,19 @@
     void store.badgeStyle;
     void store.badgeRadius;
     void store.badgeIcon;
+    void store.sectionDisplay;
+    void store.sidebarDisplay;
+    void store.calendarDensity;
+    void store.calendarShowWeekends;
+    void store.theme;
+    void store.accentColor;
     store.savePreferences();
   });
 </script>
 
 <div class="app">
   <Sidebar />
-  <main class="main">
+  <main class="main" class:canvas={store.showCanvas}>
     {#if store.error}
       <div class="banner">
         <span>{store.error}</span>
@@ -60,6 +73,8 @@
       <Calendar tasks={store.calendarTasks} global />
     {:else if store.showJournal}
       <Journal />
+    {:else if store.showCanvas}
+      <Canvas />
     {:else if store.selectedProject}
       <div class="view-switch">
         <button
@@ -95,7 +110,7 @@
 <style>
   .app {
     display: grid;
-    grid-template-columns: 240px 1fr;
+    grid-template-columns: var(--sidebar-width, 240px) 1fr;
     height: 100%;
   }
 
@@ -103,6 +118,11 @@
     min-width: 0;
     overflow: auto;
     padding: 16px 20px;
+  }
+
+  .main.canvas {
+    overflow: hidden;
+    padding: 0;
   }
 
   .banner {
@@ -114,8 +134,8 @@
     padding: 8px 12px;
     border: 1px solid var(--danger);
     border-radius: 8px;
-    background: #3a1d1d;
-    color: #ffd7d7;
+    background: var(--danger-bg);
+    color: var(--danger-text);
   }
 
   .placeholder {

@@ -1,0 +1,410 @@
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
+use axum::Json;
+use kangen_shared::{
+    Action, Canvas, CanvasEdge, CanvasGraph, CanvasNode, ChangeEvent, CreateCanvas, CreateCanvasEdge,
+    CreateCanvasNode, Entity, UpdateCanvas, UpdateCanvasEdge, UpdateCanvasNode,
+};
+use sqlx::{Postgres, QueryBuilder};
+use uuid::Uuid;
+
+use crate::error::{AppError, AppResult};
+use crate::state::AppState;
+
+/// Lista os canvas, ordenados por `position`.
+pub async fn list_canvases(State(state): State<AppState>) -> AppResult<Json<Vec<Canvas>>> {
+    let canvases = sqlx::query_as::<_, Canvas>(
+        "SELECT id, name, position, created_at, updated_at \
+         FROM canvases ORDER BY position, created_at",
+    )
+    .fetch_all(&state.pool)
+    .await?;
+
+    Ok(Json(canvases))
+}
+
+/// Cria um canvas. Sem `position`, vai para o fim da lista.
+pub async fn create_canvas(
+    State(state): State<AppState>,
+    Json(payload): Json<CreateCanvas>,
+) -> AppResult<(StatusCode, Json<Canvas>)> {
+    let name = payload.name.trim();
+    if name.is_empty() {
+        return Err(AppError::BadRequest("nome é obrigatório".into()));
+    }
+
+    let position = match payload.position {
+        Some(position) => position,
+        None => {
+            sqlx::query_scalar::<_, f64>("SELECT COALESCE(MAX(position), 0) + 1 FROM canvases")
+                .fetch_one(&state.pool)
+                .await?
+        }
+    };
+
+    let canvas = sqlx::query_as::<_, Canvas>(
+        "INSERT INTO canvases (id, name, position) VALUES ($1, $2, $3) \
+         RETURNING id, name, position, created_at, updated_at",
+    )
+    .bind(Uuid::new_v4())
+    .bind(name)
+    .bind(position)
+    .fetch_one(&state.pool)
+    .await?;
+
+    state.publish(ChangeEvent::new(
+        Entity::Canvas,
+        Action::Created,
+        None,
+        canvas.id,
+    ));
+
+    Ok((StatusCode::CREATED, Json(canvas)))
+}
+
+/// Busca um canvas por id.
+pub async fn get_canvas(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+) -> AppResult<Json<Canvas>> {
+    Ok(Json(fetch_canvas(&state, id).await?))
+}
+
+/// Renomeia/reordena um canvas.
+pub async fn update_canvas(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+    Json(payload): Json<UpdateCanvas>,
+) -> AppResult<Json<Canvas>> {
+    let mut qb = QueryBuilder::<Postgres>::new("UPDATE canvases SET updated_at = now()");
+
+    if let Some(name) = payload.name {
+        let name = name.trim().to_string();
+        if name.is_empty() {
+            return Err(AppError::BadRequest("nome é obrigatório".into()));
+        }
+        qb.push(", name = ").push_bind(name);
+    }
+    if let Some(position) = payload.position {
+        qb.push(", position = ").push_bind(position);
+    }
+
+    qb.push(" WHERE id = ").push_bind(id);
+    qb.push(" RETURNING id, name, position, created_at, updated_at");
+
+    let canvas = qb
+        .build_query_as::<Canvas>()
+        .fetch_optional(&state.pool)
+        .await?
+        .ok_or(AppError::NotFound)?;
+
+    state.publish(ChangeEvent::new(
+        Entity::Canvas,
+        Action::Updated,
+        None,
+        canvas.id,
+    ));
+
+    Ok(Json(canvas))
+}
+
+/// Remove um canvas e (por cascata) seus nós e conexões.
+pub async fn delete_canvas(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+) -> AppResult<StatusCode> {
+    let result = sqlx::query("DELETE FROM canvases WHERE id = $1")
+        .bind(id)
+        .execute(&state.pool)
+        .await?;
+
+    if result.rows_affected() == 0 {
+        return Err(AppError::NotFound);
+    }
+
+    state.publish(ChangeEvent::new(Entity::Canvas, Action::Deleted, None, id));
+
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Conteúdo completo de um canvas (nós + conexões).
+pub async fn get_graph(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+) -> AppResult<Json<CanvasGraph>> {
+    fetch_canvas(&state, id).await?;
+
+    let nodes = sqlx::query_as::<_, CanvasNode>(
+        "SELECT id, canvas_id, kind, task_id, text, color, x, y, created_at, updated_at \
+         FROM canvas_nodes WHERE canvas_id = $1 ORDER BY created_at",
+    )
+    .bind(id)
+    .fetch_all(&state.pool)
+    .await?;
+
+    let edges = sqlx::query_as::<_, CanvasEdge>(
+        "SELECT id, canvas_id, from_node_id, to_node_id, label, created_at, updated_at \
+         FROM canvas_edges WHERE canvas_id = $1 ORDER BY created_at",
+    )
+    .bind(id)
+    .fetch_all(&state.pool)
+    .await?;
+
+    Ok(Json(CanvasGraph { nodes, edges }))
+}
+
+/// Adiciona um nó (card ou nota) ao canvas.
+pub async fn create_node(
+    State(state): State<AppState>,
+    Path(canvas_id): Path<Uuid>,
+    Json(payload): Json<CreateCanvasNode>,
+) -> AppResult<(StatusCode, Json<CanvasNode>)> {
+    ensure_canvas(&state, canvas_id).await?;
+
+    let kind = payload.kind.trim();
+    match kind {
+        "card" if payload.task_id.is_none() => {
+            return Err(AppError::BadRequest("card exige `task_id`".into()));
+        }
+        "note" if payload.task_id.is_some() => {
+            return Err(AppError::BadRequest("nota não aceita `task_id`".into()));
+        }
+        "card" | "note" => {}
+        _ => return Err(AppError::BadRequest("`kind` deve ser `card` ou `note`".into())),
+    }
+
+    let node = sqlx::query_as::<_, CanvasNode>(
+        "INSERT INTO canvas_nodes (id, canvas_id, kind, task_id, text, color, x, y) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) \
+         RETURNING id, canvas_id, kind, task_id, text, color, x, y, created_at, updated_at",
+    )
+    .bind(Uuid::new_v4())
+    .bind(canvas_id)
+    .bind(kind)
+    .bind(payload.task_id)
+    .bind(payload.text.unwrap_or_default())
+    .bind(payload.color.unwrap_or_default())
+    .bind(payload.x)
+    .bind(payload.y)
+    .fetch_one(&state.pool)
+    .await?;
+
+    state.publish(ChangeEvent::new(
+        Entity::CanvasNode,
+        Action::Created,
+        None,
+        node.id,
+    ));
+
+    Ok((StatusCode::CREATED, Json(node)))
+}
+
+/// Atualiza a posição, o texto ou a cor de um nó.
+pub async fn update_node(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+    Json(payload): Json<UpdateCanvasNode>,
+) -> AppResult<Json<CanvasNode>> {
+    let mut qb = QueryBuilder::<Postgres>::new("UPDATE canvas_nodes SET updated_at = now()");
+
+    if let Some(x) = payload.x {
+        qb.push(", x = ").push_bind(x);
+    }
+    if let Some(y) = payload.y {
+        qb.push(", y = ").push_bind(y);
+    }
+    if let Some(text) = payload.text {
+        qb.push(", text = ").push_bind(text);
+    }
+    if let Some(color) = payload.color {
+        qb.push(", color = ").push_bind(color);
+    }
+
+    qb.push(" WHERE id = ").push_bind(id);
+    qb.push(" RETURNING id, canvas_id, kind, task_id, text, color, x, y, created_at, updated_at");
+
+    let node = qb
+        .build_query_as::<CanvasNode>()
+        .fetch_optional(&state.pool)
+        .await?
+        .ok_or(AppError::NotFound)?;
+
+    state.publish(ChangeEvent::new(
+        Entity::CanvasNode,
+        Action::Updated,
+        None,
+        node.id,
+    ));
+
+    Ok(Json(node))
+}
+
+/// Remove um nó (e, por cascata, as conexões ligadas a ele).
+pub async fn delete_node(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+) -> AppResult<StatusCode> {
+    let result = sqlx::query("DELETE FROM canvas_nodes WHERE id = $1")
+        .bind(id)
+        .execute(&state.pool)
+        .await?;
+
+    if result.rows_affected() == 0 {
+        return Err(AppError::NotFound);
+    }
+
+    state.publish(ChangeEvent::new(Entity::CanvasNode, Action::Deleted, None, id));
+
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Cria uma conexão entre dois nós do mesmo canvas (idempotente).
+pub async fn create_edge(
+    State(state): State<AppState>,
+    Path(canvas_id): Path<Uuid>,
+    Json(payload): Json<CreateCanvasEdge>,
+) -> AppResult<(StatusCode, Json<CanvasEdge>)> {
+    ensure_canvas(&state, canvas_id).await?;
+
+    if payload.from_node_id == payload.to_node_id {
+        return Err(AppError::BadRequest("conexão exige dois nós distintos".into()));
+    }
+    ensure_node_in_canvas(&state, payload.from_node_id, canvas_id).await?;
+    ensure_node_in_canvas(&state, payload.to_node_id, canvas_id).await?;
+
+    let inserted = sqlx::query_as::<_, CanvasEdge>(
+        "INSERT INTO canvas_edges (id, canvas_id, from_node_id, to_node_id, label) \
+         VALUES ($1, $2, $3, $4, $5) \
+         ON CONFLICT (canvas_id, from_node_id, to_node_id) DO NOTHING \
+         RETURNING id, canvas_id, from_node_id, to_node_id, label, created_at, updated_at",
+    )
+    .bind(Uuid::new_v4())
+    .bind(canvas_id)
+    .bind(payload.from_node_id)
+    .bind(payload.to_node_id)
+    .bind(payload.label.unwrap_or_default())
+    .fetch_optional(&state.pool)
+    .await?;
+
+    // Já existia: devolve a conexão atual (sem duplicar).
+    let Some(edge) = inserted else {
+        let edge = fetch_edge(&state, canvas_id, payload.from_node_id, payload.to_node_id).await?;
+        return Ok((StatusCode::OK, Json(edge)));
+    };
+
+    state.publish(ChangeEvent::new(
+        Entity::CanvasEdge,
+        Action::Created,
+        None,
+        edge.id,
+    ));
+
+    Ok((StatusCode::CREATED, Json(edge)))
+}
+
+/// Atualiza o rótulo de uma conexão.
+pub async fn update_edge(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+    Json(payload): Json<UpdateCanvasEdge>,
+) -> AppResult<Json<CanvasEdge>> {
+    let mut qb = QueryBuilder::<Postgres>::new("UPDATE canvas_edges SET updated_at = now()");
+
+    if let Some(label) = payload.label {
+        qb.push(", label = ").push_bind(label);
+    }
+
+    qb.push(" WHERE id = ").push_bind(id);
+    qb.push(" RETURNING id, canvas_id, from_node_id, to_node_id, label, created_at, updated_at");
+
+    let edge = qb
+        .build_query_as::<CanvasEdge>()
+        .fetch_optional(&state.pool)
+        .await?
+        .ok_or(AppError::NotFound)?;
+
+    state.publish(ChangeEvent::new(
+        Entity::CanvasEdge,
+        Action::Updated,
+        None,
+        edge.id,
+    ));
+
+    Ok(Json(edge))
+}
+
+/// Remove uma conexão.
+pub async fn delete_edge(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+) -> AppResult<StatusCode> {
+    let result = sqlx::query("DELETE FROM canvas_edges WHERE id = $1")
+        .bind(id)
+        .execute(&state.pool)
+        .await?;
+
+    if result.rows_affected() == 0 {
+        return Err(AppError::NotFound);
+    }
+
+    state.publish(ChangeEvent::new(Entity::CanvasEdge, Action::Deleted, None, id));
+
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn fetch_canvas(state: &AppState, id: Uuid) -> AppResult<Canvas> {
+    sqlx::query_as::<_, Canvas>(
+        "SELECT id, name, position, created_at, updated_at FROM canvases WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_optional(&state.pool)
+    .await?
+    .ok_or(AppError::NotFound)
+}
+
+async fn fetch_edge(
+    state: &AppState,
+    canvas_id: Uuid,
+    from: Uuid,
+    to: Uuid,
+) -> AppResult<CanvasEdge> {
+    sqlx::query_as::<_, CanvasEdge>(
+        "SELECT id, canvas_id, from_node_id, to_node_id, label, created_at, updated_at \
+         FROM canvas_edges \
+         WHERE canvas_id = $1 AND from_node_id = $2 AND to_node_id = $3",
+    )
+    .bind(canvas_id)
+    .bind(from)
+    .bind(to)
+    .fetch_optional(&state.pool)
+    .await?
+    .ok_or(AppError::NotFound)
+}
+
+async fn ensure_canvas(state: &AppState, canvas_id: Uuid) -> AppResult<()> {
+    let exists =
+        sqlx::query_scalar::<_, bool>("SELECT EXISTS(SELECT 1 FROM canvases WHERE id = $1)")
+            .bind(canvas_id)
+            .fetch_one(&state.pool)
+            .await?;
+
+    if !exists {
+        return Err(AppError::NotFound);
+    }
+    Ok(())
+}
+
+async fn ensure_node_in_canvas(state: &AppState, node_id: Uuid, canvas_id: Uuid) -> AppResult<()> {
+    let exists = sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS(SELECT 1 FROM canvas_nodes WHERE id = $1 AND canvas_id = $2)",
+    )
+    .bind(node_id)
+    .bind(canvas_id)
+    .fetch_one(&state.pool)
+    .await?;
+
+    if !exists {
+        return Err(AppError::BadRequest("nó não pertence ao canvas".into()));
+    }
+    Ok(())
+}

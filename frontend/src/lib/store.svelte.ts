@@ -1,12 +1,16 @@
 import { api, wsUrl } from './api';
 import { positionBetween } from './position';
 import type {
+  Canvas,
+  CanvasEdge,
+  CanvasNode,
   ChangeEvent,
   ChecklistItem,
   JournalEntry,
   Project,
   Section,
   Task,
+  UpdateCanvasNode,
   UpdateChecklistItem,
   UpdateProject,
   UpdateTask,
@@ -46,6 +50,18 @@ class Store {
   /** Visão atual do projeto: board (Kanban) ou calendário. */
   view = $state<'board' | 'calendar'>('board');
 
+  // --- Mapa mental (canvas) ---
+  /** Se a aba do mapa mental está ativa (acima dos projetos). */
+  showCanvas = $state(false);
+  /** Canvas (mapas) existentes. */
+  canvases = $state<Canvas[]>([]);
+  /** Canvas em exibição. */
+  selectedCanvasId = $state<string | null>(null);
+  /** Nós do canvas em exibição. */
+  canvasNodes = $state<CanvasNode[]>([]);
+  /** Conexões do canvas em exibição. */
+  canvasEdges = $state<CanvasEdge[]>([]);
+
   // --- Preferências de exibição (painel de Configurações) ---
   settingsOpen = $state(false);
   fontFamily = $state('noto-sans');
@@ -58,6 +74,18 @@ class Store {
   badgeRadius = $state<'pill' | 'rounded' | 'square'>('rounded');
   /** Posição dos balões no card: abaixo do título ou ao lado dele. */
   badgePlacement = $state<'below' | 'side'>('below');
+  /** Tipo de exibição das seções (colunas do Board). */
+  sectionDisplay = $state<'columns' | 'compact' | 'wide' | 'plain'>('columns');
+  /** Tipo de exibição da barra lateral. */
+  sidebarDisplay = $state<'default' | 'compact' | 'wide' | 'minimal'>('default');
+  /** Densidade das células do calendário. */
+  calendarDensity = $state<'compact' | 'normal' | 'comfortable'>('normal');
+  /** Se o calendário mostra os fins de semana (colunas de sáb/dom). */
+  calendarShowWeekends = $state(true);
+  /** Tema (paleta) selecionado. */
+  theme = $state<'midnight' | 'graphite' | 'nord' | 'light'>('midnight');
+  /** Cor de destaque (hex) usada em `--accent`. */
+  accentColor = $state('#4f8cff');
 
   // --- Aba Notas (diário) ---
   /** Se a aba "Notas" está ativa. */
@@ -117,6 +145,14 @@ class Store {
       v === 'below' || v === 'side' ? v : null;
     const icon = (v: unknown): 'line' | 'emoji' | 'none' | null =>
       v === 'line' || v === 'emoji' || v === 'none' ? v : null;
+    const section = (v: unknown): 'columns' | 'compact' | 'wide' | 'plain' | null =>
+      v === 'columns' || v === 'compact' || v === 'wide' || v === 'plain' ? v : null;
+    const sidebar = (v: unknown): 'default' | 'compact' | 'wide' | 'minimal' | null =>
+      v === 'default' || v === 'compact' || v === 'wide' || v === 'minimal' ? v : null;
+    const theme = (v: unknown): 'midnight' | 'graphite' | 'nord' | 'light' | null =>
+      v === 'midnight' || v === 'graphite' || v === 'nord' || v === 'light' ? v : null;
+    const hexColor = (v: unknown): string | null =>
+      typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v : null;
 
     if (typeof saved.fontFamily === 'string') this.fontFamily = saved.fontFamily;
     if (typeof saved.fontSize === 'number') this.fontSize = saved.fontSize;
@@ -136,6 +172,19 @@ class Store {
     if (badgeI) this.badgeIcon = badgeI;
     const badgeP = placement(saved.badgePlacement);
     if (badgeP) this.badgePlacement = badgeP;
+    const sectionD = section(saved.sectionDisplay);
+    if (sectionD) this.sectionDisplay = sectionD;
+    const sidebarD = sidebar(saved.sidebarDisplay);
+    if (sidebarD) this.sidebarDisplay = sidebarD;
+    const density = size(saved.calendarDensity);
+    if (density) this.calendarDensity = density;
+    if (typeof saved.calendarShowWeekends === 'boolean') {
+      this.calendarShowWeekends = saved.calendarShowWeekends;
+    }
+    const themeChoice = theme(saved.theme);
+    if (themeChoice) this.theme = themeChoice;
+    const accent = hexColor(saved.accentColor);
+    if (accent) this.accentColor = accent;
   }
 
   /** Persiste as preferências no localStorage. */
@@ -155,6 +204,12 @@ class Store {
           badgeRadius: this.badgeRadius,
           badgeIcon: this.badgeIcon,
           badgePlacement: this.badgePlacement,
+          sectionDisplay: this.sectionDisplay,
+          sidebarDisplay: this.sidebarDisplay,
+          calendarDensity: this.calendarDensity,
+          calendarShowWeekends: this.calendarShowWeekends,
+          theme: this.theme,
+          accentColor: this.accentColor,
         }),
       );
     } catch {
@@ -162,8 +217,34 @@ class Store {
     }
   }
 
+  /** Restaura todas as preferências de exibição para os valores padrão. */
+  resetPreferences(): void {
+    this.fontFamily = 'noto-sans';
+    this.fontSize = 12;
+    this.fontWeight = 400;
+    this.showProjectOnAgenda = true;
+    this.boardCardSize = 'compact';
+    this.agendaCardSize = 'compact';
+    this.badgeStyle = 'soft';
+    this.badgeRadius = 'rounded';
+    this.badgeIcon = 'line';
+    this.badgePlacement = 'below';
+    this.sectionDisplay = 'columns';
+    this.sidebarDisplay = 'default';
+    this.calendarDensity = 'normal';
+    this.calendarShowWeekends = true;
+    this.theme = 'midnight';
+    this.accentColor = '#4f8cff';
+    this.savePreferences();
+  }
+
   get selectedProject(): Project | null {
     return this.projects.find((p) => p.id === this.selectedProjectId) ?? null;
+  }
+
+  /** Canvas (mapa) em exibição. */
+  get selectedCanvas(): Canvas | null {
+    return this.canvases.find((c) => c.id === this.selectedCanvasId) ?? null;
   }
 
   /** Projeto-container das Notas (oculto na lista de projetos). */
@@ -219,6 +300,7 @@ class Store {
     if (!projects) return;
 
     this.projects = projects;
+    void this.loadCanvases();
     if (projects.length > 0) {
       const first = projects.find((p) => !p.is_journal) ?? projects[0];
       await this.selectProject(first.id);
@@ -243,6 +325,7 @@ class Store {
   openGlobalCalendar(): void {
     this.showGlobalCalendar = true;
     this.showJournal = false;
+    this.showCanvas = false;
     void this.loadCalendarTasks();
   }
 
@@ -262,6 +345,7 @@ class Store {
   private activateJournal(date?: string): void {
     this.showJournal = true;
     this.showGlobalCalendar = false;
+    this.showCanvas = false;
     if (date) this.journalDate = date;
     const project = this.journalProject;
     if (project && this.selectedProjectId !== project.id) {
@@ -320,6 +404,7 @@ class Store {
   goToBoard(): void {
     this.showGlobalCalendar = false;
     this.showJournal = false;
+    this.showCanvas = false;
     this.view = 'board';
     if (this.selectedProject?.is_journal) {
       const target = this.projects.find((p) => !p.is_journal);
@@ -364,6 +449,170 @@ class Store {
     });
     if (!done) return;
     this.journalEntries = this.journalEntries.filter((e) => e.id !== id);
+  }
+
+  // --- Mapa mental (canvas) ---------------------------------------------------
+
+  /** Carrega a lista de canvas (mapas). */
+  async loadCanvases(): Promise<void> {
+    const list = await this.run(() => api.listCanvases());
+    if (list) this.canvases = list;
+  }
+
+  /** Abre a aba do mapa mental, opcionalmente selecionando um canvas. */
+  async openCanvas(id?: string): Promise<void> {
+    this.showCanvas = true;
+    this.showGlobalCalendar = false;
+    this.showJournal = false;
+    await Promise.all([this.loadCanvases(), this.loadCalendarTasks()]);
+    const target = id ?? this.selectedCanvasId ?? this.canvases[0]?.id ?? null;
+    if (target && this.canvases.some((c) => c.id === target)) {
+      await this.selectCanvas(target);
+    } else {
+      this.selectedCanvasId = null;
+      this.canvasNodes = [];
+      this.canvasEdges = [];
+    }
+  }
+
+  /** Seleciona um canvas e carrega seu conteúdo. */
+  async selectCanvas(id: string): Promise<void> {
+    this.selectedCanvasId = id;
+    await this.loadCanvasGraph();
+  }
+
+  /** Carrega nós e conexões do canvas em exibição. */
+  async loadCanvasGraph(): Promise<void> {
+    const id = this.selectedCanvasId;
+    if (!id) {
+      this.canvasNodes = [];
+      this.canvasEdges = [];
+      return;
+    }
+    const graph = await this.run(() => api.getCanvasGraph(id));
+    if (!graph) return;
+    // Ignora a resposta se o canvas selecionado mudou no meio do caminho.
+    if (this.selectedCanvasId !== id) return;
+    this.canvasNodes = graph.nodes;
+    this.canvasEdges = graph.edges;
+  }
+
+  async createCanvas(name: string): Promise<Canvas | undefined> {
+    const canvas = await this.run(() => api.createCanvas({ name }));
+    if (!canvas) return undefined;
+    this.canvases = [...this.canvases, canvas];
+    await this.openCanvas(canvas.id);
+    return canvas;
+  }
+
+  async renameCanvas(id: string, name: string): Promise<void> {
+    const updated = await this.run(() => api.updateCanvas(id, { name }));
+    if (!updated) return;
+    this.canvases = this.canvases.map((c) => (c.id === updated.id ? updated : c));
+  }
+
+  async deleteCanvas(id: string): Promise<void> {
+    const done = await this.run(async () => {
+      await api.deleteCanvas(id);
+      return true;
+    });
+    if (!done) return;
+    this.canvases = this.canvases.filter((c) => c.id !== id);
+    if (this.selectedCanvasId === id) {
+      const next = this.canvases[0];
+      if (next) {
+        await this.selectCanvas(next.id);
+      } else {
+        this.selectedCanvasId = null;
+        this.canvasNodes = [];
+        this.canvasEdges = [];
+      }
+    }
+  }
+
+  /** Adiciona um card (tarefa existente) ao canvas em exibição. */
+  async addCanvasCardNode(
+    taskId: string,
+    x: number,
+    y: number,
+  ): Promise<CanvasNode | undefined> {
+    const canvasId = this.selectedCanvasId;
+    if (!canvasId) return undefined;
+    const node = await this.run(() =>
+      api.createCanvasNode(canvasId, { kind: 'card', task_id: taskId, x, y }),
+    );
+    if (!node) return undefined;
+    this.canvasNodes = [...this.canvasNodes, node];
+    return node;
+  }
+
+  /** Adiciona uma nota (texto livre) ao canvas em exibição. */
+  async addCanvasNoteNode(x: number, y: number, text = ''): Promise<CanvasNode | undefined> {
+    const canvasId = this.selectedCanvasId;
+    if (!canvasId) return undefined;
+    const node = await this.run(() => api.createCanvasNode(canvasId, { kind: 'note', text, x, y }));
+    if (!node) return undefined;
+    this.canvasNodes = [...this.canvasNodes, node];
+    return node;
+  }
+
+  async updateCanvasNode(id: string, patch: UpdateCanvasNode): Promise<void> {
+    const updated = await this.run(() => api.updateCanvasNode(id, patch));
+    if (!updated) return;
+    this.canvasNodes = this.canvasNodes.map((n) => (n.id === updated.id ? updated : n));
+  }
+
+  async deleteCanvasNode(id: string): Promise<void> {
+    const done = await this.run(async () => {
+      await api.deleteCanvasNode(id);
+      return true;
+    });
+    if (!done) return;
+    this.canvasNodes = this.canvasNodes.filter((n) => n.id !== id);
+    // As conexões ligadas ao nó caíram junto (cascata no servidor).
+    this.canvasEdges = this.canvasEdges.filter(
+      (e) => e.from_node_id !== id && e.to_node_id !== id,
+    );
+  }
+
+  /** Conecta dois nós do canvas em exibição. */
+  async addCanvasEdge(fromNodeId: string, toNodeId: string): Promise<void> {
+    const canvasId = this.selectedCanvasId;
+    if (!canvasId || fromNodeId === toNodeId) return;
+    const exists = this.canvasEdges.some(
+      (e) => e.from_node_id === fromNodeId && e.to_node_id === toNodeId,
+    );
+    if (exists) return;
+    const edge = await this.run(() =>
+      api.createCanvasEdge(canvasId, { from_node_id: fromNodeId, to_node_id: toNodeId }),
+    );
+    if (!edge || this.canvasEdges.some((e) => e.id === edge.id)) return;
+    this.canvasEdges = [...this.canvasEdges, edge];
+  }
+
+  async updateCanvasEdge(id: string, label: string): Promise<void> {
+    const updated = await this.run(() => api.updateCanvasEdge(id, { label }));
+    if (!updated) return;
+    this.canvasEdges = this.canvasEdges.map((e) => (e.id === updated.id ? updated : e));
+  }
+
+  async deleteCanvasEdge(id: string): Promise<void> {
+    const done = await this.run(async () => {
+      await api.deleteCanvasEdge(id);
+      return true;
+    });
+    if (!done) return;
+    this.canvasEdges = this.canvasEdges.filter((e) => e.id !== id);
+  }
+
+  /** Tarefa referenciada por um nó de card (para exibir no canvas). */
+  taskForNode(node: CanvasNode): Task | null {
+    if (!node.task_id) return null;
+    return (
+      this.calendarTasks.find((t) => t.id === node.task_id) ??
+      this.tasks.find((t) => t.id === node.task_id) ??
+      null
+    );
   }
 
   /** Cria um card a partir de uma anotação (vai para o container Notas). */
@@ -565,6 +814,9 @@ class Store {
     if (
       event.entity === 'project' ||
       event.entity === 'journal' ||
+      event.entity === 'canvas' ||
+      event.entity === 'canvas_node' ||
+      event.entity === 'canvas_edge' ||
       event.project_id !== null
     ) {
       this.scheduleRefresh();
@@ -604,6 +856,16 @@ class Store {
     await this.refresh();
     await this.loadCalendarTasks();
     if (this.showJournal) await this.loadJournalDay();
+    if (this.showCanvas) {
+      await this.loadCanvases();
+      if (
+        this.selectedCanvasId &&
+        !this.canvases.some((c) => c.id === this.selectedCanvasId)
+      ) {
+        this.selectedCanvasId = this.canvases[0]?.id ?? null;
+      }
+      await this.loadCanvasGraph();
+    }
     if (this.editingTaskId && !this.tasks.some((t) => t.id === this.editingTaskId)) {
       this.closeTask();
     }

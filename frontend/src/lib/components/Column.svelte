@@ -117,14 +117,14 @@
 
 <style>
   .column {
-    flex: 0 0 280px;
+    flex: 0 0 var(--section-width, 280px);
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    padding: 10px;
-    border: 1px solid var(--border);
+    gap: var(--section-gap, 8px);
+    padding: var(--section-pad, 10px);
+    border: 1px solid var(--section-outline, var(--border));
     border-radius: 10px;
-    background: var(--panel);
+    background: var(--section-surface, var(--panel));
     max-height: calc(100vh - 140px);
   }
 

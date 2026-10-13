@@ -102,7 +102,10 @@ export type Entity =
   | 'task'
   | 'comment'
   | 'checklist_item'
-  | 'journal';
+  | 'journal'
+  | 'canvas'
+  | 'canvas_node'
+  | 'canvas_edge';
 export type Action = 'created' | 'updated' | 'deleted';
 
 /** Evento enviado pelo servidor via WebSocket. */
@@ -160,4 +163,88 @@ export interface CreateJournalEntry {
 export interface UpdateJournalEntry {
   content?: string;
   position?: number;
+}
+
+// --- Canvas (mapa mental) ---------------------------------------------------
+
+/** Um quadro livre onde se dispõem cards e notas. */
+export interface Canvas {
+  id: string;
+  name: string;
+  position: number;
+  created_at: string;
+  updated_at: string;
+}
+
+/** Tipo de nó do canvas: um card (tarefa) ou uma nota (texto livre). */
+export type CanvasNodeKind = 'card' | 'note';
+
+/** Um nó posicionado no canvas. */
+export interface CanvasNode {
+  id: string;
+  canvas_id: string;
+  kind: CanvasNodeKind;
+  /** Tarefa referenciada (apenas para `kind = 'card'`). */
+  task_id: string | null;
+  /** Texto da nota (apenas para `kind = 'note'`). */
+  text: string;
+  color: string;
+  x: number;
+  y: number;
+  created_at: string;
+  updated_at: string;
+}
+
+/** Uma conexão dirigida entre dois nós. */
+export interface CanvasEdge {
+  id: string;
+  canvas_id: string;
+  from_node_id: string;
+  to_node_id: string;
+  label: string;
+  created_at: string;
+  updated_at: string;
+}
+
+/** Nós e conexões de um canvas. */
+export interface CanvasGraph {
+  nodes: CanvasNode[];
+  edges: CanvasEdge[];
+}
+
+export interface CreateCanvas {
+  name: string;
+  position?: number;
+}
+
+export interface UpdateCanvas {
+  name?: string;
+  position?: number;
+}
+
+export interface CreateCanvasNode {
+  kind: CanvasNodeKind;
+  task_id?: string | null;
+  text?: string;
+  color?: string;
+  x?: number;
+  y?: number;
+}
+
+/** Campos ausentes são mantidos. */
+export interface UpdateCanvasNode {
+  x?: number;
+  y?: number;
+  text?: string;
+  color?: string;
+}
+
+export interface CreateCanvasEdge {
+  from_node_id: string;
+  to_node_id: string;
+  label?: string;
+}
+
+export interface UpdateCanvasEdge {
+  label?: string;
 }
