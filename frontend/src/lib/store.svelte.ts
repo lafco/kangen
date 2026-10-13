@@ -729,12 +729,11 @@ class Store {
    * apagar é uma ação contínua do desenho.
    */
   async eraseCanvasStroke(id: string): Promise<void> {
-    const done = await this.run(async () => {
-      await api.deleteCanvasStroke(id);
-      return true;
-    });
-    if (!done) return;
+    // Some na hora para não mirar o mesmo traço de novo em eventos seguidos
+    // (a borracha apaga continuamente conforme o ponteiro passa).
+    if (!this.canvasStrokes.some((s) => s.id === id)) return;
     this.canvasStrokes = this.canvasStrokes.filter((s) => s.id !== id);
+    await this.run(() => api.deleteCanvasStroke(id));
   }
 
   /** Tarefa referenciada por um nó de card (para exibir no canvas). */

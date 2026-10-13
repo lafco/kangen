@@ -43,6 +43,10 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     body: body === undefined ? undefined : JSON.stringify(body),
   });
 
+  // `DELETE` é idempotente: apagar algo que já não existe não é erro.
+  // (evita ruído de 404, ex.: apagar o mesmo item várias vezes em sequência)
+  if (res.status === 404 && method === 'DELETE') return undefined as T;
+
   if (!res.ok) {
     let message = `${res.status} ${res.statusText}`;
     try {
