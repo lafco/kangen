@@ -56,6 +56,8 @@ class Store {
   showProjectOnAgenda = $state(true);
   badgeStyle = $state<'outline' | 'soft' | 'solid' | 'ghost'>('soft');
   badgeRadius = $state<'pill' | 'rounded' | 'square'>('rounded');
+  /** Posição dos balões no card: abaixo do título ou ao lado dele. */
+  badgePlacement = $state<'below' | 'side'>('below');
 
   // --- Aba Notas (diário) ---
   /** Se a aba "Notas" está ativa. */
@@ -111,6 +113,8 @@ class Store {
       v === 'outline' || v === 'soft' || v === 'solid' || v === 'ghost' ? v : null;
     const radius = (v: unknown): 'pill' | 'rounded' | 'square' | null =>
       v === 'pill' || v === 'rounded' || v === 'square' ? v : null;
+    const placement = (v: unknown): 'below' | 'side' | null =>
+      v === 'below' || v === 'side' ? v : null;
     const icon = (v: unknown): 'line' | 'emoji' | 'none' | null =>
       v === 'line' || v === 'emoji' || v === 'none' ? v : null;
 
@@ -130,6 +134,8 @@ class Store {
     if (badgeR) this.badgeRadius = badgeR;
     const badgeI = icon(saved.badgeIcon);
     if (badgeI) this.badgeIcon = badgeI;
+    const badgeP = placement(saved.badgePlacement);
+    if (badgeP) this.badgePlacement = badgeP;
   }
 
   /** Persiste as preferências no localStorage. */
@@ -148,6 +154,7 @@ class Store {
           badgeStyle: this.badgeStyle,
           badgeRadius: this.badgeRadius,
           badgeIcon: this.badgeIcon,
+          badgePlacement: this.badgePlacement,
         }),
       );
     } catch {

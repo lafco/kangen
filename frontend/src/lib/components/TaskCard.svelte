@@ -46,6 +46,15 @@
     task.recurrence_freq ? (recurrenceLabels[task.recurrence_freq] ?? '') : '',
   );
 
+  /** Se há algum balão (data, prioridade, repetição, checklist, filhos) a exibir. */
+  const hasMeta = $derived(
+    (mode !== 'calendar' && !!task.due_date) ||
+      task.priority > 0 ||
+      !!task.recurrence_freq ||
+      checklist.length > 0 ||
+      children.length > 0,
+  );
+
   function onDragStart(event: DragEvent) {
     if (event.dataTransfer) {
       event.dataTransfer.setData('text/plain', task.id);
@@ -275,6 +284,41 @@
 
 <!-- O card é um contêiner com elementos interativos aninhados; a seleção por clique
      é um extra e toda a operação por teclado é tratada globalmente em Shortcuts. -->
+{#snippet metaBadges()}
+  <div class="meta" class:side={store.badgePlacement === 'side'}>
+    {#if mode !== 'calendar' && task.due_date}
+      <span class="badge due"><BadgeIcon type="due" />{formatDue(task.due_date)}</span>
+    {/if}
+    {#if task.priority > 0}
+      <span class="badge prio"><BadgeIcon type="prio" />{priorityLabel}</span>
+    {/if}
+    {#if task.recurrence_freq}
+      <span class="badge repeat"><BadgeIcon type="repeat" />{recurrenceLabel}</span>
+    {/if}
+    {#if checklist.length > 0}
+      <button
+        class="badge sub"
+        bind:this={badgeEl}
+        title="Ver checklist"
+        onclick={toggleChecklist}
+        ondblclick={(event) => event.stopPropagation()}
+      >
+        <BadgeIcon type="sub" />{doneChecklist}/{checklist.length}
+      </button>
+    {/if}
+    {#if children.length > 0}
+      <button
+        class="badge kids"
+        class:blocked={kidsBlocked}
+        title="Ver cards filhos"
+        onclick={toggleChildren}
+        ondblclick={(event) => event.stopPropagation()}
+      >
+        <BadgeIcon type="kids" />{children.length}
+      </button>
+    {/if}
+  </div>
+{/snippet}
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <article
   class="card"
@@ -305,46 +349,17 @@
       {task.completed ? '✓' : ''}
     </button>
     <span class="title">{task.title}</span>
+    {#if hasMeta && store.badgePlacement === 'side'}
+      {@render metaBadges()}
+    {/if}
   </div>
 
   {#if showProject && project}
     <span class="project" style="--c: {projectColor}">{project.name}</span>
   {/if}
 
-  {#if (mode !== 'calendar' && task.due_date) || task.priority > 0 || task.recurrence_freq || checklist.length > 0 || children.length > 0}
-    <div class="meta">
-      {#if mode !== 'calendar' && task.due_date}
-        <span class="badge due"><BadgeIcon type="due" />{formatDue(task.due_date)}</span>
-      {/if}
-      {#if task.priority > 0}
-        <span class="badge prio"><BadgeIcon type="prio" />{priorityLabel}</span>
-      {/if}
-      {#if task.recurrence_freq}
-        <span class="badge repeat"><BadgeIcon type="repeat" />{recurrenceLabel}</span>
-      {/if}
-      {#if checklist.length > 0}
-        <button
-          class="badge sub"
-          bind:this={badgeEl}
-          title="Ver checklist"
-          onclick={toggleChecklist}
-          ondblclick={(event) => event.stopPropagation()}
-        >
-          <BadgeIcon type="sub" />{doneChecklist}/{checklist.length}
-        </button>
-      {/if}
-      {#if children.length > 0}
-        <button
-          class="badge kids"
-          class:blocked={kidsBlocked}
-          title="Ver cards filhos"
-          onclick={toggleChildren}
-          ondblclick={(event) => event.stopPropagation()}
-        >
-          <BadgeIcon type="kids" />{children.length}
-        </button>
-      {/if}
-    </div>
+  {#if hasMeta && store.badgePlacement === 'below'}
+    {@render metaBadges()}
   {/if}
 </article>
 
@@ -545,6 +560,14 @@
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
+  }
+
+  /* Balões ao lado do título: mesma linha, encostados à direita. Limitamos a
+     largura para o título não sumir e permitimos quebra em cards estreitos. */
+  .meta.side {
+    flex: 0 1 auto;
+    justify-content: flex-end;
+    max-width: 60%;
   }
 
   .pop-backdrop {

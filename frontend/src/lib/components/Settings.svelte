@@ -22,6 +22,11 @@
     { id: 'square', label: 'Quadrado' },
   ];
 
+  const badgePlacements = [
+    { id: 'below', label: 'Abaixo do título' },
+    { id: 'side', label: 'Ao lado do título (card mais baixo)' },
+  ];
+
   const badgeIcons = [
     { id: 'line', label: 'Traço (limpo)' },
     { id: 'emoji', label: 'Emoji' },
@@ -95,7 +100,7 @@
 
       <label class="inline">
         <input type="checkbox" bind:checked={store.showProjectOnAgenda} />
-        Mostrar nome do projeto no card da agenda
+        Nome do projeto no card
       </label>
 
       <fieldset>
@@ -113,6 +118,15 @@
           <select bind:value={store.badgeStyle}>
             {#each badgeStyles as style (style.id)}
               <option value={style.id}>{style.label}</option>
+            {/each}
+          </select>
+        </label>
+
+        <label>
+          Posição
+          <select bind:value={store.badgePlacement}>
+            {#each badgePlacements as placement (placement.id)}
+              <option value={placement.id}>{placement.label}</option>
             {/each}
           </select>
         </label>
