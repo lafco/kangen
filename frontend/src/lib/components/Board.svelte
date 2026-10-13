@@ -134,6 +134,11 @@
     align-items: flex-start;
     overflow-x: auto;
     padding-bottom: 16px;
+    scrollbar-width: none; /* Firefox */
+  }
+
+  .board::-webkit-scrollbar {
+    display: none; /* Chromium / WebKit */
   }
 
   .toolbar {
