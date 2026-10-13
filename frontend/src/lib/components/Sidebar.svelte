@@ -49,7 +49,7 @@
     <button
       class="item agenda"
       class:active={store.showJournal}
-      onclick={() => store.openJournal()}
+      onclick={() => void store.openDailyNote()}
     >
       <Icon name="notes" size="1.05em" />
       <span>Notas</span>

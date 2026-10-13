@@ -35,7 +35,8 @@
 
   const textareas = new Map<string, HTMLTextAreaElement>();
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
-  let focusedDate: string | null = null;
+  /** Último foco aplicado (token do store + dia) para não repetir a cada render. */
+  let focused = { token: -1, date: '' };
   let charWidth = 0;
 
   let slash = $state<{
@@ -87,16 +88,32 @@
 
   function registerTextarea(node: HTMLTextAreaElement, id: string) {
     textareas.set(id, node);
-    if (focusedDate !== store.journalDate && store.journalEntries[0]?.id === id) {
-      focusedDate = store.journalDate;
-      node.focus();
-    }
     return {
       destroy() {
         textareas.delete(id);
       },
     };
   }
+
+  // Foca uma anotação ao abrir as Notas (`f`), trocar de dia ou criar uma nova.
+  // O token também dispara o foco quando as Notas já estão abertas.
+  $effect(() => {
+    const token = store.journalFocusToken;
+    const targetId = store.journalFocusEntryId;
+    const date = store.journalDate;
+    const entries = store.journalEntries;
+    // `null` = a anotação diária (a primeira do dia); senão, a anotação pedida.
+    const target = targetId ? entries.find((e) => e.id === targetId) : entries[0];
+    // Aguarda as anotações do dia em exibição serem carregadas.
+    if (!target || target.entry_date !== date) return;
+    if (focused.token === token && focused.date === date) return;
+    const el = textareas.get(target.id);
+    if (!el) return;
+    focused = { token, date };
+    el.focus();
+    const end = el.value.length;
+    el.setSelectionRange(end, end);
+  });
 
   function scheduleSave(entry: JournalEntry, value: string) {
     const pending = timers.get(entry.id);
@@ -361,7 +378,7 @@
         <p class="empty">Nenhuma anotação neste dia.</p>
       {/each}
 
-      <button class="ghost add-note" onclick={() => store.createJournalEntry()}>
+      <button class="ghost add-note" onclick={() => void store.addJournalEntry()}>
         <Icon name="plus" size="1em" />
         Nova anotação
       </button>

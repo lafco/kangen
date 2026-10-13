@@ -14,8 +14,9 @@
         ['/', 'Buscar'],
         ['b', 'Visão Board'],
         ['c', 'Visão Agenda'],
-        ['f', 'Abrir as Notas'],
-        ['n', 'Nova tarefa'],
+        ['f', 'Abrir a nota diária'],
+        ['d', 'Nota de hoje'],
+        ['n', 'Nova tarefa / anotação'],
         ['J / K', 'Projeto seguinte / anterior'],
       ],
     },
@@ -137,6 +138,7 @@
       navigateCalendar(dRow);
       return;
     }
+    if (store.showJournal) return;
     if (!store.selectedProjectId) return;
     if (store.view === 'calendar') navigateCalendar(dRow);
     else navigateBoard(dCol, dRow);
@@ -169,9 +171,13 @@
   }
 
   function focusSearch(): void {
-    if (store.showGlobalCalendar || store.view !== 'board') {
-      store.showGlobalCalendar = false;
-      store.setView('board');
+    if (
+      store.showGlobalCalendar ||
+      store.showJournal ||
+      store.view !== 'board' ||
+      store.selectedProject?.is_journal
+    ) {
+      store.goToBoard();
       setTimeout(() => document.getElementById('task-search')?.focus(), 0);
     } else {
       document.getElementById('task-search')?.focus();
@@ -225,9 +231,7 @@
         break;
       case 'b':
         event.preventDefault();
-        store.showGlobalCalendar = false;
-        store.showJournal = false;
-        store.setView('board');
+        store.goToBoard();
         break;
       case 'c':
         event.preventDefault();
@@ -235,11 +239,16 @@
         break;
       case 'f':
         event.preventDefault();
-        store.openJournal();
+        void store.openDailyNote();
+        break;
+      case 'd':
+        event.preventDefault();
+        store.openTodayNote();
         break;
       case 'n':
         event.preventDefault();
-        store.requestNewTask();
+        if (store.showJournal) void store.addJournalEntry();
+        else store.requestNewTask();
         break;
       case 'J':
         event.preventDefault();

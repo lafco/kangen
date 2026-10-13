@@ -66,6 +66,10 @@ class Store {
   journalEntries = $state<JournalEntry[]>([]);
   /** Dias (YYYY-MM-DD) com anotação no intervalo carregado (marcadores do calendário). */
   journalDates = $state<string[]>([]);
+  /** Incrementado para pedir foco na anotação diária (observado pelo Journal). */
+  journalFocusToken = $state(0);
+  /** Anotação específica a focar no próximo pedido (`null` = a diária, a primeira). */
+  journalFocusEntryId = $state<string | null>(null);
   badgeIcon = $state<'line' | 'emoji' | 'none'>('line');
   editingTaskId = $state<string | null>(null);
   /** Card selecionado para navegação e ações por teclado. */
@@ -244,8 +248,8 @@ class Store {
 
   // --- Aba Notas (diário) ---------------------------------------------------
 
-  /** Abre a aba "Notas": seleciona o container e carrega o dia. */
-  openJournal(date?: string): void {
+  /** Prepara a aba "Notas": mostra, seleciona o container e ajusta o dia. */
+  private activateJournal(date?: string): void {
     this.showJournal = true;
     this.showGlobalCalendar = false;
     if (date) this.journalDate = date;
@@ -253,12 +257,64 @@ class Store {
     if (project && this.selectedProjectId !== project.id) {
       void this.selectProject(project.id);
     }
+  }
+
+  /** Pede ao Journal para focar uma anotação (`null` = a diária, a primeira do dia). */
+  private requestJournalFocus(entryId: string | null = null): void {
+    this.journalFocusEntryId = entryId;
+    this.journalFocusToken++;
+  }
+
+  /** Abre a aba "Notas": carrega o dia e foca a anotação diária (a primeira). */
+  openJournal(date?: string): void {
+    this.activateJournal(date);
     void this.loadJournalDay();
+    // Pede ao Journal que foque a anotação diária, mesmo que já esteja aberto.
+    this.requestJournalFocus();
+  }
+
+  /**
+   * Abre as Notas focando a anotação diária e, se o dia ainda não tiver nenhuma,
+   * cria uma — assim o atalho `f` já deixa o cursor pronto para escrever.
+   */
+  async openDailyNote(date?: string): Promise<void> {
+    this.activateJournal(date);
+    await this.loadJournalDay();
+    if (this.journalEntries.length === 0) {
+      await this.createJournalEntry();
+    }
+    this.requestJournalFocus();
+  }
+
+  /** Abre as Notas no dia de hoje e foca (criando se preciso) a anotação diária. */
+  openTodayNote(): void {
+    void this.openDailyNote(dateKey());
+  }
+
+  /** Cria uma nova anotação no dia em exibição e foca nela (atalho `n`). */
+  async addJournalEntry(): Promise<void> {
+    const entry = await this.createJournalEntry();
+    if (entry) this.requestJournalFocus(entry.id);
   }
 
   setJournalDate(date: string): void {
     this.journalDate = date;
     void this.loadJournalDay();
+    this.requestJournalFocus();
+  }
+
+  /**
+   * Vai para o board de um projeto comum (sai de Agenda/Notas). Se o projeto
+   * selecionado for o container "Notas", escolhe o primeiro projeto comum.
+   */
+  goToBoard(): void {
+    this.showGlobalCalendar = false;
+    this.showJournal = false;
+    this.view = 'board';
+    if (this.selectedProject?.is_journal) {
+      const target = this.projects.find((p) => !p.is_journal);
+      if (target) void this.selectProject(target.id);
+    }
   }
 
   /** Carrega as anotações do dia em exibição. */
@@ -276,12 +332,13 @@ class Store {
     this.journalDates = [...new Set(entries.map((e) => e.entry_date))];
   }
 
-  async createJournalEntry(content = ''): Promise<void> {
+  async createJournalEntry(content = ''): Promise<JournalEntry | undefined> {
     const entry = await this.run(() =>
       api.createJournal({ entry_date: this.journalDate, content }),
     );
-    if (!entry) return;
+    if (!entry) return undefined;
     this.journalEntries = [...this.journalEntries, entry];
+    return entry;
   }
 
   async updateJournalEntry(id: string, content: string): Promise<void> {
