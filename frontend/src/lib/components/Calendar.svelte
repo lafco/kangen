@@ -180,6 +180,20 @@
     newTitle = '';
   }
 
+  // Esc fecha o balão de nova tarefa mesmo com o foco fora do campo (ex.: no
+  // seletor de projeto, no modo global). Com o modal de edição aberto, ele tem
+  // prioridade e trata o Esc sozinho.
+  $effect(() => {
+    if (addingDay === null || store.editingTaskId) return;
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      cancelAdding();
+    };
+    window.addEventListener('keydown', onEscape);
+    return () => window.removeEventListener('keydown', onEscape);
+  });
+
   async function submitNew(event: SubmitEvent, key: string) {
     event.preventDefault();
     const value = newTitle.trim();

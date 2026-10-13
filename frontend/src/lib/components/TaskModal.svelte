@@ -198,11 +198,6 @@
   }
 
   function onKeydown(event: KeyboardEvent) {
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      saveAndClose();
-      return;
-    }
     if (event.key !== 'Enter') return;
 
     const target = event.target;
@@ -226,12 +221,25 @@
     focusAdjacentField(target, 1);
   }
 
-  // Atalhos valem enquanto o modal está aberto.
+  // Enter navega entre os campos enquanto o foco está dentro do modal.
   $effect(() => {
     const el = modalEl;
     if (!el) return;
     el.addEventListener('keydown', onKeydown);
     return () => el.removeEventListener('keydown', onKeydown);
+  });
+
+  // Esc fecha o modal mesmo com o foco fora dele (ex.: aberto pela visão de
+  // calendário). Fica no `window` para garantir o fechamento em qualquer caso.
+  $effect(() => {
+    if (!task) return;
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      saveAndClose();
+    };
+    window.addEventListener('keydown', onEscape);
+    return () => window.removeEventListener('keydown', onEscape);
   });
 
   /** Monta a data ISO (`yyyy-mm-dd`) a partir dos campos; `null` se inválida. */
