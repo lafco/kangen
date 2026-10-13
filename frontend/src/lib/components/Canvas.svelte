@@ -1,8 +1,8 @@
 <script lang="ts">
   import { store } from '../store.svelte.js';
   import { autofocus, composerKeys } from '../actions';
+  import { rankFuzzy } from '../fuzzy.js';
   import Icon from './Icon.svelte';
-  import FuzzySelect from './FuzzySelect.svelte';
   import type { CanvasEdge, CanvasNode, CanvasStroke } from '../types';
 
   /** Ferramenta ativa do canvas. */
@@ -44,10 +44,16 @@
   // --- Rascunhos (notas) e criação -------------------------------------------
   let noteDraft = $state<Record<string, string>>({});
   let focusNoteId = $state<string | null>(null);
-  let pickerOpen = $state(false);
   let placeCount = 0;
-  /** Onde posicionar o próximo card/nota (do menu de contexto). */
+  /** Onde posicionar o próximo card/nota (vindo do menu de contexto). */
   let pendingSpot = $state<{ x: number; y: number } | null>(null);
+  /** Nó selecionado (para ações por teclado). */
+  let selectedNodeId = $state<string | null>(null);
+
+  // --- Modal central de adição (fuzzy) ---------------------------------------
+  let addModal = $state<null | { kind: 'card' | 'note' }>(null);
+  let addQuery = $state('');
+  let addActive = $state(0);
 
   // --- Ferramentas (mão, lápis, borracha) ------------------------------------
   let tool = $state<Tool>('hand');
@@ -78,6 +84,11 @@
   /** Cards disponíveis para adicionar (todas as tarefas, de qualquer projeto). */
   const cardOptions = $derived(
     store.calendarTasks.map((t) => ({ id: t.id, label: t.title })),
+  );
+
+  /** Resultados do fuzzy do modal de adição de card. */
+  const addMatches = $derived(
+    addModal?.kind === 'card' ? rankFuzzy(addQuery, cardOptions, (o) => o.label, 40) : [],
   );
 
   // --- Geometria --------------------------------------------------------------
@@ -187,6 +198,19 @@
     };
   }
 
+  /** Faz o textarea da nota crescer conforme o conteúdo (sem alça de resize). */
+  function autoResize(node: HTMLTextAreaElement, _value: string) {
+    const grow = () => {
+      node.style.height = 'auto';
+      node.style.height = `${node.scrollHeight}px`;
+    };
+    grow();
+    return {
+      update: () => grow(),
+      destroy() {},
+    };
+  }
+
   /** Foca o textarea de uma nota recém-criada (depois do DOM atualizar). */
   $effect(() => {
     const id = focusNoteId;
@@ -279,7 +303,7 @@
     const threshold = 10 / scale;
     for (let i = strokes.length - 1; i >= 0; i--) {
       if (strokeHit(strokes[i], w.x, w.y, threshold)) {
-        void store.deleteCanvasStroke(strokes[i].id);
+        void store.eraseCanvasStroke(strokes[i].id);
         return;
       }
     }
@@ -312,6 +336,10 @@
   function onViewportPointerDown(event: PointerEvent) {
     if (event.button === 2) return; // botão direito abre o menu de contexto
 
+    const el = event.target as HTMLElement;
+    // Cliques no menu de contexto ou no popover da conexão não iniciam ferramentas.
+    if (el.closest('.ctx-menu') || el.closest('.edge-pop')) return;
+
     if (tool === 'pencil') {
       if (event.button !== 0) return;
       dismissMenu();
@@ -328,9 +356,9 @@
     }
 
     if (event.button !== 0 && event.button !== 1) return;
-    const el = event.target as HTMLElement;
-    if (el.closest('.node') || el.closest('.ctx-menu') || el.closest('.edge-pop')) return;
+    if (el.closest('.node')) return;
     selectedEdgeId = null;
+    selectedNodeId = null;
     linkingFrom = null;
     pan = { x: event.clientX, y: event.clientY, panX, panY };
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
@@ -384,16 +412,15 @@
   }
 
   function menuAddCard() {
-    pendingSpot = menu ? { x: menu.worldX - 110, y: menu.worldY - 28 } : null;
+    if (menu) pendingSpot = { x: menu.worldX - 110, y: menu.worldY - 28 };
     menu = null;
-    pickerOpen = true;
+    openAddModal('card');
   }
 
-  async function menuAddNote() {
-    const spot = menu ? { x: menu.worldX - 95, y: menu.worldY - 20 } : nextSpot();
+  function menuAddNote() {
+    if (menu) pendingSpot = { x: menu.worldX - 95, y: menu.worldY - 20 };
     menu = null;
-    const node = await store.addCanvasNoteNode(spot.x, spot.y);
-    if (node) focusNoteId = node.id;
+    openAddModal('note');
   }
 
   function menuConnect() {
@@ -455,6 +482,7 @@
     const w = toWorld(event.clientX, event.clientY);
     const p = posOf(node);
     drag = { id: node.id, startX: w.x, startY: w.y, nodeX: p.x, nodeY: p.y, moved: false };
+    selectedNodeId = node.id;
     selectedEdgeId = null;
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
   }
@@ -476,17 +504,19 @@
 
     if (!d.moved) {
       dragPos = omit(dragPos, node.id);
-      // Clique simples num card abre a tarefa.
-      if (node.kind === 'card' && node.task_id) {
-        const task = store.taskForNode(node);
-        if (task) void store.openTaskInProject(task.project_id, task.id);
-      }
       return;
     }
 
     const p = dragPos[node.id];
     if (p) await store.updateCanvasNode(node.id, { x: p.x, y: p.y });
     dragPos = omit(dragPos, node.id);
+  }
+
+  /** Abre a tarefa de um nó de card (duplo clique ou Enter). */
+  function openNodeTask(node: CanvasNode) {
+    if (node.kind !== 'card' || !node.task_id) return;
+    const task = store.taskForNode(node);
+    if (task) void store.openTaskInProject(task.project_id, task.id);
   }
 
   function startLink(event: PointerEvent, node: CanvasNode) {
@@ -496,8 +526,27 @@
   }
 
   function removeNode(node: CanvasNode) {
-    const label = node.kind === 'note' ? 'esta nota' : 'este card';
-    if (confirm(`Remover ${label} do mapa?`)) void store.deleteCanvasNode(node.id);
+    if (selectedNodeId === node.id) selectedNodeId = null;
+    void store.deleteCanvasNode(node.id);
+  }
+
+  /** Remove o nó ou a conexão selecionada (atalho Delete). */
+  function removeSelection() {
+    if (selectedEdgeId) {
+      void store.deleteCanvasEdge(selectedEdgeId);
+      selectedEdgeId = null;
+      return;
+    }
+    if (selectedNodeId) {
+      const node = nodeById(selectedNodeId);
+      if (node) removeNode(node);
+      else selectedNodeId = null;
+    }
+  }
+
+  function panBy(dx: number, dy: number) {
+    panX += dx;
+    panY += dy;
   }
 
   // --- Notas ------------------------------------------------------------------
@@ -523,17 +572,65 @@
 
   // --- Cards ------------------------------------------------------------------
 
-  async function addCard(taskId: string) {
-    pickerOpen = false;
+  function openAddModal(kind: 'card' | 'note') {
+    addModal = { kind };
+    addQuery = '';
+    addActive = 0;
+  }
+
+  function closeAddModal() {
+    addModal = null;
+    addQuery = '';
+    pendingSpot = null;
+  }
+
+  async function confirmAddCard(taskId: string) {
     const spot = pendingSpot ?? nextSpot();
     pendingSpot = null;
+    addModal = null;
+    addQuery = '';
     await store.addCanvasCardNode(taskId, spot.x, spot.y);
   }
 
-  async function addNote() {
-    const spot = nextSpot();
-    const node = await store.addCanvasNoteNode(spot.x, spot.y);
-    if (node) focusNoteId = node.id;
+  async function confirmAddNote() {
+    const text = addQuery.trim();
+    const spot = pendingSpot ?? nextSpot();
+    pendingSpot = null;
+    const node = await store.addCanvasNoteNode(spot.x, spot.y, text);
+    addModal = null;
+    addQuery = '';
+    // Nota vazia: deixa o cursor pronto no próprio nó para escrever.
+    if (node && !text) focusNoteId = node.id;
+  }
+
+  /** Teclas do modal central (fuzzy de cards / texto da nota). */
+  function onAddKeydown(event: KeyboardEvent) {
+    if (!addModal) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closeAddModal();
+      return;
+    }
+    if (addModal.kind === 'card') {
+      const rows = addMatches;
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        if (rows.length === 0) return;
+        const delta = event.key === 'ArrowDown' ? 1 : -1;
+        addActive = (addActive + delta + rows.length) % rows.length;
+        return;
+      }
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        const row = rows[addActive];
+        if (row) void confirmAddCard(row.item.id);
+      }
+      return;
+    }
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      void confirmAddNote();
+    }
   }
 
   // --- Conexões ---------------------------------------------------------------
@@ -596,15 +693,93 @@
 
   // --- Teclado ----------------------------------------------------------------
 
+  /** Se o alvo é um campo de texto (não devemos tratar atalhos). */
+  function isTyping(target: EventTarget | null): boolean {
+    const el = target as HTMLElement | null;
+    if (!el) return false;
+    if (el.isContentEditable) return true;
+    const tag = el.tagName;
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+  }
+
   function onKeydown(event: KeyboardEvent) {
-    if (event.key !== 'Escape') return;
-    if (menu) {
-      menu = null;
-    } else if (linkingFrom) {
-      linkingFrom = null;
-    } else if (selectedEdgeId) {
-      selectedEdgeId = null;
+    // O modal de adição tem o próprio tratamento de teclas.
+    if (addModal) return;
+
+    if (event.key === 'Escape') {
+      if (isTyping(event.target)) {
+        (event.target as HTMLElement).blur();
+        return;
+      }
+      if (menu) menu = null;
+      else if (linkingFrom) linkingFrom = null;
+      else if (selectedEdgeId) selectedEdgeId = null;
+      else if (selectedNodeId) selectedNodeId = null;
+      else if (tool !== 'hand') tool = 'hand';
+      return;
     }
+
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (isTyping(event.target)) return;
+    if (store.editingTaskId) return;
+
+    switch (event.key) {
+      case 'h':
+      case 'H':
+        setTool('hand');
+        break;
+      case 'w':
+      case 'W':
+        setTool('pencil');
+        break;
+      case 'e':
+      case 'E':
+        setTool('eraser');
+        break;
+      case 'n':
+        pendingSpot = null;
+        openAddModal('card');
+        break;
+      case 'N':
+        pendingSpot = null;
+        openAddModal('note');
+        break;
+      case '+':
+      case '=':
+        zoomBy(1.2);
+        break;
+      case '-':
+      case '_':
+        zoomBy(1 / 1.2);
+        break;
+      case '0':
+        resetView();
+        break;
+      case 'Delete':
+      case 'Backspace':
+        removeSelection();
+        break;
+      case 'Enter': {
+        const node = selectedNodeId ? nodeById(selectedNodeId) : null;
+        if (node) openNodeTask(node);
+        break;
+      }
+      case 'ArrowUp':
+        panBy(0, 60);
+        break;
+      case 'ArrowDown':
+        panBy(0, -60);
+        break;
+      case 'ArrowLeft':
+        panBy(60, 0);
+        break;
+      case 'ArrowRight':
+        panBy(-60, 0);
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
   }
 </script>
 
@@ -679,21 +854,25 @@
     <div class="spacer"></div>
 
     {#if canvas}
-      {#if pickerOpen}
-        <div class="picker">
-          <FuzzySelect
-            options={cardOptions}
-            placeholder="Buscar card…"
-            emptyText="Nenhum card"
-            onSelect={addCard}
-          />
-        </div>
-      {/if}
-      <button class="ghost" onclick={() => (pickerOpen = !pickerOpen)}>
+      <button
+        class="ghost"
+        title="Adicionar card"
+        onclick={() => {
+          pendingSpot = null;
+          openAddModal('card');
+        }}
+      >
         <Icon name="card" size="1em" />
         Card
       </button>
-      <button class="ghost" onclick={addNote}>
+      <button
+        class="ghost"
+        title="Adicionar nota"
+        onclick={() => {
+          pendingSpot = null;
+          openAddModal('note');
+        }}
+      >
         <Icon name="notes" size="1em" />
         Nota
       </button>
@@ -803,10 +982,12 @@
                 ? projectColor(taskOf(node)!.project_id)
                 : 'var(--muted)'}
             data-node-id={node.id}
+            class:sel={selectedNodeId === node.id}
             use:measureNode={node.id}
             onpointerdown={(e) => onNodePointerDown(e, node)}
             onpointermove={onNodePointerMove}
             onpointerup={(e) => onNodePointerUp(e, node)}
+            ondblclick={() => openNodeTask(node)}
           >
             {#if node.kind === 'card'}
               {@const task = taskOf(node)}
@@ -826,6 +1007,7 @@
                 placeholder="Escreva…"
                 data-note-id={node.id}
                 value={noteValue(node)}
+                use:autoResize={noteValue(node)}
                 oninput={(e) => onNoteInput(node, e)}
                 onblur={() => commitNote(node)}
               ></textarea>
@@ -915,6 +1097,61 @@
       {/if}
     </div>
   {/if}
+
+  {#if addModal}
+    <div class="add-overlay">
+      <button class="add-backdrop" aria-label="Fechar" onclick={closeAddModal}></button>
+      <div
+        class="add-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label={addModal.kind === 'card' ? 'Adicionar card' : 'Adicionar nota'}
+      >
+        <div class="add-head">
+          {addModal.kind === 'card' ? 'Adicionar card' : 'Adicionar nota'}
+        </div>
+        {#if addModal.kind === 'card'}
+          <input
+            class="add-input"
+            bind:value={addQuery}
+            placeholder="Buscar card…"
+            autocomplete="off"
+            spellcheck="false"
+            use:autofocus
+            oninput={() => (addActive = 0)}
+            onkeydown={onAddKeydown}
+          />
+          <ul class="add-list">
+            {#each addMatches as match, i (match.item.id)}
+              <li>
+                <button
+                  class="add-option"
+                  class:active={i === addActive}
+                  onclick={() => void confirmAddCard(match.item.id)}
+                  onmouseenter={() => (addActive = i)}
+                >
+                  {match.item.label}
+                </button>
+              </li>
+            {:else}
+              <li class="add-empty">Nenhum card encontrado</li>
+            {/each}
+          </ul>
+        {:else}
+          <textarea
+            class="add-input add-note"
+            bind:value={addQuery}
+            placeholder="Escreva a nota… (Enter cria · Shift+Enter quebra linha)"
+            use:autofocus
+            onkeydown={onAddKeydown}
+          ></textarea>
+          <div class="add-actions">
+            <button class="primary" onclick={confirmAddNote}>Adicionar nota</button>
+          </div>
+        {/if}
+      </div>
+    </div>
+  {/if}
 </section>
 
 <style>
@@ -985,6 +1222,112 @@
     border: none;
   }
 
+  .add-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 96px 16px 16px;
+  }
+
+  .add-backdrop {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    background: rgba(0, 0, 0, 0.45);
+    cursor: default;
+  }
+
+  .add-backdrop:hover {
+    border: none;
+  }
+
+  .add-modal {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    max-width: 520px;
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--panel);
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+    overflow: hidden;
+  }
+
+  .add-head {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  .add-input {
+    width: 100%;
+    border: none;
+    border-radius: 0;
+    padding: 14px 16px;
+    background: transparent;
+    font-size: 15px;
+  }
+
+  .add-input:focus {
+    outline: none;
+    border-color: var(--border);
+  }
+
+  .add-note {
+    min-height: 120px;
+    resize: vertical;
+  }
+
+  .add-list {
+    list-style: none;
+    margin: 0;
+    padding: 6px;
+    max-height: 44vh;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .add-option {
+    width: 100%;
+    padding: 8px 10px;
+    border-color: transparent;
+    border-radius: 8px;
+    background: transparent;
+    text-align: left;
+    word-break: break-word;
+  }
+
+  .add-option.active {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+  }
+
+  .add-empty {
+    padding: 12px;
+    color: var(--muted);
+    font-size: 13px;
+    text-align: center;
+  }
+
+  .add-actions {
+    display: flex;
+    justify-content: flex-end;
+    padding: 8px 12px;
+    border-top: 1px solid var(--border);
+  }
+
   .viewport.tool-pencil {
     cursor: crosshair;
   }
@@ -1051,10 +1394,6 @@
     background: var(--border);
   }
 
-  .picker {
-    position: relative;
-    width: 220px;
-  }
 
   .zoom {
     display: inline-flex;
@@ -1171,8 +1510,16 @@
 
   .node.note {
     width: 190px;
+    /* Respiro interno para o texto não encostar na borda. */
+    padding: 12px 14px;
     border-left-width: 1px;
     border-top: 3px solid var(--node-color, var(--warn));
+    /* Fundo sólido tingido pela cor da nota (evita parecer transparente). */
+    background: color-mix(in srgb, var(--node-color, var(--warn)) 14%, var(--panel));
+  }
+
+  .node.sel {
+    box-shadow: 0 0 0 2px var(--accent), 0 4px 14px rgba(0, 0, 0, 0.35);
   }
 
   .node-head {
@@ -1221,12 +1568,15 @@
 
   .note {
     width: 100%;
-    min-height: 74px;
-    resize: vertical;
+    min-height: 60px;
+    /* Cresce com o conteúdo; sem alça de resize manual. */
+    resize: none;
+    overflow: hidden;
     border: none;
     background: transparent;
     padding: 0;
     font: inherit;
+    line-height: 1.45;
     color: var(--text);
   }
 

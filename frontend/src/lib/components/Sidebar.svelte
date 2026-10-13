@@ -41,7 +41,8 @@
   }
 
   function removeCanvas(canvas: { id: string; name: string }) {
-    if (confirm(`Remover o canvas "${canvas.name}"?`)) void store.deleteCanvas(canvas.id);
+    // Sem confirmação: a remoção entra na janela de desfazer (UndoToast).
+    void store.deleteCanvas(canvas.id);
   }
 </script>
 

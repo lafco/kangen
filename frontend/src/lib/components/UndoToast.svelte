@@ -22,10 +22,10 @@
 
 {#if store.pendingDeletions.length > 0}
   <div class="undo-stack" role="status" aria-live="polite">
-    {#each store.pendingDeletions as pending (pending.rootId)}
+    {#each store.pendingDeletions as pending (pending.key)}
       <div class="undo-toast">
-        <span class="text">Card “{pending.title}” removido</span>
-        <button class="undo" onclick={() => store.undoDeleteTask(pending.rootId)}>Desfazer</button>
+        <span class="text">{pending.label}</span>
+        <button class="undo" onclick={() => store.undoPending(pending.key)}>Desfazer</button>
         <span class="timer" title="Tempo restante para desfazer">{remaining(pending.expiresAt)}</span>
       </div>
     {/each}

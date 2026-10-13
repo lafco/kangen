@@ -19,7 +19,7 @@
         ['d', 'Nota de hoje'],
         ['n', 'Nova tarefa / anotação'],
         ['J / K', 'Projeto seguinte / anterior'],
-        ['Ctrl+Z', 'Desfazer remoção de card'],
+        ['Ctrl+Z', 'Desfazer remoção'],
       ],
     },
     {
@@ -32,6 +32,19 @@
         ['t', 'Checklist'],
         ['[ / ]', 'Seção anterior / próxima'],
         ['Delete', 'Remover'],
+      ],
+    },
+    {
+      title: 'Canvas',
+      items: [
+        ['M', 'Abrir o Canvas'],
+        ['H / W / E', 'Mão / Lápis (write) / Borracha'],
+        ['N', 'Adicionar card'],
+        ['Shift+N', 'Adicionar nota'],
+        ['+ / −', 'Zoom'],
+        ['0', 'Restaurar zoom'],
+        ['Del', 'Remover seleção'],
+        ['Esc', 'Cancelar / fechar'],
       ],
     },
     {
@@ -222,7 +235,7 @@
       if (!isTyping(event.target) && store.pendingDeletions.length > 0) {
         event.preventDefault();
         const last = store.pendingDeletions[store.pendingDeletions.length - 1];
-        store.undoDeleteTask(last.rootId);
+        store.undoPending(last.key);
       }
       return;
     }

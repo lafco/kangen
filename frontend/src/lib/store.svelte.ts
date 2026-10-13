@@ -38,16 +38,20 @@ function dateKey(date = new Date()): string {
  */
 export const UNDO_DELETE_WINDOW_MS = 2 * 60 * 1000;
 
-/** Uma remoção de card adiada, à espera da janela de desfazer. */
+/** Uma remoção adiada, à espera da janela de desfazer (cards e itens do canvas). */
 interface PendingDeletion {
-  /** Id do card removido (alvo do `DELETE` no servidor). */
-  rootId: string;
-  /** Título do card, para a mensagem do aviso. */
-  title: string;
-  /** Cards removidos: o próprio + descendentes (a cascata do servidor). */
-  tasks: Task[];
-  /** Itens de checklist desses cards, restaurados junto no desfazer. */
-  checklist: ChecklistItem[];
+  /** Chave única desta remoção (id do card ou da entidade do canvas). */
+  key: string;
+  /** Mensagem exibida no aviso de desfazer. */
+  label: string;
+  /** Ids de tarefas escondidas enquanto pendente (cards e descendentes). */
+  hiddenTaskIds: string[];
+  /** Ids de nós/conexões/traços escondidos enquanto pendente (canvas). */
+  hiddenCanvasIds: string[];
+  /** Restaura o estado local (usado pelo desfazer). */
+  restore: () => void;
+  /** Envia a remoção definitiva ao servidor (ao expirar a janela). */
+  commit: () => Promise<void>;
   /** Momento (epoch ms) em que a janela termina. */
   expiresAt: number;
   /** Timer que dispara a remoção definitiva. */
@@ -550,9 +554,10 @@ class Store {
     if (!graph) return;
     // Ignora a resposta se o canvas selecionado mudou no meio do caminho.
     if (this.selectedCanvasId !== id) return;
-    this.canvasNodes = graph.nodes;
-    this.canvasEdges = graph.edges;
-    this.canvasStrokes = graph.strokes;
+    // Esconde o que está na janela de desfazer (o servidor ainda tem).
+    this.canvasNodes = this.hidePendingCanvas(graph.nodes);
+    this.canvasEdges = this.hidePendingCanvas(graph.edges);
+    this.canvasStrokes = this.hidePendingCanvas(graph.strokes);
   }
 
   async createCanvas(name: string): Promise<Canvas | undefined> {
@@ -570,11 +575,11 @@ class Store {
   }
 
   async deleteCanvas(id: string): Promise<void> {
-    const done = await this.run(async () => {
-      await api.deleteCanvas(id);
-      return true;
-    });
-    if (!done) return;
+    const canvas = this.canvases.find((c) => c.id === id);
+    if (!canvas) {
+      await this.run(() => api.deleteCanvas(id));
+      return;
+    }
     this.canvases = this.canvases.filter((c) => c.id !== id);
     if (this.selectedCanvasId === id) {
       const next = this.canvases[0];
@@ -587,6 +592,19 @@ class Store {
         this.canvasStrokes = [];
       }
     }
+    // O `DELETE` só sai quando a janela de desfazer terminar.
+    this.scheduleRemoval({
+      key: id,
+      label: `Canvas “${canvas.name}” removido`,
+      hiddenTaskIds: [],
+      hiddenCanvasIds: [],
+      restore: () => {
+        this.canvases = [...this.canvases, canvas].sort((a, b) => a.position - b.position);
+      },
+      commit: async () => {
+        await this.run(() => api.deleteCanvas(id));
+      },
+    });
   }
 
   /** Adiciona um card (tarefa existente) ao canvas em exibição. */
@@ -622,16 +640,32 @@ class Store {
   }
 
   async deleteCanvasNode(id: string): Promise<void> {
-    const done = await this.run(async () => {
-      await api.deleteCanvasNode(id);
-      return true;
-    });
-    if (!done) return;
+    const node = this.canvasNodes.find((n) => n.id === id);
+    if (!node) {
+      await this.run(() => api.deleteCanvasNode(id));
+      return;
+    }
+    // O servidor apaga o nó e suas conexões em cascata: espelha isso.
+    const edges = this.canvasEdges.filter(
+      (e) => e.from_node_id === id || e.to_node_id === id,
+    );
     this.canvasNodes = this.canvasNodes.filter((n) => n.id !== id);
-    // As conexões ligadas ao nó caíram junto (cascata no servidor).
     this.canvasEdges = this.canvasEdges.filter(
       (e) => e.from_node_id !== id && e.to_node_id !== id,
     );
+    this.scheduleRemoval({
+      key: id,
+      label: node.kind === 'note' ? 'Nota removida' : 'Card removido do canvas',
+      hiddenTaskIds: [],
+      hiddenCanvasIds: [id, ...edges.map((e) => e.id)],
+      restore: () => {
+        this.canvasNodes = [...this.canvasNodes, node];
+        this.canvasEdges = [...this.canvasEdges, ...edges];
+      },
+      commit: async () => {
+        await this.run(() => api.deleteCanvasNode(id));
+      },
+    });
   }
 
   /** Conecta dois nós do canvas em exibição. */
@@ -656,12 +690,24 @@ class Store {
   }
 
   async deleteCanvasEdge(id: string): Promise<void> {
-    const done = await this.run(async () => {
-      await api.deleteCanvasEdge(id);
-      return true;
-    });
-    if (!done) return;
+    const edge = this.canvasEdges.find((e) => e.id === id);
+    if (!edge) {
+      await this.run(() => api.deleteCanvasEdge(id));
+      return;
+    }
     this.canvasEdges = this.canvasEdges.filter((e) => e.id !== id);
+    this.scheduleRemoval({
+      key: id,
+      label: 'Conexão removida',
+      hiddenTaskIds: [],
+      hiddenCanvasIds: [id],
+      restore: () => {
+        this.canvasEdges = [...this.canvasEdges, edge];
+      },
+      commit: async () => {
+        await this.run(() => api.deleteCanvasEdge(id));
+      },
+    });
   }
 
   /** Adiciona um traço livre (lápis) ao canvas em exibição. */
@@ -676,7 +722,11 @@ class Store {
     this.canvasStrokes = [...this.canvasStrokes, stroke];
   }
 
-  async deleteCanvasStroke(id: string): Promise<void> {
+  /**
+   * Apaga um traço imediatamente (borracha). Não entra na janela de desfazer —
+   * apagar é uma ação contínua do desenho.
+   */
+  async eraseCanvasStroke(id: string): Promise<void> {
     const done = await this.run(async () => {
       await api.deleteCanvasStroke(id);
       return true;
@@ -1057,7 +1107,7 @@ class Store {
   /**
    * Remove um card. Não pede confirmação: ele some da tela na hora e entra numa
    * janela de desfazer (`pendingDeletions`). O `DELETE` só é enviado ao servidor
-   * quando a janela expira; até lá, `undoDeleteTask` restaura tudo.
+   * quando a janela expira; até lá, `undoPending` restaura tudo.
    */
   async deleteTask(id: string): Promise<void> {
     const task =
@@ -1080,50 +1130,53 @@ class Store {
     if (this.editingTaskId && ids.has(this.editingTaskId)) this.editingTaskId = null;
     if (this.checklistTaskId && ids.has(this.checklistTaskId)) this.checklistTaskId = null;
 
-    this.scheduleDeletion(id, task.title, tasks, checklist);
+    this.scheduleRemoval({
+      key: id,
+      label: `Card “${task.title}” removido`,
+      hiddenTaskIds: [...ids],
+      hiddenCanvasIds: [],
+      restore: () => {
+        this.calendarTasks = this.mergeTasks(this.calendarTasks, tasks);
+        if (this.selectedProjectId) {
+          const here = tasks.filter((t) => t.project_id === this.selectedProjectId);
+          this.tasks = this.mergeTasks(this.tasks, here);
+        }
+        this.checklistItems = this.mergeChecklist(this.checklistItems, checklist);
+      },
+      commit: async () => {
+        await this.run(() => api.deleteTask(id));
+      },
+    });
   }
 
-  /** Desfaz uma remoção ainda dentro da janela, restaurando o card e seus dados. */
-  undoDeleteTask(rootId: string): void {
-    const pending = this.pendingDeletions.find((p) => p.rootId === rootId);
+  /** Desfaz uma remoção ainda dentro da janela (card ou item do canvas). */
+  undoPending(key: string): void {
+    const pending = this.pendingDeletions.find((p) => p.key === key);
     if (!pending) return;
-    this.dropPending(rootId);
-
-    this.calendarTasks = this.mergeTasks(this.calendarTasks, pending.tasks);
-    if (this.selectedProjectId) {
-      const here = pending.tasks.filter((t) => t.project_id === this.selectedProjectId);
-      this.tasks = this.mergeTasks(this.tasks, here);
-    }
-    this.checklistItems = this.mergeChecklist(this.checklistItems, pending.checklist);
+    this.dropPending(key);
+    pending.restore();
   }
 
   /** Agenda a remoção definitiva para quando a janela de desfazer terminar. */
-  private scheduleDeletion(
-    rootId: string,
-    title: string,
-    tasks: Task[],
-    checklist: ChecklistItem[],
-  ): void {
+  private scheduleRemoval(entry: Omit<PendingDeletion, 'expiresAt' | 'timer'>): void {
     const expiresAt = Date.now() + UNDO_DELETE_WINDOW_MS;
-    const timer = setTimeout(() => void this.commitDeletion(rootId), UNDO_DELETE_WINDOW_MS);
-    this.pendingDeletions = [
-      ...this.pendingDeletions,
-      { rootId, title, tasks, checklist, expiresAt, timer },
-    ];
+    const timer = setTimeout(() => void this.commitRemoval(entry.key), UNDO_DELETE_WINDOW_MS);
+    this.pendingDeletions = [...this.pendingDeletions, { ...entry, expiresAt, timer }];
   }
 
-  /** Envia o `DELETE` ao servidor (a janela de desfazer já encerrou). */
-  private async commitDeletion(rootId: string): Promise<void> {
-    if (!this.pendingDeletions.some((p) => p.rootId === rootId)) return;
-    this.dropPending(rootId);
-    await this.run(() => api.deleteTask(rootId));
+  /** Envia a remoção definitiva ao servidor (a janela de desfazer já encerrou). */
+  private async commitRemoval(key: string): Promise<void> {
+    const pending = this.pendingDeletions.find((p) => p.key === key);
+    if (!pending) return;
+    this.dropPending(key);
+    await pending.commit();
   }
 
   /** Tira um item da fila de remoções pendentes e cancela seu timer. */
-  private dropPending(rootId: string): void {
-    const pending = this.pendingDeletions.find((p) => p.rootId === rootId);
+  private dropPending(key: string): void {
+    const pending = this.pendingDeletions.find((p) => p.key === key);
     if (pending) clearTimeout(pending.timer);
-    this.pendingDeletions = this.pendingDeletions.filter((p) => p.rootId !== rootId);
+    this.pendingDeletions = this.pendingDeletions.filter((p) => p.key !== key);
   }
 
   /** Um card e todos os seus descendentes (a cascata da exclusão no servidor). */
@@ -1152,9 +1205,25 @@ class Store {
   private pendingTaskIds(): Set<string> {
     const ids = new Set<string>();
     for (const p of this.pendingDeletions) {
-      for (const t of p.tasks) ids.add(t.id);
+      for (const id of p.hiddenTaskIds) ids.add(id);
     }
     return ids;
+  }
+
+  /** Ids de nós/conexões/traços escondidos enquanto pendentes de remoção. */
+  private pendingCanvasIds(): Set<string> {
+    const ids = new Set<string>();
+    for (const p of this.pendingDeletions) {
+      for (const id of p.hiddenCanvasIds) ids.add(id);
+    }
+    return ids;
+  }
+
+  /** Esconde itens do canvas que estão na janela de desfazer. */
+  private hidePendingCanvas<T extends { id: string }>(items: T[]): T[] {
+    if (this.pendingDeletions.length === 0) return items;
+    const ids = this.pendingCanvasIds();
+    return ids.size === 0 ? items : items.filter((i) => !ids.has(i.id));
   }
 
   /** Esconde tarefas que estão na janela de desfazer (o servidor ainda as tem). */
