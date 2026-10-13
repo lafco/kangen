@@ -24,8 +24,7 @@
     {
       kind: 'command',
       id: 'daily-note',
-      label: 'Abrir a nota diária',
-      hint: 'Notas',
+      label: 'Nota do dia',
       run: () => void store.openDailyNote(),
     },
   ];
