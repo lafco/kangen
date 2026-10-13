@@ -2,6 +2,7 @@
   import { tick } from 'svelte';
   import { store } from '../store.svelte.js';
   import BadgeIcon from './BadgeIcon.svelte';
+  import Icon from './Icon.svelte';
   import type { Task } from '../types';
 
   let { task, mode = 'board', global = false, showProject = false }: {
@@ -23,6 +24,11 @@
   let showChildren = $state(false);
   let kidsLeft = $state(0);
   let kidsTop = $state(0);
+
+  // Menu de contexto (botão direito).
+  let menuOpen = $state(false);
+  let menuLeft = $state(0);
+  let menuTop = $state(0);
 
   const project = $derived(store.projects.find((p) => p.id === task.project_id) ?? null);
 
@@ -81,15 +87,20 @@
     }
   }
 
+  /** Abre o balão do checklist já posicionado (coordenadas de tela). */
+  function openChecklistAt(x: number, y: number) {
+    const width = 240;
+    const height = 280;
+    popLeft = Math.max(8, Math.min(x, window.innerWidth - width - 8));
+    popTop = Math.max(8, Math.min(y, window.innerHeight - height - 8));
+    showChecklist = true;
+    store.checklistTaskId = task.id;
+  }
+
   /** Posiciona o balão do checklist logo abaixo do elemento âncora. */
   function placeChecklist(anchor: HTMLElement) {
     const rect = anchor.getBoundingClientRect();
-    const width = 240;
-    const height = 280;
-    popLeft = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
-    popTop = Math.max(8, Math.min(rect.bottom + 6, window.innerHeight - height - 8));
-    showChecklist = true;
-    store.checklistTaskId = task.id;
+    openChecklistAt(rect.left, rect.bottom + 6);
   }
 
   /** Abre/echa o balão do checklist sem abrir a edição. */
@@ -106,6 +117,63 @@
     showChecklist = false;
     if (store.checklistTaskId === task.id) store.checklistTaskId = null;
   }
+
+  // --- Menu de contexto (botão direito) --------------------------------------
+
+  /** Dimensões aproximadas do menu, para mantê-lo dentro da viewport. */
+  const MENU_WIDTH = 168;
+  const MENU_HEIGHT = 128;
+
+  function openMenu(event: MouseEvent) {
+    event.preventDefault();
+    event.stopPropagation();
+    closeChecklist();
+    closeChildren();
+    store.selectTask(task.id);
+    menuLeft = Math.max(8, Math.min(event.clientX, window.innerWidth - MENU_WIDTH - 8));
+    menuTop = Math.max(8, Math.min(event.clientY, window.innerHeight - MENU_HEIGHT - 8));
+    menuOpen = true;
+  }
+
+  function closeMenu() {
+    menuOpen = false;
+  }
+
+  function menuEdit() {
+    closeMenu();
+    if (global) void store.openTaskInProject(task.project_id, task.id);
+    else store.openTask(task.id);
+  }
+
+  function menuDelete() {
+    closeMenu();
+    if (confirm(`Remover a tarefa "${task.title}"?`)) void store.deleteTask(task.id);
+  }
+
+  /** Abre o checklist (criando um novo item se estiver vazio) na posição do menu. */
+  function menuChecklist() {
+    const x = menuLeft;
+    const y = menuTop;
+    closeMenu();
+    openChecklistAt(x, y);
+  }
+
+  // Fecha o menu ao apertar Esc, rolar a página ou redimensionar a janela.
+  $effect(() => {
+    if (!menuOpen) return;
+    const close = () => (menuOpen = false);
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') close();
+    };
+    window.addEventListener('keydown', onEscape);
+    window.addEventListener('scroll', close, true);
+    window.addEventListener('resize', close);
+    return () => {
+      window.removeEventListener('keydown', onEscape);
+      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('resize', close);
+    };
+  });
 
   /** Itens de marcar/desmarcar do balão, na ordem exibida. */
   function checkRows(): HTMLButtonElement[] {
@@ -338,6 +406,7 @@
   onclick={() => store.selectTask(task.id)}
   ondblclick={() =>
     global ? store.openTaskInProject(task.project_id, task.id) : store.openTask(task.id)}
+  oncontextmenu={openMenu}
 >
   <div class="top">
     <button
@@ -362,6 +431,34 @@
     {@render metaBadges()}
   {/if}
 </article>
+
+{#if menuOpen}
+  <button
+    class="menu-backdrop"
+    aria-label="Fechar menu"
+    onclick={closeMenu}
+    oncontextmenu={(event) => {
+      event.preventDefault();
+      closeMenu();
+    }}
+  ></button>
+  <div
+    class="context-menu"
+    style="left: {menuLeft}px; top: {menuTop}px"
+    role="menu"
+    aria-label="Ações do card"
+  >
+    <button role="menuitem" onclick={menuEdit}>
+      <Icon name="pencil" size="1em" /> Editar
+    </button>
+    <button role="menuitem" class="danger" onclick={menuDelete}>
+      <Icon name="trash" size="1em" /> Excluir
+    </button>
+    <button role="menuitem" onclick={menuChecklist}>
+      <Icon name="checklist" size="1em" /> Checklist
+    </button>
+  </div>
+{/if}
 
 {#if showChecklist}
   <button class="pop-backdrop" aria-label="Fechar checklist" onclick={closeChecklist}></button>
@@ -568,6 +665,57 @@
     flex: 0 1 auto;
     justify-content: flex-end;
     max-width: 60%;
+  }
+
+  /* Menu de contexto (botão direito no card). */
+  .menu-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 1090;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    cursor: default;
+  }
+
+  .menu-backdrop:hover {
+    border: none;
+  }
+
+  .context-menu {
+    position: fixed;
+    z-index: 1100;
+    min-width: 168px;
+    display: flex;
+    flex-direction: column;
+    padding: 4px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--panel);
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+  }
+
+  .context-menu button {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 7px 9px;
+    background: transparent;
+    border: none;
+    border-radius: 7px;
+    text-align: left;
+  }
+
+  .context-menu button:hover,
+  .context-menu button:focus {
+    background: var(--panel-2);
+    border: none;
+  }
+
+  .context-menu button.danger {
+    color: var(--danger);
   }
 
   .pop-backdrop {

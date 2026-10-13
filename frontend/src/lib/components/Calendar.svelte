@@ -167,10 +167,12 @@
     startAdding(key);
   }
 
-  /** Cliques dentro de cards ou elementos flutuantes (composer, popover) não contam. */
+  /** Cliques dentro de cards ou elementos flutuantes (composer, popover, menu) não contam. */
   function isDayChrome(target: EventTarget | null): boolean {
     const el = target as HTMLElement | null;
-    return !!el?.closest('.card, .day-composer, .checklist-pop, .pop-backdrop, .note-dot');
+    return !!el?.closest(
+      '.card, .day-composer, .checklist-pop, .pop-backdrop, .note-dot, .context-menu, .menu-backdrop',
+    );
   }
 
   function cancelAdding() {
