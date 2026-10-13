@@ -51,6 +51,21 @@ pub async fn list_project_checklist(
     Ok(Json(items))
 }
 
+/// Lista todos os itens de checklist de todas as tarefas.
+/// Usado pela Agenda, que exibe tarefas de todos os projetos.
+pub async fn list_all_checklist(
+    State(state): State<AppState>,
+) -> AppResult<Json<Vec<ChecklistItem>>> {
+    let items = sqlx::query_as::<_, ChecklistItem>(
+        "SELECT id, task_id, content, done, position, created_at, updated_at \
+         FROM checklist_items ORDER BY task_id, position, created_at",
+    )
+    .fetch_all(&state.pool)
+    .await?;
+
+    Ok(Json(items))
+}
+
 /// Adiciona um item ao checklist (no fim, sem `position`).
 pub async fn create_checklist_item(
     State(state): State<AppState>,

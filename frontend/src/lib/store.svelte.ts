@@ -246,11 +246,14 @@ class Store {
     void this.loadCalendarTasks();
   }
 
-  /** Carrega as tarefas de todos os projetos para o calendário global. */
+  /** Carrega as tarefas e os itens de checklist de todos os projetos (Agenda). */
   async loadCalendarTasks(): Promise<void> {
-    const tasks = await this.run(() => api.listAllTasks());
-    if (!tasks) return;
-    this.calendarTasks = tasks;
+    const result = await this.run(() =>
+      Promise.all([api.listAllTasks(), api.listAllChecklist()]),
+    );
+    if (!result) return;
+    this.calendarTasks = result[0];
+    this.checklistItems = result[1];
   }
 
   // --- Aba Notas (diário) ---------------------------------------------------

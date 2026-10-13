@@ -73,6 +73,7 @@ export const api = {
     request<ChecklistItem[]>('GET', `/tasks/${taskId}/checklist`),
   listProjectChecklist: (projectId: string) =>
     request<ChecklistItem[]>('GET', `/projects/${projectId}/checklist-items`),
+  listAllChecklist: () => request<ChecklistItem[]>('GET', '/checklist-items'),
   createChecklistItem: (taskId: string, body: { content: string }) =>
     request<ChecklistItem>('POST', `/tasks/${taskId}/checklist`, body),
   updateChecklistItem: (id: string, body: UpdateChecklistItem) =>

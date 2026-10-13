@@ -43,6 +43,7 @@ pub fn router(state: AppState) -> Router {
             get(tasks::list_tasks).post(tasks::create_task),
         )
         .route("/tasks", get(tasks::list_all_tasks))
+        .route("/checklist-items", get(checklist::list_all_checklist))
         .route(
             "/projects/{project_id}/checklist-items",
             get(checklist::list_project_checklist),
