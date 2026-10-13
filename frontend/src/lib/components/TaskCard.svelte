@@ -147,7 +147,7 @@
 
   function menuDelete() {
     closeMenu();
-    if (confirm(`Remover a tarefa "${task.title}"?`)) void store.deleteTask(task.id);
+    void store.deleteTask(task.id);
   }
 
   /** Abre o checklist (criando um novo item se estiver vazio) na posição do menu. */

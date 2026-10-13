@@ -31,6 +31,29 @@ function dateKey(date = new Date()): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
+/**
+ * Janela (ms) em que a remoção de um card pode ser desfeita. Enquanto ela corre,
+ * o card já sumiu da tela mas ainda existe no servidor; o `DELETE` só é enviado
+ * quando a janela expira.
+ */
+export const UNDO_DELETE_WINDOW_MS = 2 * 60 * 1000;
+
+/** Uma remoção de card adiada, à espera da janela de desfazer. */
+interface PendingDeletion {
+  /** Id do card removido (alvo do `DELETE` no servidor). */
+  rootId: string;
+  /** Título do card, para a mensagem do aviso. */
+  title: string;
+  /** Cards removidos: o próprio + descendentes (a cascata do servidor). */
+  tasks: Task[];
+  /** Itens de checklist desses cards, restaurados junto no desfazer. */
+  checklist: ChecklistItem[];
+  /** Momento (epoch ms) em que a janela termina. */
+  expiresAt: number;
+  /** Timer que dispara a remoção definitiva. */
+  timer: ReturnType<typeof setTimeout>;
+}
+
 class Store {
   projects = $state<Project[]>([]);
   sections = $state<Section[]>([]);
@@ -77,18 +100,22 @@ class Store {
   badgeRadius = $state<'pill' | 'rounded' | 'square'>('rounded');
   /** Posição dos balões no card: abaixo do título ou ao lado dele. */
   badgePlacement = $state<'below' | 'side'>('below');
-  /** Tipo de exibição das seções (colunas do Board). */
-  sectionDisplay = $state<'columns' | 'compact' | 'wide' | 'plain'>('columns');
-  /** Tipo de exibição da barra lateral. */
-  sidebarDisplay = $state<'default' | 'compact' | 'wide' | 'minimal'>('default');
+  /** Largura das seções (colunas do Board). */
+  sectionWidth = $state<'compact' | 'normal' | 'wide'>('compact');
+  /** Fundo das seções: com painel ou sem fundo (minimal). */
+  sectionSurface = $state<'panel' | 'transparent'>('panel');
+  /** Largura da barra lateral. */
+  sidebarWidth = $state<'compact' | 'normal' | 'wide'>('compact');
+  /** Fundo da barra lateral: com painel ou sem fundo (minimal). */
+  sidebarSurface = $state<'panel' | 'transparent'>('panel');
   /** Densidade das células do calendário. */
-  calendarDensity = $state<'compact' | 'normal' | 'comfortable'>('normal');
+  calendarDensity = $state<'compact' | 'normal' | 'comfortable'>('comfortable');
   /** Se o calendário mostra os fins de semana (colunas de sáb/dom). */
   calendarShowWeekends = $state(true);
   /** Tema (paleta) selecionado. */
-  theme = $state<'midnight' | 'graphite' | 'nord' | 'light'>('midnight');
+  theme = $state<'midnight' | 'graphite' | 'nord' | 'light'>('graphite');
   /** Cor de destaque (hex) usada em `--accent`. */
-  accentColor = $state('#4f8cff');
+  accentColor = $state('#f97316');
 
   // --- Aba Notas (diário) ---
   /** Se a aba "Notas" está ativa. */
@@ -107,6 +134,8 @@ class Store {
   editingTaskId = $state<string | null>(null);
   /** Card selecionado para navegação e ações por teclado. */
   selectedTaskId = $state<string | null>(null);
+  /** Remoções de cards aguardando a janela de desfazer (mais recentes por último). */
+  pendingDeletions = $state<PendingDeletion[]>([]);
   /** Pedido do atalho `n`: abrir o composer de nova tarefa no Inbox. */
   pendingNewTask = $state(false);
   /** Pedido do atalho `t`: abrir o checklist do card selecionado. */
@@ -148,10 +177,13 @@ class Store {
       v === 'below' || v === 'side' ? v : null;
     const icon = (v: unknown): 'line' | 'emoji' | 'none' | null =>
       v === 'line' || v === 'emoji' || v === 'none' ? v : null;
-    const section = (v: unknown): 'columns' | 'compact' | 'wide' | 'plain' | null =>
-      v === 'columns' || v === 'compact' || v === 'wide' || v === 'plain' ? v : null;
-    const sidebar = (v: unknown): 'default' | 'compact' | 'wide' | 'minimal' | null =>
-      v === 'default' || v === 'compact' || v === 'wide' || v === 'minimal' ? v : null;
+    const sectionSize = (v: unknown): 'compact' | 'normal' | 'wide' | null =>
+      v === 'compact' || v === 'normal' || v === 'wide' ? v : null;
+    const surface = (v: unknown): 'panel' | 'transparent' | null =>
+      v === 'panel' || v === 'transparent' ? v : null;
+    /** Largura equivalente no formato antigo (sectionDisplay/sidebarDisplay). */
+    const legacyWidth = (v: string): 'compact' | 'normal' | 'wide' | null =>
+      v === 'compact' ? 'compact' : v === 'wide' ? 'wide' : v === 'columns' || v === 'default' || v === 'plain' || v === 'minimal' ? 'normal' : null;
     const theme = (v: unknown): 'midnight' | 'graphite' | 'nord' | 'light' | null =>
       v === 'midnight' || v === 'graphite' || v === 'nord' || v === 'light' ? v : null;
     const hexColor = (v: unknown): string | null =>
@@ -175,10 +207,26 @@ class Store {
     if (badgeI) this.badgeIcon = badgeI;
     const badgeP = placement(saved.badgePlacement);
     if (badgeP) this.badgePlacement = badgeP;
-    const sectionD = section(saved.sectionDisplay);
-    if (sectionD) this.sectionDisplay = sectionD;
-    const sidebarD = sidebar(saved.sidebarDisplay);
-    if (sidebarD) this.sidebarDisplay = sidebarD;
+    const sectionW = sectionSize(saved.sectionWidth);
+    if (sectionW) this.sectionWidth = sectionW;
+    const sectionS = surface(saved.sectionSurface);
+    if (sectionS) this.sectionSurface = sectionS;
+    const sidebarW = sectionSize(saved.sidebarWidth);
+    if (sidebarW) this.sidebarWidth = sidebarW;
+    const sidebarS = surface(saved.sidebarSurface);
+    if (sidebarS) this.sidebarSurface = sidebarS;
+
+    // Compatibilidade com o formato antigo (sectionDisplay/sidebarDisplay).
+    if (saved.sectionWidth === undefined && typeof saved.sectionDisplay === 'string') {
+      const legacy = legacyWidth(saved.sectionDisplay);
+      if (legacy) this.sectionWidth = legacy;
+      this.sectionSurface = saved.sectionDisplay === 'plain' ? 'transparent' : 'panel';
+    }
+    if (saved.sidebarWidth === undefined && typeof saved.sidebarDisplay === 'string') {
+      const legacy = legacyWidth(saved.sidebarDisplay);
+      if (legacy) this.sidebarWidth = legacy;
+      this.sidebarSurface = saved.sidebarDisplay === 'minimal' ? 'transparent' : 'panel';
+    }
     const density = size(saved.calendarDensity);
     if (density) this.calendarDensity = density;
     if (typeof saved.calendarShowWeekends === 'boolean') {
@@ -207,8 +255,10 @@ class Store {
           badgeRadius: this.badgeRadius,
           badgeIcon: this.badgeIcon,
           badgePlacement: this.badgePlacement,
-          sectionDisplay: this.sectionDisplay,
-          sidebarDisplay: this.sidebarDisplay,
+          sectionWidth: this.sectionWidth,
+          sectionSurface: this.sectionSurface,
+          sidebarWidth: this.sidebarWidth,
+          sidebarSurface: this.sidebarSurface,
           calendarDensity: this.calendarDensity,
           calendarShowWeekends: this.calendarShowWeekends,
           theme: this.theme,
@@ -232,12 +282,14 @@ class Store {
     this.badgeRadius = 'rounded';
     this.badgeIcon = 'line';
     this.badgePlacement = 'below';
-    this.sectionDisplay = 'columns';
-    this.sidebarDisplay = 'default';
-    this.calendarDensity = 'normal';
+    this.sectionWidth = 'compact';
+    this.sectionSurface = 'panel';
+    this.sidebarWidth = 'compact';
+    this.sidebarSurface = 'panel';
+    this.calendarDensity = 'comfortable';
     this.calendarShowWeekends = true;
-    this.theme = 'midnight';
-    this.accentColor = '#4f8cff';
+    this.theme = 'graphite';
+    this.accentColor = '#f97316';
     this.savePreferences();
   }
 
@@ -338,8 +390,8 @@ class Store {
       Promise.all([api.listAllTasks(), api.listAllChecklist()]),
     );
     if (!result) return;
-    this.calendarTasks = result[0];
-    this.checklistItems = result[1];
+    this.calendarTasks = this.hidePending(result[0]);
+    this.checklistItems = this.hidePendingChecklist(result[1]);
   }
 
   // --- Aba Notas (diário) ---------------------------------------------------
@@ -764,8 +816,8 @@ class Store {
     );
     if (!result) return;
     this.sections = result[0];
-    this.tasks = result[1];
-    this.checklistItems = result[2];
+    this.tasks = this.hidePending(result[1]);
+    this.checklistItems = this.hidePendingChecklist(result[2]);
     if (this.selectedTaskId && !this.tasks.some((t) => t.id === this.selectedTaskId)) {
       this.selectedTaskId = null;
     }
@@ -1002,17 +1054,137 @@ class Store {
     this.calendarTasks = this.calendarTasks.map((t) => (t.id === updated.id ? updated : t));
   }
 
+  /**
+   * Remove um card. Não pede confirmação: ele some da tela na hora e entra numa
+   * janela de desfazer (`pendingDeletions`). O `DELETE` só é enviado ao servidor
+   * quando a janela expira; até lá, `undoDeleteTask` restaura tudo.
+   */
   async deleteTask(id: string): Promise<void> {
-    const done = await this.run(async () => {
-      await api.deleteTask(id);
-      return true;
-    });
-    if (!done) return;
+    const task =
+      this.tasks.find((t) => t.id === id) ?? this.calendarTasks.find((t) => t.id === id);
+    if (!task) {
+      // Sem snapshot não há como desfazer (ex.: card fora da lista atual).
+      await this.run(() => api.deleteTask(id));
+      return;
+    }
 
-    this.tasks = this.tasks.filter((t) => t.id !== id);
-    this.calendarTasks = this.calendarTasks.filter((t) => t.id !== id);
-    if (this.selectedTaskId === id) this.selectedTaskId = null;
-    if (this.editingTaskId === id) this.editingTaskId = null;
+    // O servidor apaga o card e seus descendentes em cascata: espelha isso.
+    const tasks = this.subtreeOf(id);
+    const ids = new Set(tasks.map((t) => t.id));
+    const checklist = this.checklistItems.filter((c) => ids.has(c.task_id));
+
+    this.tasks = this.tasks.filter((t) => !ids.has(t.id));
+    this.calendarTasks = this.calendarTasks.filter((t) => !ids.has(t.id));
+    this.checklistItems = this.checklistItems.filter((c) => !ids.has(c.task_id));
+    if (this.selectedTaskId && ids.has(this.selectedTaskId)) this.selectedTaskId = null;
+    if (this.editingTaskId && ids.has(this.editingTaskId)) this.editingTaskId = null;
+    if (this.checklistTaskId && ids.has(this.checklistTaskId)) this.checklistTaskId = null;
+
+    this.scheduleDeletion(id, task.title, tasks, checklist);
+  }
+
+  /** Desfaz uma remoção ainda dentro da janela, restaurando o card e seus dados. */
+  undoDeleteTask(rootId: string): void {
+    const pending = this.pendingDeletions.find((p) => p.rootId === rootId);
+    if (!pending) return;
+    this.dropPending(rootId);
+
+    this.calendarTasks = this.mergeTasks(this.calendarTasks, pending.tasks);
+    if (this.selectedProjectId) {
+      const here = pending.tasks.filter((t) => t.project_id === this.selectedProjectId);
+      this.tasks = this.mergeTasks(this.tasks, here);
+    }
+    this.checklistItems = this.mergeChecklist(this.checklistItems, pending.checklist);
+  }
+
+  /** Agenda a remoção definitiva para quando a janela de desfazer terminar. */
+  private scheduleDeletion(
+    rootId: string,
+    title: string,
+    tasks: Task[],
+    checklist: ChecklistItem[],
+  ): void {
+    const expiresAt = Date.now() + UNDO_DELETE_WINDOW_MS;
+    const timer = setTimeout(() => void this.commitDeletion(rootId), UNDO_DELETE_WINDOW_MS);
+    this.pendingDeletions = [
+      ...this.pendingDeletions,
+      { rootId, title, tasks, checklist, expiresAt, timer },
+    ];
+  }
+
+  /** Envia o `DELETE` ao servidor (a janela de desfazer já encerrou). */
+  private async commitDeletion(rootId: string): Promise<void> {
+    if (!this.pendingDeletions.some((p) => p.rootId === rootId)) return;
+    this.dropPending(rootId);
+    await this.run(() => api.deleteTask(rootId));
+  }
+
+  /** Tira um item da fila de remoções pendentes e cancela seu timer. */
+  private dropPending(rootId: string): void {
+    const pending = this.pendingDeletions.find((p) => p.rootId === rootId);
+    if (pending) clearTimeout(pending.timer);
+    this.pendingDeletions = this.pendingDeletions.filter((p) => p.rootId !== rootId);
+  }
+
+  /** Um card e todos os seus descendentes (a cascata da exclusão no servidor). */
+  private subtreeOf(rootId: string): Task[] {
+    const all = new Map<string, Task>();
+    for (const t of this.tasks) all.set(t.id, t);
+    for (const t of this.calendarTasks) all.set(t.id, t);
+
+    const result: Task[] = [];
+    const seen = new Set<string>();
+    const stack = [rootId];
+    while (stack.length > 0) {
+      const id = stack.pop() as string;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const task = all.get(id);
+      if (task) result.push(task);
+      for (const t of all.values()) {
+        if (t.parent_id === id) stack.push(t.id);
+      }
+    }
+    return result;
+  }
+
+  /** Ids de cards removidos aguardando a janela de desfazer. */
+  private pendingTaskIds(): Set<string> {
+    const ids = new Set<string>();
+    for (const p of this.pendingDeletions) {
+      for (const t of p.tasks) ids.add(t.id);
+    }
+    return ids;
+  }
+
+  /** Esconde tarefas que estão na janela de desfazer (o servidor ainda as tem). */
+  private hidePending(tasks: Task[]): Task[] {
+    if (this.pendingDeletions.length === 0) return tasks;
+    const ids = this.pendingTaskIds();
+    return tasks.filter((t) => !ids.has(t.id));
+  }
+
+  /** Esconde itens de checklist de cards na janela de desfazer. */
+  private hidePendingChecklist(items: ChecklistItem[]): ChecklistItem[] {
+    if (this.pendingDeletions.length === 0) return items;
+    const ids = this.pendingTaskIds();
+    return items.filter((i) => !ids.has(i.task_id));
+  }
+
+  /** Mescla tarefas por id, mantendo a ordem por `position`. */
+  private mergeTasks(existing: Task[], incoming: Task[]): Task[] {
+    if (incoming.length === 0) return existing;
+    const map = new Map(existing.map((t) => [t.id, t]));
+    for (const t of incoming) map.set(t.id, t);
+    return [...map.values()].sort((a, b) => a.position - b.position);
+  }
+
+  /** Mescla itens de checklist por id, mantendo a ordem por `position`. */
+  private mergeChecklist(existing: ChecklistItem[], incoming: ChecklistItem[]): ChecklistItem[] {
+    if (incoming.length === 0) return existing;
+    const map = new Map(existing.map((c) => [c.id, c]));
+    for (const c of incoming) map.set(c.id, c);
+    return [...map.values()].sort((a, b) => a.position - b.position);
   }
 
   toggleComplete(task: Task): Promise<void> {

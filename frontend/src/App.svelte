@@ -11,6 +11,7 @@
   import TaskModal from './lib/components/TaskModal.svelte';
   import Settings from './lib/components/Settings.svelte';
   import Shortcuts from './lib/components/Shortcuts.svelte';
+  import UndoToast from './lib/components/UndoToast.svelte';
 
   onMount(() => {
     store.initialize();
@@ -27,8 +28,10 @@
       badgeRadius: store.badgeRadius,
       fontSize: store.fontSize,
       fontWeight: store.fontWeight,
-      sectionDisplay: store.sectionDisplay,
-      sidebarDisplay: store.sidebarDisplay,
+      sectionWidth: store.sectionWidth,
+      sectionSurface: store.sectionSurface,
+      sidebarWidth: store.sidebarWidth,
+      sidebarSurface: store.sidebarSurface,
       calendarDensity: store.calendarDensity,
       calendarShowWeekends: store.calendarShowWeekends,
       theme: store.theme,
@@ -47,8 +50,10 @@
     void store.badgeStyle;
     void store.badgeRadius;
     void store.badgeIcon;
-    void store.sectionDisplay;
-    void store.sidebarDisplay;
+    void store.sectionWidth;
+    void store.sectionSurface;
+    void store.sidebarWidth;
+    void store.sidebarSurface;
     void store.calendarDensity;
     void store.calendarShowWeekends;
     void store.theme;
@@ -106,6 +111,7 @@
 <TaskModal />
 <Settings />
 <Shortcuts />
+<UndoToast />
 
 <style>
   .app {

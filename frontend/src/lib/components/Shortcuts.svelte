@@ -19,6 +19,7 @@
         ['d', 'Nota de hoje'],
         ['n', 'Nova tarefa / anotação'],
         ['J / K', 'Projeto seguinte / anterior'],
+        ['Ctrl+Z', 'Desfazer remoção de card'],
       ],
     },
     {
@@ -155,7 +156,7 @@
 
   function deleteSelected(): void {
     const task = selectedTask();
-    if (task && confirm(`Remover a tarefa "${task.title}"?`)) store.deleteTask(task.id);
+    if (task) store.deleteTask(task.id);
   }
 
   /** Move o card selecionado para a seção vizinha (fim dela). */
@@ -213,6 +214,16 @@
     if ((event.metaKey || event.ctrlKey) && (event.key === 'k' || event.key === 'K')) {
       event.preventDefault();
       paletteOpen = !paletteOpen;
+      return;
+    }
+    // Desfazer a última remoção de card: Ctrl/Cmd+Z (fora de campos de texto,
+    // onde o navegador cuida do desfazer nativo).
+    if ((event.metaKey || event.ctrlKey) && !event.shiftKey && event.key.toLowerCase() === 'z') {
+      if (!isTyping(event.target) && store.pendingDeletions.length > 0) {
+        event.preventDefault();
+        const last = store.pendingDeletions[store.pendingDeletions.length - 1];
+        store.undoDeleteTask(last.rootId);
+      }
       return;
     }
     if (paletteOpen) return;

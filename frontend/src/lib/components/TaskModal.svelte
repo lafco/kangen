@@ -126,9 +126,9 @@
   }
 
   async function remove() {
-    if (task && confirm('Remover esta tarefa?')) {
-      await store.deleteTask(task.id);
-    }
+    if (!task) return;
+    await store.deleteTask(task.id);
+    store.closeTask();
   }
 
   async function addChecklistItem(event: SubmitEvent) {

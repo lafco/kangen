@@ -1,11 +1,12 @@
 :root {
-  --bg: #0f1115;
-  --panel: #171a21;
-  --panel-2: #1d2129;
-  --border: #2a2f3a;
-  --text: #e6e8eb;
-  --muted: #8b93a1;
-  --accent: #4f8cff;
+  /* Paleta padrão: Grafite. */
+  --bg: #101012;
+  --panel: #18181b;
+  --panel-2: #212126;
+  --border: #2e2e34;
+  --text: #e9e9ec;
+  --muted: #8f8f98;
+  --accent: #f97316;
   --accent-soft: color-mix(in srgb, var(--accent) 15%, transparent);
   --danger: #ff6b6b;
   --danger-bg: #3a1d1d;
@@ -15,8 +16,17 @@
   color-scheme: dark;
 }
 
-/* Temas (paletas). O tema é escolhido em Configurações → Cores; a classe
-   correspondente é aplicada no <html>. `midnight` é o padrão (:root). */
+/* Temas (paletas). Grafite é o padrão (:root); a classe existe para o seletor
+   de tema. A classe correspondente é aplicada no <html> por applyPreferences. */
+.theme-midnight {
+  --bg: #0f1115;
+  --panel: #171a21;
+  --panel-2: #1d2129;
+  --border: #2a2f3a;
+  --text: #e6e8eb;
+  --muted: #8b93a1;
+}
+
 .theme-graphite {
   --bg: #101012;
   --panel: #18181b;

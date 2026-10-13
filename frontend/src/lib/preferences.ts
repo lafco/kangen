@@ -31,79 +31,51 @@ export const BADGE_RADII: Record<string, string> = {
   square: '2px',
 };
 
-/** Tipo de exibição das seções (colunas do Board). */
-export interface SectionDisplay {
+/** Largura/espacamento das seções (colunas do Board). */
+export interface SectionWidth {
   width: string;
   pad: string;
   gap: string;
+}
+
+export const SECTION_WIDTHS: Record<string, SectionWidth> = {
+  compact: { width: '224px', pad: '8px', gap: '6px' },
+  normal: { width: '280px', pad: '10px', gap: '8px' },
+  wide: { width: '340px', pad: '12px', gap: '10px' },
+};
+
+/** Fundo das seções: com painel ou sem fundo (minimal). */
+export interface SectionSurface {
   surface: string;
   outline: string;
 }
 
-export const SECTION_DISPLAYS: Record<string, SectionDisplay> = {
-  columns: {
-    width: '280px',
-    pad: '10px',
-    gap: '8px',
-    surface: 'var(--panel)',
-    outline: 'var(--border)',
-  },
-  compact: {
-    width: '224px',
-    pad: '8px',
-    gap: '6px',
-    surface: 'var(--panel)',
-    outline: 'var(--border)',
-  },
-  wide: {
-    width: '340px',
-    pad: '12px',
-    gap: '10px',
-    surface: 'var(--panel)',
-    outline: 'var(--border)',
-  },
-  plain: {
-    width: '280px',
-    pad: '8px 6px',
-    gap: '8px',
-    surface: 'transparent',
-    outline: 'transparent',
-  },
+export const SECTION_SURFACES: Record<string, SectionSurface> = {
+  panel: { surface: 'var(--panel)', outline: 'var(--border)' },
+  transparent: { surface: 'transparent', outline: 'transparent' },
 };
 
-/** Tipo de exibição da barra lateral. */
-export interface SidebarDisplay {
+/** Largura/espacamento da barra lateral. */
+export interface SidebarWidth {
   width: string;
   pad: string;
+}
+
+export const SIDEBAR_WIDTHS: Record<string, SidebarWidth> = {
+  compact: { width: '184px', pad: '12px 8px' },
+  normal: { width: '240px', pad: '16px 12px' },
+  wide: { width: '300px', pad: '18px 16px' },
+};
+
+/** Fundo da barra lateral: com painel ou sem fundo (minimal). */
+export interface SidebarSurface {
   surface: string;
   border: string;
 }
 
-export const SIDEBAR_DISPLAYS: Record<string, SidebarDisplay> = {
-  default: {
-    width: '240px',
-    pad: '16px 12px',
-    surface: 'var(--panel)',
-    border: 'var(--border)',
-  },
-  compact: {
-    width: '184px',
-    pad: '12px 8px',
-    surface: 'var(--panel)',
-    border: 'var(--border)',
-  },
-  wide: {
-    width: '300px',
-    pad: '18px 16px',
-    surface: 'var(--panel)',
-    border: 'var(--border)',
-  },
-  minimal: {
-    width: '240px',
-    pad: '16px 12px',
-    surface: 'transparent',
-    border: 'transparent',
-  },
+export const SIDEBAR_SURFACES: Record<string, SidebarSurface> = {
+  panel: { surface: 'var(--panel)', border: 'var(--border)' },
+  transparent: { surface: 'transparent', border: 'transparent' },
 };
 
 /** Densidade das células do calendário (mês). */
@@ -115,8 +87,8 @@ export const CALENDAR_DENSITIES: Record<string, { minHeight: string }> = {
 
 /** Temas (paletas) disponíveis. As cores vivem em `app.css` como classes. */
 export const THEMES = [
-  { id: 'midnight', label: 'Meia-noite (padrão)' },
-  { id: 'graphite', label: 'Grafite' },
+  { id: 'midnight', label: 'Meia-noite' },
+  { id: 'graphite', label: 'Grafite (padrão)' },
   { id: 'nord', label: 'Nord' },
   { id: 'light', label: 'Claro' },
 ] as const;
@@ -142,8 +114,10 @@ export interface Preferences {
   badgeRadius: string;
   fontSize: number;
   fontWeight: number;
-  sectionDisplay: string;
-  sidebarDisplay: string;
+  sectionWidth: string;
+  sectionSurface: string;
+  sidebarWidth: string;
+  sidebarSurface: string;
   calendarDensity: string;
   calendarShowWeekends: boolean;
   theme: string;
@@ -171,19 +145,21 @@ export function applyPreferences(root: HTMLElement, prefs: Preferences): void {
   }
 
   // Seções (colunas do Board).
-  const section = SECTION_DISPLAYS[prefs.sectionDisplay] ?? SECTION_DISPLAYS.columns;
-  root.style.setProperty('--section-width', section.width);
-  root.style.setProperty('--section-pad', section.pad);
-  root.style.setProperty('--section-gap', section.gap);
-  root.style.setProperty('--section-surface', section.surface);
-  root.style.setProperty('--section-outline', section.outline);
+  const sectionWidth = SECTION_WIDTHS[prefs.sectionWidth] ?? SECTION_WIDTHS.normal;
+  root.style.setProperty('--section-width', sectionWidth.width);
+  root.style.setProperty('--section-pad', sectionWidth.pad);
+  root.style.setProperty('--section-gap', sectionWidth.gap);
+  const sectionSurface = SECTION_SURFACES[prefs.sectionSurface] ?? SECTION_SURFACES.panel;
+  root.style.setProperty('--section-surface', sectionSurface.surface);
+  root.style.setProperty('--section-outline', sectionSurface.outline);
 
   // Barra lateral.
-  const sidebar = SIDEBAR_DISPLAYS[prefs.sidebarDisplay] ?? SIDEBAR_DISPLAYS.default;
-  root.style.setProperty('--sidebar-width', sidebar.width);
-  root.style.setProperty('--sidebar-pad', sidebar.pad);
-  root.style.setProperty('--sidebar-surface', sidebar.surface);
-  root.style.setProperty('--sidebar-border', sidebar.border);
+  const sidebarWidth = SIDEBAR_WIDTHS[prefs.sidebarWidth] ?? SIDEBAR_WIDTHS.normal;
+  root.style.setProperty('--sidebar-width', sidebarWidth.width);
+  root.style.setProperty('--sidebar-pad', sidebarWidth.pad);
+  const sidebarSurface = SIDEBAR_SURFACES[prefs.sidebarSurface] ?? SIDEBAR_SURFACES.panel;
+  root.style.setProperty('--sidebar-surface', sidebarSurface.surface);
+  root.style.setProperty('--sidebar-border', sidebarSurface.border);
 
   // Calendário.
   const density = CALENDAR_DENSITIES[prefs.calendarDensity] ?? CALENDAR_DENSITIES.normal;

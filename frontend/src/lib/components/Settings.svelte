@@ -4,8 +4,8 @@
   import {
     ACCENT_PRESETS,
     CALENDAR_DENSITIES,
-    SECTION_DISPLAYS,
-    SIDEBAR_DISPLAYS,
+    SECTION_WIDTHS,
+    SIDEBAR_WIDTHS,
     THEMES,
   } from '../preferences';
   import BadgeIcon from './BadgeIcon.svelte';
@@ -40,19 +40,16 @@
     { id: 'none', label: 'Sem ícone' },
   ];
 
-  const sectionDisplays = [
-    { id: 'columns', label: 'Colunas (padrão)' },
-    { id: 'compact', label: 'Colunas estreitas' },
-    { id: 'wide', label: 'Colunas largas' },
-    { id: 'plain', label: 'Colunas sem fundo' },
-  ].filter((display) => display.id in SECTION_DISPLAYS);
-
-  const sidebarDisplays = [
-    { id: 'default', label: 'Padrão' },
+  const widths = [
     { id: 'compact', label: 'Compacta' },
+    { id: 'normal', label: 'Normal' },
     { id: 'wide', label: 'Larga' },
-    { id: 'minimal', label: 'Minimal (sem fundo)' },
-  ].filter((display) => display.id in SIDEBAR_DISPLAYS);
+  ].filter((width) => width.id in SECTION_WIDTHS);
+
+  const surfaces = [
+    { id: 'panel', label: 'Com fundo (painel)' },
+    { id: 'transparent', label: 'Sem fundo (minimal)' },
+  ];
 
   const calendarDensities = [
     { id: 'compact', label: 'Compacto' },
@@ -88,175 +85,209 @@
     </header>
 
     <div class="body">
-      <label>
-        Fonte
-        <select bind:value={store.fontFamily}>
-          {#each FONTS as font (font.id)}
-            <option value={font.id}>{font.label}</option>
-          {/each}
-        </select>
-      </label>
+      <details class="group" open>
+        <summary>Tipografia</summary>
+        <div class="group-body">
+          <label>
+            Fonte
+            <select bind:value={store.fontFamily}>
+              {#each FONTS as font (font.id)}
+                <option value={font.id}>{font.label}</option>
+              {/each}
+            </select>
+          </label>
 
-      <label>
-        Tamanho da fonte: {store.fontSize}px
-        <input type="range" min="12" max="20" step="1" bind:value={store.fontSize} />
-      </label>
+          <label>
+            Tamanho da fonte: {store.fontSize}px
+            <input type="range" min="12" max="20" step="1" bind:value={store.fontSize} />
+          </label>
 
-      <label>
-        Peso da fonte
-        <select bind:value={store.fontWeight}>
-          <option value={300}>Leve (300)</option>
-          <option value={400}>Normal (400)</option>
-          <option value={500}>Médio (500)</option>
-          <option value={600}>Semi-negrito (600)</option>
-          <option value={700}>Negrito (700)</option>
-        </select>
-      </label>
-
-      <label>
-        Tamanho do card — Board
-        <select bind:value={store.boardCardSize}>
-          {#each sizes as size (size.id)}
-            <option value={size.id}>{size.label}</option>
-          {/each}
-        </select>
-      </label>
-
-      <label>
-        Tamanho do card — Agenda
-        <select bind:value={store.agendaCardSize}>
-          {#each sizes as size (size.id)}
-            <option value={size.id}>{size.label}</option>
-          {/each}
-        </select>
-      </label>
-
-      <label class="inline">
-        <input type="checkbox" bind:checked={store.showProjectOnAgenda} />
-        Nome do projeto no card
-      </label>
-
-      <fieldset>
-        <legend>Balões (data, checklist, prioridade, repetição)</legend>
-
-        <div class="preview">
-          <span class="badge due"><BadgeIcon type="due" />12/07/2026</span>
-          <span class="badge prio"><BadgeIcon type="prio" />Alta</span>
-          <span class="badge repeat"><BadgeIcon type="repeat" />semanal</span>
-          <span class="badge sub"><BadgeIcon type="sub" />2/5</span>
+          <label>
+            Peso da fonte
+            <select bind:value={store.fontWeight}>
+              <option value={300}>Leve (300)</option>
+              <option value={400}>Normal (400)</option>
+              <option value={500}>Médio (500)</option>
+              <option value={600}>Semi-negrito (600)</option>
+              <option value={700}>Negrito (700)</option>
+            </select>
+          </label>
         </div>
+      </details>
 
-        <label>
-          Estilo
-          <select bind:value={store.badgeStyle}>
-            {#each badgeStyles as style (style.id)}
-              <option value={style.id}>{style.label}</option>
-            {/each}
-          </select>
-        </label>
+      <details class="group">
+        <summary>Board (seções e cards)</summary>
+        <div class="group-body">
+          <label>
+            Tamanho do card
+            <select bind:value={store.boardCardSize}>
+              {#each sizes as size (size.id)}
+                <option value={size.id}>{size.label}</option>
+              {/each}
+            </select>
+          </label>
 
-        <label>
-          Posição
-          <select bind:value={store.badgePlacement}>
-            {#each badgePlacements as placement (placement.id)}
-              <option value={placement.id}>{placement.label}</option>
-            {/each}
-          </select>
-        </label>
+          <label>
+            Largura das seções
+            <select bind:value={store.sectionWidth}>
+              {#each widths as width (width.id)}
+                <option value={width.id}>{width.label}</option>
+              {/each}
+            </select>
+          </label>
 
-        <label>
-          Raio da borda
-          <select bind:value={store.badgeRadius}>
-            {#each badgeRadii as radius (radius.id)}
-              <option value={radius.id}>{radius.label}</option>
-            {/each}
-          </select>
-        </label>
+          <label>
+            Fundo das seções
+            <select bind:value={store.sectionSurface}>
+              {#each surfaces as surface (surface.id)}
+                <option value={surface.id}>{surface.label}</option>
+              {/each}
+            </select>
+          </label>
+        </div>
+      </details>
 
-        <label>
-          Ícones
-          <select bind:value={store.badgeIcon}>
-            {#each badgeIcons as icon (icon.id)}
-              <option value={icon.id}>{icon.label}</option>
-            {/each}
-          </select>
-        </label>
-      </fieldset>
+      <details class="group">
+        <summary>Barra lateral</summary>
+        <div class="group-body">
+          <label>
+            Largura
+            <select bind:value={store.sidebarWidth}>
+              {#each widths as width (width.id)}
+                <option value={width.id}>{width.label}</option>
+              {/each}
+            </select>
+          </label>
 
-      <fieldset>
-        <legend>Seções (Board)</legend>
-        <label>
-          Exibição das seções
-          <select bind:value={store.sectionDisplay}>
-            {#each sectionDisplays as display (display.id)}
-              <option value={display.id}>{display.label}</option>
-            {/each}
-          </select>
-        </label>
-      </fieldset>
+          <label>
+            Fundo
+            <select bind:value={store.sidebarSurface}>
+              {#each surfaces as surface (surface.id)}
+                <option value={surface.id}>{surface.label}</option>
+              {/each}
+            </select>
+          </label>
+        </div>
+      </details>
 
-      <fieldset>
-        <legend>Barra lateral</legend>
-        <label>
-          Exibição
-          <select bind:value={store.sidebarDisplay}>
-            {#each sidebarDisplays as display (display.id)}
-              <option value={display.id}>{display.label}</option>
-            {/each}
-          </select>
-        </label>
-      </fieldset>
+      <details class="group">
+        <summary>Calendário</summary>
+        <div class="group-body">
+          <label>
+            Tamanho do card
+            <select bind:value={store.agendaCardSize}>
+              {#each sizes as size (size.id)}
+                <option value={size.id}>{size.label}</option>
+              {/each}
+            </select>
+          </label>
 
-      <fieldset>
-        <legend>Calendário</legend>
-        <label>
-          Densidade das células
-          <select bind:value={store.calendarDensity}>
-            {#each calendarDensities as density (density.id)}
-              <option value={density.id}>{density.label}</option>
-            {/each}
-          </select>
-        </label>
-        <label class="inline">
-          <input type="checkbox" bind:checked={store.calendarShowWeekends} />
-          Mostrar fins de semana
-        </label>
-      </fieldset>
+          <label>
+            Densidade das células
+            <select bind:value={store.calendarDensity}>
+              {#each calendarDensities as density (density.id)}
+                <option value={density.id}>{density.label}</option>
+              {/each}
+            </select>
+          </label>
 
-      <fieldset>
-        <legend>Cores</legend>
-        <label>
-          Tema
-          <select bind:value={store.theme}>
-            {#each THEMES as theme (theme.id)}
-              <option value={theme.id}>{theme.label}</option>
-            {/each}
-          </select>
-        </label>
-        <div class="field">
-          <span class="field-label">Cor de destaque</span>
-          <div class="swatches">
-            {#each ACCENT_PRESETS as preset (preset.id)}
-              <button
-                type="button"
-                class="swatch"
-                class:active={store.accentColor.toLowerCase() === preset.color.toLowerCase()}
-                style="--sw: {preset.color}"
-                title={preset.label}
-                aria-label={preset.label}
-                onclick={() => (store.accentColor = preset.color)}
-              ></button>
-            {/each}
-            <input
-              type="color"
-              class="accent-input"
-              bind:value={store.accentColor}
-              title="Cor personalizada"
-              aria-label="Cor personalizada"
-            />
+          <label class="inline">
+            <input type="checkbox" bind:checked={store.calendarShowWeekends} />
+            Mostrar fins de semana
+          </label>
+
+          <label class="inline">
+            <input type="checkbox" bind:checked={store.showProjectOnAgenda} />
+            Nome do projeto no card
+          </label>
+        </div>
+      </details>
+
+      <details class="group">
+        <summary>Balões</summary>
+        <div class="group-body">
+          <div class="preview">
+            <span class="badge due"><BadgeIcon type="due" />12/07/2026</span>
+            <span class="badge prio"><BadgeIcon type="prio" />Alta</span>
+            <span class="badge repeat"><BadgeIcon type="repeat" />semanal</span>
+            <span class="badge sub"><BadgeIcon type="sub" />2/5</span>
+          </div>
+
+          <label>
+            Estilo
+            <select bind:value={store.badgeStyle}>
+              {#each badgeStyles as style (style.id)}
+                <option value={style.id}>{style.label}</option>
+              {/each}
+            </select>
+          </label>
+
+          <label>
+            Posição
+            <select bind:value={store.badgePlacement}>
+              {#each badgePlacements as placement (placement.id)}
+                <option value={placement.id}>{placement.label}</option>
+              {/each}
+            </select>
+          </label>
+
+          <label>
+            Raio da borda
+            <select bind:value={store.badgeRadius}>
+              {#each badgeRadii as radius (radius.id)}
+                <option value={radius.id}>{radius.label}</option>
+              {/each}
+            </select>
+          </label>
+
+          <label>
+            Ícones
+            <select bind:value={store.badgeIcon}>
+              {#each badgeIcons as icon (icon.id)}
+                <option value={icon.id}>{icon.label}</option>
+              {/each}
+            </select>
+          </label>
+        </div>
+      </details>
+
+      <details class="group">
+        <summary>Cores</summary>
+        <div class="group-body">
+          <label>
+            Tema
+            <select bind:value={store.theme}>
+              {#each THEMES as theme (theme.id)}
+                <option value={theme.id}>{theme.label}</option>
+              {/each}
+            </select>
+          </label>
+
+          <div class="field">
+            <span class="field-label">Cor de destaque</span>
+            <div class="swatches">
+              {#each ACCENT_PRESETS as preset (preset.id)}
+                <button
+                  type="button"
+                  class="swatch"
+                  class:active={store.accentColor.toLowerCase() === preset.color.toLowerCase()}
+                  style="--sw: {preset.color}"
+                  title={preset.label}
+                  aria-label={preset.label}
+                  onclick={() => (store.accentColor = preset.color)}
+                ></button>
+              {/each}
+              <input
+                type="color"
+                class="accent-input"
+                bind:value={store.accentColor}
+                title="Cor personalizada"
+                aria-label="Cor personalizada"
+              />
+            </div>
           </div>
         </div>
-      </fieldset>
+      </details>
 
       <button class="ghost reset" onclick={reset}>Restaurar padrão</button>
     </div>
@@ -294,9 +325,52 @@
   .body {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 8px;
     padding: 14px 16px 16px;
     overflow-y: auto;
+  }
+
+  .group {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 0 12px;
+  }
+
+  .group > summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 10px 0;
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 600;
+    list-style: none;
+    cursor: pointer;
+  }
+
+  .group > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .group > summary::after {
+    content: '▸';
+    margin-left: auto;
+    color: var(--muted);
+  }
+
+  .group[open] > summary::after {
+    content: '▾';
+  }
+
+  .group > summary:hover {
+    color: var(--accent);
+  }
+
+  .group-body {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding-bottom: 12px;
   }
 
   label {
@@ -325,22 +399,6 @@
     background: transparent;
     border: none;
     accent-color: var(--accent);
-  }
-
-  fieldset {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    margin: 0;
-    padding: 10px 12px 12px;
-    border: 1px solid var(--border);
-    border-radius: 10px;
-  }
-
-  legend {
-    padding: 0 6px;
-    color: var(--muted);
-    font-size: 12px;
   }
 
   .preview {
