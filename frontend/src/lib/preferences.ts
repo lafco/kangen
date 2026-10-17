@@ -78,12 +78,19 @@ export const SIDEBAR_SURFACES: Record<string, SidebarSurface> = {
   transparent: { surface: 'transparent', border: 'transparent' },
 };
 
-/** Densidade das células do calendário (mês). */
-export const CALENDAR_DENSITIES: Record<string, { minHeight: string }> = {
-  compact: { minHeight: '80px' },
-  normal: { minHeight: '110px' },
-  comfortable: { minHeight: '150px' },
+/** Densidade das células do calendário (mês): espaçamento interno e entre dias. */
+export const CALENDAR_DENSITIES: Record<string, { pad: string; gap: string }> = {
+  compact: { pad: '4px', gap: '4px' },
+  normal: { pad: '6px', gap: '6px' },
+  comfortable: { pad: '10px', gap: '8px' },
 };
+
+/** Estilos do seletor Board/Calendário. */
+export const VIEW_SWITCH_STYLES = [
+  { id: 'segmented', label: 'Segmentado (pílula)' },
+  { id: 'ghost', label: 'Discreto (sublinhado)' },
+  { id: 'icons', label: 'Ícones' },
+] as const;
 
 /** Temas (paletas) disponíveis. As cores vivem em `app.css` como classes. */
 export const THEMES = [
@@ -163,7 +170,8 @@ export function applyPreferences(root: HTMLElement, prefs: Preferences): void {
 
   // Calendário.
   const density = CALENDAR_DENSITIES[prefs.calendarDensity] ?? CALENDAR_DENSITIES.normal;
-  root.style.setProperty('--calendar-min-height', density.minHeight);
+  root.style.setProperty('--calendar-cell-pad', density.pad);
+  root.style.setProperty('--calendar-gap', density.gap);
   root.classList.toggle('calendar-no-weekends', !prefs.calendarShowWeekends);
 
   // Tema (paleta) e esquema de cores nativo.

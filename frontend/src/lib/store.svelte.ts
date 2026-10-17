@@ -118,6 +118,8 @@ class Store {
   calendarDensity = $state<'compact' | 'normal' | 'comfortable'>('comfortable');
   /** Se o calendário mostra os fins de semana (colunas de sáb/dom). */
   calendarShowWeekends = $state(true);
+  /** Estilo do seletor Board/Calendário. */
+  viewSwitchStyle = $state<'segmented' | 'ghost' | 'icons'>('segmented');
   /** Tema (paleta) selecionado. */
   theme = $state<'midnight' | 'graphite' | 'nord' | 'light'>('graphite');
   /** Cor de destaque (hex) usada em `--accent`. */
@@ -192,6 +194,8 @@ class Store {
       v === 'compact' ? 'compact' : v === 'wide' ? 'wide' : v === 'columns' || v === 'default' || v === 'plain' || v === 'minimal' ? 'normal' : null;
     const theme = (v: unknown): 'midnight' | 'graphite' | 'nord' | 'light' | null =>
       v === 'midnight' || v === 'graphite' || v === 'nord' || v === 'light' ? v : null;
+    const viewSwitch = (v: unknown): 'segmented' | 'ghost' | 'icons' | null =>
+      v === 'segmented' || v === 'ghost' || v === 'icons' ? v : null;
     const hexColor = (v: unknown): string | null =>
       typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v : null;
 
@@ -238,6 +242,8 @@ class Store {
     if (typeof saved.calendarShowWeekends === 'boolean') {
       this.calendarShowWeekends = saved.calendarShowWeekends;
     }
+    const viewSwitchChoice = viewSwitch(saved.viewSwitchStyle);
+    if (viewSwitchChoice) this.viewSwitchStyle = viewSwitchChoice;
     const themeChoice = theme(saved.theme);
     if (themeChoice) this.theme = themeChoice;
     const accent = hexColor(saved.accentColor);
@@ -267,6 +273,7 @@ class Store {
           sidebarSurface: this.sidebarSurface,
           calendarDensity: this.calendarDensity,
           calendarShowWeekends: this.calendarShowWeekends,
+          viewSwitchStyle: this.viewSwitchStyle,
           theme: this.theme,
           accentColor: this.accentColor,
         }),
@@ -294,6 +301,7 @@ class Store {
     this.sidebarSurface = 'panel';
     this.calendarDensity = 'comfortable';
     this.calendarShowWeekends = true;
+    this.viewSwitchStyle = 'segmented';
     this.theme = 'graphite';
     this.accentColor = '#f97316';
     this.savePreferences();

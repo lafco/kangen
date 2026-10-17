@@ -2,6 +2,7 @@
   import { store } from '../store.svelte.js';
   import TaskCard from './TaskCard.svelte';
   import Icon from './Icon.svelte';
+  import Select from './Select.svelte';
   import type { JournalEntry } from '../types';
 
   const WEEKDAYS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
@@ -205,8 +206,7 @@
     }
   }
 
-  function migrateCard(cardId: string, event: Event) {
-    const projectId = (event.currentTarget as HTMLSelectElement).value;
+  function migrateCard(cardId: string, projectId: string) {
     if (projectId) void store.updateTask(cardId, { project_id: projectId });
   }
 
@@ -393,12 +393,17 @@
           <TaskCard task={card} />
           <label class="migrate">
             mover para
-            <select value="" onchange={(event) => migrateCard(card.id, event)}>
-              <option value="">Projeto…</option>
-              {#each projects as project (project.id)}
-                <option value={project.id}>{project.name}</option>
-              {/each}
-            </select>
+            <Select
+              compact
+              value=""
+              placeholder="Projeto…"
+              ariaLabel="Mover para projeto"
+              options={[
+                { value: '', label: 'Projeto…' },
+                ...projects.map((project) => ({ value: project.id, label: project.name })),
+              ]}
+              onchange={(projectId) => migrateCard(card.id, String(projectId))}
+            />
           </label>
         </div>
       {:else}
@@ -548,12 +553,6 @@
     gap: 6px;
     color: var(--muted);
     font-size: 11px;
-  }
-
-  .migrate select {
-    width: auto;
-    padding: 2px 6px;
-    font-size: 12px;
   }
 
   .empty {

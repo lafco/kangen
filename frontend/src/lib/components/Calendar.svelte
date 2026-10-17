@@ -3,6 +3,8 @@
   import { autofocus, composerKeys } from '../actions';
   import TaskCard from './TaskCard.svelte';
   import Icon from './Icon.svelte';
+  import Select from './Select.svelte';
+  import ViewSwitch from './ViewSwitch.svelte';
   import type { Task } from '../types';
 
   /** `tasks` inclui todas as tarefas a exibir; `global` mostra o projeto e
@@ -260,6 +262,9 @@
     <h2 class="month">{monthLabel}</h2>
     <div class="tools">
       <button class="ghost" onclick={goToday}>Hoje</button>
+      {#if !global}
+        <ViewSwitch />
+      {/if}
     </div>
   </header>
 
@@ -314,15 +319,12 @@
         {#if addingDay === day.key}
           <form class="day-composer" onsubmit={(event) => submitNew(event, day.key)}>
             {#if global}
-              <select
-                class="composer-project"
+              <Select
+                compact
                 bind:value={newProjectId}
-                aria-label="Projeto da nova tarefa"
-              >
-                {#each projects as project (project.id)}
-                  <option value={project.id}>{project.name}</option>
-                {/each}
-              </select>
+                ariaLabel="Projeto da nova tarefa"
+                options={projects.map((project) => ({ value: project.id, label: project.name }))}
+              />
             {/if}
             <input
               bind:value={newTitle}
@@ -355,8 +357,10 @@
 <style>
   .calendar {
     display: flex;
+    flex: 1;
     flex-direction: column;
     gap: 12px;
+    min-height: 0;
   }
 
   .calendar-header {
@@ -387,7 +391,7 @@
   .weekdays {
     display: grid;
     grid-template-columns: repeat(7, 1fr);
-    gap: 6px;
+    gap: var(--calendar-gap, 6px);
   }
 
   .weekday {
@@ -400,8 +404,11 @@
 
   .grid {
     display: grid;
+    flex: 1;
     grid-template-columns: repeat(7, minmax(0, 1fr));
-    gap: 6px;
+    grid-auto-rows: minmax(0, 1fr);
+    gap: var(--calendar-gap, 6px);
+    min-height: 0;
   }
 
   /* Sem fins de semana: o grid passa a ter 5 colunas (seg a sex). */
@@ -411,11 +418,11 @@
   }
 
   .day {
-    min-height: var(--calendar-min-height, 110px);
     display: flex;
     flex-direction: column;
     gap: 6px;
-    padding: 6px;
+    min-height: 0;
+    padding: var(--calendar-cell-pad, 6px);
     border: 1px solid var(--border);
     border-radius: 10px;
     background: var(--panel);
@@ -497,8 +504,7 @@
     gap: 4px;
   }
 
-  .day-composer input,
-  .day-composer select {
+  .day-composer input {
     padding: 4px 6px;
     font-size: 13px;
   }
@@ -522,6 +528,7 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
+    min-height: 0;
     overflow-y: auto;
   }
 

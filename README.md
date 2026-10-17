@@ -112,3 +112,9 @@ bash scripts/maintenance.sh # VACUUM ANALYZE
 
 Unidades de **usuário** em `deploy/` mantêm o servidor ativo e agendam
 backup/manutenção. Passo a passo em [`deploy/README.md`](deploy/README.md).
+
+## Documentação
+
+- [`docs/OPERACAO.md`](docs/OPERACAO.md) — estado atual, comandos de subida,
+acesso remoto (Tailscale/Windows), app desktop e próximos passos de
+backup/manutenção.

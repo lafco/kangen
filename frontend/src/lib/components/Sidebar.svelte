@@ -2,9 +2,13 @@
   import { store } from '../store.svelte.js';
   import { autofocus, composerKeys } from '../actions';
   import Icon from './Icon.svelte';
+  import ProjectContextMenu from './ProjectContextMenu.svelte';
+  import type { Project } from '../types';
 
   let adding = $state(false);
   let name = $state('');
+  /** Projeto e posição do menu de contexto (botão direito na lista). */
+  let projectMenu = $state<{ project: Project; x: number; y: number } | null>(null);
 
   let addingCanvas = $state(false);
   let canvasName = $state('');
@@ -24,6 +28,12 @@
   function cancel() {
     adding = false;
     name = '';
+  }
+
+  function openProjectMenu(event: MouseEvent, project: Project) {
+    event.preventDefault();
+    event.stopPropagation();
+    projectMenu = { project, x: event.clientX, y: event.clientY };
   }
 
   async function submitCanvas(event: SubmitEvent) {
@@ -84,6 +94,9 @@
           class:active={!store.showGlobalCalendar &&
             !store.showJournal &&
             project.id === store.selectedProjectId}
+          role="group"
+          aria-label={project.name}
+          oncontextmenu={(event) => openProjectMenu(event, project)}
         >
           <input
             type="color"
@@ -193,6 +206,15 @@
     </div>
   </div>
 </aside>
+
+{#if projectMenu}
+  <ProjectContextMenu
+    project={projectMenu.project}
+    x={projectMenu.x}
+    y={projectMenu.y}
+    onclose={() => (projectMenu = null)}
+  />
+{/if}
 
 <style>
   .sidebar {

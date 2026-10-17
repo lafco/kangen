@@ -13,6 +13,22 @@
   import Shortcuts from './lib/components/Shortcuts.svelte';
   import UndoToast from './lib/components/UndoToast.svelte';
 
+  /**
+   * No app desktop (Tauri) a janela não tem decoração nativa, então mostramos
+   * uma faixa fina no topo que serve para arrastar a janela. O shell Tauri
+   * carrega o SPA com `?desktop=1` para sinalizar esse modo.
+   */
+  let desktop = $state(new URLSearchParams(window.location.search).has('desktop'));
+
+  /** O calendário ocupa a altura disponível (sem barra de rolagem no tamanho padrão). */
+  const calendarView = $derived(
+    store.showGlobalCalendar ||
+      (!!store.selectedProject &&
+        !store.showJournal &&
+        !store.showCanvas &&
+        store.view === 'calendar'),
+  );
+
   onMount(() => {
     store.initialize();
   });
@@ -56,15 +72,21 @@
     void store.sidebarSurface;
     void store.calendarDensity;
     void store.calendarShowWeekends;
+    void store.viewSwitchStyle;
     void store.theme;
     void store.accentColor;
     store.savePreferences();
   });
 </script>
 
-<div class="app">
+<div class="app" class:desktop>
+  {#if desktop}
+    <div class="dragbar" data-tauri-drag-region title="Arraste para mover a janela">
+      <span class="grip" data-tauri-drag-region></span>
+    </div>
+  {/if}
   <Sidebar />
-  <main class="main" class:canvas={store.showCanvas}>
+  <main class="main" class:canvas={store.showCanvas} class:calendar-view={calendarView}>
     {#if store.error}
       <div class="banner">
         <span>{store.error}</span>
@@ -81,22 +103,6 @@
     {:else if store.showCanvas}
       <Canvas />
     {:else if store.selectedProject}
-      <div class="view-switch">
-        <button
-          class="ghost"
-          class:active={store.view === 'board'}
-          onclick={() => store.setView('board')}
-        >
-          Board
-        </button>
-        <button
-          class="ghost"
-          class:active={store.view === 'calendar'}
-          onclick={() => store.setView('calendar')}
-        >
-          Calendário
-        </button>
-      </div>
       {#if store.view === 'board'}
         <Board />
       {:else}
@@ -120,6 +126,35 @@
     height: 100%;
   }
 
+  /* Reserva a faixa de arraste acima do conteúdo no app desktop. */
+  .app.desktop {
+    grid-template-rows: 14px 1fr;
+  }
+
+  .dragbar {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    cursor: default;
+    user-select: none;
+  }
+
+  .dragbar .grip {
+    width: 40px;
+    height: 3px;
+    border-radius: 999px;
+    background: var(--muted);
+    opacity: 0.35;
+    transition: opacity 0.15s;
+  }
+
+  .dragbar:hover .grip {
+    opacity: 0.7;
+  }
+
   .main {
     min-width: 0;
     overflow: auto;
@@ -129,6 +164,14 @@
   .main.canvas {
     overflow: hidden;
     padding: 0;
+  }
+
+  /* O calendário preenche a altura da janela; as células se ajustam ao espaço
+     em vez de forçar uma barra de rolagem no tamanho padrão da janela. */
+  .main.calendar-view {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
   }
 
   .banner {
@@ -150,25 +193,5 @@
     text-align: center;
   }
 
-  .view-switch {
-    display: inline-flex;
-    gap: 4px;
-    margin-bottom: 12px;
-    padding: 2px;
-    border: 1px solid var(--border);
-    border-radius: 999px;
-    background: var(--panel);
-  }
 
-  .view-switch button {
-    border-color: transparent;
-    border-radius: 999px;
-    padding: 4px 14px;
-  }
-
-  .view-switch button.active {
-    background: var(--accent-soft);
-    border-color: var(--accent);
-    color: var(--text);
-  }
 </style>

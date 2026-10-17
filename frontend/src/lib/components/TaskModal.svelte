@@ -3,6 +3,7 @@
   import { autofocus } from '../actions';
   import Icon from './Icon.svelte';
   import FuzzySelect from './FuzzySelect.svelte';
+  import Select from './Select.svelte';
 
   /** Ano padrão do vencimento: usado quando o ano não é informado. */
   const currentYear = new Date().getFullYear();
@@ -174,7 +175,7 @@
     if (!modalEl) return [];
     return Array.from(
       modalEl.querySelectorAll<HTMLElement>(
-        'input:not([type="checkbox"]):not([type="radio"]), select, textarea',
+        'input:not([type="checkbox"]):not([type="radio"]), select, textarea, [data-select-control]',
       ),
     ).filter((el) => !el.hasAttribute('disabled') && el.tabIndex >= 0 && el.offsetParent !== null);
   }
@@ -202,7 +203,7 @@
 
     const target = event.target;
     if (!(target instanceof HTMLElement)) return;
-    if (!target.matches('input, select, textarea')) return;
+    if (!target.matches('input, select, textarea, [data-select-control]')) return;
 
     // Ctrl/Cmd + Enter volta para o campo anterior.
     if (event.ctrlKey || event.metaKey) {
@@ -348,12 +349,14 @@
 
         <label>
           Coluna
-          <select bind:value={sectionId}>
-            <option value={null}>Inbox</option>
-            {#each sections as section (section.id)}
-              <option value={section.id}>{section.name}</option>
-            {/each}
-          </select>
+          <Select
+            bind:value={sectionId}
+            ariaLabel="Coluna"
+            options={[
+              { value: null, label: 'Inbox' },
+              ...sections.map((section) => ({ value: section.id, label: section.name })),
+            ]}
+          />
         </label>
 
         <div class="title-row">
@@ -428,13 +431,18 @@
         <label>
           Repetição
           <div class="repeat">
-            <select bind:value={recurrenceFreq}>
-              <option value="">Nunca</option>
-              <option value="daily">Diária</option>
-              <option value="weekly">Semanal</option>
-              <option value="monthly">Mensal</option>
-              <option value="yearly">Anual</option>
-            </select>
+            <Select
+              class="auto"
+              bind:value={recurrenceFreq}
+              ariaLabel="Repetição"
+              options={[
+                { value: '', label: 'Nunca' },
+                { value: 'daily', label: 'Diária' },
+                { value: 'weekly', label: 'Semanal' },
+                { value: 'monthly', label: 'Mensal' },
+                { value: 'yearly', label: 'Anual' },
+              ]}
+            />
             {#if recurrenceFreq}
               <span class="every">a cada</span>
               <input
@@ -453,12 +461,16 @@
 
         <label>
           Prioridade
-          <select bind:value={priority}>
-            <option value={0}>Nenhuma</option>
-            <option value={1}>Baixa</option>
-            <option value={2}>Média</option>
-            <option value={3}>Alta</option>
-          </select>
+          <Select
+            bind:value={priority}
+            ariaLabel="Prioridade"
+            options={[
+              { value: 0, label: 'Nenhuma' },
+              { value: 1, label: 'Baixa' },
+              { value: 2, label: 'Média' },
+              { value: 3, label: 'Alta' },
+            ]}
+          />
         </label>
 
         <label>
@@ -676,8 +688,7 @@
   }
 
   /* Dropdown compacto: ocupa só o necessário e libera espaço para "a cada N". */
-  .repeat select {
-    width: auto;
+  .repeat :global(.select) {
     flex: 0 0 auto;
   }
 

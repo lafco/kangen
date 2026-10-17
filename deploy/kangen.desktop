@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=kangen
+GenericName=Kanban pessoal
+Comment=Kanban, journal e notas — app desktop (Tauri)
+Exec=/home/lafco/Projects/kangen/scripts/kangen-desktop.sh
+Icon=kangen
+Terminal=false
+Categories=Office;Utility;
+Keywords=kanban;journal;notes;kangen;
+StartupNotify=true

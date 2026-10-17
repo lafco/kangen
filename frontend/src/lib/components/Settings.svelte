@@ -7,8 +7,10 @@
     SECTION_WIDTHS,
     SIDEBAR_WIDTHS,
     THEMES,
+    VIEW_SWITCH_STYLES,
   } from '../preferences';
   import BadgeIcon from './BadgeIcon.svelte';
+  import Select from './Select.svelte';
 
   const sizes = [
     { id: 'compact', label: 'Compacto' },
@@ -90,11 +92,11 @@
         <div class="group-body">
           <label>
             Fonte
-            <select bind:value={store.fontFamily}>
-              {#each FONTS as font (font.id)}
-                <option value={font.id}>{font.label}</option>
-              {/each}
-            </select>
+            <Select
+              bind:value={store.fontFamily}
+              ariaLabel="Fonte"
+              options={FONTS.map((font) => ({ value: font.id, label: font.label }))}
+            />
           </label>
 
           <label>
@@ -104,13 +106,34 @@
 
           <label>
             Peso da fonte
-            <select bind:value={store.fontWeight}>
-              <option value={300}>Leve (300)</option>
-              <option value={400}>Normal (400)</option>
-              <option value={500}>Médio (500)</option>
-              <option value={600}>Semi-negrito (600)</option>
-              <option value={700}>Negrito (700)</option>
-            </select>
+            <Select
+              bind:value={store.fontWeight}
+              ariaLabel="Peso da fonte"
+              options={[
+                { value: 300, label: 'Leve (300)' },
+                { value: 400, label: 'Normal (400)' },
+                { value: 500, label: 'Médio (500)' },
+                { value: 600, label: 'Semi-negrito (600)' },
+                { value: 700, label: 'Negrito (700)' },
+              ]}
+            />
+          </label>
+        </div>
+      </details>
+
+      <details class="group">
+        <summary>Visualização (Board/Calendário)</summary>
+        <div class="group-body">
+          <label>
+            Estilo do seletor
+            <Select
+              bind:value={store.viewSwitchStyle}
+              ariaLabel="Estilo do seletor Board/Calendário"
+              options={VIEW_SWITCH_STYLES.map((style) => ({
+                value: style.id,
+                label: style.label,
+              }))}
+            />
           </label>
         </div>
       </details>
@@ -120,29 +143,29 @@
         <div class="group-body">
           <label>
             Tamanho do card
-            <select bind:value={store.boardCardSize}>
-              {#each sizes as size (size.id)}
-                <option value={size.id}>{size.label}</option>
-              {/each}
-            </select>
+            <Select
+              bind:value={store.boardCardSize}
+              ariaLabel="Tamanho do card"
+              options={sizes.map((size) => ({ value: size.id, label: size.label }))}
+            />
           </label>
 
           <label>
             Largura das seções
-            <select bind:value={store.sectionWidth}>
-              {#each widths as width (width.id)}
-                <option value={width.id}>{width.label}</option>
-              {/each}
-            </select>
+            <Select
+              bind:value={store.sectionWidth}
+              ariaLabel="Largura das seções"
+              options={widths.map((width) => ({ value: width.id, label: width.label }))}
+            />
           </label>
 
           <label>
             Fundo das seções
-            <select bind:value={store.sectionSurface}>
-              {#each surfaces as surface (surface.id)}
-                <option value={surface.id}>{surface.label}</option>
-              {/each}
-            </select>
+            <Select
+              bind:value={store.sectionSurface}
+              ariaLabel="Fundo das seções"
+              options={surfaces.map((surface) => ({ value: surface.id, label: surface.label }))}
+            />
           </label>
         </div>
       </details>
@@ -152,20 +175,20 @@
         <div class="group-body">
           <label>
             Largura
-            <select bind:value={store.sidebarWidth}>
-              {#each widths as width (width.id)}
-                <option value={width.id}>{width.label}</option>
-              {/each}
-            </select>
+            <Select
+              bind:value={store.sidebarWidth}
+              ariaLabel="Largura da barra lateral"
+              options={widths.map((width) => ({ value: width.id, label: width.label }))}
+            />
           </label>
 
           <label>
             Fundo
-            <select bind:value={store.sidebarSurface}>
-              {#each surfaces as surface (surface.id)}
-                <option value={surface.id}>{surface.label}</option>
-              {/each}
-            </select>
+            <Select
+              bind:value={store.sidebarSurface}
+              ariaLabel="Fundo da barra lateral"
+              options={surfaces.map((surface) => ({ value: surface.id, label: surface.label }))}
+            />
           </label>
         </div>
       </details>
@@ -175,20 +198,23 @@
         <div class="group-body">
           <label>
             Tamanho do card
-            <select bind:value={store.agendaCardSize}>
-              {#each sizes as size (size.id)}
-                <option value={size.id}>{size.label}</option>
-              {/each}
-            </select>
+            <Select
+              bind:value={store.agendaCardSize}
+              ariaLabel="Tamanho do card na agenda"
+              options={sizes.map((size) => ({ value: size.id, label: size.label }))}
+            />
           </label>
 
           <label>
             Densidade das células
-            <select bind:value={store.calendarDensity}>
-              {#each calendarDensities as density (density.id)}
-                <option value={density.id}>{density.label}</option>
-              {/each}
-            </select>
+            <Select
+              bind:value={store.calendarDensity}
+              ariaLabel="Densidade das células"
+              options={calendarDensities.map((density) => ({
+                value: density.id,
+                label: density.label,
+              }))}
+            />
           </label>
 
           <label class="inline">
@@ -215,38 +241,41 @@
 
           <label>
             Estilo
-            <select bind:value={store.badgeStyle}>
-              {#each badgeStyles as style (style.id)}
-                <option value={style.id}>{style.label}</option>
-              {/each}
-            </select>
+            <Select
+              bind:value={store.badgeStyle}
+              ariaLabel="Estilo do balão"
+              options={badgeStyles.map((style) => ({ value: style.id, label: style.label }))}
+            />
           </label>
 
           <label>
             Posição
-            <select bind:value={store.badgePlacement}>
-              {#each badgePlacements as placement (placement.id)}
-                <option value={placement.id}>{placement.label}</option>
-              {/each}
-            </select>
+            <Select
+              bind:value={store.badgePlacement}
+              ariaLabel="Posição do balão"
+              options={badgePlacements.map((placement) => ({
+                value: placement.id,
+                label: placement.label,
+              }))}
+            />
           </label>
 
           <label>
             Raio da borda
-            <select bind:value={store.badgeRadius}>
-              {#each badgeRadii as radius (radius.id)}
-                <option value={radius.id}>{radius.label}</option>
-              {/each}
-            </select>
+            <Select
+              bind:value={store.badgeRadius}
+              ariaLabel="Raio da borda do balão"
+              options={badgeRadii.map((radius) => ({ value: radius.id, label: radius.label }))}
+            />
           </label>
 
           <label>
             Ícones
-            <select bind:value={store.badgeIcon}>
-              {#each badgeIcons as icon (icon.id)}
-                <option value={icon.id}>{icon.label}</option>
-              {/each}
-            </select>
+            <Select
+              bind:value={store.badgeIcon}
+              ariaLabel="Ícones dos balões"
+              options={badgeIcons.map((icon) => ({ value: icon.id, label: icon.label }))}
+            />
           </label>
         </div>
       </details>
@@ -256,11 +285,11 @@
         <div class="group-body">
           <label>
             Tema
-            <select bind:value={store.theme}>
-              {#each THEMES as theme (theme.id)}
-                <option value={theme.id}>{theme.label}</option>
-              {/each}
-            </select>
+            <Select
+              bind:value={store.theme}
+              ariaLabel="Tema"
+              options={THEMES.map((theme) => ({ value: theme.id, label: theme.label }))}
+            />
           </label>
 
           <div class="field">

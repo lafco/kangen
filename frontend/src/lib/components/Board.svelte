@@ -2,10 +2,15 @@
   import { store } from '../store.svelte.js';
   import { autofocus, composerKeys } from '../actions';
   import Column from './Column.svelte';
+  import Select from './Select.svelte';
+  import ViewSwitch from './ViewSwitch.svelte';
+  import ProjectContextMenu from './ProjectContextMenu.svelte';
 
   let adding = $state(false);
   let name = $state('');
   let searchTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Posição do menu de contexto aberto sobre o título do projeto. */
+  let projectMenu = $state<{ x: number; y: number } | null>(null);
 
   const project = $derived(store.selectedProject);
   const sections = $derived(project ? store.sectionsFor(project.id) : []);
@@ -34,20 +39,21 @@
     name = '';
   }
 
-  function removeProject() {
-    if (project && confirm(`Remover o projeto "${project.name}" e tudo dentro dele?`)) {
-      store.deleteProject(project.id);
-    }
+  function openProjectMenu(event: MouseEvent) {
+    event.preventDefault();
+    projectMenu = { x: event.clientX, y: event.clientY };
   }
 </script>
 
 {#if project}
   <header class="board-header">
-    <div class="titles">
+    <div class="titles" role="group" aria-label="Projeto" oncontextmenu={openProjectMenu}>
       <h1>{project.name}</h1>
       {#if project.description}<p class="desc">{project.description}</p>{/if}
     </div>
-    <button class="ghost danger" onclick={removeProject}>Remover projeto</button>
+    <div class="actions">
+      <ViewSwitch />
+    </div>
   </header>
 
   <div class="toolbar">
@@ -59,16 +65,18 @@
       placeholder="Buscar tarefas…"
       aria-label="Buscar tarefas"
     />
-    <select
+    <Select
+      class="auto"
       bind:value={store.filters.priority}
       onchange={() => store.applyFilters()}
-      aria-label="Prioridade"
-    >
-      <option value={null}>Todas as prioridades</option>
-      <option value={1}>Baixa</option>
-      <option value={2}>Média</option>
-      <option value={3}>Alta</option>
-    </select>
+      ariaLabel="Prioridade"
+      options={[
+        { value: null, label: 'Todas as prioridades' },
+        { value: 1, label: 'Baixa' },
+        { value: 2, label: 'Média' },
+        { value: 3, label: 'Alta' },
+      ]}
+    />
     <label class="toggle">
       <input
         type="checkbox"
@@ -107,6 +115,15 @@
       {/if}
     </div>
   </div>
+
+  {#if projectMenu}
+    <ProjectContextMenu
+      {project}
+      x={projectMenu.x}
+      y={projectMenu.y}
+      onclose={() => (projectMenu = null)}
+    />
+  {/if}
 {/if}
 
 <style>
@@ -116,6 +133,14 @@
     justify-content: space-between;
     gap: 16px;
     margin-bottom: 16px;
+  }
+
+  /* Seletor Board/Calendário alinhado à direita, na mesma linha do título. */
+  .actions {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 12px;
   }
 
   h1 {
@@ -151,10 +176,6 @@
 
   .toolbar .search {
     max-width: 260px;
-  }
-
-  .toolbar select {
-    width: auto;
   }
 
   .toolbar .toggle {

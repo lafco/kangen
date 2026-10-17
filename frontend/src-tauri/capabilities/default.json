@@ -3,5 +3,14 @@
   "identifier": "default",
   "description": "Permissões padrão do app kangen",
   "windows": ["main"],
-  "permissions": ["core:default"]
+  "remote": {
+    "urls": [
+      "http://127.0.0.1:8787/*",
+      "https://daily.taildfed10.ts.net/*"
+    ]
+  },
+  "permissions": [
+    "core:default",
+    "core:window:allow-start-dragging"
+  ]
 }
