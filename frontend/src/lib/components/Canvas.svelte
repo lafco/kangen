@@ -81,9 +81,9 @@
   const strokes = $derived(store.canvasStrokes);
   const selectedEdge = $derived(edges.find((e) => e.id === selectedEdgeId) ?? null);
 
-  /** Cards disponíveis para adicionar (todas as tarefas, de qualquer projeto). */
+  /** Cards disponíveis para adicionar (tarefas dos projetos visíveis no perfil). */
   const cardOptions = $derived(
-    store.calendarTasks.map((t) => ({ id: t.id, label: t.title })),
+    store.visibleCalendarTasks.map((t) => ({ id: t.id, label: t.title })),
   );
 
   /** Resultados do fuzzy do modal de adição de card. */

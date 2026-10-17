@@ -1,5 +1,8 @@
 // Espelha os DTOs de `crates/shared/src/lib.rs`.
 
+/** Perfil dono do projeto; `shared` aparece nos dois perfis. */
+export type ProjectProfile = 'me' | 'her' | 'shared';
+
 export interface Project {
   id: string;
   name: string;
@@ -10,6 +13,8 @@ export interface Project {
   archived: boolean;
   /** Projeto especial que guarda os cards das anotações ("Notas"). */
   is_journal: boolean;
+  /** Perfil dono do projeto; `shared` aparece nos dois perfis. */
+  profile: ProjectProfile;
   created_at: string;
   updated_at: string;
 }
@@ -46,6 +51,8 @@ export interface CreateProject {
   description?: string;
   color?: string;
   position?: number;
+  /** Perfil dono; quando omitido, o servidor usa `me`. */
+  profile?: ProjectProfile;
 }
 
 export interface UpdateProject {
@@ -54,6 +61,8 @@ export interface UpdateProject {
   color?: string;
   archived?: boolean;
   position?: number;
+  /** Move o projeto entre os perfis (`me`/`her`) ou o compartilha (`shared`). */
+  profile?: ProjectProfile;
 }
 
 export interface CreateSection {

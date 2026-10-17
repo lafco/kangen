@@ -58,7 +58,7 @@
   /** Projeto-alvo ao criar pela aba global (a tarefa vai para a Inbox dele). */
   let newProjectId = $state<string | null>(null);
 
-  const projects = $derived(store.projects);
+  const projects = $derived(store.visibleProjects.filter((p) => !p.is_journal));
 
   const todayKey = dateKey(now.getFullYear(), now.getMonth(), now.getDate());
   const monthLabel = $derived(`${MONTHS[month]} de ${year}`);
@@ -530,6 +530,37 @@
     gap: 6px;
     min-height: 0;
     overflow-y: auto;
+    padding-right: 2px;
+    /* Firefox */
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--muted) 30%, transparent) transparent;
+  }
+
+  /* WebKit (Tauri/WebKitGTK): scrollbar fina e quase invisível até o hover. */
+  .day-cards::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  .day-cards::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .day-cards::-webkit-scrollbar-thumb {
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--muted) 22%, transparent);
+    transition: background 0.15s;
+  }
+
+  .day:hover .day-cards::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--muted) 45%, transparent);
+  }
+
+  .day-cards::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in srgb, var(--muted) 65%, transparent);
+  }
+
+  .day-cards::-webkit-scrollbar-corner {
+    background: transparent;
   }
 
   .hint {

@@ -53,7 +53,7 @@
   const date = $derived(store.journalDate);
   const entries = $derived(store.journalEntries);
   const cards = $derived(store.journalDayTasks);
-  const projects = $derived(store.projects.filter((p) => !p.is_journal));
+  const projects = $derived(store.visibleProjects.filter((p) => !p.is_journal));
 
   const slashMatches = $derived.by(() => {
     const current = slash;

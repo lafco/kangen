@@ -13,8 +13,8 @@
   let addingCanvas = $state(false);
   let canvasName = $state('');
 
-  /** Projetos comuns (o container "Notas" é acessado pela aba própria). */
-  const projects = $derived(store.projects.filter((p) => !p.is_journal));
+  /** Projetos comuns visíveis no perfil ativo (Notas tem aba própria). */
+  const projects = $derived(store.visibleProjects.filter((p) => !p.is_journal));
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
@@ -182,11 +182,31 @@
   </div>
 
   <div class="footer">
-    <div class="status" class:online={store.connected}>
-      <span class="dot"></span>
-      {store.connected ? 'ao vivo' : 'offline'}
+    <div class="profiles" role="group" aria-label="Perfil ativo">
+      <button
+        class:active={store.profile === 'me'}
+        title="Ver meus projetos"
+        onclick={() => void store.setProfile('me')}
+      >
+        Eu
+      </button>
+      <button
+        class:active={store.profile === 'her'}
+        title="Ver os projetos dela"
+        onclick={() => void store.setProfile('her')}
+      >
+        Ela
+      </button>
     </div>
     <div class="footer-actions">
+      <span
+        class="status"
+        class:online={store.connected}
+        title={store.connected ? 'ao vivo' : 'offline'}
+        aria-label={store.connected ? 'ao vivo' : 'offline'}
+      >
+        <span class="dot"></span>
+      </span>
       <button
         class="ghost icon-btn"
         title="Atalhos de teclado (?)"
@@ -387,13 +407,46 @@
     margin-top: 6px;
   }
 
+  /* Alternador de perfil no lugar onde antes ficava o status "ao vivo". */
+  .profiles {
+    display: flex;
+    flex: 1;
+    gap: 2px;
+    min-width: 0;
+    padding: 2px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--panel-2);
+  }
+
+  .profiles button {
+    flex: 1;
+    min-width: 0;
+    padding: 4px 8px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.4;
+  }
+
+  .profiles button:hover {
+    color: var(--text);
+    background: transparent;
+    border: none;
+  }
+
+  .profiles button.active {
+    background: var(--panel);
+    color: var(--text);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  }
+
   .status {
     display: flex;
     align-items: center;
-    gap: 6px;
-    padding-left: 10px;
-    color: var(--muted);
-    font-size: 12px;
+    padding: 0 2px;
   }
 
   .dot {

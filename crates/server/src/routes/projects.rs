@@ -1,7 +1,10 @@
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::Json;
-use kangen_shared::{Action, ChangeEvent, CreateProject, Entity, Project, UpdateProject};
+use kangen_shared::{
+    is_valid_project_profile, Action, ChangeEvent, CreateProject, Entity, Project, UpdateProject,
+    DEFAULT_PROJECT_PROFILE,
+};
 use sqlx::{Postgres, QueryBuilder};
 use uuid::Uuid;
 
@@ -16,7 +19,7 @@ const PROJECT_COLORS: [&str; 8] = [
 /// Lista os projetos ativos, ordenados por `position`.
 pub async fn list_projects(State(state): State<AppState>) -> AppResult<Json<Vec<Project>>> {
     let projects = sqlx::query_as::<_, Project>(
-        "SELECT id, name, description, color, position, archived, is_journal, created_at, updated_at \
+        "SELECT id, name, description, color, position, archived, is_journal, profile, created_at, updated_at \
          FROM projects WHERE archived = false ORDER BY position, created_at",
     )
     .fetch_all(&state.pool)
@@ -45,16 +48,23 @@ pub async fn create_project(
         None => default_color(&state).await?,
     };
 
+    let profile = match payload.profile {
+        Some(profile) if is_valid_project_profile(&profile) => profile,
+        Some(_) => return Err(AppError::BadRequest("perfil inválido".into())),
+        None => DEFAULT_PROJECT_PROFILE.to_string(),
+    };
+
     let project = sqlx::query_as::<_, Project>(
-        "INSERT INTO projects (id, name, description, color, position) \
-         VALUES ($1, $2, $3, $4, $5) \
-         RETURNING id, name, description, color, position, archived, is_journal, created_at, updated_at",
+        "INSERT INTO projects (id, name, description, color, position, profile) \
+         VALUES ($1, $2, $3, $4, $5, $6) \
+         RETURNING id, name, description, color, position, archived, is_journal, profile, created_at, updated_at",
     )
     .bind(Uuid::new_v4())
     .bind(name)
     .bind(payload.description.unwrap_or_default())
     .bind(color)
     .bind(position)
+    .bind(profile)
     .fetch_one(&state.pool)
     .await?;
 
@@ -74,7 +84,7 @@ pub async fn get_project(
     Path(id): Path<Uuid>,
 ) -> AppResult<Json<Project>> {
     let project = sqlx::query_as::<_, Project>(
-        "SELECT id, name, description, color, position, archived, is_journal, created_at, updated_at \
+        "SELECT id, name, description, color, position, archived, is_journal, profile, created_at, updated_at \
          FROM projects WHERE id = $1",
     )
     .bind(id)
@@ -112,9 +122,15 @@ pub async fn update_project(
     if let Some(position) = payload.position {
         qb.push(", position = ").push_bind(position);
     }
+    if let Some(profile) = payload.profile {
+        if !is_valid_project_profile(&profile) {
+            return Err(AppError::BadRequest("perfil inválido".into()));
+        }
+        qb.push(", profile = ").push_bind(profile);
+    }
 
     qb.push(" WHERE id = ").push_bind(id);
-    qb.push(" RETURNING id, name, description, color, position, archived, is_journal, created_at, updated_at");
+    qb.push(" RETURNING id, name, description, color, position, archived, is_journal, profile, created_at, updated_at");
 
     let project = qb
         .build_query_as::<Project>()

@@ -9,6 +9,7 @@ import type {
   ChecklistItem,
   JournalEntry,
   Project,
+  ProjectProfile,
   Section,
   Task,
   UpdateCanvasNode,
@@ -91,6 +92,13 @@ class Store {
   canvasEdges = $state<CanvasEdge[]>([]);
   /** Traços livres (lápis) do canvas em exibição. */
   canvasStrokes = $state<CanvasStroke[]>([]);
+
+  // --- Perfil ativo ---
+  /**
+   * Perfil em exibição. Projetos com `profile = 'shared'` aparecem nos dois
+   * perfis; os demais só no perfil dono. Persistido nas preferências locais.
+   */
+  profile = $state<ProjectProfile>('me');
 
   // --- Preferências de exibição (painel de Configurações) ---
   settingsOpen = $state(false);
@@ -198,6 +206,11 @@ class Store {
       v === 'segmented' || v === 'ghost' || v === 'icons' ? v : null;
     const hexColor = (v: unknown): string | null =>
       typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v : null;
+    const profile = (v: unknown): ProjectProfile | null =>
+      v === 'me' || v === 'her' ? v : null;
+
+    const savedProfile = profile(saved.profile);
+    if (savedProfile) this.profile = savedProfile;
 
     if (typeof saved.fontFamily === 'string') this.fontFamily = saved.fontFamily;
     if (typeof saved.fontSize === 'number') this.fontSize = saved.fontSize;
@@ -257,6 +270,7 @@ class Store {
       localStorage.setItem(
         PREFS_KEY,
         JSON.stringify({
+          profile: this.profile,
           fontFamily: this.fontFamily,
           fontSize: this.fontSize,
           fontWeight: this.fontWeight,
@@ -285,6 +299,7 @@ class Store {
 
   /** Restaura todas as preferências de exibição para os valores padrão. */
   resetPreferences(): void {
+    this.profile = 'me';
     this.fontFamily = 'noto-sans';
     this.fontSize = 12;
     this.fontWeight = 400;
@@ -309,6 +324,24 @@ class Store {
 
   get selectedProject(): Project | null {
     return this.projects.find((p) => p.id === this.selectedProjectId) ?? null;
+  }
+
+  /** Projetos visíveis no perfil ativo (inclui os compartilhados e Notas). */
+  get visibleProjects(): Project[] {
+    return this.projects.filter((project) => this.isProjectVisible(project));
+  }
+
+  /** Tarefas do calendário global restritas aos projetos visíveis no perfil. */
+  get visibleCalendarTasks(): Task[] {
+    const ids = new Set(this.visibleProjects.map((project) => project.id));
+    return this.calendarTasks.filter((task) => ids.has(task.project_id));
+  }
+
+  /** Se um projeto aparece no perfil ativo. */
+  private isProjectVisible(project: Project): boolean {
+    return (
+      project.is_journal || project.profile === 'shared' || project.profile === this.profile
+    );
   }
 
   /** Canvas (mapa) em exibição. */
@@ -370,12 +403,42 @@ class Store {
 
     this.projects = projects;
     void this.loadCanvases();
-    if (projects.length > 0) {
-      const first = projects.find((p) => !p.is_journal) ?? projects[0];
+    const first = projects.find((p) => !p.is_journal && this.isProjectVisible(p));
+    if (first) {
       await this.selectProject(first.id);
+    }
+    if (projects.length > 0) {
       await this.loadCalendarTasks();
       // O calendário global é o ponto de entrada ao abrir o app.
       this.showGlobalCalendar = true;
+    }
+  }
+
+  /**
+   * Troca o perfil ativo. Se o projeto selecionado não pertence ao novo perfil,
+   * seleciona o primeiro projeto visível (ou limpa a seleção).
+   */
+  async setProfile(profile: ProjectProfile): Promise<void> {
+    if (this.profile === profile) return;
+    this.profile = profile;
+    this.savePreferences();
+    this.selectedTaskId = null;
+    await this.ensureVisibleSelection();
+  }
+
+  /** Garante que o projeto selecionado continua visível no perfil ativo. */
+  private async ensureVisibleSelection(): Promise<void> {
+    const selected = this.selectedProject;
+    if (selected && this.isProjectVisible(selected)) return;
+
+    const next = this.visibleProjects.find((p) => !p.is_journal) ?? null;
+    if (next) {
+      await this.selectProject(next.id);
+    } else {
+      this.selectedProjectId = null;
+      this.sections = [];
+      this.tasks = [];
+      this.checklistItems = [];
     }
   }
 
@@ -476,7 +539,7 @@ class Store {
     this.showCanvas = false;
     this.view = 'board';
     if (this.selectedProject?.is_journal) {
-      const target = this.projects.find((p) => !p.is_journal);
+      const target = this.visibleProjects.find((p) => !p.is_journal);
       if (target) void this.selectProject(target.id);
     }
   }
@@ -748,7 +811,7 @@ class Store {
   taskForNode(node: CanvasNode): Task | null {
     if (!node.task_id) return null;
     return (
-      this.calendarTasks.find((t) => t.id === node.task_id) ??
+      this.visibleCalendarTasks.find((t) => t.id === node.task_id) ??
       this.tasks.find((t) => t.id === node.task_id) ??
       null
     );
@@ -979,9 +1042,9 @@ class Store {
       this.projects = projects;
       if (
         this.selectedProjectId &&
-        !projects.some((p) => p.id === this.selectedProjectId)
+        !this.visibleProjects.some((p) => p.id === this.selectedProjectId)
       ) {
-        const next = projects[0];
+        const next = this.visibleProjects.find((p) => !p.is_journal);
         if (next) {
           await this.selectProject(next.id);
           await this.loadCalendarTasks();
@@ -1012,7 +1075,9 @@ class Store {
   }
 
   async createProject(name: string): Promise<void> {
-    const project = await this.run(() => api.createProject({ name }));
+    const project = await this.run(() =>
+      api.createProject({ name, profile: this.profile }),
+    );
     if (!project) return;
     this.projects = [...this.projects, project];
     await this.selectProject(project.id);
@@ -1023,6 +1088,10 @@ class Store {
     const updated = await this.run(() => api.updateProject(id, patch));
     if (!updated) return;
     this.projects = this.projects.map((p) => (p.id === updated.id ? updated : p));
+    // Mover o projeto para outro perfil pode ocultá-lo do perfil ativo.
+    if (this.selectedProjectId === updated.id && !this.isProjectVisible(updated)) {
+      await this.ensureVisibleSelection();
+    }
   }
 
   async deleteProject(id: string): Promise<void> {
@@ -1034,7 +1103,7 @@ class Store {
 
     this.projects = this.projects.filter((p) => p.id !== id);
     if (this.selectedProjectId === id) {
-      const next = this.projects[0];
+      const next = this.visibleProjects.find((p) => !p.is_journal);
       if (next) {
         await this.selectProject(next.id);
       } else {

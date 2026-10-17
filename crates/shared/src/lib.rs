@@ -10,9 +10,22 @@ use uuid::Uuid;
 /// Frequências de recorrência aceitas.
 pub const RECURRENCE_FREQS: [&str; 4] = ["daily", "weekly", "monthly", "yearly"];
 
+/// Perfis de projeto aceitos.
+///
+/// `shared` é visível nos dois perfis; `me` e `her` são exclusivos.
+pub const PROJECT_PROFILES: [&str; 3] = ["me", "her", "shared"];
+
+/// Perfil atribuído a novos projetos quando nenhum é informado.
+pub const DEFAULT_PROJECT_PROFILE: &str = "me";
+
 /// `true` se a string é uma frequência de recorrência válida.
 pub fn is_valid_recurrence_freq(freq: &str) -> bool {
     RECURRENCE_FREQS.contains(&freq)
+}
+
+/// `true` se a string é um perfil de projeto válido.
+pub fn is_valid_project_profile(profile: &str) -> bool {
+    PROJECT_PROFILES.contains(&profile)
 }
 
 /// Próxima ocorrência a partir de `from`, dado a frequência e o intervalo
@@ -61,6 +74,8 @@ pub struct Project {
     pub archived: bool,
     /// Projeto especial que guarda os cards das anotações ("Notas").
     pub is_journal: bool,
+    /// Perfil dono do projeto: `me`, `her` ou `shared` (visível nos dois).
+    pub profile: String,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -77,6 +92,9 @@ pub struct CreateProject {
     /// Quando omitida, o projeto vai para o fim da lista.
     #[serde(default)]
     pub position: Option<f64>,
+    /// Perfil dono (`me`/`her`/`shared`); padrão `me`.
+    #[serde(default)]
+    pub profile: Option<String>,
 }
 
 /// Payload para atualizar um projeto (campos ausentes são mantidos).
@@ -92,6 +110,9 @@ pub struct UpdateProject {
     pub archived: Option<bool>,
     #[serde(default)]
     pub position: Option<f64>,
+    /// Novo perfil dono (`me`/`her`/`shared`).
+    #[serde(default)]
+    pub profile: Option<String>,
 }
 
 // ---------------------------------------------------------------------------

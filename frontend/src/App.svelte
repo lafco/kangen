@@ -57,6 +57,7 @@
 
   // Persiste as preferências no localStorage sempre que alguma mudar.
   $effect(() => {
+    void store.profile;
     void store.fontFamily;
     void store.fontSize;
     void store.fontWeight;
@@ -97,7 +98,7 @@
     {#if store.loading}
       <div class="placeholder">Carregando…</div>
     {:else if store.showGlobalCalendar}
-      <Calendar tasks={store.calendarTasks} global />
+      <Calendar tasks={store.visibleCalendarTasks} global />
     {:else if store.showJournal}
       <Journal />
     {:else if store.showCanvas}

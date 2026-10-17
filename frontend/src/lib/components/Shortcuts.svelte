@@ -136,7 +136,7 @@
 
   /** Navega no calendário pela ordem de vencimento (e posição como desempate). */
   function navigateCalendar(dRow: number): void {
-    const source = store.showGlobalCalendar ? store.calendarTasks : store.tasks;
+    const source = store.showGlobalCalendar ? store.visibleCalendarTasks : store.tasks;
     const tasks = source
       .filter((t) => t.due_date !== null)
       .slice()
@@ -173,7 +173,7 @@
   function selectedTask() {
     return (
       store.tasks.find((t) => t.id === store.selectedTaskId) ??
-      store.calendarTasks.find((t) => t.id === store.selectedTaskId) ??
+      store.visibleCalendarTasks.find((t) => t.id === store.selectedTaskId) ??
       null
     );
   }
@@ -213,7 +213,7 @@
 
   /** Alterna entre os projetos com J/K (com ciclo), saindo de Agenda/Notas. */
   function switchProject(dir: number): void {
-    const projects = store.projects.filter((p) => !p.is_journal);
+    const projects = store.visibleProjects.filter((p) => !p.is_journal);
     if (projects.length === 0) return;
     const current = projects.findIndex((p) => p.id === store.selectedProjectId);
     const index =

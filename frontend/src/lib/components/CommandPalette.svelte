@@ -59,7 +59,7 @@
     return { scope, term: match[2] ?? '' };
   });
 
-  const projectList = $derived(store.projects.filter((p) => !p.is_journal));
+  const projectList = $derived(store.visibleProjects.filter((p) => !p.is_journal));
 
   function projectName(id: string): string {
     return store.projects.find((p) => p.id === id)?.name ?? '';
@@ -109,7 +109,7 @@
 
     // Fase 2a: cards de todos os projetos (abre em qualquer projeto).
     if (scope === 'card') {
-      return rankFuzzy(term, store.calendarTasks, (t) => t.title, MAX).map((m) => ({
+      return rankFuzzy(term, store.visibleCalendarTasks, (t) => t.title, MAX).map((m) => ({
         id: `card-${m.item.id}`,
         label: m.item.title,
         meta: projectName(m.item.project_id),
