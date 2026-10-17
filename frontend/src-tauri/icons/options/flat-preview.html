@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    width: 1200px; height: 700px; overflow: hidden;
+    display: flex; flex-direction: column;
+    padding: 40px 44px 30px;
+    background:
+      radial-gradient(800px 420px at 20% -10%, rgba(249, 115, 22, 0.08), transparent 70%),
+      #0b0b0d;
+    color: #ececef;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  header { flex: 0 0 auto; display: flex; align-items: flex-end; justify-content: space-between; margin-bottom: 22px; }
+  .eyebrow { color: #f97316; font-size: 12px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; margin-bottom: 8px; }
+  h1 { margin: 0; font-size: 30px; letter-spacing: -0.02em; }
+  header p { margin: 0; max-width: 430px; color: #8f8f98; font-size: 13px; line-height: 1.5; text-align: right; }
+  .grid { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+  .card {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 24px; border: 1px solid #292930; border-radius: 22px;
+    background: linear-gradient(180deg, #17171b, #111114);
+  }
+  .card.chosen { border-color: rgba(249, 115, 22, 0.55); box-shadow: 0 0 0 1px rgba(249, 115, 22, 0.14); }
+  .tag { align-self: flex-start; font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: #6f6f7a; margin-bottom: 6px; }
+  .card.chosen .tag { color: #fb923c; }
+  .thumb { width: 226px; height: 226px; margin: 4px 0 14px; }
+  .thumb img { width: 100%; height: 100%; display: block; }
+  h2 { margin: 0 0 4px; font-size: 21px; }
+  .desc { margin: 0 0 16px; color: #8f8f98; font-size: 12.5px; text-align: center; }
+  .sizes { display: flex; align-items: flex-end; gap: 18px; }
+  .size { display: flex; flex-direction: column; gap: 6px; align-items: center; }
+  .size img { display: block; }
+  .size span { color: #6f6f7a; font-size: 10px; letter-spacing: 0.08em; }
+  footer { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; margin-top: 20px; padding-top: 16px; border-top: 1px solid #222228; color: #7c7c87; font-size: 12px; }
+  .palette { display: flex; align-items: center; gap: 8px; }
+  .chip { width: 14px; height: 14px; border-radius: 4px; border: 1px solid rgba(255,255,255,0.16); }
+</style>
+</head>
+<body>
+  <header>
+    <div>
+      <div class="eyebrow">kangen · ícone</div>
+      <h1>Agenda — versão flat</h1>
+    </div>
+    <p>Sem gradientes, sombras ou brilhos. O fundo quase preto virou cinza e os traços escuros ganharam um cinza mais suave.</p>
+  </header>
+
+  <div class="grid">
+    <article class="card">
+      <div class="tag">Atual</div>
+      <div class="thumb"><img src="06-agenda.png" alt="Ícone atual"></div>
+      <h2>Com profundidade</h2>
+      <p class="desc">Gradiente no fundo, sombra e brilho sutil.</p>
+      <div class="sizes">
+        <div class="size"><img src="06-agenda-32.png" width="32" height="32" alt=""><span>32</span></div>
+        <div class="size"><img src="06-agenda-24.png" width="24" height="24" alt=""><span>24</span></div>
+        <div class="size"><img src="06-agenda-16.png" width="16" height="16" alt=""><span>16</span></div>
+      </div>
+    </article>
+
+    <article class="card chosen">
+      <div class="tag">Flat · cinza</div>
+      <div class="thumb"><img src="06-agenda-flat.png" alt="Ícone flat com fundo cinza"></div>
+      <h2>Chapado e neutro</h2>
+      <p class="desc">Cores sólidas: cinza #4f4f59, creme #f2e9dc e laranja #f97316.</p>
+      <div class="sizes">
+        <div class="size"><img src="06-agenda-flat-32.png" width="32" height="32" alt=""><span>32</span></div>
+        <div class="size"><img src="06-agenda-flat-24.png" width="24" height="24" alt=""><span>24</span></div>
+        <div class="size"><img src="06-agenda-flat-16.png" width="16" height="16" alt=""><span>16</span></div>
+      </div>
+    </article>
+  </div>
+
+  <footer>
+    <span>Fundo cinza <strong>#4f4f59</strong> · traços <strong>#33333b</strong> · papel <strong>#f2e9dc</strong> · destaque <strong>#f97316</strong></span>
+    <span class="palette">
+      <span class="chip" style="background:#4f4f59"></span>
+      <span class="chip" style="background:#33333b"></span>
+      <span class="chip" style="background:#f2e9dc"></span>
+      <span class="chip" style="background:#f97316"></span>
+    </span>
+  </footer>
+</body>
+</html>

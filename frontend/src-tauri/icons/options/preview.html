@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    width: 1700px;
+    height: 1200px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    background:
+      radial-gradient(900px 500px at 18% -10%, rgba(249, 115, 22, 0.10), transparent 70%),
+      #0b0b0d;
+    color: #ececef;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    padding: 50px 60px 42px;
+  }
+  header { display: flex; align-items: flex-end; justify-content: space-between; margin-bottom: 26px; flex: 0 0 auto; }
+  .eyebrow {
+    color: #f97316; font-size: 13px; font-weight: 700; letter-spacing: 0.16em;
+    text-transform: uppercase; margin-bottom: 10px;
+  }
+  h1 { margin: 0; font-size: 38px; font-weight: 700; letter-spacing: -0.02em; }
+  header p { margin: 0; color: #8f8f98; font-size: 15px; max-width: 520px; line-height: 1.5; }
+  .grid {
+    display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: 1fr;
+    gap: 24px; flex: 1; min-height: 0;
+  }
+  .card {
+    position: relative;
+    display: flex; flex-direction: column; align-items: stretch; justify-content: center;
+    min-height: 0;
+    padding: 26px 30px;
+    border: 1px solid #292930;
+    border-radius: 22px;
+    background: linear-gradient(180deg, #17171b, #111114);
+  }
+  .card::after {
+    content: ""; position: absolute; inset: 0; border-radius: 22px;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.05); pointer-events: none;
+  }
+  .thumb { align-self: center; margin-bottom: 16px; }
+  .thumb img { width: 206px; height: 206px; display: block; }
+  .num {
+    position: absolute; top: 16px; left: 16px; z-index: 2;
+    width: 28px; height: 28px; border-radius: 9px;
+    display: grid; place-items: center;
+    background: rgba(249, 115, 22, 0.16);
+    border: 1px solid rgba(249, 115, 22, 0.38);
+    color: #fdba74; font-size: 13px; font-weight: 700;
+  }
+  h2 { margin: 0 0 8px; font-size: 24px; letter-spacing: -0.01em; }
+  .desc { margin: 0 0 22px; color: #9b9ba5; font-size: 14px; line-height: 1.55; }
+  .sizes { display: flex; align-items: flex-end; gap: 20px; }
+  .size { display: flex; flex-direction: column; gap: 7px; align-items: center; }
+  .size img { display: block; }
+  .size span { color: #6f6f7a; font-size: 10px; letter-spacing: 0.08em; }
+  .size.big img { width: 32px; height: 32px; }
+  .size.small img { width: 24px; height: 24px; }
+  .size.tiny img { width: 16px; height: 16px; }
+  footer {
+    display: flex; align-items: center; justify-content: space-between;
+    flex: 0 0 auto;
+    margin-top: 24px; padding-top: 18px; border-top: 1px solid #222228;
+    color: #7c7c87; font-size: 13px;
+  }
+  footer strong { color: #ececef; font-weight: 600; }
+  .palette { display: flex; align-items: center; gap: 8px; }
+  .chip { width: 15px; height: 15px; border-radius: 5px; border: 1px solid rgba(255,255,255,0.14); }
+
+  /* Variante vertical, mais legível em painéis estreitos: preview.html?layout=2col */
+  body.two-col { width: 1200px; height: 1600px; }
+  body.two-col header { margin-bottom: 20px; }
+  body.two-col h1 { font-size: 32px; }
+  body.two-col header p { max-width: 360px; font-size: 13px; }
+  body.two-col .grid { grid-template-columns: repeat(2, 1fr); gap: 20px; }
+  body.two-col .card { padding: 22px 26px; }
+  body.two-col .thumb { margin-bottom: 12px; }
+  body.two-col .thumb img { width: 208px; height: 208px; }
+  body.two-col h2 { font-size: 21px; }
+  body.two-col .desc { margin-bottom: 16px; font-size: 13px; }
+</style>
+</head>
+<body>
+  <header>
+    <div>
+      <div class="eyebrow">kangen · identidade</div>
+      <h1>Escolha um ícone</h1>
+    </div>
+    <p>Seis direções na mesma linguagem do app: grafite profundo e laranja.
+       Todas foram testadas em tamanhos pequenos (32, 24 e 16 px).</p>
+  </header>
+
+  <div class="grid">
+    <article class="card">
+      <div class="num">1</div>
+      <div class="thumb"><img src="01-colunas.png" alt="Opção 1 — Colunas"></div>
+      <div>
+        <h2>Colunas</h2>
+        <p class="desc">O board em três colunas, com o cartão ativo em destaque. Remete direto à tela principal.</p>
+        <div class="sizes">
+          <div class="size big"><img src="01-colunas-32.png" alt=""><span>32</span></div>
+          <div class="size small"><img src="01-colunas-24.png" alt=""><span>24</span></div>
+          <div class="size tiny"><img src="01-colunas-16.png" alt=""><span>16</span></div>
+        </div>
+      </div>
+    </article>
+
+    <article class="card">
+      <div class="num">2</div>
+      <div class="thumb"><img src="02-monograma-k.png" alt="Opção 2 — Monograma K"></div>
+      <div>
+        <h2>Monograma K</h2>
+        <p class="desc">Um K geométrico em creme e laranja. É o mais autoral e o mais legível em qualquer tamanho.</p>
+        <div class="sizes">
+          <div class="size big"><img src="02-monograma-k-32.png" alt=""><span>32</span></div>
+          <div class="size small"><img src="02-monograma-k-24.png" alt=""><span>24</span></div>
+          <div class="size tiny"><img src="02-monograma-k-16.png" alt=""><span>16</span></div>
+        </div>
+      </div>
+    </article>
+
+    <article class="card">
+      <div class="num">3</div>
+      <div class="thumb"><img src="03-fluxo.png" alt="Opção 3 — Fluxo"></div>
+      <div>
+        <h2>Fluxo</h2>
+        <p class="desc">Nós conectados até a tarefa concluída. Puxa também a ideia do Canvas e do progresso.</p>
+        <div class="sizes">
+          <div class="size big"><img src="03-fluxo-32.png" alt=""><span>32</span></div>
+          <div class="size small"><img src="03-fluxo-24.png" alt=""><span>24</span></div>
+          <div class="size tiny"><img src="03-fluxo-16.png" alt=""><span>16</span></div>
+        </div>
+      </div>
+    </article>
+
+    <article class="card">
+      <div class="num">4</div>
+      <div class="thumb"><img src="04-cartao.png" alt="Opção 4 — Cartão"></div>
+      <div>
+        <h2>Cartão</h2>
+        <p class="desc">Um cartão de tarefa com check. Direto ao ponto e com ótima presença no dock e na grade.</p>
+        <div class="sizes">
+          <div class="size big"><img src="04-cartao-32.png" alt=""><span>32</span></div>
+          <div class="size small"><img src="04-cartao-24.png" alt=""><span>24</span></div>
+          <div class="size tiny"><img src="04-cartao-16.png" alt=""><span>16</span></div>
+        </div>
+      </div>
+    </article>
+
+    <article class="card">
+      <div class="num">5</div>
+      <div class="thumb"><img src="05-circulo.png" alt="Opção 5 — Círculo"></div>
+      <div>
+        <h2>Círculo</h2>
+        <p class="desc">Traço de pincel com check dentro. Mais calmo e orgânico, lembra o lado pessoal das notas e do journal.</p>
+        <div class="sizes">
+          <div class="size big"><img src="05-circulo-32.png" alt=""><span>32</span></div>
+          <div class="size small"><img src="05-circulo-24.png" alt=""><span>24</span></div>
+          <div class="size tiny"><img src="05-circulo-16.png" alt=""><span>16</span></div>
+        </div>
+      </div>
+    </article>
+
+    <article class="card">
+      <div class="num">6</div>
+      <div class="thumb"><img src="06-agenda.png" alt="Opção 6 — Agenda"></div>
+      <div>
+        <h2>Agenda</h2>
+        <p class="desc">Calendário com check. O ícone mais óbvio para o uso diário e o que mais contrasta no tema escuro.</p>
+        <div class="sizes">
+          <div class="size big"><img src="06-agenda-32.png" alt=""><span>32</span></div>
+          <div class="size small"><img src="06-agenda-24.png" alt=""><span>24</span></div>
+          <div class="size tiny"><img src="06-agenda-16.png" alt=""><span>16</span></div>
+        </div>
+      </div>
+    </article>
+  </div>
+
+  <footer>
+    <span>Diga o número escolhido e eu aplico em <strong>32, 128, 512 px</strong> (Tauri + atalho do GNOME).</span>
+    <span class="palette">
+      <span class="chip" style="background:#121215"></span>
+      <span class="chip" style="background:#24242b"></span>
+      <span class="chip" style="background:#f97316"></span>
+      <span class="chip" style="background:#f6efe5"></span>
+      <span>grafite + laranja</span>
+    </span>
+  </footer>
+
+  <script></script>
+    if (new URLSearchParams(location.search).get('layout') === '2col') {
+      document.body.classList.add('two-col');
+    }
+  </script>
+</body>
+</html>

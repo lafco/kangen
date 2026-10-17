@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#24242b"/>
+      <stop offset="1" stop-color="#121215"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.28" cy="0.14" r="0.85">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.10"/>
+      <stop offset="0.58" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fdba74"/>
+      <stop offset="0.45" stop-color="#f97316"/>
+      <stop offset="1" stop-color="#ea580c"/>
+    </linearGradient>
+    <linearGradient id="flow" gradientUnits="userSpaceOnUse" x1="300" y1="724" x2="724" y2="300">
+      <stop offset="0" stop-color="#82828f"/>
+      <stop offset="0.55" stop-color="#b45309"/>
+      <stop offset="1" stop-color="#f97316"/>
+    </linearGradient>
+    <radialGradient id="halo" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0.45" stop-color="#f97316" stop-opacity="0.30"/>
+      <stop offset="1" stop-color="#f97316" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="16" stdDeviation="22" flood-color="#000000" flood-opacity="0.40"/>
+    </filter>
+  </defs>
+
+  <rect width="1024" height="1024" rx="224" fill="url(#bg)"/>
+  <rect width="1024" height="1024" rx="224" fill="url(#glow)"/>
+  <rect x="2" y="2" width="1020" height="1020" rx="222" fill="none" stroke="#ffffff" stroke-opacity="0.08" stroke-width="4"/>
+
+  <!-- Halo do nó central -->
+  <circle cx="512" cy="512" r="200" fill="url(#halo)"/>
+
+  <!-- Conexão -->
+  <path d="M300 724 C 424 692 428 590 512 512 C 596 434 600 332 724 300"
+        fill="none" stroke="url(#flow)" stroke-width="34" stroke-linecap="round"/>
+
+  <g filter="url(#shadow)">
+    <!-- Nó inicial -->
+    <circle cx="300" cy="724" r="68" fill="#34343e" stroke="#8f8f9c" stroke-width="12"/>
+    <!-- Nó final -->
+    <circle cx="724" cy="300" r="68" fill="#34343e" stroke="#b4b4c0" stroke-width="12"/>
+    <!-- Nó central (tarefa concluída) -->
+    <circle cx="512" cy="512" r="118" fill="url(#accent)"/>
+  </g>
+
+  <path d="M458 512 L 494 550 L 566 466" fill="none" stroke="#fff7ed" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
