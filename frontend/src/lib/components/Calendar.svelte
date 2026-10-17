@@ -250,7 +250,33 @@
     // Mantém aberto para adicionar várias em sequência.
   }
 
+  /**
+   * Marca o dia com `scrolled-above`/`scrolled-below` quando há cards fora da
+   * área visível. O CSS usa essas classes para desenhar um fade nas bordas.
+   */
+  function scrollFade(node: HTMLElement) {
+    const update = () => {
+      const above = node.scrollTop > 4;
+      const below = node.scrollTop + node.clientHeight + 4 < node.scrollHeight;
+      node.classList.toggle('scrolled-above', above);
+      node.classList.toggle('scrolled-below', below);
+    };
 
+    node.addEventListener('scroll', update, { passive: true });
+    const resize = new ResizeObserver(update);
+    resize.observe(node);
+    const mutate = new MutationObserver(update);
+    mutate.observe(node, { childList: true, subtree: true });
+    update();
+
+    return {
+      destroy() {
+        node.removeEventListener('scroll', update);
+        resize.disconnect();
+        mutate.disconnect();
+      },
+    };
+  }
 </script>
 
 <div class="calendar" class:no-weekends={!store.calendarShowWeekends}>
@@ -339,7 +365,7 @@
             </div>
           </form>
         {/if}
-        <div class="day-cards">
+        <div class="day-cards" use:scrollFade>
           {#each tasksByDay.get(day.key) ?? [] as task (task.id)}
             <TaskCard
               {task}
@@ -537,6 +563,34 @@
 
   .day-cards::-webkit-scrollbar {
     display: none; /* WebKit (Tauri/WebKitGTK) */
+  }
+
+  /* Fade suave nas bordas quando há cards escondidos pela rolagem. */
+  .day-cards:global(.scrolled-below) {
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 20px), transparent);
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 20px), transparent);
+  }
+
+  .day-cards:global(.scrolled-above) {
+    -webkit-mask-image: linear-gradient(to top, #000 calc(100% - 20px), transparent);
+    mask-image: linear-gradient(to top, #000 calc(100% - 20px), transparent);
+  }
+
+  .day-cards:global(.scrolled-above.scrolled-below) {
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      transparent 0,
+      #000 20px,
+      #000 calc(100% - 20px),
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      transparent 0,
+      #000 20px,
+      #000 calc(100% - 20px),
+      transparent 100%
+    );
   }
 
   .hint {
