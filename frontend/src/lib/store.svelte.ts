@@ -1,5 +1,7 @@
 import { api, wsUrl } from './api';
 import { positionBetween } from './position';
+import { isHerAvatar, isMeAvatar } from './profileAvatars';
+import type { HerAvatar, MeAvatar } from './profileAvatars';
 import type {
   Canvas,
   CanvasEdge,
@@ -99,6 +101,10 @@ class Store {
    * perfis; os demais só no perfil dono. Persistido nas preferências locais.
    */
   profile = $state<ProjectProfile>('me');
+  /** Avatar escolhido para o perfil "Lindo" (padrão: Appa). */
+  meAvatar = $state<MeAvatar>('appa');
+  /** Avatar escolhido para o perfil "Linda" (padrão: panda roxo). */
+  herAvatar = $state<HerAvatar>('panda');
 
   // --- Preferências de exibição (painel de Configurações) ---
   settingsOpen = $state(false);
@@ -211,6 +217,8 @@ class Store {
 
     const savedProfile = profile(saved.profile);
     if (savedProfile) this.profile = savedProfile;
+    if (isMeAvatar(saved.meAvatar)) this.meAvatar = saved.meAvatar;
+    if (isHerAvatar(saved.herAvatar)) this.herAvatar = saved.herAvatar;
 
     if (typeof saved.fontFamily === 'string') this.fontFamily = saved.fontFamily;
     if (typeof saved.fontSize === 'number') this.fontSize = saved.fontSize;
@@ -271,6 +279,8 @@ class Store {
         PREFS_KEY,
         JSON.stringify({
           profile: this.profile,
+          meAvatar: this.meAvatar,
+          herAvatar: this.herAvatar,
           fontFamily: this.fontFamily,
           fontSize: this.fontSize,
           fontWeight: this.fontWeight,
@@ -300,6 +310,8 @@ class Store {
   /** Restaura todas as preferências de exibição para os valores padrão. */
   resetPreferences(): void {
     this.profile = 'me';
+    this.meAvatar = 'appa';
+    this.herAvatar = 'panda';
     this.fontFamily = 'noto-sans';
     this.fontSize = 12;
     this.fontWeight = 400;

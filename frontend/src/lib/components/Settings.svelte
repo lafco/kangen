@@ -10,7 +10,9 @@
     VIEW_SWITCH_STYLES,
   } from '../preferences';
   import BadgeIcon from './BadgeIcon.svelte';
+  import ProfileAvatar from './ProfileAvatar.svelte';
   import Select from './Select.svelte';
+  import { HER_AVATARS, ME_AVATARS } from '../profileAvatars';
 
   const sizes = [
     { id: 'compact', label: 'Compacto' },
@@ -118,6 +120,51 @@
               ]}
             />
           </label>
+        </div>
+      </details>
+
+      <details class="group" open>
+        <summary>Perfis</summary>
+        <div class="group-body">
+          <div class="field">
+            <span class="field-label">Avatar do Lindo</span>
+            <div class="avatar-options">
+              {#each ME_AVATARS as option (option.id)}
+                <button
+                  type="button"
+                  class="avatar-option"
+                  class:active={store.meAvatar === option.id}
+                  title={option.label}
+                  aria-label={option.label}
+                  aria-pressed={store.meAvatar === option.id}
+                  onclick={() => (store.meAvatar = option.id)}
+                >
+                  <ProfileAvatar icon={option.id} size="32px" />
+                </button>
+              {/each}
+            </div>
+          </div>
+
+          <div class="field">
+            <span class="field-label">Avatar da Linda</span>
+            <div class="avatar-options">
+              {#each HER_AVATARS as option (option.id)}
+                <button
+                  type="button"
+                  class="avatar-option"
+                  class:active={store.herAvatar === option.id}
+                  title={option.label}
+                  aria-label={option.label}
+                  aria-pressed={store.herAvatar === option.id}
+                  onclick={() => (store.herAvatar = option.id)}
+                >
+                  <ProfileAvatar icon={option.id} size="32px" />
+                </button>
+              {/each}
+            </div>
+          </div>
+
+          <p class="hint">Clique no avatar da barra lateral para alternar entre os perfis.</p>
         </div>
       </details>
 
@@ -448,6 +495,38 @@
   .field-label {
     color: var(--muted);
     font-size: 12px;
+  }
+
+  .avatar-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .avatar-option {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 3px;
+    border: 2px solid transparent;
+    border-radius: 50%;
+    background: var(--panel-2);
+  }
+
+  .avatar-option:hover {
+    border-color: var(--border);
+  }
+
+  .avatar-option.active {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-soft);
+  }
+
+  .hint {
+    margin: 0;
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.4;
   }
 
   .swatches {

@@ -58,6 +58,8 @@
   // Persiste as preferências no localStorage sempre que alguma mudar.
   $effect(() => {
     void store.profile;
+    void store.meAvatar;
+    void store.herAvatar;
     void store.fontFamily;
     void store.fontSize;
     void store.fontWeight;

@@ -2,7 +2,9 @@
   import { store } from '../store.svelte.js';
   import { autofocus, composerKeys } from '../actions';
   import Icon from './Icon.svelte';
+  import ProfileAvatar from './ProfileAvatar.svelte';
   import ProjectContextMenu from './ProjectContextMenu.svelte';
+  import { HER_AVATARS, ME_AVATARS } from '../profileAvatars';
   import type { Project } from '../types';
 
   let adding = $state(false);
@@ -15,6 +17,13 @@
 
   /** Projetos comuns visíveis no perfil ativo (Notas tem aba própria). */
   const projects = $derived(store.visibleProjects.filter((p) => !p.is_journal));
+
+  const meAvatarLabel = $derived(
+    ME_AVATARS.find((option) => option.id === store.meAvatar)?.label ?? 'Meu perfil',
+  );
+  const herAvatarLabel = $derived(
+    HER_AVATARS.find((option) => option.id === store.herAvatar)?.label ?? 'Perfil dela',
+  );
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
@@ -185,17 +194,21 @@
     <div class="profiles" role="group" aria-label="Perfil ativo">
       <button
         class:active={store.profile === 'me'}
-        title="Ver meus projetos"
+        title="Lindo — {meAvatarLabel}"
+        aria-label="Ver projetos do perfil Lindo (avatar {meAvatarLabel})"
+        aria-pressed={store.profile === 'me'}
         onclick={() => void store.setProfile('me')}
       >
-        Eu
+        <ProfileAvatar icon={store.meAvatar} size="1.65em" />
       </button>
       <button
         class:active={store.profile === 'her'}
-        title="Ver os projetos dela"
+        title="Linda — {herAvatarLabel}"
+        aria-label="Ver projetos do perfil Linda (avatar {herAvatarLabel})"
+        aria-pressed={store.profile === 'her'}
         onclick={() => void store.setProfile('her')}
       >
-        Ela
+        <ProfileAvatar icon={store.herAvatar} size="1.65em" />
       </button>
     </div>
     <div class="footer-actions">
@@ -410,37 +423,35 @@
   /* Alternador de perfil no lugar onde antes ficava o status "ao vivo". */
   .profiles {
     display: flex;
-    flex: 1;
-    gap: 2px;
-    min-width: 0;
+    flex: 0 0 auto;
+    gap: 4px;
     padding: 2px;
     border: 1px solid var(--border);
-    border-radius: 8px;
+    border-radius: 999px;
     background: var(--panel-2);
   }
 
   .profiles button {
-    flex: 1;
-    min-width: 0;
-    padding: 4px 8px;
-    border: none;
-    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 2px;
+    border: 2px solid transparent;
+    border-radius: 50%;
     background: transparent;
-    color: var(--muted);
-    font-size: 12px;
-    line-height: 1.4;
   }
 
   .profiles button:hover {
-    color: var(--text);
-    background: transparent;
-    border: none;
+    background: var(--panel);
+    border-color: var(--border);
   }
 
   .profiles button.active {
     background: var(--panel);
-    color: var(--text);
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-soft);
   }
 
   .status {

@@ -84,7 +84,7 @@
       class:chosen={project.profile === 'me'}
       onclick={() => void assignProfile('me')}
     >
-      <span>Eu</span>
+      <span>Lindo</span>
       {#if project.profile === 'me'}<span class="check">✓</span>{/if}
     </button>
     <button
@@ -93,7 +93,7 @@
       class:chosen={project.profile === 'her'}
       onclick={() => void assignProfile('her')}
     >
-      <span>Ela</span>
+      <span>Linda</span>
       {#if project.profile === 'her'}<span class="check">✓</span>{/if}
     </button>
     <button
