@@ -103,8 +103,8 @@ class Store {
   profile = $state<ProjectProfile>('me');
   /** Avatar escolhido para o perfil "Lindo" (padrão: Appa). */
   meAvatar = $state<MeAvatar>('appa');
-  /** Avatar escolhido para o perfil "Linda" (padrão: panda roxo). */
-  herAvatar = $state<HerAvatar>('panda');
+  /** Avatar escolhido para o perfil "Linda" (padrão: Bob normal). */
+  herAvatar = $state<HerAvatar>('bob-normal');
 
   // --- Preferências de exibição (painel de Configurações) ---
   settingsOpen = $state(false);
@@ -311,7 +311,7 @@ class Store {
   resetPreferences(): void {
     this.profile = 'me';
     this.meAvatar = 'appa';
-    this.herAvatar = 'panda';
+    this.herAvatar = 'bob-normal';
     this.fontFamily = 'noto-sans';
     this.fontSize = 12;
     this.fontWeight = 400;

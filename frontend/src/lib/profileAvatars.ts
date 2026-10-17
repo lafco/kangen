@@ -5,19 +5,13 @@
  * preferências locais.
  */
 
-export const ME_AVATARS = [
-  { id: 'appa', label: 'Appa (foto)' },
-  { id: 'appa-svg', label: 'Appa (desenho)' },
-  { id: 'momo', label: 'Momo' },
-  { id: 'aang', label: 'Aang' },
-  { id: 'air', label: 'Símbolo dos Nômades do Ar' },
-] as const;
+export const ME_AVATARS = [{ id: 'appa', label: 'Appa (foto)' }] as const;
 
 export const HER_AVATARS = [
-  { id: 'panda', label: 'Panda roxo' },
-  { id: 'bunny', label: 'Coelhinha' },
-  { id: 'cat', label: 'Gatinha' },
-  { id: 'flower', label: 'Flor rosa' },
+  { id: 'bob-normal', label: 'Bob normal' },
+  { id: 'bob-musculoso', label: 'Bob musculoso' },
+  { id: 'bob-pensativo', label: 'Bob pensativo' },
+  { id: 'bob-gary-lambendo', label: 'Bob com Gary lambendo' },
 ] as const;
 
 export type MeAvatar = (typeof ME_AVATARS)[number]['id'];
