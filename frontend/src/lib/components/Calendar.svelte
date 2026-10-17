@@ -531,36 +531,12 @@
     min-height: 0;
     overflow-y: auto;
     padding-right: 2px;
-    /* Firefox */
-    scrollbar-width: thin;
-    scrollbar-color: color-mix(in srgb, var(--muted) 30%, transparent) transparent;
+    /* O dia é compacto: rola com a roda/trackpad, mas sem barra visível. */
+    scrollbar-width: none; /* Firefox */
   }
 
-  /* WebKit (Tauri/WebKitGTK): scrollbar fina e quase invisível até o hover. */
   .day-cards::-webkit-scrollbar {
-    width: 6px;
-  }
-
-  .day-cards::-webkit-scrollbar-track {
-    background: transparent;
-  }
-
-  .day-cards::-webkit-scrollbar-thumb {
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--muted) 22%, transparent);
-    transition: background 0.15s;
-  }
-
-  .day:hover .day-cards::-webkit-scrollbar-thumb {
-    background: color-mix(in srgb, var(--muted) 45%, transparent);
-  }
-
-  .day-cards::-webkit-scrollbar-thumb:hover {
-    background: color-mix(in srgb, var(--muted) 65%, transparent);
-  }
-
-  .day-cards::-webkit-scrollbar-corner {
-    background: transparent;
+    display: none; /* WebKit (Tauri/WebKitGTK) */
   }
 
   .hint {
