@@ -47,6 +47,7 @@
         items: [
           ['M', 'Abrir o Canvas'],
           ['H / W / E', 'Mão / Lápis (write) / Borracha'],
+          ['V', 'Vincular nó sob o cursor (mão)'],
           ['N', 'Adicionar card'],
           ['Shift+N', 'Adicionar nota'],
           ['+ / −', 'Zoom'],

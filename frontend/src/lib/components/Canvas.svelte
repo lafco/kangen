@@ -36,6 +36,8 @@
 
   let linkingFrom = $state<string | null>(null);
   let pointerWorld = $state<{ x: number; y: number } | null>(null);
+  /** Nó sob o cursor (usado pelo atalho de conexão). */
+  let hoveredNodeId = $state<string | null>(null);
 
   // --- Conexão selecionada (editar rótulo / remover) -------------------------
   let selectedEdgeId = $state<string | null>(null);
@@ -367,6 +369,9 @@
   function onViewportPointerMove(event: PointerEvent) {
     const w = toWorld(event.clientX, event.clientY);
     pointerWorld = w;
+    hoveredNodeId =
+      ((event.target as HTMLElement).closest('.node') as HTMLElement | null)?.dataset.nodeId ??
+      null;
     if (drawing) {
       currentPoints = [...currentPoints, w.x, w.y];
       return;
@@ -519,10 +524,16 @@
     if (task) void store.openTaskInProject(task.project_id, task.id);
   }
 
+  /** Arma a conexão a partir de um nó; o próximo clique escolhe o destino. */
+  function beginLink(node: CanvasNode) {
+    linkingFrom = node.id;
+    if (!pointerWorld) pointerWorld = centerOf(node);
+  }
+
   function startLink(event: PointerEvent, node: CanvasNode) {
     event.stopPropagation();
-    linkingFrom = node.id;
     pointerWorld = toWorld(event.clientX, event.clientY);
+    beginLink(node);
   }
 
   function removeNode(node: CanvasNode) {
@@ -736,6 +747,14 @@
       case 'E':
         setTool('eraser');
         break;
+      case 'v':
+      case 'V': {
+        // Conectar só no modo mão e com o cursor sobre um card/nota.
+        if (tool !== 'hand' || drag || !hoveredNodeId) return;
+        const node = nodeById(hoveredNodeId);
+        if (node) beginLink(node);
+        break;
+      }
       case 'n':
         pendingSpot = null;
         openAddModal('card');
@@ -902,6 +921,7 @@
       onpointermove={onViewportPointerMove}
       onpointerup={onViewportPointerUp}
       onpointercancel={onViewportPointerUp}
+      onpointerleave={() => (hoveredNodeId = null)}
       oncontextmenu={onContextMenu}
       class:linking={linkingFrom !== null}
     >
