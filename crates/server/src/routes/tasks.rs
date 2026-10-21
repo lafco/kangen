@@ -1,7 +1,7 @@
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::Json;
-use chrono::{NaiveDate, Utc};
+use chrono::Utc;
 use kangen_shared::{
     is_valid_recurrence_freq, next_occurrence, Action, ChangeEvent, CreateTask, Entity, Task,
     UpdateTask,
@@ -167,14 +167,9 @@ pub async fn update_task(
     // Carrega o estado atual (para validar e para 404).
     let current = fetch_task(&state, id).await?;
 
-    // Concluir uma tarefa recorrente não a fecha: apenas avança o vencimento.
-    let mut advance_due: Option<NaiveDate> = None;
-    if payload.completed == Some(true) {
-        if let Some(freq) = current.recurrence_freq.as_deref() {
-            let anchor = current.due_date.unwrap_or_else(|| Utc::now().date_naive());
-            advance_due = next_occurrence(anchor, freq, current.recurrence_interval);
-        }
-    }
+    // Concluir uma tarefa recorrente encerra a ocorrência atual e gera a
+    // próxima como um novo card (veja o bloco após o UPDATE).
+    let is_recurring_completion = payload.completed == Some(true) && !current.completed;
 
     // Migrar para outro projeto (troca de `project_id`): vai para a Inbox do destino.
     let moving_project = payload.project_id.filter(|pid| *pid != current.project_id);
@@ -192,11 +187,7 @@ pub async fn update_task(
         qb.push(", notes = ").push_bind(notes);
     }
     if let Some(completed) = payload.completed {
-        if let Some(next) = advance_due {
-            qb.push(", due_date = ").push_bind(next);
-        } else {
-            qb.push(", completed = ").push_bind(completed);
-        }
+        qb.push(", completed = ").push_bind(completed);
     }
     if let Some(priority) = payload.priority {
         qb.push(", priority = ").push_bind(priority);
@@ -206,11 +197,8 @@ pub async fn update_task(
             qb.push(", position = ").push_bind(position);
         }
     }
-    // A due_date só é aplicada se a recorrência não tiver gerado uma nova data.
-    if advance_due.is_none() {
-        if let Some(due_date) = payload.due_date {
-            qb.push(", due_date = ").push_bind(due_date);
-        }
+    if let Some(due_date) = payload.due_date {
+        qb.push(", due_date = ").push_bind(due_date);
     }
     if let Some(freq) = payload.recurrence_freq {
         if let Some(value) = freq.as_deref() {
@@ -281,6 +269,48 @@ pub async fn update_task(
         Some(task.project_id),
         task.id,
     ));
+
+    // Concluir uma tarefa recorrente cria a próxima ocorrência como um novo
+    // card, herdando os dados já atualizados (título, notas, seção, etc.) e
+    // recebendo o próximo vencimento.
+    if is_recurring_completion {
+        if let Some(freq) = task.recurrence_freq.as_deref() {
+            let anchor = task.due_date.unwrap_or_else(|| Utc::now().date_naive());
+            if let Some(next_due) = next_occurrence(anchor, freq, task.recurrence_interval) {
+                let next = sqlx::query_as::<_, Task>(
+                    "INSERT INTO tasks \
+                        (project_id, section_id, title, notes, priority, due_date, position, \
+                         recurrence_freq, recurrence_interval, parent_id) \
+                     SELECT project_id, section_id, title, notes, priority, $2, position, \
+                            recurrence_freq, recurrence_interval, parent_id \
+                     FROM tasks WHERE id = $1 \
+                     RETURNING *",
+                )
+                .bind(id)
+                .bind(next_due)
+                .fetch_one(&state.pool)
+                .await?;
+
+                // As categorias do card acompanham a recorrência.
+                sqlx::query(
+                    "INSERT INTO task_categories (task_id, category_id) \
+                     SELECT $1, category_id FROM task_categories WHERE task_id = $2 \
+                     ON CONFLICT DO NOTHING",
+                )
+                .bind(next.id)
+                .bind(id)
+                .execute(&state.pool)
+                .await?;
+
+                state.publish(ChangeEvent::new(
+                    Entity::Task,
+                    Action::Created,
+                    Some(next.project_id),
+                    next.id,
+                ));
+            }
+        }
+    }
 
     // Ao migrar, avisa também o projeto de origem.
     if moving_project.is_some() {

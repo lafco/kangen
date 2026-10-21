@@ -456,7 +456,10 @@
             {/if}
           </div>
           {#if recurrenceFreq}
-            <small class="hint">Ao concluir, a tarefa avança para a próxima ocorrência.</small>
+            <small class="hint"
+              >Ao concluir, este card é encerrado e um novo é criado para a próxima
+              ocorrência.</small
+            >
           {/if}
         </label>
 
