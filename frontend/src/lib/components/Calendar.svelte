@@ -48,6 +48,25 @@
     return { year: Math.floor(total / 12), month: ((total % 12) + 12) % 12 };
   }
 
+  /** Separa uma chave de data (YYYY-MM-DD) em partes locais. */
+  function parseKey(key: string): { year: number; month: number; day: number } {
+    const [year, month, day] = key.split('-').map(Number);
+    return { year, month: month - 1, day };
+  }
+
+  /** Desloca uma data em dias, sem conversões de fuso. */
+  function shiftDay(key: string, delta: number): string {
+    const { year, month, day } = parseKey(key);
+    const date = new Date(year, month, day + delta);
+    return dateKey(date.getFullYear(), date.getMonth(), date.getDate());
+  }
+
+  /** Domingo da semana que contém a data. */
+  function startOfWeek(key: string): string {
+    const { year, month, day } = parseKey(key);
+    return shiftDay(key, -weekdayOf(year, month, day));
+  }
+
   const now = new Date();
   let year = $state(now.getFullYear());
   let month = $state(now.getMonth()); // 0-11
@@ -63,13 +82,31 @@
   const projects = $derived(store.visibleProjects.filter((p) => !p.is_journal));
 
   const todayKey = dateKey(now.getFullYear(), now.getMonth(), now.getDate());
+  /** Dia de referência da semana visível (a semana vai de domingo a sábado). */
+  let weekAnchor = $state(todayKey);
+  const weekStart = $derived(startOfWeek(weekAnchor));
   const monthLabel = $derived(`${MONTHS[month]} de ${year}`);
+  const weekLabel = $derived.by(() => {
+    const start = parseKey(weekStart);
+    const end = parseKey(shiftDay(weekStart, 6));
+    if (start.month === end.month) {
+      return `${start.day} – ${end.day} de ${MONTHS[start.month]} de ${start.year}`;
+    }
+    return `${start.day} de ${MONTHS[start.month]} – ${end.day} de ${MONTHS[end.month]} de ${end.year}`;
+  });
+  const rangeLabel = $derived(store.calendarViewMode === 'week' ? weekLabel : monthLabel);
 
-  // Dias do mês visível que têm anotação nas Notas (para mostrar o ícone).
-  const monthStart = $derived(dateKey(year, month, 1));
-  const monthEnd = $derived(dateKey(year, month, new Date(year, month + 1, 0).getDate()));
+  // Dias do intervalo visível que têm anotação nas Notas (para mostrar o ícone).
+  const rangeStart = $derived(
+    store.calendarViewMode === 'week' ? weekStart : dateKey(year, month, 1),
+  );
+  const rangeEnd = $derived(
+    store.calendarViewMode === 'week'
+      ? shiftDay(weekStart, 6)
+      : dateKey(year, month, new Date(year, month + 1, 0).getDate()),
+  );
   $effect(() => {
-    void store.loadJournalDates(monthStart, monthEnd);
+    void store.loadJournalDates(rangeStart, rangeEnd);
   });
 
   /** Só tarefas com vencimento entram no calendário (mesmos cards do board). */
@@ -88,9 +125,19 @@
     return map;
   });
 
-  /** Células do mês visível, incluindo dias dos meses vizinhos. */
+  /** Células do período visível: uma linha com a semana ou o grid do mês. */
   const days = $derived.by(() => {
     const cells: Day[] = [];
+
+    if (store.calendarViewMode === 'week') {
+      for (let i = 0; i < 7; i++) {
+        const key = shiftDay(weekStart, i);
+        const { year: y, month: m, day } = parseKey(key);
+        cells.push({ key, day, inMonth: true, weekday: weekdayOf(y, m, day) });
+      }
+      return cells;
+    }
+
     const startWeekday = new Date(year, month, 1).getDay(); // 0 = domingo
     const daysInMonth = new Date(year, month + 1, 0).getDate();
 
@@ -143,23 +190,52 @@
       : days.filter((d) => d.weekday !== 0 && d.weekday !== 6),
   );
 
-  function previousMonth() {
-    const p = shiftMonth(year, month, -1);
-    year = p.year;
-    month = p.month;
+  function previousPeriod() {
+    if (store.calendarViewMode === 'week') {
+      weekAnchor = shiftDay(weekAnchor, -7);
+    } else {
+      const p = shiftMonth(year, month, -1);
+      year = p.year;
+      month = p.month;
+    }
     cancelAdding();
   }
 
-  function nextMonth() {
-    const n = shiftMonth(year, month, 1);
-    year = n.year;
-    month = n.month;
+  function nextPeriod() {
+    if (store.calendarViewMode === 'week') {
+      weekAnchor = shiftDay(weekAnchor, 7);
+    } else {
+      const n = shiftMonth(year, month, 1);
+      year = n.year;
+      month = n.month;
+    }
     cancelAdding();
   }
 
   function goToday() {
     year = now.getFullYear();
     month = now.getMonth();
+    weekAnchor = todayKey;
+    cancelAdding();
+  }
+
+  /** Alterna entre a visão mensal (padrão) e a semanal. */
+  function setMode(mode: 'month' | 'week') {
+    if (store.calendarViewMode === mode) return;
+    if (mode === 'week') {
+      const inVisibleMonth = selectedDay?.startsWith(`${year}-${pad(month + 1)}-`) ?? false;
+      const isCurrentMonth = year === now.getFullYear() && month === now.getMonth();
+      weekAnchor = inVisibleMonth && selectedDay
+        ? selectedDay
+        : isCurrentMonth
+          ? todayKey
+          : dateKey(year, month, 1);
+    } else {
+      const anchor = parseKey(weekAnchor);
+      year = anchor.year;
+      month = anchor.month;
+    }
+    store.calendarViewMode = mode;
     cancelAdding();
   }
 
@@ -308,11 +384,29 @@
 <div class="calendar" class:no-weekends={!store.calendarShowWeekends}>
   <header class="calendar-header">
     <div class="nav">
-      <button class="ghost" title="Mês anterior" onclick={previousMonth}>‹</button>
-      <button class="ghost" title="Próximo mês" onclick={nextMonth}>›</button>
+      <button
+        class="ghost"
+        title={store.calendarViewMode === 'week' ? 'Semana anterior' : 'Mês anterior'}
+        onclick={previousPeriod}>‹</button>
+      <button
+        class="ghost"
+        title={store.calendarViewMode === 'week' ? 'Próxima semana' : 'Próximo mês'}
+        onclick={nextPeriod}>›</button>
     </div>
-    <h2 class="month">{monthLabel}</h2>
+    <h2 class="month">{rangeLabel}</h2>
     <div class="tools">
+      <div class="mode-switch" role="group" aria-label="Visão do calendário">
+        <button
+          type="button"
+          class:active={store.calendarViewMode === 'month'}
+          aria-pressed={store.calendarViewMode === 'month'}
+          onclick={() => setMode('month')}>Mês</button>
+        <button
+          type="button"
+          class:active={store.calendarViewMode === 'week'}
+          aria-pressed={store.calendarViewMode === 'week'}
+          onclick={() => setMode('week')}>Semana</button>
+      </div>
       <button class="ghost" onclick={goToday}>Hoje</button>
       {#if !global}
         <ViewSwitch />
@@ -330,7 +424,7 @@
     {/each}
   </div>
 
-  <div class="grid" role="grid" aria-label="Calendário">
+  <div class="grid" role="grid" aria-label={store.calendarViewMode === 'week' ? 'Semana' : 'Calendário'}>
     {#each visibleDays as day (day.key)}
       <div
         class="day"
@@ -357,6 +451,9 @@
             +
           </button>
           <span class="day-right">
+            {#if store.calendarViewMode === 'week'}
+              <span class="day-month">{MONTHS[parseKey(day.key).month].slice(0, 3)}</span>
+            {/if}
             {#if store.journalDates.includes(day.key)}
               <button
                 class="note-dot"
@@ -456,6 +553,33 @@
     gap: 6px;
   }
 
+  /* Alternância Mês/Semana: trilho discreto no mesmo estilo do ViewSwitch. */
+  .mode-switch {
+    display: inline-flex;
+    padding: 2px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: var(--panel-2);
+  }
+
+  .mode-switch button {
+    padding: 4px 11px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 12.5px;
+    font-weight: 500;
+    line-height: 1.3;
+  }
+
+  .mode-switch button.active {
+    color: var(--text);
+    border-color: color-mix(in srgb, var(--border) 80%, var(--text) 20%);
+    background: var(--panel);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+  }
+
   .weekdays {
     display: grid;
     grid-template-columns: repeat(7, 1fr);
@@ -547,6 +671,13 @@
   .day-number {
     color: var(--muted);
     font-size: 12px;
+  }
+
+  .day-month {
+    color: var(--muted);
+    font-size: 11px;
+    text-transform: capitalize;
+    opacity: 0.8;
   }
 
   .day-right {

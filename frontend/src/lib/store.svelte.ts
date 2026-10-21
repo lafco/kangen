@@ -144,6 +144,8 @@ class Store {
   calendarDensity = $state<'compact' | 'normal' | 'comfortable'>('comfortable');
   /** Se o calendário mostra os fins de semana (colunas de sáb/dom). */
   calendarShowWeekends = $state(true);
+  /** Visão do calendário: mês (padrão) ou semana. */
+  calendarViewMode = $state<'month' | 'week'>('month');
   /** Estilo do seletor Board/Calendário. */
   viewSwitchStyle = $state<'segmented' | 'ghost' | 'icons'>('segmented');
   /** Tema (paleta) selecionado. */
@@ -222,6 +224,8 @@ class Store {
       v === 'midnight' || v === 'graphite' || v === 'nord' || v === 'light' ? v : null;
     const viewSwitch = (v: unknown): 'segmented' | 'ghost' | 'icons' | null =>
       v === 'segmented' || v === 'ghost' || v === 'icons' ? v : null;
+    const calendarMode = (v: unknown): 'month' | 'week' | null =>
+      v === 'month' || v === 'week' ? v : null;
     const hexColor = (v: unknown): string | null =>
       typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v : null;
     const profile = (v: unknown): ProjectProfile | null =>
@@ -279,6 +283,8 @@ class Store {
     if (typeof saved.calendarShowWeekends === 'boolean') {
       this.calendarShowWeekends = saved.calendarShowWeekends;
     }
+    const calendarModeChoice = calendarMode(saved.calendarViewMode);
+    if (calendarModeChoice) this.calendarViewMode = calendarModeChoice;
     const viewSwitchChoice = viewSwitch(saved.viewSwitchStyle);
     if (viewSwitchChoice) this.viewSwitchStyle = viewSwitchChoice;
     const themeChoice = theme(saved.theme);
@@ -315,6 +321,7 @@ class Store {
           sidebarSurface: this.sidebarSurface,
           calendarDensity: this.calendarDensity,
           calendarShowWeekends: this.calendarShowWeekends,
+          calendarViewMode: this.calendarViewMode,
           viewSwitchStyle: this.viewSwitchStyle,
           theme: this.theme,
           accentColor: this.accentColor,
@@ -348,6 +355,7 @@ class Store {
     this.sidebarSurface = 'panel';
     this.calendarDensity = 'comfortable';
     this.calendarShowWeekends = true;
+    this.calendarViewMode = 'month';
     this.viewSwitchStyle = 'segmented';
     this.theme = 'graphite';
     this.accentColor = '#f97316';

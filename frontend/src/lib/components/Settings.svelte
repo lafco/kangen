@@ -61,6 +61,11 @@
     { id: 'comfortable', label: 'Confortável' },
   ].filter((density) => density.id in CALENDAR_DENSITIES);
 
+  const calendarViewModes = [
+    { id: 'month', label: 'Mensal (padrão)' },
+    { id: 'week', label: 'Semanal' },
+  ];
+
   function close() {
     store.settingsOpen = false;
   }
@@ -249,6 +254,18 @@
               bind:value={store.agendaCardSize}
               ariaLabel="Tamanho do card na agenda"
               options={sizes.map((size) => ({ value: size.id, label: size.label }))}
+            />
+          </label>
+
+          <label>
+            Visão do calendário
+            <Select
+              bind:value={store.calendarViewMode}
+              ariaLabel="Visão do calendário"
+              options={calendarViewModes.map((mode) => ({
+                value: mode.id,
+                label: mode.label,
+              }))}
             />
           </label>
 
