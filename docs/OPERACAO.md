@@ -35,6 +35,7 @@ feito pelo `tailscale serve`, que termina o TLS e encaminha para `127.0.0.1`.
 | Acesso local | `http://127.0.0.1:8787` |
 | Acesso remoto | `tailscale serve` → `https://daily.taildfed10.ts.net` (só tailnet) |
 | App desktop (Tauri) | compilado (debug) + atalho `.desktop` instalado |
+| App desktop (Windows) | instalador NSIS via workflow `Windows app` + `scripts/install-windows.ps1` |
 | Backup / manutenção | scripts prontos; **timers ainda não habilitados** |
 | `APP_TOKEN` | não definido (ok para tailnet; rever se usar Funnel) |
 
@@ -154,23 +155,28 @@ No outro PC: `http://192.168.0.72:8787` (mesma rede, sem HTTPS).
 ## App desktop (Tauri)
 
 O shell Tauri abre uma janela nativa apontando para o SPA servido pelo backend.
-O endereço padrão é `http://127.0.0.1:8787` e pode ser trocado com `KANGEN_URL`.
+O endereço pode ser trocado em tempo de execução com `KANGEN_URL`. O padrão de
+compilação é `http://127.0.0.1:8787`, exceto no build do Windows, que define
+`KANGEN_URL` em tempo de compilação para a URL do Tailscale.
 
 ### Janela
 
-- Abre centralizada em **1546×968**, com mínimo de **800×600**. Para mudar,
-  ajuste `DEFAULT_WIDTH`, `DEFAULT_HEIGHT`, `MIN_WIDTH` e `MIN_HEIGHT` em
+- Abre centralizada em **1546×968**, com mínimo de **800×600**. Em monitores
+  menores, o tamanho é limitado a ~92% da tela. Para mudar, ajuste
+  `DEFAULT_WIDTH`, `DEFAULT_HEIGHT`, `MIN_WIDTH` e `MIN_HEIGHT` em
   `frontend/src-tauri/src/main.rs` e recompile.
 - Em Wayland a **posição global** da janela é controlada pelo compositor: o app
   não consegue lê-la nem defini-la. Por isso o padrão é nascer centralizado
   (comportamento do GNOME). Para fixar uma posição exata seria preciso rodar o
   app via XWayland (`GDK_BACKEND=x11`) e usar `.position(x, y)`.
-- Sem a barra de título do GNOME (`decorations(false)`). No topo fica uma faixa
-  fina de 14 px com uma alça: **arraste por ela para mover a janela** e use
-  **duplo clique** para maximizar/restaurar.
+- No Linux, sem a barra de título do GNOME (`decorations(false)`). No topo fica
+  uma faixa fina de 14 px com uma alça: **arraste por ela para mover a janela** e
+  use **duplo clique** para maximizar/restaurar. No Windows, a janela mantém a
+  barra nativa.
 - Atalhos do GNOME continuam valendo: `Super` + arrastar move a janela,
   `Alt+F8` redimensiona e `Alt+F4` fecha.
-- A faixa só aparece no app desktop: o shell carrega o SPA com `?desktop=1`.
+- A faixa só aparece no Linux: o shell carrega o SPA com `?desktop=1` quando a
+  janela não tem decoração nativa.
 
 ### Compilar
 
@@ -196,6 +202,42 @@ Para apontar para outro host:
 KANGEN_URL=https://daily.taildfed10.ts.net scripts/kangen-desktop.sh
 ```
 
+### Windows (instalação e atualização)
+
+O app Windows é um shell Tauri que carrega o SPA do servidor. A UI e o backend
+continuam sendo atualizados só no servidor; reinstalar o app só é necessário
+quando o próprio shell Tauri mudar.
+
+O workflow `.github/workflows/windows-app.yml` compila o instalador NSIS no
+GitHub Actions e publica uma release. Ele define `KANGEN_URL` em tempo de
+compilação, então o app instalado abre direto em
+`https://daily.taildfed10.ts.net`.
+
+Na máquina Windows, instalar ou atualizar com um comando:
+
+```powershell
+irm https://raw.githubusercontent.com/lafco/kangen/main/scripts/install-windows.ps1 | iex
+```
+
+O script baixa o `*-setup.exe` da última release e roda em silêncio. Para ver o
+instalador, baixe o script e rode com `-Interactive`. Depois procure **kangen**
+no menu Iniciar.
+
+> Se a máquina já tiver `KANGEN_URL` definida (de instruções antigas), remova-a
+> para valer a URL compilada no instalador:
+> `[Environment]::SetEnvironmentVariable('KANGEN_URL', $null, 'User')`.
+
+Para publicar uma nova versão do shell:
+
+1. Aumente `version` em `frontend/src-tauri/tauri.conf.json`.
+2. Rode o workflow **Windows app** em Actions → Run workflow.
+3. A release `app-v<versão>` é criada com o instalador.
+
+O instalador usa `installMode: currentUser`, instala em
+`%LOCALAPPDATA%\kangen` e não pede administrador. O WebView2 é baixado
+automaticamente se não estiver presente. O instalador não é assinado; se o
+Windows mostrar o SmartScreen, use **Mais informações → Executar assim mesmo**.
+
 ### Atalho no menu de aplicativos (GNOME)
 
 O atalho `deploy/kangen.desktop` foi instalado em:
@@ -213,8 +255,9 @@ cp deploy/kangen.desktop ~/Desktop/
 chmod +x ~/.local/share/applications/kangen.desktop ~/Desktop/kangen.desktop
 ```
 
-`bundle.active` está `false` no `tauri.conf.json`, então não há AppImage/`.deb`;
-o atalho aponta direto para o binário compilado.
+O `tauri.conf.json` usa `bundle.targets: ["nsis"]`, gerado no Windows pelo
+workflow; no Linux não há AppImage/`.deb` e o atalho aponta direto para o binário
+compilado.
 
 ## Backup e manutenção (melhoria futura)
 

@@ -81,8 +81,32 @@ nix-shell --run 'cargo build --manifest-path frontend/src-tauri/Cargo.toml'
 nix-shell --run 'KANGEN_URL=http://127.0.0.1:8787 frontend/src-tauri/target/debug/kangen-desktop'
 ```
 
-`KANGEN_URL` aponta para o front (padrão `http://127.0.0.1:8787`); use o host do
-Tailscale para acessar de outro dispositivo.
+`KANGEN_URL` em tempo de execução sobrescreve o endereço. O padrão de compilação
+é `http://127.0.0.1:8787`, exceto no build do Windows, que define a URL do
+Tailscale via `KANGEN_URL` no workflow.
+
+#### Windows (instalador)
+
+O app Windows é publicado como instalador NSIS pelo workflow **Windows app**
+(`.github/workflows/windows-app.yml`). O build compila a URL do Tailscale como
+padrão, então o app instalado abre direto no servidor.
+
+Instalar ou atualizar na máquina de outra pessoa:
+
+```powershell
+irm https://raw.githubusercontent.com/lafco/kangen/main/scripts/install-windows.ps1 | iex
+```
+
+O script baixa o `*-setup.exe` da última release e instala em silêncio
+(`-Interactive` mostra o instalador). Depois é só abrir **kangen** no menu
+Iniciar. Mudanças de UI/backend não exigem reinstalar: o app carrega o SPA do
+servidor.
+
+Para publicar uma nova versão do shell:
+
+1. Aumente `version` em `frontend/src-tauri/tauri.conf.json`.
+2. Rode o workflow **Windows app** em Actions.
+3. A release `app-v<versão>` é criada com o instalador.
 
 ## Configuração (`.env`)
 
