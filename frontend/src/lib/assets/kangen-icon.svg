@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Ícone do kangen: calendário laranja, sem fundo, ocupando todo o quadro. -->
+  <g transform="translate(512 512) scale(1.65) translate(-512 -504)">
+    <!-- Corpo do calendário -->
+    <rect x="244" y="278" width="536" height="500" rx="72" fill="#f97316" />
+
+    <!-- Faixa superior -->
+    <path d="M244 350 A 72 72 0 0 1 316 278 H 708 A 72 72 0 0 1 780 350 V 410 H 244 Z" fill="#c2410c" />
+
+    <!-- Argolas -->
+    <rect x="362" y="230" width="52" height="126" rx="26" fill="#7c2d12" />
+    <rect x="610" y="230" width="52" height="126" rx="26" fill="#7c2d12" />
+
+    <!-- Check -->
+    <path
+      d="M388 548 L 466 630 L 636 434"
+      fill="none"
+      stroke="#fff7ed"
+      stroke-width="56"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+  </g>
+</svg>

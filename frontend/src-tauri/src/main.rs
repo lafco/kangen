@@ -28,13 +28,19 @@ fn main() {
 
             // `decorations(false)` remove a barra de título do GNOME. A janela é
             // movida pela faixa de arraste do SPA (`data-tauri-drag-region`).
-            WebviewWindowBuilder::new(app, "main", WebviewUrl::External(parsed))
+            let mut builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(parsed))
                 .title("kangen")
                 .inner_size(DEFAULT_WIDTH, DEFAULT_HEIGHT)
                 .min_inner_size(MIN_WIDTH, MIN_HEIGHT)
                 .center()
-                .decorations(false)
-                .build()?;
+                .decorations(false);
+
+            // Usa explicitamente o ícone embutido (o mesmo do favicon/app).
+            if let Some(icon) = app.default_window_icon() {
+                builder = builder.icon(icon.clone())?;
+            }
+
+            builder.build()?;
 
             Ok(())
         })
