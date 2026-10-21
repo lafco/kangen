@@ -1260,10 +1260,10 @@ class Store {
     title: string;
     section_id: string | null;
     due_date?: string | null;
-  }): Promise<void> {
+  }): Promise<Task | null> {
     const pid = this.selectedProjectId;
-    if (!pid) return;
-    await this.createTaskInProject(pid, input);
+    if (!pid) return null;
+    return this.createTaskInProject(pid, input);
   }
 
   /** Cria uma tarefa em um projeto específico (ex.: pelo calendário global). */

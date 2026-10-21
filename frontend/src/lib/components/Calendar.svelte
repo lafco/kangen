@@ -54,6 +54,8 @@
   let dragOverDay = $state<string | null>(null);
   /** Dia (YYYY-MM-DD) cujo composer de nova tarefa está aberto. */
   let addingDay = $state<string | null>(null);
+  /** Dia selecionado: o primeiro clique apenas seleciona; o segundo abre o composer. */
+  let selectedDay = $state<string | null>(null);
   let newTitle = $state('');
   /** Projeto-alvo ao criar pela aba global (a tarefa vai para a Inbox dele). */
   let newProjectId = $state<string | null>(null);
@@ -145,17 +147,20 @@
     const p = shiftMonth(year, month, -1);
     year = p.year;
     month = p.month;
+    cancelAdding();
   }
 
   function nextMonth() {
     const n = shiftMonth(year, month, 1);
     year = n.year;
     month = n.month;
+    cancelAdding();
   }
 
   function goToday() {
     year = now.getFullYear();
     month = now.getMonth();
+    cancelAdding();
   }
 
   function onDragOver(event: DragEvent, key: string) {
@@ -182,6 +187,7 @@
   /** Abre o composer de nova tarefa no dia, já com o vencimento preenchido. */
   function startAdding(key: string) {
     if (addingDay === key) return;
+    selectedDay = key;
     addingDay = key;
     newTitle = '';
     if (global) {
@@ -189,13 +195,20 @@
     }
   }
 
-  /** Clicar no dia fora de um card existente abre o composer (evita resetar o texto). */
+  /**
+   * O primeiro clique em um dia apenas o seleciona; o segundo clique no mesmo
+   * dia abre o composer. Isso evita abrir a criação de card por clique acidental.
+   */
   function onDayClick(event: MouseEvent, key: string) {
     if (isDayChrome(event.target)) return;
-    startAdding(key);
+    if (selectedDay === key) {
+      startAdding(key);
+      return;
+    }
+    selectedDay = key;
   }
 
-  /** Mesma ação do clique, via teclado (Enter/Espaço) quando o dia está focado. */
+  /** Abertura via teclado (Enter/Espaço) é intencional e abre direto. */
   function onDayKeydown(event: KeyboardEvent, key: string) {
     if (event.key !== 'Enter' && event.key !== ' ') return;
     if (isDayChrome(event.target)) return;
@@ -207,12 +220,24 @@
   function isDayChrome(target: EventTarget | null): boolean {
     const el = target as HTMLElement | null;
     return !!el?.closest(
-      '.card, .day-composer, .checklist-pop, .pop-backdrop, .note-dot, .context-menu, .menu-backdrop',
+      '.card, .day-composer, .checklist-pop, .pop-backdrop, .note-dot, .scroll-hint, .context-menu, .menu-backdrop',
     );
+  }
+
+  /** Rola a lista do dia em um card por clique no chevron. */
+  function scrollCards(event: MouseEvent, direction: -1 | 1) {
+    event.stopPropagation();
+    const wrap = (event.currentTarget as HTMLElement).closest('.day-cards-wrap');
+    const scroller = wrap?.querySelector<HTMLElement>('.day-cards');
+    if (!scroller) return;
+    const card = scroller.querySelector<HTMLElement>('.card');
+    const step = card ? card.offsetHeight + 6 : scroller.clientHeight * 0.8;
+    scroller.scrollBy({ top: direction * step, behavior: 'smooth' });
   }
 
   function cancelAdding() {
     addingDay = null;
+    selectedDay = null;
     newTitle = '';
   }
 
@@ -235,26 +260,27 @@
     const value = newTitle.trim();
     if (!value) return;
     // Cria na Inbox do projeto, com o próprio dia como vencimento.
+    let created = false;
     if (global) {
       const projectId = newProjectId ?? store.selectedProjectId;
       if (!projectId) return;
-      await store.createTaskInProject(projectId, {
+      created = !!(await store.createTaskInProject(projectId, {
         title: value,
         section_id: null,
         due_date: key,
-      });
+      }));
     } else {
-      await store.createTask({ title: value, section_id: null, due_date: key });
+      created = !!(await store.createTask({ title: value, section_id: null, due_date: key }));
     }
-    newTitle = '';
-    // Mantém aberto para adicionar várias em sequência.
+    // Fecha ao criar; em caso de erro mantém o texto para tentar de novo.
+    if (created) cancelAdding();
   }
 
   /**
    * Marca o dia com `scrolled-above`/`scrolled-below` quando há cards fora da
-   * área visível. O CSS usa essas classes para desenhar um fade nas bordas.
+   * área visível. O CSS usa essas classes para exibir um chevron nas bordas.
    */
-  function scrollFade(node: HTMLElement) {
+  function scrollEdges(node: HTMLElement) {
     const update = () => {
       const above = node.scrollTop > 4;
       const below = node.scrollTop + node.clientHeight + 4 < node.scrollHeight;
@@ -312,7 +338,9 @@
         tabindex="-1"
         class:out={!day.inMonth}
         class:today={day.key === todayKey}
+        class:selected={selectedDay === day.key}
         class:dragover={dragOverDay === day.key}
+        aria-selected={selectedDay === day.key}
         onclick={(event) => onDayClick(event, day.key)}
         onkeydown={(event) => onDayKeydown(event, day.key)}
         ondragover={(event) => onDragOver(event, day.key)}
@@ -365,15 +393,29 @@
             </div>
           </form>
         {/if}
-        <div class="day-cards" use:scrollFade>
-          {#each tasksByDay.get(day.key) ?? [] as task (task.id)}
-            <TaskCard
-              {task}
-              mode="calendar"
-              {global}
-              showProject={global && store.showProjectOnAgenda}
-            />
-          {/each}
+        <div class="day-cards-wrap">
+          <div class="day-cards" use:scrollEdges>
+            {#each tasksByDay.get(day.key) ?? [] as task (task.id)}
+              <TaskCard
+                {task}
+                mode="calendar"
+                {global}
+                showProject={global && store.showProjectOnAgenda}
+              />
+            {/each}
+          </div>
+          <button
+            class="scroll-hint up"
+            title="Ver tarefas acima"
+            aria-label="Ver tarefas acima"
+            onclick={(event) => scrollCards(event, -1)}
+          ></button>
+          <button
+            class="scroll-hint down"
+            title="Ver mais tarefas"
+            aria-label="Ver mais tarefas"
+            onclick={(event) => scrollCards(event, 1)}
+          ></button>
         </div>
       </div>
     {/each}
@@ -463,6 +505,11 @@
     border-color: var(--accent);
   }
 
+  .day.selected {
+    background: var(--accent-soft);
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+
   .day.dragover {
     border-color: var(--accent);
     background: var(--accent-soft);
@@ -550,8 +597,17 @@
     font-weight: 600;
   }
 
+  .day-cards-wrap {
+    position: relative;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+
   .day-cards {
     display: flex;
+    flex: 1;
     flex-direction: column;
     gap: 6px;
     min-height: 0;
@@ -565,32 +621,71 @@
     display: none; /* WebKit (Tauri/WebKitGTK) */
   }
 
-  /* Fade suave nas bordas quando há cards escondidos pela rolagem. */
-  .day-cards:global(.scrolled-below) {
-    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 20px), transparent);
-    mask-image: linear-gradient(to bottom, #000 calc(100% - 20px), transparent);
+  /* Chevron discreto nas bordas: indica que há cards escondidos pela rolagem
+     e também rola a lista ao ser clicado. */
+  .scroll-hint {
+    position: absolute;
+    left: 50%;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 13px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--panel);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+    color: var(--muted);
+    cursor: pointer;
+    opacity: 0;
+    visibility: hidden;
+    transform: translateX(-50%);
+    transition: opacity 0.15s ease, color 0.15s ease;
   }
 
-  .day-cards:global(.scrolled-above) {
-    -webkit-mask-image: linear-gradient(to top, #000 calc(100% - 20px), transparent);
-    mask-image: linear-gradient(to top, #000 calc(100% - 20px), transparent);
+  .scroll-hint::before {
+    content: '';
+    width: 5px;
+    height: 5px;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
   }
 
-  .day-cards:global(.scrolled-above.scrolled-below) {
-    -webkit-mask-image: linear-gradient(
-      to bottom,
-      transparent 0,
-      #000 20px,
-      #000 calc(100% - 20px),
-      transparent 100%
-    );
-    mask-image: linear-gradient(
-      to bottom,
-      transparent 0,
-      #000 20px,
-      #000 calc(100% - 20px),
-      transparent 100%
-    );
+  .scroll-hint.up {
+    top: -6px;
+  }
+
+  .scroll-hint.up::before {
+    transform: translateY(1px) rotate(-135deg);
+  }
+
+  .scroll-hint.down {
+    bottom: -6px;
+  }
+
+  .scroll-hint.down::before {
+    transform: translateY(-1px) rotate(45deg);
+  }
+
+  .day-cards:global(.scrolled-above) ~ .scroll-hint.up,
+  .day-cards:global(.scrolled-below) ~ .scroll-hint.down {
+    opacity: 0.7;
+    visibility: visible;
+  }
+
+  .scroll-hint:hover,
+  .scroll-hint:focus-visible {
+    background: var(--panel);
+    border-color: var(--border);
+    color: var(--text);
+    opacity: 1;
+  }
+
+  /* Mantém o pill centralizado; o `button:active` global desloca no eixo Y. */
+  .scroll-hint:active {
+    transform: translateX(-50%);
   }
 
   .hint {
