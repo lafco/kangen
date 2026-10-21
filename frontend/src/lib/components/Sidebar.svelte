@@ -212,14 +212,6 @@
       </button>
     </div>
     <div class="footer-actions">
-      <span
-        class="status"
-        class:online={store.connected}
-        title={store.connected ? 'ao vivo' : 'offline'}
-        aria-label={store.connected ? 'ao vivo' : 'offline'}
-      >
-        <span class="dot"></span>
-      </span>
       <button
         class="ghost icon-btn"
         title="Atalhos de teclado (?)"
@@ -420,7 +412,7 @@
     margin-top: 6px;
   }
 
-  /* Alternador de perfil no lugar onde antes ficava o status "ao vivo". */
+  /* Alternador de perfil. */
   .profiles {
     display: flex;
     flex: 0 0 auto;
@@ -454,20 +446,4 @@
     box-shadow: 0 0 0 2px var(--accent-soft);
   }
 
-  .status {
-    display: flex;
-    align-items: center;
-    padding: 0 2px;
-  }
-
-  .dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--muted);
-  }
-
-  .status.online .dot {
-    background: var(--ok);
-  }
 </style>
