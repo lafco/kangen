@@ -43,6 +43,8 @@
       agendaCardSize: store.agendaCardSize,
       badgeStyle: store.badgeStyle,
       badgeRadius: store.badgeRadius,
+      categoryStyle: store.categoryStyle,
+      categoryRadius: store.categoryRadius,
       fontSize: store.fontSize,
       fontWeight: store.fontWeight,
       sectionWidth: store.sectionWidth,
@@ -69,6 +71,8 @@
     void store.agendaCardSize;
     void store.badgeStyle;
     void store.badgeRadius;
+    void store.categoryStyle;
+    void store.categoryRadius;
     void store.badgeIcon;
     void store.sectionWidth;
     void store.sectionSurface;

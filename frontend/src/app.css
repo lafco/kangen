@@ -260,3 +260,47 @@ select:focus {
   border-color: transparent;
   color: var(--badge-color);
 }
+
+/* Chips de categoria do card. O estilo vem da classe `.category-style-*`
+   aplicada no <html> e o raio da variável `--category-radius`. A cor de cada
+   categoria chega em `--c`. */
+.cat {
+  max-width: 84px;
+  padding: 0 6px;
+  border-radius: var(--category-radius, 999px);
+  background: var(--panel);
+  border: 1px solid var(--c, var(--border));
+  color: var(--c, var(--text));
+  font-size: 9.5px;
+  line-height: 1.6;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background 0.12s, color 0.12s, border-color 0.12s;
+}
+
+.category-style-soft .cat {
+  background: color-mix(in srgb, var(--c) 22%, transparent);
+  border-color: transparent;
+  /* Mantém o texto legível mesmo com cores de categoria escuras. */
+  color: var(--text);
+}
+
+.category-style-solid .cat {
+  background: var(--c);
+  border-color: var(--c);
+  color: #05130b;
+}
+
+.category-style-ghost .cat {
+  background: transparent;
+  border-color: transparent;
+  color: var(--c);
+}
+
+/* O contador de categorias extras permanece neutro em qualquer estilo. */
+.cat.more {
+  background: var(--panel);
+  border-color: transparent;
+  color: var(--muted);
+}

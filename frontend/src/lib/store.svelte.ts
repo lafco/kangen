@@ -127,6 +127,9 @@ class Store {
   showProjectOnAgenda = $state(true);
   badgeStyle = $state<'outline' | 'soft' | 'solid' | 'ghost'>('soft');
   badgeRadius = $state<'pill' | 'rounded' | 'square'>('rounded');
+  /** Estilo e raio dos chips de categoria exibidos nos cards. */
+  categoryStyle = $state<'outline' | 'soft' | 'solid' | 'ghost'>('soft');
+  categoryRadius = $state<'pill' | 'rounded' | 'square'>('pill');
   /** Posição dos balões no card: abaixo do título ou ao lado dele. */
   badgePlacement = $state<'below' | 'side'>('below');
   /** Largura das seções (colunas do Board). */
@@ -243,6 +246,10 @@ class Store {
     if (badge) this.badgeStyle = badge;
     const badgeR = radius(saved.badgeRadius);
     if (badgeR) this.badgeRadius = badgeR;
+    const categorySt = style(saved.categoryStyle);
+    if (categorySt) this.categoryStyle = categorySt;
+    const categoryR = radius(saved.categoryRadius);
+    if (categoryR) this.categoryRadius = categoryR;
     const badgeI = icon(saved.badgeIcon);
     if (badgeI) this.badgeIcon = badgeI;
     const badgeP = placement(saved.badgePlacement);
@@ -298,6 +305,8 @@ class Store {
           agendaCardSize: this.agendaCardSize,
           badgeStyle: this.badgeStyle,
           badgeRadius: this.badgeRadius,
+          categoryStyle: this.categoryStyle,
+          categoryRadius: this.categoryRadius,
           badgeIcon: this.badgeIcon,
           badgePlacement: this.badgePlacement,
           sectionWidth: this.sectionWidth,
@@ -329,6 +338,8 @@ class Store {
     this.agendaCardSize = 'compact';
     this.badgeStyle = 'soft';
     this.badgeRadius = 'rounded';
+    this.categoryStyle = 'soft';
+    this.categoryRadius = 'pill';
     this.badgeIcon = 'line';
     this.badgePlacement = 'below';
     this.sectionWidth = 'compact';

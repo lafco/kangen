@@ -739,7 +739,8 @@
     word-break: break-word;
   }
 
-  /* Categorias ao lado direito do título, em tamanho menor. */
+  /* Categorias ao lado direito do título, em tamanho menor. O visual de cada
+     chip (estilo/raio) é global e configurável em `app.css`/Configurações. */
   .cats {
     display: flex;
     flex: 0 1 auto;
@@ -747,24 +748,6 @@
     justify-content: flex-end;
     gap: 3px;
     max-width: 52%;
-  }
-
-  .cat {
-    max-width: 84px;
-    padding: 0 6px;
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--c) 22%, transparent);
-    color: var(--text);
-    font-size: 9.5px;
-    line-height: 1.6;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .cat.more {
-    background: var(--panel);
-    color: var(--muted);
   }
 
   .card.compact .cats {

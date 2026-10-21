@@ -24,7 +24,7 @@ export const AGENDA_SIZES: Record<string, SizePreset> = {
   comfortable: { pad: '9px 10px', gap: '6px', font: '14px' },
 };
 
-/** Raio da borda dos balões. */
+/** Raio da borda dos balões (e dos chips de categoria). */
 export const BADGE_RADII: Record<string, string> = {
   pill: '999px',
   rounded: '6px',
@@ -119,6 +119,8 @@ export interface Preferences {
   agendaCardSize: string;
   badgeStyle: string;
   badgeRadius: string;
+  categoryStyle: string;
+  categoryRadius: string;
   fontSize: number;
   fontWeight: number;
   sectionWidth: string;
@@ -147,8 +149,13 @@ export function applyPreferences(root: HTMLElement, prefs: Preferences): void {
   root.style.setProperty('--agenda-card-font', agenda.font);
 
   root.style.setProperty('--badge-radius', BADGE_RADII[prefs.badgeRadius] ?? '999px');
+  root.style.setProperty(
+    '--category-radius',
+    BADGE_RADII[prefs.categoryRadius] ?? '999px',
+  );
   for (const style of ['outline', 'soft', 'solid', 'ghost']) {
     root.classList.toggle(`badge-style-${style}`, prefs.badgeStyle === style);
+    root.classList.toggle(`category-style-${style}`, prefs.categoryStyle === style);
   }
 
   // Seções (colunas do Board).

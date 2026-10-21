@@ -328,6 +328,34 @@
       </details>
 
       <details class="group">
+        <summary>Categorias</summary>
+        <div class="group-body">
+          <div class="preview">
+            <span class="cat" style="--c: var(--accent)">Pessoal</span>
+            <span class="cat" style="--c: var(--ok)">Trabalho</span>
+          </div>
+
+          <label>
+            Estilo
+            <Select
+              bind:value={store.categoryStyle}
+              ariaLabel="Estilo do balão de categoria"
+              options={badgeStyles.map((style) => ({ value: style.id, label: style.label }))}
+            />
+          </label>
+
+          <label>
+            Raio da borda
+            <Select
+              bind:value={store.categoryRadius}
+              ariaLabel="Raio da borda do balão de categoria"
+              options={badgeRadii.map((radius) => ({ value: radius.id, label: radius.label }))}
+            />
+          </label>
+        </div>
+      </details>
+
+      <details class="group">
         <summary>Cores</summary>
         <div class="group-body">
           <label>
