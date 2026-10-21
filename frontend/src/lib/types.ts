@@ -109,6 +109,7 @@ export type Entity =
   | 'project'
   | 'section'
   | 'task'
+  | 'category'
   | 'comment'
   | 'checklist_item'
   | 'journal'
@@ -124,6 +125,35 @@ export interface ChangeEvent {
   action: Action;
   project_id: string | null;
   id: string;
+}
+
+// --- Categorias -------------------------------------------------------------
+
+/** Categoria de um projeto, aplicável aos cards dele. */
+export interface Category {
+  id: string;
+  project_id: string;
+  name: string;
+  /** Cor em formato CSS (ex.: `#4f8cff`). */
+  color: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreateCategory {
+  name: string;
+  color?: string;
+}
+
+export interface UpdateCategory {
+  name?: string;
+  color?: string;
+}
+
+/** Associação card <-> categoria. */
+export interface TaskCategory {
+  task_id: string;
+  category_id: string;
 }
 
 // --- Fase 4 -----------------------------------------------------------------

@@ -31,6 +31,7 @@
     store.selectedProject ? store.sectionsFor(store.selectedProject.id) : [],
   );
   const checklist = $derived(task ? store.checklistOfTask(task.id) : []);
+  const categories = $derived(task ? store.categoriesForProject(task.project_id) : []);
   const children = $derived(task ? store.childrenOfTask(task.id) : []);
   const parentTask = $derived(
     task && task.parent_id ? (store.tasks.find((t) => t.id === task.parent_id) ?? null) : null,
@@ -478,6 +479,29 @@
           <textarea bind:value={notes} rows="3"></textarea>
         </label>
 
+        <div class="categories-field">
+          <span class="field-label">Categorias</span>
+          {#if categories.length > 0 && task}
+            <div class="category-chips">
+              {#each categories as category (category.id)}
+                <button
+                  type="button"
+                  class="cat-chip"
+                  class:active={store.hasCategory(task.id, category.id)}
+                  style="--c: {category.color}"
+                  onclick={() => store.toggleTaskCategory(task.id, category.id)}
+                >
+                  <span class="cat-dot"></span>{category.name}
+                </button>
+              {/each}
+            </div>
+          {:else}
+            <small class="hint">
+              Crie categorias no menu do projeto (botão direito na barra lateral).
+            </small>
+          {/if}
+        </div>
+
         <section>
           <h3>Checklist</h3>
           <ul>
@@ -709,6 +733,51 @@
   .hint {
     margin-top: 2px;
     color: var(--muted);
+  }
+
+  .categories-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .field-label {
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  .category-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .cat-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 9px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: transparent;
+    font-size: 12px;
+  }
+
+  .cat-chip:hover {
+    border-color: var(--c);
+  }
+
+  .cat-chip.active {
+    border-color: var(--c);
+    background: color-mix(in srgb, var(--c) 22%, transparent);
+  }
+
+  .cat-dot {
+    width: 8px;
+    height: 8px;
+    flex: 0 0 auto;
+    border-radius: 50%;
+    background: var(--c);
   }
 
   .due-row {

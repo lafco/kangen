@@ -1,5 +1,5 @@
 <script lang="ts">
-  type IconName = 'calendar' | 'flag' | 'repeat' | 'checklist' | 'gear' | 'notes' | 'card' | 'plus' | 'children' | 'pencil' | 'trash' | 'map' | 'link' | 'hand' | 'eraser' | 'keyboard';
+  type IconName = 'calendar' | 'flag' | 'repeat' | 'checklist' | 'gear' | 'notes' | 'card' | 'plus' | 'children' | 'pencil' | 'trash' | 'map' | 'link' | 'hand' | 'eraser' | 'keyboard' | 'tag';
 
   let { name, size = '1em' }: { name: IconName; size?: string } = $props();
 </script>
@@ -81,6 +81,9 @@
     <path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01" />
     <path d="M8 12h.01M12 12h.01M16 12h.01" />
     <path d="M7 16h10" />
+  {:else if name === 'tag'}
+    <path d="M20.59 13.41 11 3.83A2 2 0 0 0 9.59 3H4a1 1 0 0 0-1 1v5.59a2 2 0 0 0 .59 1.41l9.58 9.59a2 2 0 0 0 2.83 0l4.59-4.59a2 2 0 0 0 0-2.83z" />
+    <circle cx="7.5" cy="7.5" r="1" />
   {/if}
 </svg>
 

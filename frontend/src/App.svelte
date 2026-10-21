@@ -9,6 +9,7 @@
   import Journal from './lib/components/Journal.svelte';
   import Canvas from './lib/components/Canvas.svelte';
   import TaskModal from './lib/components/TaskModal.svelte';
+  import CategoryManager from './lib/components/CategoryManager.svelte';
   import Settings from './lib/components/Settings.svelte';
   import Shortcuts from './lib/components/Shortcuts.svelte';
   import UndoToast from './lib/components/UndoToast.svelte';
@@ -118,6 +119,7 @@
 </div>
 
 <TaskModal />
+<CategoryManager />
 <Settings />
 <Shortcuts />
 <UndoToast />

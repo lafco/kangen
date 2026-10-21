@@ -7,6 +7,7 @@ import type {
   CanvasEdge,
   CanvasNode,
   CanvasStroke,
+  Category,
   ChangeEvent,
   ChecklistItem,
   JournalEntry,
@@ -14,7 +15,9 @@ import type {
   ProjectProfile,
   Section,
   Task,
+  TaskCategory,
   UpdateCanvasNode,
+  UpdateCategory,
   UpdateChecklistItem,
   UpdateProject,
   UpdateTask,
@@ -69,6 +72,10 @@ class Store {
   calendarTasks = $state<Task[]>([]);
   /** Itens de checklist de todas as tarefas do projeto (para os cards). */
   checklistItems = $state<ChecklistItem[]>([]);
+  /** Categorias de todos os projetos (os cards da Agenda vêm de vários). */
+  categories = $state<Category[]>([]);
+  /** Associações card <-> categoria de todos os projetos. */
+  taskCategories = $state<TaskCategory[]>([]);
   /** Filtros ativos do board (enviados na listagem de tarefas). */
   filters = $state<{
     q: string;
@@ -76,6 +83,8 @@ class Store {
     hideCompleted: boolean;
   }>({ q: '', priority: null, hideCompleted: false });
   selectedProjectId = $state<string | null>(null);
+  /** Projeto cujo gerenciador de categorias está aberto (`null` = fechado). */
+  categoryManagerProjectId = $state<string | null>(null);
   /** Se a aba da Agenda (calendário global) está ativa (acima dos projetos). */
   showGlobalCalendar = $state(false);
   /** Visão atual do projeto: board (Kanban) ou calendário. */
@@ -396,6 +405,30 @@ class Store {
       .sort((a, b) => a.position - b.position);
   }
 
+  /** Categorias de um projeto, em ordem alfabética. */
+  categoriesForProject(projectId: string): Category[] {
+    return this.categories
+      .filter((category) => category.project_id === projectId)
+      .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+  }
+
+  /** Categorias aplicadas a um card. */
+  categoriesOfTask(taskId: string): Category[] {
+    const ids = new Set(
+      this.taskCategories.filter((tc) => tc.task_id === taskId).map((tc) => tc.category_id),
+    );
+    return this.categories
+      .filter((category) => ids.has(category.id))
+      .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+  }
+
+  /** Se uma categoria está aplicada ao card. */
+  hasCategory(taskId: string, categoryId: string): boolean {
+    return this.taskCategories.some(
+      (tc) => tc.task_id === taskId && tc.category_id === categoryId,
+    );
+  }
+
   private async run<T>(fn: () => Promise<T>): Promise<T | undefined> {
     this.error = null;
     try {
@@ -415,6 +448,7 @@ class Store {
 
     this.projects = projects;
     void this.loadCanvases();
+    await this.loadCategories();
     const first = projects.find((p) => !p.is_journal && this.isProjectVisible(p));
     if (first) {
       await this.selectProject(first.id);
@@ -946,12 +980,16 @@ class Store {
         api.listSections(pid),
         api.listTasks(pid, this.taskQuery()),
         api.listProjectChecklist(pid),
+        api.listCategories(),
+        api.listTaskCategories(),
       ]),
     );
     if (!result) return;
     this.sections = result[0];
     this.tasks = this.hidePending(result[1]);
     this.checklistItems = this.hidePendingChecklist(result[2]);
+    this.categories = result[3];
+    this.taskCategories = result[4];
     if (this.selectedTaskId && !this.tasks.some((t) => t.id === this.selectedTaskId)) {
       this.selectedTaskId = null;
     }
@@ -1086,6 +1124,16 @@ class Store {
     }
   }
 
+  /** Carrega categorias e associações de todos os projetos. */
+  async loadCategories(): Promise<void> {
+    const result = await this.run(() =>
+      Promise.all([api.listCategories(), api.listTaskCategories()]),
+    );
+    if (!result) return;
+    this.categories = result[0];
+    this.taskCategories = result[1];
+  }
+
   async createProject(name: string): Promise<void> {
     const project = await this.run(() =>
       api.createProject({ name, profile: this.profile }),
@@ -1114,6 +1162,13 @@ class Store {
     if (!done) return;
 
     this.projects = this.projects.filter((p) => p.id !== id);
+    const removedCategories = new Set(
+      this.categories.filter((c) => c.project_id === id).map((c) => c.id),
+    );
+    this.categories = this.categories.filter((c) => c.project_id !== id);
+    this.taskCategories = this.taskCategories.filter(
+      (tc) => !removedCategories.has(tc.category_id),
+    );
     if (this.selectedProjectId === id) {
       const next = this.visibleProjects.find((p) => !p.is_journal);
       if (next) {
@@ -1124,6 +1179,55 @@ class Store {
         this.tasks = [];
       }
     }
+  }
+
+  // --- Categorias (por projeto) ---------------------------------------------
+
+  /** Cria uma categoria no projeto informado e devolve a criada. */
+  async createCategory(
+    projectId: string,
+    name: string,
+    color?: string,
+  ): Promise<Category | undefined> {
+    const category = await this.run(() =>
+      api.createCategory(projectId, color ? { name, color } : { name }),
+    );
+    if (!category) return undefined;
+    this.categories = [...this.categories, category];
+    return category;
+  }
+
+  async updateCategory(id: string, patch: UpdateCategory): Promise<void> {
+    const updated = await this.run(() => api.updateCategory(id, patch));
+    if (!updated) return;
+    this.categories = this.categories.map((c) => (c.id === updated.id ? updated : c));
+  }
+
+  async deleteCategory(id: string): Promise<void> {
+    const done = await this.run(async () => {
+      await api.deleteCategory(id);
+      return true;
+    });
+    if (!done) return;
+    this.categories = this.categories.filter((c) => c.id !== id);
+    this.taskCategories = this.taskCategories.filter((tc) => tc.category_id !== id);
+  }
+
+  /** Aplica/remove uma categoria do card. */
+  async toggleTaskCategory(taskId: string, categoryId: string): Promise<void> {
+    const attached = this.hasCategory(taskId, categoryId);
+    const done = await this.run(async () => {
+      if (attached) await api.detachCategory(taskId, categoryId);
+      else await api.attachCategory(taskId, categoryId);
+      return true;
+    });
+    if (!done) return;
+
+    this.taskCategories = attached
+      ? this.taskCategories.filter(
+          (tc) => !(tc.task_id === taskId && tc.category_id === categoryId),
+        )
+      : [...this.taskCategories, { task_id: taskId, category_id: categoryId }];
   }
 
   async createSection(name: string): Promise<void> {

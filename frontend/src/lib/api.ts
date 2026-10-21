@@ -4,11 +4,13 @@ import type {
   CanvasGraph,
   CanvasNode,
   CanvasStroke,
+  Category,
   ChecklistItem,
   CreateCanvas,
   CreateCanvasEdge,
   CreateCanvasNode,
   CreateCanvasStroke,
+  CreateCategory,
   CreateJournalEntry,
   CreateProject,
   CreateSection,
@@ -17,9 +19,11 @@ import type {
   Project,
   Section,
   Task,
+  TaskCategory,
   UpdateCanvas,
   UpdateCanvasEdge,
   UpdateCanvasNode,
+  UpdateCategory,
   UpdateChecklistItem,
   UpdateJournalEntry,
   UpdateProject,
@@ -83,6 +87,21 @@ export const api = {
     request<Task>('POST', `/projects/${projectId}/tasks`, body),
   updateTask: (id: string, body: UpdateTask) => request<Task>('PATCH', `/tasks/${id}`, body),
   deleteTask: (id: string) => request<void>('DELETE', `/tasks/${id}`),
+
+  // Categorias por projeto
+  listCategories: () => request<Category[]>('GET', '/categories'),
+  listProjectCategories: (projectId: string) =>
+    request<Category[]>('GET', `/projects/${projectId}/categories`),
+  createCategory: (projectId: string, body: CreateCategory) =>
+    request<Category>('POST', `/projects/${projectId}/categories`, body),
+  updateCategory: (id: string, body: UpdateCategory) =>
+    request<Category>('PATCH', `/categories/${id}`, body),
+  deleteCategory: (id: string) => request<void>('DELETE', `/categories/${id}`),
+  listTaskCategories: () => request<TaskCategory[]>('GET', '/task-categories'),
+  attachCategory: (taskId: string, categoryId: string) =>
+    request<void>('PUT', `/tasks/${taskId}/categories/${categoryId}`),
+  detachCategory: (taskId: string, categoryId: string) =>
+    request<void>('DELETE', `/tasks/${taskId}/categories/${categoryId}`),
 
   // Fase 4: checklist
   listChecklist: (taskId: string) =>

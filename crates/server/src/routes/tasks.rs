@@ -266,6 +266,15 @@ pub async fn update_task(
         .await?
         .ok_or(AppError::NotFound)?;
 
+    // Categorias pertencem ao projeto: ao migrar de projeto, o card perde as
+    // categorias antigas (que não existem no destino).
+    if moving_project.is_some() {
+        sqlx::query("DELETE FROM task_categories WHERE task_id = $1")
+            .bind(id)
+            .execute(&state.pool)
+            .await?;
+    }
+
     state.publish(ChangeEvent::new(
         Entity::Task,
         Action::Updated,

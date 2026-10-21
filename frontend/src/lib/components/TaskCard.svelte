@@ -25,6 +25,12 @@
   let kidsLeft = $state(0);
   let kidsTop = $state(0);
 
+  // Balão de categorias (aberto pelo menu de botão direito).
+  let showCategories = $state(false);
+  let catsLeft = $state(0);
+  let catsTop = $state(0);
+  let newCategory = $state('');
+
   // Menu de contexto (botão direito).
   let menuOpen = $state(false);
   let menuLeft = $state(0);
@@ -38,6 +44,13 @@
   const doneChecklist = $derived(checklist.filter((i) => i.done).length);
   const children = $derived(store.childrenOfTask(task.id));
   const kidsBlocked = $derived(store.completionBlockedId === task.id);
+
+  /** Categorias aplicadas ao card e as disponíveis no projeto. */
+  const categories = $derived(store.categoriesOfTask(task.id));
+  const projectCategories = $derived(store.categoriesForProject(task.project_id));
+  /** Mostra no máximo três chips; o restante vira um contador. */
+  const shownCategories = $derived(categories.slice(0, 3));
+  const extraCategories = $derived(categories.length - shownCategories.length);
 
   const priorityLabels = ['', 'Baixa', 'Média', 'Alta'];
   const priorityLabel = $derived(priorityLabels[task.priority] ?? '');
@@ -122,13 +135,14 @@
 
   /** Dimensões aproximadas do menu, para mantê-lo dentro da viewport. */
   const MENU_WIDTH = 168;
-  const MENU_HEIGHT = 128;
+  const MENU_HEIGHT = 168;
 
   function openMenu(event: MouseEvent) {
     event.preventDefault();
     event.stopPropagation();
     closeChecklist();
     closeChildren();
+    closeCategories();
     store.selectTask(task.id);
     menuLeft = Math.max(8, Math.min(event.clientX, window.innerWidth - MENU_WIDTH - 8));
     menuTop = Math.max(8, Math.min(event.clientY, window.innerHeight - MENU_HEIGHT - 8));
@@ -157,6 +171,56 @@
     closeMenu();
     openChecklistAt(x, y);
   }
+
+  // --- Categorias do card -----------------------------------------------------
+
+  function openCategoriesAt(x: number, y: number) {
+    const width = 230;
+    const height = 300;
+    catsLeft = Math.max(8, Math.min(x, window.innerWidth - width - 8));
+    catsTop = Math.max(8, Math.min(y, window.innerHeight - height - 8));
+    showCategories = true;
+  }
+
+  function menuCategories() {
+    const x = menuLeft;
+    const y = menuTop;
+    closeMenu();
+    openCategoriesAt(x, y);
+  }
+
+  function closeCategories() {
+    showCategories = false;
+  }
+
+  async function addCategory(event: SubmitEvent) {
+    event.preventDefault();
+    const value = newCategory.trim();
+    if (!value) return;
+    const category = await store.createCategory(task.project_id, value);
+    if (!category) return;
+    newCategory = '';
+    if (!store.hasCategory(task.id, category.id)) {
+      await store.toggleTaskCategory(task.id, category.id);
+    }
+  }
+
+  // Fecha o balão de categorias ao apertar Esc, rolar a página ou redimensionar.
+  $effect(() => {
+    if (!showCategories) return;
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') closeCategories();
+    };
+    const close = () => closeCategories();
+    window.addEventListener('keydown', onEscape);
+    window.addEventListener('scroll', close, true);
+    window.addEventListener('resize', close);
+    return () => {
+      window.removeEventListener('keydown', onEscape);
+      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('resize', close);
+    };
+  });
 
   // Fecha o menu ao apertar Esc, rolar a página ou redimensionar a janela.
   $effect(() => {
@@ -418,6 +482,19 @@
       {task.completed ? '✓' : ''}
     </button>
     <span class="title">{task.title}</span>
+    {#if categories.length > 0}
+      <div
+        class="cats"
+        title={categories.map((category) => category.name).join(', ')}
+      >
+        {#each shownCategories as category (category.id)}
+          <span class="cat" style="--c: {category.color}">{category.name}</span>
+        {/each}
+        {#if extraCategories > 0}
+          <span class="cat more">+{extraCategories}</span>
+        {/if}
+      </div>
+    {/if}
     {#if hasMeta && store.badgePlacement === 'side'}
       {@render metaBadges()}
     {/if}
@@ -451,12 +528,57 @@
     <button role="menuitem" onclick={menuEdit}>
       <Icon name="pencil" size="1em" /> Editar
     </button>
-    <button role="menuitem" class="danger" onclick={menuDelete}>
-      <Icon name="trash" size="1em" /> Excluir
+    <button role="menuitem" onclick={menuCategories}>
+      <Icon name="tag" size="1em" /> Categorias
     </button>
     <button role="menuitem" onclick={menuChecklist}>
       <Icon name="checklist" size="1em" /> Checklist
     </button>
+    <button role="menuitem" class="danger" onclick={menuDelete}>
+      <Icon name="trash" size="1em" /> Excluir
+    </button>
+  </div>
+{/if}
+
+{#if showCategories}
+  <button
+    class="pop-backdrop"
+    aria-label="Fechar categorias"
+    onclick={closeCategories}
+  ></button>
+  <div
+    class="cat-pop"
+    style="left: {catsLeft}px; top: {catsTop}px"
+    role="dialog"
+    aria-label="Categorias do card"
+  >
+    <span class="pop-head">Categorias</span>
+    <ul>
+      {#each projectCategories as category (category.id)}
+        <li>
+          <button
+            class="cat-row"
+            class:active={store.hasCategory(task.id, category.id)}
+            title="Aplicar/remover categoria"
+            onclick={() => store.toggleTaskCategory(task.id, category.id)}
+          >
+            <span class="cat-dot" style="--c: {category.color}"></span>
+            <span class="cat-label">{category.name}</span>
+            {#if store.hasCategory(task.id, category.id)}
+              <span class="cat-check">✓</span>
+            {/if}
+          </button>
+        </li>
+      {:else}
+        <li class="cat-empty">Nenhuma categoria neste projeto</li>
+      {/each}
+    </ul>
+    <form class="pop-add" onsubmit={addCategory}>
+      <input bind:value={newCategory} placeholder="Nova categoria" />
+      <button type="submit" class="primary" title="Criar categoria" aria-label="Criar categoria">
+        +
+      </button>
+    </form>
   </div>
 {/if}
 
@@ -615,6 +737,122 @@
   .title {
     flex: 1;
     word-break: break-word;
+  }
+
+  /* Categorias ao lado direito do título, em tamanho menor. */
+  .cats {
+    display: flex;
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 3px;
+    max-width: 52%;
+  }
+
+  .cat {
+    max-width: 84px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--c) 22%, transparent);
+    color: var(--text);
+    font-size: 9.5px;
+    line-height: 1.6;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .cat.more {
+    background: var(--panel);
+    color: var(--muted);
+  }
+
+  .card.compact .cats {
+    gap: 2px;
+    max-width: 46%;
+  }
+
+  .card.compact .cat {
+    max-width: 64px;
+    padding: 0 4px;
+    font-size: 8.5px;
+  }
+
+  /* Balão de categorias aberto pelo menu de contexto. */
+  .cat-pop {
+    position: fixed;
+    z-index: 1001;
+    width: 230px;
+    max-height: 300px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--panel);
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+    overflow: hidden;
+  }
+
+  .cat-pop ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .cat-row {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 6px;
+    background: transparent;
+    border-color: transparent;
+    border-radius: 6px;
+    text-align: left;
+  }
+
+  .cat-row:hover,
+  .cat-row:focus {
+    background: var(--panel-2);
+    border-color: var(--border);
+  }
+
+  .cat-row.active {
+    background: var(--accent-soft);
+  }
+
+  .cat-dot {
+    flex: 0 0 auto;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--c);
+  }
+
+  .cat-label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .cat-check {
+    color: var(--accent);
+  }
+
+  .cat-empty {
+    padding: 4px 6px;
+    color: var(--muted);
+    font-size: 12px;
   }
 
   .project {

@@ -12,7 +12,7 @@
 
   /** Dimensões aproximadas do menu, para mantê-lo dentro da viewport. */
   const MENU_WIDTH = 190;
-  const MENU_HEIGHT = 190;
+  const MENU_HEIGHT = 232;
 
   const left = $derived(Math.max(8, Math.min(x, window.innerWidth - MENU_WIDTH - 8)));
   const top = $derived(Math.max(8, Math.min(y, window.innerHeight - MENU_HEIGHT - 8)));
@@ -28,6 +28,12 @@
 
   function removeProject() {
     confirmingRemove = true;
+  }
+
+  /** Abre o gerenciador de categorias do projeto. */
+  function openCategories() {
+    store.categoryManagerProjectId = project.id;
+    onclose();
   }
 
   async function confirmRemove() {
@@ -104,6 +110,12 @@
     >
       <span>Compartilhado</span>
       {#if project.profile === 'shared'}<span class="check">✓</span>{/if}
+    </button>
+
+    <div class="menu-sep"></div>
+
+    <button role="menuitem" onclick={openCategories}>
+      <Icon name="tag" size="1em" /> Categorias…
     </button>
 
     <div class="menu-sep"></div>
