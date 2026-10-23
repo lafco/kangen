@@ -1640,6 +1640,8 @@ dependencies = [
 name = "kangen-desktop"
 version = "0.1.0"
 dependencies = [
+ "gdk",
+ "gtk",
  "tauri",
  "tauri-build",
 ]

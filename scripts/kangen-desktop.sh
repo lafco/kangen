@@ -3,7 +3,7 @@
 # Lançador do app desktop (Tauri).
 #
 # Garante que o backend esteja no ar e abre a janela apontando para o SPA.
-# Usado pelo atalho `deploy/kangen.desktop`.
+# Usado pelo atalho `deploy/dev.lafco.kangen.desktop`.
 #
 # Uso:
 #   scripts/kangen-desktop.sh

@@ -240,20 +240,30 @@ Windows mostrar o SmartScreen, use **Mais informações → Executar assim mesmo
 
 ### Atalho no menu de aplicativos (GNOME)
 
-O atalho `deploy/kangen.desktop` foi instalado em:
+O nome do arquivo `.desktop` precisa ser igual ao app id que a janela anuncia
+(`dev.lafco.kangen`, definido em `frontend/src-tauri/src/main.rs`); é assim que o
+GNOME associa a janela ao nome **kangen** e ao ícone. O atalho
+`deploy/dev.lafco.kangen.desktop` foi instalado em:
 
-- `~/.local/share/applications/kangen.desktop` — aparece no app finder/grade do GNOME
-- `~/Desktop/kangen.desktop` — atalho na área de trabalho
+- `~/.local/share/applications/dev.lafco.kangen.desktop` — aparece no app finder/grade do GNOME
+- `~/Desktop/dev.lafco.kangen.desktop` — atalho na área de trabalho
 - ícone em `~/.local/share/icons/hicolor/512x512/apps/kangen.png`
 
 Se o repositório mudar de caminho, ajuste o `Exec=` do `.desktop`. Para
-reinstalar:
+reinstalar (e remover o antigo `kangen.desktop`, que não casava com o app id e
+por isso aparecia como “kangen-desktop” sem ícone):
 
 ```sh
-cp deploy/kangen.desktop ~/.local/share/applications/
-cp deploy/kangen.desktop ~/Desktop/
-chmod +x ~/.local/share/applications/kangen.desktop ~/Desktop/kangen.desktop
+rm -f ~/.local/share/applications/kangen.desktop ~/Desktop/kangen.desktop
+cp deploy/dev.lafco.kangen.desktop ~/.local/share/applications/
+cp deploy/dev.lafco.kangen.desktop ~/Desktop/
+chmod +x ~/.local/share/applications/dev.lafco.kangen.desktop ~/Desktop/dev.lafco.kangen.desktop
 ```
+
+O `main.rs` define `prgname` e program class como `dev.lafco.kangen` porque o GTK
+deriva o `app_id` da janela no Wayland do nome do processo (por padrão, o nome
+do binário: `kangen-desktop`) e o `WM_CLASS` no X11 do program class. Depois de
+mudar o app id, recompile o shell Tauri (seção **Compilar**).
 
 O `tauri.conf.json` usa `bundle.targets: ["nsis"]`, gerado no Windows pelo
 workflow; no Linux não há AppImage/`.deb` e o atalho aponta direto para o binário

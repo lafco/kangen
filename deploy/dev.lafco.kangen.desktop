@@ -6,6 +6,7 @@ GenericName=Kanban pessoal
 Comment=Kanban, journal e notas — app desktop (Tauri)
 Exec=/home/lafco/Projects/kangen/scripts/kangen-desktop.sh
 Icon=kangen
+StartupWMClass=dev.lafco.kangen
 Terminal=false
 Categories=Office;Utility;
 Keywords=kanban;journal;notes;kangen;

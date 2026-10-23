@@ -17,6 +17,10 @@ const DEFAULT_URL: &str = match option_env!("KANGEN_URL") {
     None => "http://127.0.0.1:8787",
 };
 
+/// Id usado pelo `.desktop` (`dev.lafco.kangen.desktop`) e anunciado à sessão
+/// gráfica, para o GNOME associar janela, nome e ícone.
+const APP_ID: &str = "dev.lafco.kangen";
+
 /// Tamanho padrão da janela ao abrir (medido na janela atual: 1546×968).
 const DEFAULT_WIDTH: f64 = 1546.0;
 const DEFAULT_HEIGHT: f64 = 968.0;
@@ -25,6 +29,17 @@ const MIN_WIDTH: f64 = 800.0;
 const MIN_HEIGHT: f64 = 600.0;
 
 fn main() {
+    // O GTK deriva o `app_id` da janela no Wayland do nome do processo
+    // (`g_get_prgname`, por padrão o nome do binário: `kangen-desktop`) e o
+    // `WM_CLASS` no X11 do program class. Sem apontar os dois para `APP_ID` o
+    // GNOME não encontra o `.desktop` e mostra o app sem nome/ícone corretos.
+    #[cfg(target_os = "linux")]
+    {
+        gtk::glib::set_prgname(Some(APP_ID));
+        gtk::init().expect("falha ao inicializar o GTK");
+        gdk::set_program_class(APP_ID);
+    }
+
     let url = std::env::var("KANGEN_URL").unwrap_or_else(|_| DEFAULT_URL.to_string());
 
     tauri::Builder::default()
