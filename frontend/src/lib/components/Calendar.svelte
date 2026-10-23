@@ -435,6 +435,7 @@
         class:selected={selectedDay === day.key}
         class:dragover={dragOverDay === day.key}
         aria-selected={selectedDay === day.key}
+        data-day={day.key}
         onclick={(event) => onDayClick(event, day.key)}
         onkeydown={(event) => onDayKeydown(event, day.key)}
         ondragover={(event) => onDragOver(event, day.key)}

@@ -40,6 +40,15 @@
           ['Delete', 'Remover'],
         ],
       },
+      {
+        title: 'Agenda',
+        items: [
+          ['j / k', 'Card seguinte / anterior no dia'],
+          ['h / l', 'Dia anterior / seguinte'],
+          ['Enter', 'Abrir'],
+          ['x', 'Concluir / reabrir'],
+        ],
+      },
     ],
     [
       {
@@ -135,39 +144,73 @@
     scrollToSelected();
   }
 
-  /** Navega no calendário pela ordem de vencimento (e posição como desempate). */
-  function navigateCalendar(dRow: number): void {
-    const source = store.showGlobalCalendar ? store.visibleCalendarTasks : store.tasks;
-    const tasks = source
-      .filter((t) => t.due_date !== null)
-      .slice()
-      .sort((a, b) =>
-        a.due_date !== b.due_date
-          ? (a.due_date ?? '').localeCompare(b.due_date ?? '')
-          : a.position - b.position,
-      );
-    if (tasks.length === 0) return;
+  /**
+   * Cards renderizados na agenda, agrupados por dia (coluna) na ordem visual.
+   * A navegação parte do DOM para respeitar o período exibido e os fins de
+   * semana ocultos, em vez de percorrer datas fora do grid.
+   */
+  function calendarColumns(): HTMLElement[][] {
+    return Array.from(
+      document.querySelectorAll<HTMLElement>('.calendar .grid > .day[data-day]'),
+    ).map((day) => Array.from(day.querySelectorAll<HTMLElement>('[data-task-id]')));
+  }
 
-    let idx = tasks.findIndex((t) => t.id === store.selectedTaskId);
-    if (idx === -1) {
-      idx = 0;
-    } else {
-      const next = idx + dRow;
-      if (next < 0 || next >= tasks.length) return;
-      idx = next;
+  function selectCalendarCard(card: HTMLElement | undefined): void {
+    const id = card?.dataset.taskId;
+    if (id) store.selectTask(id);
+  }
+
+  /**
+   * Navega na agenda como um grid: `dCol` troca de dia (coluna) e `dRow`
+   * percorre os cards daquele dia. Ao andar de lado, dias sem cards são pulados.
+   */
+  function navigateCalendar(dRow: number, dCol: number): void {
+    const columns = calendarColumns();
+    if (columns.length === 0) return;
+
+    let col = columns.findIndex((cards) =>
+      cards.some((card) => card.dataset.taskId === store.selectedTaskId),
+    );
+
+    // Sem seleção (ou seleção fora do período visível): começa no primeiro card.
+    if (col === -1) {
+      const first = columns.findIndex((cards) => cards.length > 0);
+      if (first === -1) return;
+      selectCalendarCard(columns[first][0]);
+      return;
     }
-    store.selectTask(tasks[idx].id);
-    scrollToSelected();
+
+    let row = columns[col].findIndex(
+      (card) => card.dataset.taskId === store.selectedTaskId,
+    );
+
+    if (dCol !== 0) {
+      let nextCol = col + dCol;
+      while (nextCol >= 0 && nextCol < columns.length && columns[nextCol].length === 0) {
+        nextCol += dCol;
+      }
+      if (nextCol < 0 || nextCol >= columns.length) return;
+      col = nextCol;
+      row = Math.min(row, columns[col].length - 1);
+    }
+
+    if (dRow !== 0) {
+      const nextRow = row + dRow;
+      if (nextRow < 0 || nextRow >= columns[col].length) return;
+      row = nextRow;
+    }
+
+    selectCalendarCard(columns[col][row]);
   }
 
   function navigate(dRow: number, dCol: number): void {
     if (store.showGlobalCalendar) {
-      navigateCalendar(dRow);
+      navigateCalendar(dRow, dCol);
       return;
     }
     if (store.showJournal || store.showCanvas) return;
     if (!store.selectedProjectId) return;
-    if (store.view === 'calendar') navigateCalendar(dRow);
+    if (store.view === 'calendar') navigateCalendar(dRow, dCol);
     else navigateBoard(dCol, dRow);
   }
 
