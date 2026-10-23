@@ -163,7 +163,12 @@
       class="backdrop"
       tabindex="-1"
       aria-label="Fechar"
-      onclick={() => (open = false)}
+      onclick={(event) => {
+        // Evita que um <label> em volta reenvie o clique ao gatilho (WebKitGTK),
+        // o que reabriria o menu logo depois de fechá-lo.
+        event.preventDefault();
+        open = false;
+      }}
     ></button>
 
     <div class="menu" role="listbox" id={`${baseId}-menu`} style={menuStyle} bind:this={menuEl}>
@@ -178,7 +183,10 @@
           aria-selected={option.value === value}
           onmousedown={(event) => event.preventDefault()}
           onmouseenter={() => (active = i)}
-          onclick={() => choose(i)}
+          onclick={(event) => {
+            event.preventDefault();
+            choose(i);
+          }}
         >
           <span class="option-label">{option.label}</span>
           {#if option.value === value}
