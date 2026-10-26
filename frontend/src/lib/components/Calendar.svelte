@@ -407,6 +407,18 @@
     </div>
     <h2 class="month">{rangeLabel}</h2>
     <div class="tools">
+      <label
+        class="hide-completed"
+        class:active={store.calendarHideCompleted}
+        title="Ocultar tarefas concluídas do calendário"
+      >
+        <input
+          type="checkbox"
+          bind:checked={store.calendarHideCompleted}
+          aria-label="Ocultar tarefas concluídas do calendário"
+        />
+        <Icon name="eye-off" size="1.1em" />
+      </label>
       <div class="mode-switch" role="group" aria-label="Visão do calendário">
         <button
           type="button"
@@ -419,10 +431,6 @@
           aria-pressed={store.calendarViewMode === 'week'}
           onclick={() => setMode('week')}>Semana</button>
       </div>
-      <label class="hide-completed" title="Ocultar tarefas concluídas do calendário">
-        <input type="checkbox" bind:checked={store.calendarHideCompleted} />
-        Ocultar concluídas
-      </label>
       <button class="ghost" onclick={goToday}>Hoje</button>
       {#if !global}
         <ViewSwitch />
@@ -577,21 +585,46 @@
   }
 
   .hide-completed {
-    display: flex;
+    position: relative;
+    display: inline-flex;
     align-items: center;
-    gap: 6px;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--panel-2);
     color: var(--muted);
-    font-size: 12.5px;
-    white-space: nowrap;
     cursor: pointer;
-    user-select: none;
+    transition:
+      color 0.15s,
+      border-color 0.15s,
+      background 0.15s;
+  }
+
+  .hide-completed:hover {
+    color: var(--text);
+  }
+
+  .hide-completed.active {
+    color: var(--accent);
+    border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+    background: color-mix(in srgb, var(--accent) 10%, var(--panel-2));
+  }
+
+  .hide-completed:focus-within {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
   }
 
   .hide-completed input {
-    width: auto;
-    margin: 0;
-    cursor: pointer;
-    accent-color: var(--accent);
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    border: 0;
+    opacity: 0;
+    pointer-events: none;
   }
 
   /* Alternância Mês/Semana: trilho discreto no mesmo estilo do ViewSwitch. */
