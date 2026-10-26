@@ -757,11 +757,11 @@
       }
       case 'n':
         pendingSpot = null;
-        openAddModal('card');
+        openAddModal('note');
         break;
       case 'N':
         pendingSpot = null;
-        openAddModal('note');
+        openAddModal('card');
         break;
       case '+':
       case '=':
