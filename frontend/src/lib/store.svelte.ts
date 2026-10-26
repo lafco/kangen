@@ -1487,12 +1487,25 @@ class Store {
     sectionId: string | null,
     beforeTaskId: string | null,
   ): Promise<void> {
+    await this.moveTaskRelative(taskId, sectionId, beforeTaskId, 'before');
+  }
+
+  /**
+   * Reordena um card no board, inserindo antes/depois do card de referência.
+   * `anchorTaskId = null` move para o fim da seção.
+   */
+  async moveTaskRelative(
+    taskId: string,
+    sectionId: string | null,
+    anchorTaskId: string | null,
+    place: 'before' | 'after' = 'before',
+  ): Promise<void> {
     const destination = this.tasksInSection(sectionId).filter((t) => t.id !== taskId);
 
     let index = destination.length;
-    if (beforeTaskId) {
-      const found = destination.findIndex((t) => t.id === beforeTaskId);
-      if (found >= 0) index = found;
+    if (anchorTaskId) {
+      const found = destination.findIndex((t) => t.id === anchorTaskId);
+      if (found >= 0) index = place === 'after' ? found + 1 : found;
     }
 
     const before = destination[index - 1]?.position;
@@ -1501,6 +1514,48 @@ class Store {
     await this.updateTask(taskId, {
       section_id: sectionId,
       position: positionBetween(before, after),
+    });
+  }
+
+  /** Cards de um dia do calendário, na ordem manual (`due_position`). */
+  private tasksInDay(dueDate: string): Task[] {
+    // A Agenda mantém todos os projetos carregados; usar essa lista deixa a
+    // ordem do dia consistente mesmo quando a visão é filtrada por projeto.
+    const source = this.calendarTasks.length > 0 ? this.calendarTasks : this.tasks;
+    return source
+      .filter((t) => t.due_date === dueDate)
+      .sort(
+        (a, b) =>
+          (a.due_position ?? 0) - (b.due_position ?? 0) ||
+          a.created_at.localeCompare(b.created_at),
+      );
+  }
+
+  /**
+   * Move/reordena um card no calendário, inserindo antes/depois do card de
+   * referência (`anchorTaskId = null` = fim do dia). A posição fica salva no
+   * servidor em `due_position`, independente da ordem do board.
+   */
+  async moveTaskToDay(
+    taskId: string,
+    dueDate: string,
+    anchorTaskId: string | null,
+    place: 'before' | 'after' = 'before',
+  ): Promise<void> {
+    const destination = this.tasksInDay(dueDate).filter((t) => t.id !== taskId);
+
+    let index = destination.length;
+    if (anchorTaskId) {
+      const found = destination.findIndex((t) => t.id === anchorTaskId);
+      if (found >= 0) index = place === 'after' ? found + 1 : found;
+    }
+
+    const before = destination[index - 1]?.due_position;
+    const after = destination[index]?.due_position;
+
+    await this.updateTask(taskId, {
+      due_date: dueDate,
+      due_position: positionBetween(before, after),
     });
   }
 

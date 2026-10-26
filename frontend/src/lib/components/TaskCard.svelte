@@ -13,6 +13,8 @@
   } = $props();
 
   let dragOver = $state(false);
+  /** Onde o card solto entra em relação a este: acima ou abaixo. */
+  let dropPlace = $state<'before' | 'after'>('before');
   let showChecklist = $state(false);
   let popLeft = $state(0);
   let popTop = $state(0);
@@ -82,21 +84,26 @@
   }
 
   function onDragOver(event: DragEvent) {
-    if (mode === 'calendar') return;
     event.preventDefault();
     event.stopPropagation();
+    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    // Metade superior = insere antes; inferior = insere depois.
+    dropPlace = event.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
     dragOver = true;
   }
 
   function onDrop(event: DragEvent) {
-    if (mode === 'calendar') return;
     event.preventDefault();
     event.stopPropagation();
     dragOver = false;
     const draggedId = event.dataTransfer?.getData('text/plain');
-    if (draggedId && draggedId !== task.id) {
-      // Insere antes deste cartão.
-      store.moveTaskBefore(draggedId, task.section_id, task.id);
+    if (!draggedId || draggedId === task.id) return;
+
+    if (mode === 'calendar') {
+      if (!task.due_date) return;
+      store.moveTaskToDay(draggedId, task.due_date, task.id, dropPlace);
+    } else {
+      store.moveTaskRelative(draggedId, task.section_id, task.id, dropPlace);
     }
   }
 
@@ -457,6 +464,8 @@
   class:compact={mode === 'calendar'}
   class:completed={task.completed}
   class:dragover={dragOver}
+  class:drop-before={dragOver && dropPlace === 'before'}
+  class:drop-after={dragOver && dropPlace === 'after'}
   class:selected={store.selectedTaskId === task.id}
   class:project-colored={global}
   style="--card-color: {projectColor}"
@@ -646,6 +655,7 @@
 
 <style>
   .card {
+    position: relative;
     display: flex;
     flex-direction: column;
     gap: var(--board-card-gap, 8px);
@@ -700,6 +710,27 @@
 
   .card.dragover {
     border-color: var(--accent);
+  }
+
+  /* Linha de inserção: mostra se o card solto entra acima ou abaixo. */
+  .card.drop-before::after,
+  .card.drop-after::after {
+    content: '';
+    position: absolute;
+    left: 4px;
+    right: 4px;
+    height: 2px;
+    border-radius: 2px;
+    background: var(--accent);
+    pointer-events: none;
+  }
+
+  .card.drop-before::after {
+    top: -1px;
+  }
+
+  .card.drop-after::after {
+    bottom: -1px;
   }
 
   /* Borda vermelha no balão dos filhos quando a conclusão do pai é bloqueada. */

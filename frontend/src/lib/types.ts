@@ -42,6 +42,8 @@ export interface Task {
   /** Card pai (vínculo pai/filho); `null` = card raiz. */
   parent_id: string | null;
   position: number;
+  /** Ordem manual entre cards com o mesmo vencimento (calendário/Agenda). */
+  due_position: number;
   created_at: string;
   updated_at: string;
 }
@@ -86,6 +88,8 @@ export interface CreateTask {
   /** Cria o card já como filho deste card. */
   parent_id?: string | null;
   position?: number;
+  /** Ordem no dia do calendário; quando omitida, vai para o fim do dia. */
+  due_position?: number;
 }
 
 /** Campos ausentes são mantidos; `null` limpa um campo nulável. */
@@ -95,6 +99,8 @@ export interface UpdateTask {
   completed?: boolean;
   priority?: number;
   position?: number;
+  /** Nova ordem dentro do dia do calendário. */
+  due_position?: number;
   due_date?: string | null;
   recurrence_freq?: string | null;
   recurrence_interval?: number;

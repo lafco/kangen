@@ -168,6 +168,8 @@ pub struct Task {
     /// Card pai (vínculo pai/filho). `None` = card raiz.
     pub parent_id: Option<Uuid>,
     pub position: f64,
+    /// Ordem manual entre cards com o mesmo `due_date` (calendário/Agenda).
+    pub due_position: f64,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -195,6 +197,9 @@ pub struct CreateTask {
     /// Quando omitida, a tarefa vai para o fim da seção.
     #[serde(default)]
     pub position: Option<f64>,
+    /// Ordem no dia do calendário; quando omitida, vai para o fim do dia.
+    #[serde(default)]
+    pub due_position: Option<f64>,
 }
 
 /// Payload para atualizar uma tarefa. Campos ausentes são mantidos; para os
@@ -213,6 +218,9 @@ pub struct UpdateTask {
     /// Nova posição (fractional index). Usado ao reordenar/mover de seção.
     #[serde(default)]
     pub position: Option<f64>,
+    /// Nova ordem dentro do dia do calendário.
+    #[serde(default)]
+    pub due_position: Option<f64>,
     #[serde(default, deserialize_with = "double_option")]
     pub due_date: Option<Option<NaiveDate>>,
     /// Frequência de recorrência; `null` remove a recorrência.

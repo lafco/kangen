@@ -67,7 +67,7 @@ pub async fn list_tasks(
 /// Lista todas as tarefas de todos os projetos (para a Agenda).
 pub async fn list_all_tasks(State(state): State<AppState>) -> AppResult<Json<Vec<Task>>> {
     let tasks = sqlx::query_as::<_, Task>(
-        "SELECT * FROM tasks ORDER BY due_date NULLS LAST, position, created_at",
+        "SELECT * FROM tasks ORDER BY due_date NULLS LAST, due_position, created_at",
     )
     .fetch_all(&state.pool)
     .await?;
@@ -126,11 +126,26 @@ pub async fn create_task(
         }
     };
 
+    let due_position = match payload.due_position {
+        Some(due_position) => due_position,
+        None => match payload.due_date {
+            Some(due_date) => {
+                sqlx::query_scalar::<_, f64>(
+                    "SELECT COALESCE(MAX(due_position), 0) + 1 FROM tasks WHERE due_date = $1",
+                )
+                .bind(due_date)
+                .fetch_one(&state.pool)
+                .await?
+            }
+            None => 0.0,
+        },
+    };
+
     let task = sqlx::query_as::<_, Task>(
         "INSERT INTO tasks \
             (id, project_id, section_id, title, notes, priority, due_date, position, \
-             recurrence_freq, recurrence_interval, parent_id) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) \
+             due_position, recurrence_freq, recurrence_interval, parent_id) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) \
          RETURNING *",
     )
     .bind(Uuid::new_v4())
@@ -141,6 +156,7 @@ pub async fn create_task(
     .bind(payload.priority.unwrap_or(0))
     .bind(payload.due_date)
     .bind(position)
+    .bind(due_position)
     .bind(payload.recurrence_freq)
     .bind(recurrence_interval)
     .bind(payload.parent_id)
@@ -174,6 +190,14 @@ pub async fn update_task(
     // Migrar para outro projeto (troca de `project_id`): vai para a Inbox do destino.
     let moving_project = payload.project_id.filter(|pid| *pid != current.project_id);
 
+    // Mudança de dia no calendário: sem `due_position` explícito, entra no fim
+    // do novo dia (o board e a Agenda têm ordens independentes).
+    let due_date_changed = match payload.due_date {
+        Some(Some(date)) => Some(date) != current.due_date,
+        Some(None) => current.due_date.is_some(),
+        None => false,
+    };
+
     let mut qb = QueryBuilder::<Postgres>::new("UPDATE tasks SET updated_at = now()");
 
     if let Some(title) = payload.title {
@@ -199,6 +223,21 @@ pub async fn update_task(
     }
     if let Some(due_date) = payload.due_date {
         qb.push(", due_date = ").push_bind(due_date);
+    }
+    if let Some(due_position) = payload.due_position {
+        qb.push(", due_position = ").push_bind(due_position);
+    } else if due_date_changed {
+        if let Some(Some(date)) = payload.due_date {
+            let due_position = sqlx::query_scalar::<_, f64>(
+                "SELECT COALESCE(MAX(due_position), 0) + 1 FROM tasks \
+                 WHERE due_date = $1 AND id <> $2",
+            )
+            .bind(date)
+            .bind(id)
+            .fetch_one(&state.pool)
+            .await?;
+            qb.push(", due_position = ").push_bind(due_position);
+        }
     }
     if let Some(freq) = payload.recurrence_freq {
         if let Some(value) = freq.as_deref() {
@@ -280,8 +319,9 @@ pub async fn update_task(
                 let next = sqlx::query_as::<_, Task>(
                     "INSERT INTO tasks \
                         (project_id, section_id, title, notes, priority, due_date, position, \
-                         recurrence_freq, recurrence_interval, parent_id) \
+                         due_position, recurrence_freq, recurrence_interval, parent_id) \
                      SELECT project_id, section_id, title, notes, priority, $2, position, \
+                            COALESCE((SELECT MAX(due_position) FROM tasks WHERE due_date = $2), 0) + 1, \
                             recurrence_freq, recurrence_interval, parent_id \
                      FROM tasks WHERE id = $1 \
                      RETURNING *",

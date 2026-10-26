@@ -122,6 +122,14 @@
       if (list) list.push(task);
       else map.set(key, [task]);
     }
+    // A ordem é somente a manual (`due_position`), nunca por seção/created_at.
+    for (const list of map.values()) {
+      list.sort(
+        (a, b) =>
+          (a.due_position ?? 0) - (b.due_position ?? 0) ||
+          a.created_at.localeCompare(b.created_at),
+      );
+    }
     return map;
   });
 
@@ -255,8 +263,8 @@
     dragOverDay = null;
     const taskId = event.dataTransfer?.getData('text/plain');
     if (taskId) {
-      // Soltar num dia = define o vencimento da tarefa.
-      store.updateTask(taskId, { due_date: key });
+      // Soltar no fundo do dia = muda o vencimento e vai para o fim do dia.
+      store.moveTaskToDay(taskId, key, null);
     }
   }
 
