@@ -1534,13 +1534,26 @@ class Store {
     // A Agenda mantém todos os projetos carregados; usar essa lista deixa a
     // ordem do dia consistente mesmo quando a visão é filtrada por projeto.
     const source = this.calendarTasks.length > 0 ? this.calendarTasks : this.tasks;
-    return source
-      .filter((t) => t.due_date === dueDate)
-      .sort(
-        (a, b) =>
-          (a.due_position ?? 0) - (b.due_position ?? 0) ||
-          a.created_at.localeCompare(b.created_at),
+    return this.sortCalendarTasks(source.filter((t) => t.due_date === dueDate));
+  }
+
+  /**
+   * Ordem padrão dos cards no calendário: abertos antes dos concluídos e,
+   * dentro de cada grupo, agrupados pela ordem dos projetos. A posição manual
+   * (`due_position`) vale dentro de cada grupo projeto/status.
+   */
+  sortCalendarTasks(tasks: Task[]): Task[] {
+    const projectOrder = new Map(this.projects.map((project, index) => [project.id, index]));
+    return [...tasks].sort((a, b) => {
+      if (a.completed !== b.completed) return a.completed ? 1 : -1;
+      const orderA = projectOrder.get(a.project_id) ?? Number.MAX_SAFE_INTEGER;
+      const orderB = projectOrder.get(b.project_id) ?? Number.MAX_SAFE_INTEGER;
+      if (orderA !== orderB) return orderA - orderB;
+      return (
+        (a.due_position ?? 0) - (b.due_position ?? 0) ||
+        a.created_at.localeCompare(b.created_at)
       );
+    });
   }
 
   /**

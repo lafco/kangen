@@ -126,13 +126,10 @@
       if (list) list.push(task);
       else map.set(key, [task]);
     }
-    // A ordem é somente a manual (`due_position`), nunca por seção/created_at.
-    for (const list of map.values()) {
-      list.sort(
-        (a, b) =>
-          (a.due_position ?? 0) - (b.due_position ?? 0) ||
-          a.created_at.localeCompare(b.created_at),
-      );
+    // Abertos primeiro (concluídos ao final) e agrupados por projeto; dentro
+    // do grupo, vale a ordem manual (`due_position`).
+    for (const [key, list] of map) {
+      map.set(key, store.sortCalendarTasks(list));
     }
     return map;
   });
