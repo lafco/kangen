@@ -287,6 +287,19 @@
           </label>
 
           <label class="inline">
+            <input
+              type="checkbox"
+              checked={store.calendarHideCompletedByDefault}
+              onchange={(event) => {
+                const checked = (event.currentTarget as HTMLInputElement).checked;
+                store.calendarHideCompletedByDefault = checked;
+                store.calendarHideCompleted = checked;
+              }}
+            />
+            Ocultar concluídas por padrão
+          </label>
+
+          <label class="inline">
             <input type="checkbox" bind:checked={store.showProjectOnAgenda} />
             Nome do projeto no card
           </label>

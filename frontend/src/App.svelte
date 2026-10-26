@@ -80,6 +80,7 @@
     void store.sidebarSurface;
     void store.calendarDensity;
     void store.calendarShowWeekends;
+    void store.calendarHideCompletedByDefault;
     void store.calendarViewMode;
     void store.viewSwitchStyle;
     void store.theme;

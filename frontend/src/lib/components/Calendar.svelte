@@ -110,7 +110,11 @@
   });
 
   /** Só tarefas com vencimento entram no calendário (mesmos cards do board). */
-  const datedTasks = $derived(tasks.filter((t) => t.due_date !== null));
+  const datedTasks = $derived(
+    tasks.filter(
+      (t) => t.due_date !== null && (!store.calendarHideCompleted || !t.completed),
+    ),
+  );
 
   /** Agrupa por dia (YYYY-MM-DD), casando por igualdade de string. */
   const tasksByDay = $derived.by(() => {
@@ -415,6 +419,10 @@
           aria-pressed={store.calendarViewMode === 'week'}
           onclick={() => setMode('week')}>Semana</button>
       </div>
+      <label class="hide-completed" title="Ocultar tarefas concluídas do calendário">
+        <input type="checkbox" bind:checked={store.calendarHideCompleted} />
+        Ocultar concluídas
+      </label>
       <button class="ghost" onclick={goToday}>Hoje</button>
       {#if !global}
         <ViewSwitch />
@@ -423,7 +431,13 @@
   </header>
 
   {#if datedTasks.length === 0}
-    <p class="hint">Nenhuma tarefa com vencimento. Defina um prazo para vê-la aqui.</p>
+    <p class="hint">
+      {#if store.calendarHideCompleted && tasks.some((t) => t.due_date !== null && t.completed)}
+        Nenhuma tarefa pendente com vencimento. Desmarque “Ocultar concluídas” para ver as concluídas.
+      {:else}
+        Nenhuma tarefa com vencimento. Defina um prazo para vê-la aqui.
+      {/if}
+    </p>
   {/if}
 
   <div class="weekdays">
@@ -560,6 +574,24 @@
   .nav {
     display: flex;
     gap: 6px;
+  }
+
+  .hide-completed {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--muted);
+    font-size: 12.5px;
+    white-space: nowrap;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .hide-completed input {
+    width: auto;
+    margin: 0;
+    cursor: pointer;
+    accent-color: var(--accent);
   }
 
   /* Alternância Mês/Semana: trilho discreto no mesmo estilo do ViewSwitch. */

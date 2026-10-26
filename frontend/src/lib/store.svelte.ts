@@ -144,6 +144,10 @@ class Store {
   calendarDensity = $state<'compact' | 'normal' | 'comfortable'>('comfortable');
   /** Se o calendário mostra os fins de semana (colunas de sáb/dom). */
   calendarShowWeekends = $state(true);
+  /** Se o calendário oculta os cards concluídos (estado da sessão). */
+  calendarHideCompleted = $state(true);
+  /** Valor inicial do checkbox acima em cada abertura do app. */
+  calendarHideCompletedByDefault = $state(true);
   /** Visão do calendário: mês (padrão) ou semana. */
   calendarViewMode = $state<'month' | 'week'>('month');
   /** Estilo do seletor Board/Calendário. */
@@ -189,6 +193,8 @@ class Store {
 
   constructor() {
     this.loadPreferences();
+    // O checkbox do calendário começa conforme o padrão configurado.
+    this.calendarHideCompleted = this.calendarHideCompletedByDefault;
   }
 
   /** Carrega as preferências salvas (localStorage) ao iniciar. */
@@ -283,6 +289,9 @@ class Store {
     if (typeof saved.calendarShowWeekends === 'boolean') {
       this.calendarShowWeekends = saved.calendarShowWeekends;
     }
+    if (typeof saved.calendarHideCompletedByDefault === 'boolean') {
+      this.calendarHideCompletedByDefault = saved.calendarHideCompletedByDefault;
+    }
     const calendarModeChoice = calendarMode(saved.calendarViewMode);
     if (calendarModeChoice) this.calendarViewMode = calendarModeChoice;
     const viewSwitchChoice = viewSwitch(saved.viewSwitchStyle);
@@ -321,6 +330,7 @@ class Store {
           sidebarSurface: this.sidebarSurface,
           calendarDensity: this.calendarDensity,
           calendarShowWeekends: this.calendarShowWeekends,
+          calendarHideCompletedByDefault: this.calendarHideCompletedByDefault,
           calendarViewMode: this.calendarViewMode,
           viewSwitchStyle: this.viewSwitchStyle,
           theme: this.theme,
@@ -355,6 +365,8 @@ class Store {
     this.sidebarSurface = 'panel';
     this.calendarDensity = 'comfortable';
     this.calendarShowWeekends = true;
+    this.calendarHideCompleted = true;
+    this.calendarHideCompletedByDefault = true;
     this.calendarViewMode = 'month';
     this.viewSwitchStyle = 'segmented';
     this.theme = 'graphite';
