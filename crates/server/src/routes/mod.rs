@@ -9,7 +9,8 @@ mod sections;
 mod tasks;
 
 use axum::http::StatusCode;
-use axum::response::IntoResponse;
+use axum::http::header;
+use axum::response::{IntoResponse, Response};
 use axum::routing::{get, patch};
 use axum::Router;
 use sqlx::PgPool;
@@ -152,9 +153,13 @@ pub fn router(state: AppState) -> Router {
     // (status 200) em qualquer rota do cliente.
     match state.config.static_dir.clone() {
         Some(dir) => {
+            let assets_dir = dir.join("assets");
+            let index_file = dir.join("index.html");
+            let mobile_file = dir.join("mobile.html");
             app = app
-                .nest_service("/assets", ServeDir::new(dir.join("assets")))
-                .fallback_service(ServeFile::new(dir.join("index.html")));
+                .nest_service("/assets", ServeDir::new(assets_dir))
+                .route("/mobile", get(move || serve_mobile(mobile_file.clone())))
+                .fallback_service(ServeFile::new(index_file));
         }
         None => {
             app = app.fallback(static_disabled);
@@ -173,6 +178,18 @@ async fn static_disabled() -> impl IntoResponse {
         StatusCode::NOT_FOUND,
         "SPA não compilada. Rode `npm run build` em frontend/ (ou defina STATIC_DIR).",
     )
+}
+
+/// Serve a interface mobile (a Agenda) em `/mobile`.
+async fn serve_mobile(file: std::path::PathBuf) -> Response {
+    match tokio::fs::read(&file).await {
+        Ok(bytes) => (
+            [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
+            bytes,
+        )
+            .into_response(),
+        Err(_) => StatusCode::NOT_FOUND.into_response(),
+    }
 }
 
 /// Garante que um projeto existe, devolvendo `404` caso contrário.

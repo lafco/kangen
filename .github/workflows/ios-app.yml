@@ -1,0 +1,55 @@
+name: iOS app
+
+# Compila a Agenda mobile para iOS e publica os artefatos.
+# Rode manualmente em Actions > "iOS app" > Run workflow.
+#
+# Atenção: instalar num aparelho físico exige assinatura (Apple Developer).
+# O build abaixo gera o `.app`/`.ipa` sem distribuição; para uso pessoal o
+# caminho mais simples é abrir `frontend/src-tauri/gen/ios` no Xcode e assinar
+# com seu Apple ID. Veja docs/MOBILE.md.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: frontend/src-tauri
+
+      - name: Build frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Init and build iOS app
+        working-directory: frontend
+        env:
+          KANGEN_URL: https://daily.taildfed10.ts.net
+        run: |
+          npx tauri ios init
+          npx tauri ios build
+
+      - name: Upload iOS artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: kangen-ios
+          path: frontend/src-tauri/gen/apple/build/ios/Build/Products
+          if-no-files-found: warn

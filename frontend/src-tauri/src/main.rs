@@ -1,7 +1,10 @@
-//! Shell desktop do kangen.
+//! Shell do kangen.
 //!
 //! Abre uma janela nativa apontando para o SPA servido pelo `kangen-server`.
 //! O endereço em tempo de execução pode ser trocado com `KANGEN_URL`.
+//!
+//! - Desktop: carrega a raiz (`/`) — o SPA completo.
+//! - Mobile (Android/iOS): carrega `/mobile` — a interface da Agenda.
 //!
 //! Em builds de release (ex.: instalador do Windows gerado no CI), `KANGEN_URL`
 //! também é lido em tempo de compilação para virar o endereço padrão. Assim o
@@ -40,49 +43,79 @@ fn main() {
         gdk::set_program_class(APP_ID);
     }
 
-    let url = std::env::var("KANGEN_URL").unwrap_or_else(|_| DEFAULT_URL.to_string());
-
     tauri::Builder::default()
         .setup(move |app| {
-            let mut parsed: tauri::Url = url.parse().expect("KANGEN_URL inválida");
-            // No Linux a janela não tem decoração nativa: o SPA mostra a faixa de
-            // arraste quando recebe `?desktop=1`. No Windows a barra nativa já
-            // resolve isso, então não ativamos a faixa.
-            if !cfg!(target_os = "windows") {
-                parsed.query_pairs_mut().append_pair("desktop", "1");
-            }
-
-            // Em telas menores que o tamanho padrão, abre com ~92% do monitor
-            // para a janela não nascer maior que a área útil.
-            let mut width = DEFAULT_WIDTH;
-            let mut height = DEFAULT_HEIGHT;
-            if let Ok(Some(monitor)) = app.primary_monitor() {
-                let scale = monitor.scale_factor();
-                let available_width = f64::from(monitor.size().width) / scale;
-                let available_height = f64::from(monitor.size().height) / scale;
-                width = width.min(available_width * 0.92);
-                height = height.min(available_height * 0.92);
-            }
-
-            // No Linux a janela não tem decoração nativa e é movida pela faixa
-            // de arraste do SPA (`data-tauri-drag-region`). No Windows mantemos a
-            // barra nativa, que é mais familiar para quem não é desenvolvedor.
-            let mut builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(parsed))
-                .title("kangen")
-                .inner_size(width, height)
-                .min_inner_size(MIN_WIDTH, MIN_HEIGHT)
-                .center()
-                .decorations(cfg!(target_os = "windows"));
-
-            // Usa explicitamente o ícone embutido (o mesmo do favicon/app).
-            if let Some(icon) = app.default_window_icon() {
-                builder = builder.icon(icon.clone())?;
-            }
-
-            builder.build()?;
-
+            build_window(app)?;
             Ok(())
         })
         .run(tauri::generate_context!())
         .expect("erro ao rodar o kangen");
+}
+
+/// URL carregada pelo shell, conforme a plataforma.
+fn resolve_url() -> tauri::Url {
+    let base = std::env::var("KANGEN_URL").unwrap_or_else(|_| DEFAULT_URL.to_string());
+    let mut parsed: tauri::Url = base.parse().expect("KANGEN_URL inválida");
+
+    if cfg!(any(target_os = "android", target_os = "ios")) {
+        // A versão mobile abre direto na Agenda (em `/mobile`).
+        return parsed.join("mobile").expect("KANGEN_URL inválida");
+    }
+
+    // Desktop: no Linux a janela não tem decoração nativa, então o SPA mostra
+    // a faixa de arraste ao receber `?desktop=1`. No Windows a barra nativa já
+    // resolve isso, então não ativamos a faixa.
+    if !cfg!(target_os = "windows") {
+        parsed.query_pairs_mut().append_pair("desktop", "1");
+    }
+    parsed
+}
+
+/// No mobile o tamanho é controlado pelo sistema; só abrimos a WebView.
+#[cfg(any(target_os = "android", target_os = "ios"))]
+fn build_window(app: &tauri::App) -> tauri::Result<()> {
+    let url = resolve_url();
+
+    WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
+        .title("kangen")
+        .build()?;
+
+    Ok(())
+}
+
+/// No desktop aplicamos tamanho, centralização e decoração conforme a plataforma.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn build_window(app: &tauri::App) -> tauri::Result<()> {
+    let url = resolve_url();
+
+    // Em telas menores que o tamanho padrão, abre com ~92% do monitor
+    // para a janela não nascer maior que a área útil.
+    let mut width = DEFAULT_WIDTH;
+    let mut height = DEFAULT_HEIGHT;
+    if let Ok(Some(monitor)) = app.primary_monitor() {
+        let scale = monitor.scale_factor();
+        let available_width = f64::from(monitor.size().width) / scale;
+        let available_height = f64::from(monitor.size().height) / scale;
+        width = width.min(available_width * 0.92);
+        height = height.min(available_height * 0.92);
+    }
+
+    // No Linux a janela não tem decoração nativa e é movida pela faixa
+    // de arraste do SPA (`data-tauri-drag-region`). No Windows mantemos a
+    // barra nativa, que é mais familiar para quem não é desenvolvedor.
+    let mut builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
+        .title("kangen")
+        .inner_size(width, height)
+        .min_inner_size(MIN_WIDTH, MIN_HEIGHT)
+        .center()
+        .decorations(cfg!(target_os = "windows"));
+
+    // Usa explicitamente o ícone embutido (o mesmo do favicon/app).
+    if let Some(icon) = app.default_window_icon() {
+        builder = builder.icon(icon.clone())?;
+    }
+
+    builder.build()?;
+
+    Ok(())
 }

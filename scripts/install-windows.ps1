@@ -23,16 +23,22 @@ $ErrorActionPreference = 'Stop'
 $repo = 'lafco/kangen'
 
 Write-Host "Buscando a ultima release do kangen..."
-$release = Invoke-RestMethod `
-    -Uri "https://api.github.com/repos/$repo/releases/latest" `
-    -Headers @{ 'User-Agent' = 'kangen-installer' }
+# Lista as releases (mais recentes primeiro) e pega a primeira que tenha o
+# instalador do Windows. Assim releases mobile (Android/iOS) não atrapalham.
+$releases = @(Invoke-RestMethod `
+    -Uri "https://api.github.com/repos/$repo/releases?per_page=100" `
+    -Headers @{ 'User-Agent' = 'kangen-installer' })
+
+$release = $releases |
+    Where-Object { $_.assets.name -like '*-setup.exe' } |
+    Select-Object -First 1
 
 $asset = $release.assets |
     Where-Object { $_.name -like '*-setup.exe' } |
     Select-Object -First 1
 
 if (-not $asset) {
-    throw "Nenhum instalador *-setup.exe encontrado na release $($release.tag_name). Rode o workflow 'Windows app' no GitHub Actions primeiro."
+    throw "Nenhum instalador *-setup.exe encontrado. Rode o workflow 'Windows app' no GitHub Actions primeiro."
 }
 
 $tmp = Join-Path $env:TEMP $asset.name

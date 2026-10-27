@@ -1,0 +1,83 @@
+name: Android app
+
+# Gera o APK da Agenda mobile e publica numa release do GitHub (como o Windows).
+# Rode manualmente em Actions > "Android app" > Run workflow.
+# Antes de uma nova release, aumente `version` em frontend/src-tauri/tauri.conf.json.
+#
+# O APK é publicado sob a tag fixa `android-latest`, então o link de download
+# (e o QR code do README) nunca mudam. O número da versão vai no título da
+# release. O APK sai assinado com a keystore gerada pelo Tauri (instalável por
+# sideload); para a Play Store configure uma keystore de release no `gen/android`.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: frontend/src-tauri
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install Android NDK
+        run: sdkmanager "ndk;26.1.10909125"
+
+      - name: Build frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Generate QR code
+        working-directory: frontend
+        run: npm run qr
+
+      - name: Init and build Android app (APK)
+        working-directory: frontend
+        env:
+          # Vira o DEFAULT_URL compilado no app mobile (option_env! em main.rs).
+          KANGEN_URL: https://daily.taildfed10.ts.net
+        run: |
+          npx tauri android init
+          npx tauri android build --apk
+
+      - name: Rename APK
+        run: |
+          APK_DIR=frontend/src-tauri/gen/android/app/build/outputs/apk
+          APK=$(find "$APK_DIR" -name '*universal*.apk' | head -n 1)
+          if [ -z "$APK" ]; then APK=$(find "$APK_DIR" -name '*.apk' | head -n 1); fi
+          cp "$APK" kangen-android.apk
+          echo "APK: $APK"
+
+      - name: Publish APK and QR as android-latest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION=$(jq -r .version frontend/src-tauri/tauri.conf.json)
+          gh release delete android-latest --yes --cleanup-tag 2>/dev/null || true
+          gh release create android-latest kangen-android.apk docs/qr-android.png \
+            --title "kangen Android v$VERSION" \
+            --notes "APK da Agenda mobile (instalável por sideload). Escaneie o QR code ou baixe e toque no APK para instalar." \
+            --latest

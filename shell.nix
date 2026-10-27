@@ -27,6 +27,7 @@ pkgs.mkShell {
     gdk-pixbuf
     atk
     openssl
+    dbus
   ];
 
   shellHook = ''

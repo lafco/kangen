@@ -85,6 +85,10 @@ nix-shell --run 'KANGEN_URL=http://127.0.0.1:8787 frontend/src-tauri/target/debu
 é `http://127.0.0.1:8787`, exceto no build do Windows, que define a URL do
 Tailscale via `KANGEN_URL` no workflow.
 
+> O shell só precisa ser recompilado quando algo em `frontend/src-tauri` mudar.
+> Alterações na UI (`frontend/src`) chegam pelo servidor: rode `scripts/build.sh`
+> (ou `--release`, no caso do serviço) e feche/reabra a janela do app.
+
 #### Windows (instalador)
 
 O app Windows é publicado como instalador NSIS pelo workflow **Windows app**
@@ -107,6 +111,30 @@ Para publicar uma nova versão do shell:
 1. Aumente `version` em `frontend/src-tauri/tauri.conf.json`.
 2. Rode o workflow **Windows app** em Actions.
 3. A release `app-v<versão>` é criada com o instalador.
+
+### App mobile (Android/iOS)
+
+Versão só com a **Agenda** (os cards com vencimento dos mesmos projetos), com
+interface própria servida em `/mobile` e carregada por um shell Tauri. Passo a
+passo completo (pré-requisitos, build local e CI) em
+[`docs/MOBILE.md`](docs/MOBILE.md).
+
+**Android — escaneie para baixar e instalar:**
+
+![QR code do APK Android](docs/qr-android.png)
+
+> Link direto:
+> `https://github.com/lafco/kangen/releases/download/android-latest/kangen-android.apk`
+
+- **Android**: `npx tauri android build --apk` (local) ou o workflow
+  **Android app**, que publica o APK sob a tag fixa `android-latest` — o QR
+  acima sempre aponta para a versão mais recente (mesmo fluxo do instalador
+  do Windows).
+- **iOS**: exige macOS/Xcode para assinar e instalar; não há instalador de um
+  clique via GitHub (veja `docs/MOBILE.md` para as opções de distribuição).
+
+Também via Tailscale: o celular precisa do app Tailscale conectado ao mesmo
+tailnet para alcançar o servidor.
 
 ## Configuração (`.env`)
 

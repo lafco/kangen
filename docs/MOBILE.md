@@ -1,0 +1,143 @@
+# App mobile (Android/iOS)
+
+A versão mobile do kangen é uma **Agenda** — o mesmo backend e os mesmos
+projetos do app desktop, mas com uma interface própria, pensada para o celular.
+
+Ela segue a mesma arquitetura do desktop: um shell Tauri fino que carrega a
+interface servida pelo `kangen-server`, via Tailscale. A única diferença é o
+caminho carregado:
+
+| App | URL carregada |
+|---|---|
+| Desktop | `https://<host>.ts.net/` (SPA completo) |
+| Mobile | `https://<host>.ts.net/mobile` (Agenda) |
+
+## O que a Agenda mobile faz
+
+- Abre direto no calendário (agenda) dos próximos 30 dias.
+- Mostra os **cards** com vencimento de todos os projetos visíveis do perfil
+  ativo (com a cor do projeto).
+- Seção **Atrasadas** no topo com os cards vencidos ainda em aberto.
+- Criar card num dia (com seletor de projeto) e editar/concluir/reabrir.
+- Alternar entre os perfis (Lindo/Linda) e mostrar/ocultar concluídas.
+
+Não há board, canvas nem notas markdown no mobile — o foco é só a agenda.
+
+## Pré-requisitos
+
+- **Android**: JDK 17, Android Studio + SDK e **NDK** (o CI já usa a versão
+  `26.1.10909125`), `ANDROID_HOME` definido.
+- **iOS**: macOS + Xcode (e, para instalar no aparelho, uma conta Apple
+  Developer para assinar).
+- Targets Rust:
+  - Android: `rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android`
+  - iOS: `rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios`
+- `@tauri-apps/cli` (já está em `frontend/package.json` como devDependency).
+
+## Configurar o projeto nativo (uma vez)
+
+Dentro de `frontend/`:
+
+```sh
+npx tauri android init   # gera src-tauri/gen/android (commite este diretório)
+npx tauri ios init       # gera src-tauri/gen/ios (só em macOS; commite também)
+```
+
+O `identifier` usado é `dev.lafco.kangen` (o mesmo do desktop). Se quiser um
+app mobile com identidade separada nas lojas, troque o `identifier` em
+`frontend/src-tauri/tauri.conf.json` antes do `init`.
+
+### Ícones
+
+Só existem ícones desktop hoje. Gere o conjunto mobile (Android/iOS):
+
+```sh
+cd frontend/src-tauri
+npx tauri icon icons/icon.png
+```
+
+## Compilar localmente
+
+Com o servidor rodando e acessível pelo Tailscale (veja o README):
+
+```sh
+cd frontend
+KANGEN_URL=https://daily.taildfed10.ts.net npx tauri android build --apk
+```
+
+> `KANGEN_URL` é gravado em tempo de compilação (vira o `DEFAULT_URL` no
+> `main.rs`). Sem ele, o app aponta para `http://127.0.0.1:8787` — que não
+> existe no celular.
+
+O APK sai em `src-tauri/gen/android/app/build/outputs/apk/`. Transfira para o
+celular e instale (o Android pode pedir para liberar "instalar de fontes
+desconhecidas").
+
+Para rodar num aparelho conectado durante o desenvolvimento:
+
+```sh
+npx tauri android dev
+```
+
+## Instalar pelo GitHub (Android)
+
+Igual ao instalador do Windows: o workflow **Android app** publica o APK numa
+release do GitHub, e você baixa direto no celular.
+
+O APK é publicado sob a tag fixa `android-latest`, então o link (e o QR code do
+README) é sempre o mesmo, apontando para a versão mais recente:
+
+```text
+https://github.com/lafco/kangen/releases/download/android-latest/kangen-android.apk
+```
+
+Fluxo para publicar uma nova versão:
+
+1. Aumente `version` em `frontend/src-tauri/tauri.conf.json`.
+2. Rode o workflow **Android app** em Actions.
+3. A release `android-latest` é atualizada com o novo `kangen-android.apk`.
+
+No celular, escaneie o QR code do README ou abra o link acima; depois é só
+baixar e tocar no APK (o Android pode pedir para liberar "instalar de fontes
+desconhecidas"). Mudanças de UI/backend não exigem reinstalar: o app carrega a
+Agenda do servidor.
+
+## iOS
+
+```sh
+cd frontend
+KANGEN_URL=https://daily.taildfed10.ts.net npx tauri ios build
+```
+
+Para instalar num iPhone físico, o caminho mais simples é:
+
+1. `npx tauri ios init` (gera o projeto Xcode).
+2. Abra `src-tauri/gen/ios` no Xcode.
+3. Em *Signing & Capabilities*, selecione seu time/Apple ID.
+4. Escolha o aparelho conectado e rode.
+
+## CI
+
+Dois workflows manuais geram os builds sem depender de máquina local:
+
+- **Android app** (`ubuntu-latest`) → produz o APK e **publica na release**
+  `android-latest` (tag fixa, igual ao fluxo do Windows), junto com o asset
+  `qr-android.png`.
+- **iOS app** (`macos-latest`) → produz os artefatos `.app`/`.ipa` como
+  *artifact* do workflow (não publica release, porque iOS exige assinatura).
+
+Ambos usam `KANGEN_URL=https://daily.taildfed10.ts.net`. O APK do CI sai
+assinado com a keystore gerada pelo Tauri (instalável por sideload); para a
+Play Store é preciso configurar uma keystore de release em `gen/android`.
+
+## Como o frontend mobile é servido
+
+- O Vite compila **duas entradas**: `index.html` (desktop) e `mobile.html`
+  (mobile), ambas reusando `frontend/src/lib` (store, api, tipos).
+- O servidor entrega `/mobile` servindo `frontend/dist/mobile.html`
+  (rota adicionada em `crates/server/src/routes/mod.rs`).
+- As chamadas à API continuam relativas (`/api/v1`, `/ws`), então resolvem para
+  a mesma origem do Tailscale automaticamente.
+
+Depois de mexer em `frontend/src`, rode `scripts/build.sh` (ou
+`npm run build`) para o servidor entregar a versão nova.
