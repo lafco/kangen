@@ -4,15 +4,15 @@
   import TaskCard from './TaskCard.svelte';
   import type { Section } from '../types';
 
-  let { section }: { section: Section | null } = $props();
+  let { section = null, done = false }: { section?: Section | null; done?: boolean } = $props();
 
   let adding = $state(false);
   let title = $state('');
   let dragOver = $state(false);
 
   const sectionId = $derived(section?.id ?? null);
-  const tasks = $derived(store.tasksInSection(sectionId));
-  const label = $derived(section?.name ?? 'Inbox');
+  const tasks = $derived(done ? store.tasksInDone() : store.tasksInSection(sectionId));
+  const label = $derived(done ? 'Done' : (section?.name ?? 'Inbox'));
 
   function onDragOver(event: DragEvent) {
     event.preventDefault();
@@ -24,8 +24,9 @@
     dragOver = false;
     const taskId = event.dataTransfer?.getData('text/plain');
     if (taskId) {
-      // Soltar no fundo da coluna = vai para o fim.
-      store.moveTaskBefore(taskId, sectionId, null);
+      // Soltar no fundo da coluna Done conclui o card; nas demais, vai para o fim.
+      if (done) store.moveTaskToDone(taskId, null);
+      else store.moveTaskBefore(taskId, sectionId, null);
     }
   }
 
@@ -59,7 +60,7 @@
 
   // Atalho `n`: abre o composer de nova tarefa no Inbox.
   $effect(() => {
-    if (store.pendingNewTask && sectionId === null) {
+    if (!done && store.pendingNewTask && sectionId === null) {
       store.pendingNewTask = false;
       adding = true;
     }
@@ -76,7 +77,9 @@
 >
   <header class="column-header">
     <span class="count">{tasks.length}</span>
-    {#if section}
+    {#if done}
+      <span class="name static">Done</span>
+    {:else if section}
       <input
         class="name"
         value={section.name}
@@ -91,27 +94,29 @@
 
   <div class="cards">
     {#each tasks as task (task.id)}
-      <TaskCard {task} />
+      <TaskCard {task} doneTarget={done} />
     {/each}
   </div>
 
-  {#if adding}
-    <form class="composer" onsubmit={submit}>
-      <textarea
-        bind:value={title}
-        placeholder="Título da tarefa"
-        rows="2"
-        use:autofocus
-        use:composerKeys={cancel}
-      ></textarea>
-      <div class="row">
-        <button type="submit" class="primary">Adicionar</button>
-        <button type="button" class="ghost" onclick={cancel}>Fechar</button>
-      </div>
-      <small class="hint">Enter cria · Esc fecha</small>
-    </form>
-  {:else}
-    <button class="ghost add-card" onclick={() => (adding = true)}>+ Adicionar tarefa</button>
+  {#if !done}
+    {#if adding}
+      <form class="composer" onsubmit={submit}>
+        <textarea
+          bind:value={title}
+          placeholder="Título da tarefa"
+          rows="2"
+          use:autofocus
+          use:composerKeys={cancel}
+        ></textarea>
+        <div class="row">
+          <button type="submit" class="primary">Adicionar</button>
+          <button type="button" class="ghost" onclick={cancel}>Fechar</button>
+        </div>
+        <small class="hint">Enter cria · Esc fecha</small>
+      </form>
+    {:else}
+      <button class="ghost add-card" onclick={() => (adding = true)}>+ Adicionar tarefa</button>
+    {/if}
   {/if}
 </section>
 

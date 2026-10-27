@@ -183,9 +183,12 @@ pub async fn update_task(
     // Carrega o estado atual (para validar e para 404).
     let current = fetch_task(&state, id).await?;
 
+    // Primeira conclusão: sem posição explícita, entra no topo da coluna Done.
+    let completing = payload.completed == Some(true) && !current.completed;
+
     // Concluir uma tarefa recorrente encerra a ocorrência atual e gera a
     // próxima como um novo card (veja o bloco após o UPDATE).
-    let is_recurring_completion = payload.completed == Some(true) && !current.completed;
+    let is_recurring_completion = completing;
 
     // Migrar para outro projeto (troca de `project_id`): vai para a Inbox do destino.
     let moving_project = payload.project_id.filter(|pid| *pid != current.project_id);
@@ -212,6 +215,20 @@ pub async fn update_task(
     }
     if let Some(completed) = payload.completed {
         qb.push(", completed = ").push_bind(completed);
+    }
+    if let Some(done_position) = payload.done_position {
+        qb.push(", done_position = ").push_bind(done_position);
+    } else if completing {
+        let done_project = moving_project.unwrap_or(current.project_id);
+        let done_position = sqlx::query_scalar::<_, f64>(
+            "SELECT COALESCE(MIN(done_position), 1) - 1 FROM tasks \
+             WHERE project_id = $1 AND completed AND id <> $2",
+        )
+        .bind(done_project)
+        .bind(id)
+        .fetch_one(&state.pool)
+        .await?;
+        qb.push(", done_position = ").push_bind(done_position);
     }
     if let Some(priority) = payload.priority {
         qb.push(", priority = ").push_bind(priority);

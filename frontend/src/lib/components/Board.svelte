@@ -17,7 +17,7 @@
   const hasFilters = $derived(
     store.filters.q.trim() !== '' ||
       store.filters.priority !== null ||
-      store.filters.hideCompleted,
+      store.filters.status !== 'all',
   );
 
   function onSearch() {
@@ -77,43 +77,54 @@
         { value: 3, label: 'Alta' },
       ]}
     />
-    <label class="toggle">
-      <input
-        type="checkbox"
-        bind:checked={store.filters.hideCompleted}
-        onchange={() => store.applyFilters()}
-      />
-      Ocultar concluídas
-    </label>
+    <Select
+      class="auto"
+      bind:value={store.filters.status}
+      onchange={() => store.applyFilters()}
+      ariaLabel="Status das tarefas"
+      options={[
+        { value: 'all', label: 'Todas as tarefas' },
+        { value: 'open', label: 'Abertas' },
+        { value: 'completed', label: 'Concluídas' },
+      ]}
+    />
     {#if hasFilters}
       <button class="ghost" onclick={() => store.clearFilters()}>Limpar filtros</button>
     {/if}
   </div>
 
   <div class="board">
-    <Column section={null} />
-    {#each sections as section (section.id)}
-      <Column {section} />
-    {/each}
+    {#if store.filters.status !== 'completed'}
+      <Column section={null} />
+      {#each sections as section (section.id)}
+        <Column {section} />
+      {/each}
+    {/if}
 
-    <div class="add-section">
-      {#if adding}
-        <form onsubmit={submit}>
-          <input
-            bind:value={name}
-            placeholder="Nome da seção"
-            use:autofocus
-            use:composerKeys={cancel}
-          />
-          <div class="row">
-            <button type="submit" class="primary">Criar</button>
-            <button type="button" class="ghost" onclick={cancel}>Cancelar</button>
-          </div>
-        </form>
-      {:else}
-        <button class="ghost" onclick={() => (adding = true)}>+ Nova seção</button>
-      {/if}
-    </div>
+    {#if store.filters.status !== 'open'}
+      <Column done />
+    {/if}
+
+    {#if store.filters.status !== 'completed'}
+      <div class="add-section">
+        {#if adding}
+          <form onsubmit={submit}>
+            <input
+              bind:value={name}
+              placeholder="Nome da seção"
+              use:autofocus
+              use:composerKeys={cancel}
+            />
+            <div class="row">
+              <button type="submit" class="primary">Criar</button>
+              <button type="button" class="ghost" onclick={cancel}>Cancelar</button>
+            </div>
+          </form>
+        {:else}
+          <button class="ghost" onclick={() => (adding = true)}>+ Nova seção</button>
+        {/if}
+      </div>
+    {/if}
   </div>
 
   {#if projectMenu}
@@ -176,19 +187,6 @@
 
   .toolbar .search {
     max-width: 260px;
-  }
-
-  .toolbar .toggle {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    color: var(--muted);
-    font-size: 13px;
-    white-space: nowrap;
-  }
-
-  .toolbar .toggle input {
-    width: auto;
   }
 
   .add-section {

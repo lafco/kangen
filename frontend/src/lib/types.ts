@@ -44,6 +44,8 @@ export interface Task {
   position: number;
   /** Ordem manual entre cards com o mesmo vencimento (calendário/Agenda). */
   due_position: number;
+  /** Ordem manual dentro da coluna Done do board. */
+  done_position: number;
   created_at: string;
   updated_at: string;
 }
@@ -101,6 +103,8 @@ export interface UpdateTask {
   position?: number;
   /** Nova ordem dentro do dia do calendário. */
   due_position?: number;
+  /** Nova ordem dentro da coluna Done. */
+  done_position?: number;
   due_date?: string | null;
   recurrence_freq?: string | null;
   recurrence_interval?: number;

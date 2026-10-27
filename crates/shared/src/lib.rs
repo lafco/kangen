@@ -170,6 +170,8 @@ pub struct Task {
     pub position: f64,
     /// Ordem manual entre cards com o mesmo `due_date` (calendário/Agenda).
     pub due_position: f64,
+    /// Ordem manual dentro da coluna Done do board.
+    pub done_position: f64,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -221,6 +223,9 @@ pub struct UpdateTask {
     /// Nova ordem dentro do dia do calendário.
     #[serde(default)]
     pub due_position: Option<f64>,
+    /// Nova ordem dentro da coluna Done.
+    #[serde(default)]
+    pub done_position: Option<f64>,
     #[serde(default, deserialize_with = "double_option")]
     pub due_date: Option<Option<NaiveDate>>,
     /// Frequência de recorrência; `null` remove a recorrência.

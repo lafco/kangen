@@ -5,11 +5,13 @@
   import Icon from './Icon.svelte';
   import type { Task } from '../types';
 
-  let { task, mode = 'board', global = false, showProject = false }: {
+  let { task, mode = 'board', global = false, showProject = false, doneTarget = false }: {
     task: Task;
     mode?: 'board' | 'calendar';
     global?: boolean;
     showProject?: boolean;
+    /** Coluna Done: soltar um card aqui o conclui. */
+    doneTarget?: boolean;
   } = $props();
 
   let dragOver = $state(false);
@@ -102,6 +104,8 @@
     if (mode === 'calendar') {
       if (!task.due_date) return;
       store.moveTaskToDay(draggedId, task.due_date, task.id, dropPlace);
+    } else if (doneTarget) {
+      store.moveTaskToDone(draggedId, task.id, dropPlace);
     } else {
       store.moveTaskRelative(draggedId, task.section_id, task.id, dropPlace);
     }

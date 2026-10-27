@@ -80,8 +80,8 @@ class Store {
   filters = $state<{
     q: string;
     priority: number | null;
-    hideCompleted: boolean;
-  }>({ q: '', priority: null, hideCompleted: false });
+    status: 'all' | 'open' | 'completed';
+  }>({ q: '', priority: null, status: 'all' });
   selectedProjectId = $state<string | null>(null);
   /** Projeto cujo gerenciador de categorias está aberto (`null` = fechado). */
   categoryManagerProjectId = $state<string | null>(null);
@@ -422,11 +422,27 @@ class Store {
       .sort((a, b) => a.position - b.position);
   }
 
-  /** Tarefas numa seção (`null` = Inbox). */
+  /** Tarefas abertas numa seção (`null` = Inbox). */
   tasksInSection(sectionId: string | null): Task[] {
+    // O filtro "Concluídas" carrega só cards concluídos: as colunas normais
+    // ficam vazias até o card ser reaberto (e a lista, recarregada).
+    if (this.filters.status === 'completed') return [];
     return this.tasks
-      .filter((t) => t.section_id === sectionId)
+      .filter((t) => t.section_id === sectionId && !t.completed)
       .sort((a, b) => a.position - b.position);
+  }
+
+  /** Cards concluídos do projeto, na ordem manual da coluna Done. */
+  tasksInDone(): Task[] {
+    // O filtro "Abertas" não carrega concluídos; a Done fica vazia.
+    if (this.filters.status === 'open') return [];
+    return this.tasks
+      .filter((t) => t.completed)
+      .sort(
+        (a, b) =>
+          (a.done_position ?? 0) - (b.done_position ?? 0) ||
+          a.created_at.localeCompare(b.created_at),
+      );
   }
 
   /** Itens de checklist de uma tarefa (ordem de posição). */
@@ -1032,7 +1048,8 @@ class Store {
     const q = this.filters.q.trim();
     if (q) params.set('q', q);
     if (this.filters.priority !== null) params.set('priority', String(this.filters.priority));
-    if (this.filters.hideCompleted) params.set('completed', 'false');
+    if (this.filters.status === 'open') params.set('completed', 'false');
+    if (this.filters.status === 'completed') params.set('completed', 'true');
     const query = params.toString();
     return query ? `?${query}` : '';
   }
@@ -1042,7 +1059,7 @@ class Store {
   }
 
   clearFilters(): Promise<void> {
-    this.filters = { q: '', priority: null, hideCompleted: false };
+    this.filters = { q: '', priority: null, status: 'all' };
     return this.refresh();
   }
 
@@ -1327,6 +1344,15 @@ class Store {
       this.tasks = this.tasks.filter((t) => t.id !== updated.id);
     }
     this.calendarTasks = this.calendarTasks.map((t) => (t.id === updated.id ? updated : t));
+    // Com filtro de status ativo, um card concluído/reaberto precisa sair ou
+    // entrar na lista carregada (o filtro é aplicado pelo servidor).
+    if (
+      patch.completed !== undefined &&
+      this.filters.status !== 'all' &&
+      updated.project_id === this.selectedProjectId
+    ) {
+      await this.refresh();
+    }
   }
 
   /**
@@ -1526,6 +1552,34 @@ class Store {
     await this.updateTask(taskId, {
       section_id: sectionId,
       position: positionBetween(before, after),
+      // Sair da coluna Done (ou soltar numa coluna normal) reabre o card.
+      completed: false,
+    });
+  }
+
+  /**
+   * Move um card para a coluna Done, concluindo-o. A ordem é definida por
+   * `done_position`, independente da seção original e da ordem do board.
+   */
+  async moveTaskToDone(
+    taskId: string,
+    anchorTaskId: string | null,
+    place: 'before' | 'after' = 'before',
+  ): Promise<void> {
+    const destination = this.tasksInDone().filter((t) => t.id !== taskId);
+
+    let index = destination.length;
+    if (anchorTaskId) {
+      const found = destination.findIndex((t) => t.id === anchorTaskId);
+      if (found >= 0) index = place === 'after' ? found + 1 : found;
+    }
+
+    const before = destination[index - 1]?.done_position;
+    const after = destination[index]?.done_position;
+
+    await this.updateTask(taskId, {
+      completed: true,
+      done_position: positionBetween(before, after),
     });
   }
 
