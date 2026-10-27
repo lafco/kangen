@@ -60,7 +60,7 @@ jobs:
           # Vira o DEFAULT_URL compilado no app mobile (option_env! em main.rs).
           KANGEN_URL: https://daily.taildfed10.ts.net
         run: |
-          npx tauri android init
+          npx tauri android init --ci
           npx tauri android build --apk
 
       - name: Rename APK

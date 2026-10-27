@@ -34,13 +34,17 @@ Não há board, canvas nem notas markdown no mobile — o foco é só a agenda.
   - iOS: `rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios`
 - `@tauri-apps/cli` (já está em `frontend/package.json` como devDependency).
 
-## Configurar o projeto nativo (uma vez)
+## Configurar o projeto nativo (local, opcional)
+
+Os workflows de CI já rodam o `init` automaticamente, então você **não precisa**
+gerar nem commitar `gen/` para publicar pelo GitHub. Gere localmente apenas se
+for buildar/testar num aparelho conectado à sua máquina.
 
 Dentro de `frontend/`:
 
 ```sh
-npx tauri android init   # gera src-tauri/gen/android (commite este diretório)
-npx tauri ios init       # gera src-tauri/gen/ios (só em macOS; commite também)
+npx tauri android init --ci   # gera src-tauri/gen/android
+npx tauri ios init --ci       # gera src-tauri/gen/apple (só em macOS)
 ```
 
 O `identifier` usado é `dev.lafco.kangen` (o mesmo do desktop). Se quiser um
@@ -111,8 +115,8 @@ KANGEN_URL=https://daily.taildfed10.ts.net npx tauri ios build
 
 Para instalar num iPhone físico, o caminho mais simples é:
 
-1. `npx tauri ios init` (gera o projeto Xcode).
-2. Abra `src-tauri/gen/ios` no Xcode.
+1. `npx tauri ios init --ci` (gera o projeto Xcode).
+2. Abra `src-tauri/gen/apple` no Xcode.
 3. Em *Signing & Capabilities*, selecione seu time/Apple ID.
 4. Escolha o aparelho conectado e rode.
 

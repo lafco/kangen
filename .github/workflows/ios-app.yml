@@ -5,7 +5,7 @@ name: iOS app
 #
 # Atenção: instalar num aparelho físico exige assinatura (Apple Developer).
 # O build abaixo gera o `.app`/`.ipa` sem distribuição; para uso pessoal o
-# caminho mais simples é abrir `frontend/src-tauri/gen/ios` no Xcode e assinar
+# caminho mais simples é abrir `frontend/src-tauri/gen/apple` no Xcode e assinar
 # com seu Apple ID. Veja docs/MOBILE.md.
 on:
   workflow_dispatch:
@@ -44,7 +44,7 @@ jobs:
         env:
           KANGEN_URL: https://daily.taildfed10.ts.net
         run: |
-          npx tauri ios init
+          npx tauri ios init --ci
           npx tauri ios build
 
       - name: Upload iOS artifacts
