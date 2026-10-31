@@ -82,13 +82,19 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > kangen-release.jks
+          # Secrets do GitHub podem chegar com quebras de linha/whitespace do
+          # copy/paste — limpa antes de decodificar.
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > kangen-release.jks
           cat > key.properties <<EOF
           storeFile=kangen-release.jks
           storePassword=$ANDROID_KEYSTORE_PASSWORD
           keyAlias=$ANDROID_KEY_ALIAS
           keyPassword=$ANDROID_KEY_PASSWORD
           EOF
+          # Valida o keystore antes do build (falha aqui, com mensagem clara,
+          # se o base64, a senha ou o alias estiverem errados).
+          keytool -list -keystore kangen-release.jks \
+            -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" > /dev/null
 
       - name: Build Android app (APK)
         working-directory: frontend
