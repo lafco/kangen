@@ -50,9 +50,20 @@ jobs:
           # (build de device falharia com "requires a development team").
           npx tauri ios build --target aarch64-sim
 
+      - name: Locate simulator app artifact
+        run: |
+          # O xcodebuild manda o .app para o DerivedData (caminho com hash
+          # variavel); copia para um diretorio fixo para o upload.
+          APP=$(find "$HOME/Library/Developer/Xcode/DerivedData" \
+            -name "kangen.app" -path "*release-iphonesimulator*" | head -n 1)
+          test -n "$APP" || { echo "kangen.app nao encontrado no DerivedData"; exit 1; }
+          mkdir -p ios-artifacts
+          cp -R "$APP" ios-artifacts/
+          echo "APP: $APP"
+
       - name: Upload iOS artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: kangen-ios
-          path: frontend/src-tauri/gen/apple/build/ios/Build/Products
-          if-no-files-found: warn
+          name: kangen-ios-sim
+          path: ios-artifacts
+          if-no-files-found: error
