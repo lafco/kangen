@@ -50,6 +50,12 @@ jobs:
           java-version: '17'
 
       - uses: android-actions/setup-android@v3
+        with:
+          # O pacote legado `tools` foi removido do repositório do Google e
+          # quebra o default da action. Só o platform-tools (adb) é pedido
+          # aqui; plataformas e build-tools o Gradle baixa sozinho na CI
+          # (o SDK do runner é gravável, diferente do Nix local).
+          packages: platform-tools
 
       - name: Install Android NDK
         run: sdkmanager "ndk;26.1.10909125"
