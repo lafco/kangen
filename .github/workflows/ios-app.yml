@@ -59,11 +59,19 @@ jobs:
           test -n "$APP" || { echo "kangen.app nao encontrado no DerivedData"; exit 1; }
           mkdir -p ios-artifacts
           cp -R "$APP" ios-artifacts/
-          echo "APP: $APP"
+          # Diagnostico: onde estamos e o que foi copiado.
+          pwd
+          ls -la
+          ls -la ios-artifacts/
+          # ditto preserva symlinks/assinatura do bundle (melhor que zip no macOS).
+          ditto -c -k --keepParent ios-artifacts/kangen.app kangen-ios-sim.zip
+          ls -la kangen-ios-sim.zip
 
       - name: Upload iOS artifacts
         uses: actions/upload-artifact@v4
         with:
           name: kangen-ios-sim
-          path: ios-artifacts
+          path: |
+            ${{ github.workspace }}/kangen-ios-sim.zip
+            ${{ github.workspace }}/ios-artifacts
           if-no-files-found: error
