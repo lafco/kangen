@@ -130,8 +130,8 @@ https://github.com/lafco/kangen/releases/download/android-latest/kangen-android.
 
 Fluxo para publicar uma nova versão:
 
-1. Aumente `version` em `frontend/src-tauri/tauri.conf.json` — o workflow
-   deriva o `versionCode` dele (`major*10000 + minor*100 + patch`), que o
+1. Aumente `version` em `frontend/src-tauri/tauri.conf.json` — o CLI do Tauri
+   deriva o `versionCode` dele durante o build (ex.: `0.1.0` → `1000`), que o
    Android exige crescente para permitir atualizar.
 2. Rode o workflow **Android app** em Actions.
 3. A release `android-latest` é atualizada com o novo `kangen-android.apk`.
