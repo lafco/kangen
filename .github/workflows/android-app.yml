@@ -6,8 +6,18 @@ name: Android app
 #
 # O APK é publicado sob a tag fixa `android-latest`, então o link de download
 # (e o QR code do README) nunca mudam. O número da versão vai no título da
-# release. O APK sai assinado com a keystore gerada pelo Tauri (instalável por
-# sideload); para a Play Store configure uma keystore de release no `gen/android`.
+# release.
+#
+# Assinatura: o release é assinado com o keystore guardado nos secrets do
+# repositório (mesma chave em todas as releases, senão o Android não deixa
+# atualizar). Secrets necessários (Settings > Secrets and variables > Actions):
+#   ANDROID_KEYSTORE_BASE64    -> base64 do kangen-release.jks
+#   ANDROID_KEYSTORE_PASSWORD  -> senha do keystore
+#   ANDROID_KEY_ALIAS          -> alias da chave ("kangen")
+#   ANDROID_KEY_PASSWORD       -> senha da chave
+# O config de assinatura fica em gen/android/app/build.gradle.kts (lê
+# key.properties, que este workflow gera a partir dos secrets).
+# Para a Play Store, gere um keystore próprio e troque os secrets.
 on:
   workflow_dispatch:
 
@@ -54,20 +64,42 @@ jobs:
         working-directory: frontend
         run: npm run qr
 
-      - name: Init and build Android app (APK)
+      - name: Init Android project
+        working-directory: frontend
+        run: npx tauri android init --ci
+
+      - name: Configure release signing
+        working-directory: frontend/src-tauri/gen/android
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > kangen-release.jks
+          cat > key.properties <<EOF
+          storeFile=kangen-release.jks
+          storePassword=$ANDROID_KEYSTORE_PASSWORD
+          keyAlias=$ANDROID_KEY_ALIAS
+          keyPassword=$ANDROID_KEY_PASSWORD
+          EOF
+
+      - name: Build Android app (APK)
         working-directory: frontend
         env:
           # Vira o DEFAULT_URL compilado no app mobile (option_env! em main.rs).
           KANGEN_URL: https://daily.taildfed10.ts.net
-        run: |
-          npx tauri android init --ci
-          npx tauri android build --apk
+        run: npx tauri android build --apk
 
       - name: Rename APK
         run: |
           APK_DIR=frontend/src-tauri/gen/android/app/build/outputs/apk
-          APK=$(find "$APK_DIR" -name '*universal*.apk' | head -n 1)
-          if [ -z "$APK" ]; then APK=$(find "$APK_DIR" -name '*.apk' | head -n 1); fi
+          # Só o release ASSINADO serve (o sem assinatura tem "-unsigned" no nome).
+          APK=$(find "$APK_DIR" -name '*universal-release.apk' | head -n 1)
+          if [ -z "$APK" ]; then
+            APK=$(find "$APK_DIR" -name '*.apk' ! -name '*unsigned*' | head -n 1)
+          fi
+          test -n "$APK" || { echo "Nenhum APK assinado encontrado em $APK_DIR"; exit 1; }
           cp "$APK" kangen-android.apk
           echo "APK: $APK"
 

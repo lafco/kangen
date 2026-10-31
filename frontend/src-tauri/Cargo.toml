@@ -5,6 +5,13 @@ edition = "2021"
 description = "App desktop do kangen (shell Tauri sobre o SPA servido pelo backend)"
 license = "MIT"
 
+# O Tauri mobile compila o crate como biblioteca: Android usa cdylib (gera o
+# `libkangen_desktop.so` que o Gradle carrega via JNI), iOS usa staticlib e o
+# rlib é o que o binário desktop (`main.rs`) linka.
+[lib]
+name = "kangen_desktop"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 

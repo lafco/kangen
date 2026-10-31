@@ -34,16 +34,17 @@ Não há board, canvas nem notas markdown no mobile — o foco é só a agenda.
   - iOS: `rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios`
 - `@tauri-apps/cli` (já está em `frontend/package.json` como devDependency).
 
-## Configurar o projeto nativo (local, opcional)
+## Configurar o projeto nativo
 
-Os workflows de CI já rodam o `init` automaticamente, então você **não precisa**
-gerar nem commitar `gen/` para publicar pelo GitHub. Gere localmente apenas se
-for buildar/testar num aparelho conectado à sua máquina.
+O projeto Android gerado (`src-tauri/gen/android`) **é commitado** no repo,
+inclusive o config de assinatura no `app/build.gradle.kts`. O `tauri android init`
+regenera os arquivos do template sem sobrescrever edições locais, então dá para
+rodá-lo de novo à vontade (o CI também roda antes de buildar).
 
 Dentro de `frontend/`:
 
 ```sh
-npx tauri android init --ci   # gera src-tauri/gen/android
+npx tauri android init --ci   # gera/atualiza src-tauri/gen/android
 npx tauri ios init --ci       # gera src-tauri/gen/apple (só em macOS)
 ```
 
@@ -76,6 +77,34 @@ KANGEN_URL=https://daily.taildfed10.ts.net npx tauri android build --apk
 O APK sai em `src-tauri/gen/android/app/build/outputs/apk/`. Transfira para o
 celular e instale (o Android pode pedir para liberar "instalar de fontes
 desconhecidas").
+
+### Assinatura do release
+
+Sem assinatura o Android não instala o APK. O release é assinado com um
+keystore que fica **fora do git** (a mesma chave em todas as releases, senão
+o Android não deixa atualizar):
+
+- `src-tauri/gen/android/kangen-release.jks` — o keystore (gitignored).
+- `src-tauri/gen/android/key.properties` — aponta para o keystore + senhas
+  (gitignored). Se existir, `app/build.gradle.kts` assina o release; sem ele,
+  o release sai sem assinatura (só para dev).
+
+Quem não tem o keystore pode buildar o **debug** (auto-assinado, para testar):
+
+```sh
+KANGEN_URL=https://daily.taildfed10.ts.net npx tauri android build --debug
+```
+
+Para criar um keystore novo (se perder o atual, os usuários precisarão
+**desinstalar** antes de instalar de novo):
+
+```sh
+cd frontend/src-tauri/gen/android
+keytool -genkeypair -v -keystore kangen-release.jks -alias kangen \
+  -keyalg RSA -keysize 2048 -validity 10000 \
+  -storepass SENHA -keypass SENHA -dname "CN=kangen, OU=dev, O=lafco, C=BR"
+printf 'storeFile=kangen-release.jks\nstorePassword=SENHA\nkeyAlias=kangen\nkeyPassword=SENHA\n' > key.properties
+```
 
 Para rodar num aparelho conectado durante o desenvolvimento:
 
@@ -130,9 +159,19 @@ Dois workflows manuais geram os builds sem depender de máquina local:
 - **iOS app** (`macos-latest`) → produz os artefatos `.app`/`.ipa` como
   *artifact* do workflow (não publica release, porque iOS exige assinatura).
 
-Ambos usam `KANGEN_URL=https://daily.taildfed10.ts.net`. O APK do CI sai
-assinado com a keystore gerada pelo Tauri (instalável por sideload); para a
-Play Store é preciso configurar uma keystore de release em `gen/android`.
+Ambos usam `KANGEN_URL=https://daily.taildfed10.ts.net`. O workflow do Android
+lê o keystore dos secrets do repositório (veja "Assinatura do release" acima) e
+publica o APK **assinado**, instalável por sideload. Secrets necessários:
+
+```text
+ANDROID_KEYSTORE_BASE64    -> base64 do kangen-release.jks
+ANDROID_KEYSTORE_PASSWORD  -> senha do keystore
+ANDROID_KEY_ALIAS          -> alias da chave ("kangen")
+ANDROID_KEY_PASSWORD       -> senha da chave
+```
+
+Para a Play Store é preciso gerar um keystore próprio (o mesmo serve) e subir
+um bundle assinado (.aab) em vez do APK.
 
 ## Como o frontend mobile é servido
 
