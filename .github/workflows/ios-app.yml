@@ -52,20 +52,17 @@ jobs:
 
       - name: Locate simulator app artifact
         run: |
-          # O xcodebuild manda o .app para o DerivedData (caminho com hash
-          # variavel); copia para um diretorio fixo para o upload.
+          # O xcodebuild manda o .app para o DerivedData; o BuildProductsPath
+          # guarda um SYMLINK para o bundle real (InstallationBuildProducts-
+          # Location), entao procuramos o diretorio de verdade (-type d).
           APP=$(find "$HOME/Library/Developer/Xcode/DerivedData" \
-            -name "kangen.app" -path "*release-iphonesimulator*" | head -n 1)
+            -name "kangen.app" -type d | head -n 1)
           test -n "$APP" || { echo "kangen.app nao encontrado no DerivedData"; exit 1; }
           mkdir -p ios-artifacts
           cp -R "$APP" ios-artifacts/
-          # Diagnostico: onde estamos e o que foi copiado.
-          pwd
-          ls -la
-          ls -la ios-artifacts/
           # ditto preserva symlinks/assinatura do bundle (melhor que zip no macOS).
           ditto -c -k --keepParent ios-artifacts/kangen.app kangen-ios-sim.zip
-          ls -la kangen-ios-sim.zip
+          ls -la ios-artifacts/ kangen-ios-sim.zip
 
       - name: Upload iOS artifacts
         uses: actions/upload-artifact@v4
