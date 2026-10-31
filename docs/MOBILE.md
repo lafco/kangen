@@ -54,12 +54,16 @@ app mobile com identidade separada nas lojas, troque o `identifier` em
 
 ### Ícones
 
-Só existem ícones desktop hoje. Gere o conjunto mobile (Android/iOS):
+O conjunto completo de ícones (desktop, Android adaptive e iOS AppIcon) é
+regenerado a partir de `icons/icon.png`:
 
 ```sh
 cd frontend/src-tauri
 npx tauri icon icons/icon.png
 ```
+
+Ele atualiza `icons/` (commitado) e os mipmaps do projeto Android em
+`gen/android` (também commitados). O iOS usa `icons/ios/` no `init` da CI.
 
 ## Compilar localmente
 
@@ -126,7 +130,9 @@ https://github.com/lafco/kangen/releases/download/android-latest/kangen-android.
 
 Fluxo para publicar uma nova versão:
 
-1. Aumente `version` em `frontend/src-tauri/tauri.conf.json`.
+1. Aumente `version` em `frontend/src-tauri/tauri.conf.json` — o workflow
+   deriva o `versionCode` dele (`major*10000 + minor*100 + patch`), que o
+   Android exige crescente para permitir atualizar.
 2. Rode o workflow **Android app** em Actions.
 3. A release `android-latest` é atualizada com o novo `kangen-android.apk`.
 

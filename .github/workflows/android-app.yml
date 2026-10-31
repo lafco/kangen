@@ -6,7 +6,9 @@ name: Android app
 #
 # O APK é publicado sob a tag fixa `android-latest`, então o link de download
 # (e o QR code do README) nunca mudam. O número da versão vai no título da
-# release.
+# release. O `versionCode` do APK é derivado do `version` do tauri.conf.json
+# (major*10000 + minor*100 + patch), então basta aumentar o `version` a cada
+# release — o Android exige versionCode crescente para atualizar.
 #
 # Assinatura: o release é assinado com o keystore guardado nos secrets do
 # repositório (mesma chave em todas as releases, senão o Android não deixa
@@ -73,6 +75,21 @@ jobs:
       - name: Init Android project
         working-directory: frontend
         run: npx tauri android init --ci
+
+      - name: Set Android version (tauri.properties)
+        working-directory: frontend
+        run: |
+          VERSION=$(jq -r .version src-tauri/tauri.conf.json)
+          MAJOR=$(echo "$VERSION" | cut -d. -f1)
+          MINOR=$(echo "$VERSION" | cut -d. -f2)
+          PATCH=$(echo "$VERSION" | cut -d. -f3)
+          PATCH=${PATCH:-0}
+          VERSION_CODE=$((MAJOR * 10000 + MINOR * 100 + PATCH))
+          cat > src-tauri/gen/android/app/tauri.properties <<EOF
+          tauri.android.versionCode=$VERSION_CODE
+          tauri.android.versionName=$VERSION
+          EOF
+          echo "versionName=$VERSION versionCode=$VERSION_CODE"
 
       - name: Configure release signing
         working-directory: frontend/src-tauri/gen/android
