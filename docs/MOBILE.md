@@ -116,30 +116,36 @@ Para rodar num aparelho conectado durante o desenvolvimento:
 npx tauri android dev
 ```
 
-## Instalar pelo GitHub (Android)
+## Instalar no celular (Android, via Tailscale)
 
-Igual ao instalador do Windows: o workflow **Android app** publica o APK numa
-release do GitHub, e você baixa direto no celular.
-
-O APK é publicado sob a tag fixa `android-latest`, então o link (e o QR code do
-README) é sempre o mesmo, apontando para a versão mais recente:
+O repo é privado, então link do GitHub dá 404 num celular sem sessão — o QR
+code do README aponta para o **kangen-server no Tailscale**, que serve o APK
+em `/kangen-android.apk`:
 
 ```text
-https://github.com/lafco/kangen/releases/download/android-latest/kangen-android.apk
+https://daily.taildfed10.ts.net/kangen-android.apk
 ```
 
-Fluxo para publicar uma nova versão:
+O APK é lido do caminho configurado em `APK_FILE` no `.env` do servidor.
 
-1. Aumente `version` em `frontend/src-tauri/tauri.conf.json` — o CLI do Tauri
-   deriva o `versionCode` dele durante o build (ex.: `0.1.0` → `1000`), que o
-   Android exige crescente para permitir atualizar.
-2. Rode o workflow **Android app** em Actions.
-3. A release `android-latest` é atualizada com o novo `kangen-android.apk`.
+Fluxo para publicar uma versão nova:
 
-No celular, escaneie o QR code do README ou abra o link acima; depois é só
-baixar e tocar no APK (o Android pode pedir para liberar "instalar de fontes
-desconhecidas"). Mudanças de UI/backend não exigem reinstalar: o app carrega a
-Agenda do servidor.
+1. (Opcional) Aumente `version` em `frontend/src-tauri/tauri.conf.json` — o
+   CLI do Tauri deriva o `versionCode` dele durante o build (ex.: `0.1.0` →
+   `1000`), que o Android exige crescente para permitir atualizar.
+2. Gere o APK: build local (`npx tauri android build --apk`) ou rode o
+   workflow **Android app** no Actions (que também guarda uma cópia na
+   release `android-latest`, como backup — download exige login no GitHub).
+3. Publique no servidor (na máquina `daily`, que serve o Tailscale):
+
+   ```sh
+   scripts/publish-apk.sh
+   ```
+
+No celular, com o **Tailscale ligado** na mesma tailnet: escaneie o QR code do
+README ou abra o link acima; baixe e toque no APK (o Android pode pedir para
+liberar "instalar de fontes desconhecidas"). Mudanças de UI/backend não exigem
+reinstalar: o app carrega a Agenda do servidor.
 
 ## iOS
 
@@ -159,9 +165,11 @@ Para instalar num iPhone físico, o caminho mais simples é:
 
 Dois workflows manuais geram os builds sem depender de máquina local:
 
-- **Android app** (`ubuntu-latest`) → produz o APK e **publica na release**
-  `android-latest` (tag fixa, igual ao fluxo do Windows), junto com o asset
-  `qr-android.png`.
+- **Android app** (`ubuntu-latest`) → gera o APK assinado e o guarda na
+  release `android-latest` (backup, já que o repo é privado e o download
+  exige login). A distribuição pro celular é pelo **Tailscale**: o QR code do
+  README aponta para `/kangen-android.apk` servido pelo kangen-server (veja
+  "Instalar no celular" acima).
 - **iOS app** (`macos-latest`) → compila para o **simulador** (`--target
   aarch64-sim`, que não exige time Apple) e publica o `.app` como *artifact*
   do workflow — valida o pipeline; para instalar num iPhone, assine no Xcode

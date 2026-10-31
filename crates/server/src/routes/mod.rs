@@ -8,8 +8,8 @@ mod projects;
 mod sections;
 mod tasks;
 
-use axum::http::StatusCode;
 use axum::http::header;
+use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, patch};
 use axum::Router;
@@ -58,8 +58,7 @@ pub fn router(state: AppState) -> Router {
         )
         .route(
             "/tasks/{task_id}/categories/{category_id}",
-            axum::routing::put(categories::attach_category)
-                .delete(categories::detach_category),
+            axum::routing::put(categories::attach_category).delete(categories::detach_category),
         )
         .route("/checklist-items", get(checklist::list_all_checklist))
         .route(
@@ -149,6 +148,16 @@ pub fn router(state: AppState) -> Router {
         .route("/health", get(health::health))
         .nest("/api/v1", api);
 
+    // APK do app Android servido sem auth: é o destino do QR code de
+    // instalação (o celular baixa direto pelo link, antes de ter o app).
+    // O arquivo é lido a cada request, então publicar uma versão nova é só
+    // trocar o arquivo (scripts/publish-apk.sh) — sem reiniciar o servidor.
+    let apk_file = state.config.apk_file.clone();
+    app = app.route(
+        "/kangen-android.apk",
+        get(move || serve_apk(apk_file.clone())),
+    );
+
     // SPA: serve os assets de `frontend/dist/assets` e cai para `index.html`
     // (status 200) em qualquer rota do cliente.
     match state.config.static_dir.clone() {
@@ -183,21 +192,51 @@ async fn static_disabled() -> impl IntoResponse {
 /// Serve a interface mobile (a Agenda) em `/mobile`.
 async fn serve_mobile(file: std::path::PathBuf) -> Response {
     match tokio::fs::read(&file).await {
+        Ok(bytes) => ([(header::CONTENT_TYPE, "text/html; charset=utf-8")], bytes).into_response(),
+        Err(_) => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+/// Serve o APK Android em `/kangen-android.apk` (destino do QR code do README).
+async fn serve_apk(file: Option<std::path::PathBuf>) -> Response {
+    let Some(file) = file else {
+        return (
+            StatusCode::NOT_FOUND,
+            "APK_FILE não configurado no servidor (veja deploy/README.md).",
+        )
+            .into_response();
+    };
+    match tokio::fs::read(&file).await {
         Ok(bytes) => (
-            [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
+            [
+                (
+                    header::CONTENT_TYPE,
+                    "application/vnd.android.package-archive",
+                ),
+                (
+                    header::CONTENT_DISPOSITION,
+                    "attachment; filename=\"kangen-android.apk\"",
+                ),
+                (header::CACHE_CONTROL, "no-store"),
+            ],
             bytes,
         )
             .into_response(),
-        Err(_) => StatusCode::NOT_FOUND.into_response(),
+        Err(_) => (
+            StatusCode::NOT_FOUND,
+            "APK não encontrado. Rode scripts/publish-apk.sh na máquina daily.",
+        )
+            .into_response(),
     }
 }
 
 /// Garante que um projeto existe, devolvendo `404` caso contrário.
 pub(crate) async fn ensure_project(pool: &PgPool, project_id: Uuid) -> AppResult<()> {
-    let exists = sqlx::query_scalar::<_, bool>("SELECT EXISTS(SELECT 1 FROM projects WHERE id = $1)")
-        .bind(project_id)
-        .fetch_one(pool)
-        .await?;
+    let exists =
+        sqlx::query_scalar::<_, bool>("SELECT EXISTS(SELECT 1 FROM projects WHERE id = $1)")
+            .bind(project_id)
+            .fetch_one(pool)
+            .await?;
 
     if !exists {
         return Err(AppError::NotFound);

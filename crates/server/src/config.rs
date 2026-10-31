@@ -12,14 +12,17 @@ pub struct Config {
     pub app_token: Option<String>,
     /// Diretório do SPA compilado (`frontend/dist`). `None` = não servir estáticos.
     pub static_dir: Option<PathBuf>,
+    /// Caminho do APK Android servido em `/kangen-android.apk` (para o QR code
+    /// de instalação). `None` = a rota responde 404.
+    pub apk_file: Option<PathBuf>,
     /// Host que ajuda a montar o endereço público do Tailscale nos logs. Opcional.
     pub public_url: Option<String>,
 }
 
 impl Config {
     pub fn from_env() -> anyhow::Result<Self> {
-        let database_url = env::var("DATABASE_URL")
-            .context("variável de ambiente DATABASE_URL não definida")?;
+        let database_url =
+            env::var("DATABASE_URL").context("variável de ambiente DATABASE_URL não definida")?;
 
         if database_url.trim().is_empty() {
             return Err(anyhow!("DATABASE_URL está vazia"));
@@ -34,6 +37,13 @@ impl Config {
 
         let static_dir = resolve_static_dir()?;
 
+        // APK do app Android servido pelo QR code de instalação. Opcional: sem
+        // ele, a rota /kangen-android.apk responde 404.
+        let apk_file = env::var("APK_FILE")
+            .ok()
+            .map(PathBuf::from)
+            .filter(|p| !p.as_os_str().is_empty());
+
         let public_url = env::var("PUBLIC_URL")
             .ok()
             .map(|u| u.trim().to_string())
@@ -44,6 +54,7 @@ impl Config {
             bind_addr,
             app_token,
             static_dir,
+            apk_file,
             public_url,
         })
     }
@@ -57,9 +68,7 @@ impl Config {
 /// `STATIC_DIR` explícito, ou `frontend/dist` se ele já tiver um `index.html`.
 /// O caminho é canonicalizado para evitar problemas de resolução relativa.
 fn resolve_static_dir() -> anyhow::Result<Option<PathBuf>> {
-    let explicit = env::var("STATIC_DIR")
-        .ok()
-        .filter(|d| !d.trim().is_empty());
+    let explicit = env::var("STATIC_DIR").ok().filter(|d| !d.trim().is_empty());
 
     let candidate = match &explicit {
         Some(dir) => PathBuf::from(dir),

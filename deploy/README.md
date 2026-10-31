@@ -45,8 +45,18 @@ Lidas do `.env` (ou do ambiente):
 
 | Script | Variável | Padrão |
 |---|---|---|
+| `kangen-server` | `APK_FILE` | — (rota `/kangen-android.apk` responde 404) |
 | `backup.sh` | `BACKUP_DIR` | `<repo>/backups` |
 | `backup.sh` | `KEEP` | `14` (quantos dumps manter) |
+
+`APK_FILE` aponta para o APK Android servido em `/kangen-android.apk` — o
+destino do QR code de instalação do README. Publique uma versão nova com
+`scripts/publish-apk.sh` (o arquivo é lido a cada request, sem restart).
+Exemplo no `.env`:
+
+```sh
+APK_FILE=/home/lafco/kangen-apk/kangen-android.apk
+```
 
 ## Acesso externo
 

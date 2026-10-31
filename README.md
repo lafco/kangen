@@ -119,17 +119,17 @@ interface própria servida em `/mobile` e carregada por um shell Tauri. Passo a
 passo completo (pré-requisitos, build local e CI) em
 [`docs/MOBILE.md`](docs/MOBILE.md).
 
-**Android — escaneie para baixar e instalar:**
+**Android — escaneie para baixar e instalar (celular com Tailscale ligado):**
 
 ![QR code do APK Android](docs/qr-android.png)
 
-> Link direto:
-> `https://github.com/lafco/kangen/releases/download/android-latest/kangen-android.apk`
+> Link direto: `https://daily.taildfed10.ts.net/kangen-android.apk`
 
-- **Android**: `npx tauri android build --apk` (local) ou o workflow
-  **Android app**, que publica o APK sob a tag fixa `android-latest` — o QR
-  acima sempre aponta para a versão mais recente (mesmo fluxo do instalador
-  do Windows).
+- **Android**: `npx tauri android build --apk` (local) + `scripts/publish-apk.sh`
+  para publicar o APK no servidor — o QR acima sempre entrega a versão
+  publicada. O workflow **Android app** continua gerando o APK e guardando na
+  release `android-latest` (backup; o repo é privado, então o download exige
+  login no GitHub).
 - **iOS**: exige macOS/Xcode para assinar e instalar; não há instalador de um
   clique via GitHub (veja `docs/MOBILE.md` para as opções de distribuição).
 

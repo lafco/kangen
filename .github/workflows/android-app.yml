@@ -126,5 +126,5 @@ jobs:
           gh release delete android-latest --yes --cleanup-tag 2>/dev/null || true
           gh release create android-latest kangen-android.apk docs/qr-android.png \
             --title "kangen Android v$VERSION" \
-            --notes "APK da Agenda mobile (instalável por sideload). Escaneie o QR code ou baixe e toque no APK para instalar." \
+            --notes "APK da Agenda mobile (backup assinado). Para instalar no celular, use o QR code do README — o kangen-server serve o APK em https://daily.taildfed10.ts.net/kangen-android.apk (veja scripts/publish-apk.sh)." \
             --latest

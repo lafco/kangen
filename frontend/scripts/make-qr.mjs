@@ -1,14 +1,17 @@
 // Gera o QR code do APK Android (Agenda mobile) em `docs/qr-android.png`.
 //
-// O link usa a tag fixa `android-latest` (mantida pelo workflow "Android app"),
-// então o QR code nunca precisa ser regenerado quando uma nova versão sai.
+// O link aponta para o kangen-server no Tailscale, que serve o APK em
+// /kangen-android.apk (veja scripts/publish-apk.sh). O repo é privado, então
+// um link do GitHub daria 404 num celular sem sessão — por isso o QR usa o
+// servidor. O QR só muda se o domínio mudar; publicar um APK novo não exige
+// regenerá-lo.
 //
 // Uso: cd frontend && npm run qr
 import { writeFile } from 'node:fs/promises';
 import QRCode from 'qrcode';
 
 const DOWNLOAD_URL =
-  'https://github.com/lafco/kangen/releases/download/android-latest/kangen-android.apk';
+  'https://daily.taildfed10.ts.net/kangen-android.apk';
 
 // `frontend/scripts/make-qr.mjs` -> raiz do repo (`../..`).
 const out = new URL('../../docs/qr-android.png', import.meta.url);
