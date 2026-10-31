@@ -162,8 +162,10 @@ Dois workflows manuais geram os builds sem depender de máquina local:
 - **Android app** (`ubuntu-latest`) → produz o APK e **publica na release**
   `android-latest` (tag fixa, igual ao fluxo do Windows), junto com o asset
   `qr-android.png`.
-- **iOS app** (`macos-latest`) → produz os artefatos `.app`/`.ipa` como
-  *artifact* do workflow (não publica release, porque iOS exige assinatura).
+- **iOS app** (`macos-latest`) → compila para o **simulador** (`--target
+  aarch64-sim`, que não exige time Apple) e publica o `.app` como *artifact*
+  do workflow — valida o pipeline; para instalar num iPhone, assine no Xcode
+  (não publica release).
 
 Ambos usam `KANGEN_URL=https://daily.taildfed10.ts.net`. O workflow do Android
 lê o keystore dos secrets do repositório (veja "Assinatura do release" acima) e

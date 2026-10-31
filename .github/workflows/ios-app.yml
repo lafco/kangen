@@ -1,12 +1,13 @@
 name: iOS app
 
-# Compila a Agenda mobile para iOS e publica os artefatos.
-# Rode manualmente em Actions > "iOS app" > Run workflow.
+# Compila a Agenda mobile para iOS (simulador) e publica os artefatos — uma
+# validação de que o pipeline Rust/Xcode compila, já que a CI não tem time
+# Apple para assinar build de device. Rode manualmente em Actions > "iOS app"
+# > Run workflow.
 #
 # Atenção: instalar num aparelho físico exige assinatura (Apple Developer).
-# O build abaixo gera o `.app`/`.ipa` sem distribuição; para uso pessoal o
-# caminho mais simples é abrir `frontend/src-tauri/gen/apple` no Xcode e assinar
-# com seu Apple ID. Veja docs/MOBILE.md.
+# O caminho mais simples é abrir `frontend/src-tauri/gen/apple` no Xcode e
+# assinar com seu Apple ID. Veja docs/MOBILE.md.
 on:
   workflow_dispatch:
 
@@ -39,13 +40,15 @@ jobs:
           npm ci
           npm run build
 
-      - name: Init and build iOS app
+      - name: Init and build iOS app (simulador)
         working-directory: frontend
         env:
           KANGEN_URL: https://daily.taildfed10.ts.net
         run: |
           npx tauri ios init --ci
-          npx tauri ios build
+          # aarch64-sim = build para o simulador, que não exige time Apple
+          # (build de device falharia com "requires a development team").
+          npx tauri ios build --target aarch64-sim
 
       - name: Upload iOS artifacts
         uses: actions/upload-artifact@v4
