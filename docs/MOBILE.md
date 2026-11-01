@@ -14,12 +14,14 @@ caminho carregado:
 
 ## O que a Agenda mobile faz
 
-- Abre direto no calendário (agenda) dos próximos 30 dias.
-- Mostra os **cards** com vencimento de todos os projetos visíveis do perfil
-  ativo (com a cor do projeto).
-- Seção **Atrasadas** no topo com os cards vencidos ainda em aberto.
-- Criar card num dia (com seletor de projeto) e editar/concluir/reabrir.
-- Alternar entre os perfis (Lindo/Linda) e mostrar/ocultar concluídas.
+- Abre na **visão mensal** (calendário): grid do mês com indicadores por dia
+  (bolinhas na cor do projeto), navegação entre meses e destaque de hoje.
+- **Visão semanal**: faixa com os 7 dias e os cards do dia selecionado.
+- **Visão diária**: os cards do dia, com criar/editar/concluir/reabrir.
+- Clicar num dia do mês abre a visão daquele dia.
+- Seção **Atrasadas** (recolhível) com os cards vencidos ainda em aberto.
+- Criar card num dia (com seletor de projeto), alternar entre os perfis
+  (Lindo/Linda) e mostrar/ocultar concluídas.
 
 Não há board, canvas nem notas markdown no mobile — o foco é só a agenda.
 

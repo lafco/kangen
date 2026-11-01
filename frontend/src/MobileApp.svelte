@@ -10,9 +10,10 @@
   import type { Task } from './lib/types';
 
   const WEEKDAYS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+  const WEEKDAYS_SHORT = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
   const MONTHS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
-  /** Quantos dias à frente a agenda mostra (a partir de hoje). */
-  const HORIZON = 30;
+
+  type View = 'month' | 'week' | 'day';
 
   function pad(n: number): string {
     return n < 10 ? `0${n}` : String(n);
@@ -52,13 +53,6 @@
   /** Projetos disponíveis para criar um card (exclui o container das Notas). */
   const projects = $derived(store.visibleProjects.filter((p) => !p.is_journal));
 
-  /** Dias exibidos: hoje + os próximos dias. */
-  const days = $derived.by(() => {
-    const list: string[] = [];
-    for (let i = 0; i < HORIZON; i++) list.push(shiftDay(today, i));
-    return list;
-  });
-
   /** Cards com vencimento, já restritos aos projetos visíveis do perfil. */
   const datedTasks = $derived(
     store.visibleCalendarTasks.filter(
@@ -96,10 +90,105 @@
     return map;
   });
 
+  // ── Navegação do calendário ──────────────────────────────────────────────
+  // `cursor` é sempre uma chave de data: na visão mês/semana ele define o
+  // período exibido; na visão dia, ele É o dia.
+  let view = $state<View>('month');
+  let cursor = $state(today);
+
+  /** Células do grid mensal (inclui os dias de fora do mês, acinzentados). */
+  const monthCells = $derived.by(() => {
+    const { year, month } = parseKey(cursor);
+    const firstKey = dateKey(new Date(year, month, 1));
+    const lead = weekdayOf(firstKey);
+    const total = new Date(year, month + 1, 0).getDate();
+    const cells: { key: string; inMonth: boolean }[] = [];
+    for (let i = lead; i > 0; i--) cells.push({ key: shiftDay(firstKey, -i), inMonth: false });
+    for (let d = 0; d < total; d++) cells.push({ key: shiftDay(firstKey, d), inMonth: true });
+    while (cells.length % 7 !== 0) {
+      cells.push({ key: shiftDay(cells[cells.length - 1].key, 1), inMonth: false });
+    }
+    return cells;
+  });
+
+  /** Dias da semana (dom..sáb) que contém o cursor. */
+  const weekDays = $derived.by(() => {
+    const start = shiftDay(cursor, -weekdayOf(cursor));
+    const list: string[] = [];
+    for (let i = 0; i < 7; i++) list.push(shiftDay(start, i));
+    return list;
+  });
+
+  const weekLabel = $derived.by(() => {
+    const first = parseKey(weekDays[0]);
+    const last = parseKey(weekDays[6]);
+    if (first.year === last.year && first.month === last.month) {
+      return `${first.day}–${last.day} de ${MONTHS[last.month]}`;
+    }
+    if (first.year === last.year) {
+      return `${first.day} ${MONTHS[first.month]} – ${last.day} ${MONTHS[last.month]}`;
+    }
+    return `${first.day} ${MONTHS[first.month]} ${first.year} – ${last.day} ${MONTHS[last.month]} ${last.year}`;
+  });
+
+  const navLabel = $derived.by(() => {
+    if (view === 'month') {
+      const { year, month } = parseKey(cursor);
+      const m = MONTHS[month];
+      return `${m[0].toUpperCase()}${m.slice(1)} ${year}`;
+    }
+    if (view === 'week') return weekLabel;
+    return dayLabel(cursor);
+  });
+
+  /** A visão atual contém hoje? (controla o chip "hoje"). */
+  const onToday = $derived.by(() => {
+    if (view === 'day') return cursor === today;
+    if (view === 'week') return weekDays.includes(today);
+    const c = parseKey(cursor);
+    const t = parseKey(today);
+    return c.year === t.year && c.month === t.month;
+  });
+
+  function nav(delta: number): void {
+    if (view === 'month') {
+      const { year, month } = parseKey(cursor);
+      cursor = dateKey(new Date(year, month + delta, 1));
+    } else if (view === 'week') {
+      cursor = shiftDay(cursor, delta * 7);
+    } else {
+      cursor = shiftDay(cursor, delta);
+    }
+  }
+
+  function goToday(): void {
+    cursor = today;
+  }
+
+  /** Abre a visão do dia (vinda de um clique no grid mensal). */
+  function openDay(key: string): void {
+    cursor = key;
+    view = 'day';
+  }
+
+  /** Indicadores de um dia (para o grid mensal e a faixa semanal). */
+  function cellInfo(key: string) {
+    const list = tasksByDay.get(key) ?? [];
+    const open = list.filter((t) => !t.completed);
+    return {
+      day: parseKey(key).day,
+      open: open.length,
+      done: list.length - open.length,
+      colors: open.slice(0, 3).map((t) => projectColor(t)),
+      overdue: open.some((t) => t.due_date !== null && t.due_date < today),
+    };
+  }
+
   // Estado do composer de nova tarefa (um por dia).
   let addingDay = $state<string | null>(null);
   let newTitle = $state('');
   let newProjectId = $state<string | null>(null);
+  let showOverdue = $state(false);
 
   onMount(() => {
     void store.initialize();
@@ -188,6 +277,76 @@
   </li>
 {/snippet}
 
+{#snippet overdueSection()}
+  {#if overdue.length > 0}
+    <section class="overdue">
+      <button
+        class="overdue-toggle"
+        aria-expanded={showOverdue}
+        onclick={() => (showOverdue = !showOverdue)}
+      >
+        <span>Atrasadas</span>
+        <span class="count">{overdue.length}</span>
+      </button>
+      {#if showOverdue}
+        <ul class="cards">
+          {#each overdue as task (task.id)}
+            {@render cardRow(task)}
+          {/each}
+        </ul>
+      {/if}
+    </section>
+  {/if}
+{/snippet}
+
+{#snippet daySection(day: string)}
+  <section class="group" class:today={day === today}>
+    <header class="day-header">
+      <button
+        class="add"
+        aria-label="Adicionar tarefa neste dia"
+        onclick={() => startAdding(day)}
+      >
+        <Icon name="plus" size="1em" />
+      </button>
+      <h2 class="day-label">
+        <span>{dayLabel(day)}</span>
+        {#if day === today}<span class="badge-today">hoje</span>{/if}
+      </h2>
+    </header>
+
+    {#if addingDay === day}
+      <form class="composer" onsubmit={(e) => submitNew(day, e)}>
+        <Select
+          compact
+          bind:value={newProjectId}
+          ariaLabel="Projeto da nova tarefa"
+          options={projects.map((p) => ({ value: p.id, label: p.name }))}
+        />
+        <input
+          bind:value={newTitle}
+          placeholder="Nova tarefa"
+          aria-label="Título da nova tarefa"
+        />
+        <div class="composer-actions">
+          <button type="submit" class="primary">Adicionar</button>
+          <button type="button" class="ghost" onclick={cancelAdding}>Cancelar</button>
+        </div>
+      </form>
+    {/if}
+
+    {#if tasksByDay.get(day)?.length}
+      <ul class="cards">
+        {#each tasksByDay.get(day) ?? [] as task (task.id)}
+          {@render cardRow(task)}
+        {/each}
+      </ul>
+    {:else if addingDay !== day}
+      <p class="empty">Nada para este dia.</p>
+    {/if}
+  </section>
+{/snippet}
+
 <div class="mobile">
   <header class="topbar">
     <h1>Agenda</h1>
@@ -233,63 +392,95 @@
   {#if store.loading}
     <p class="placeholder">Carregando…</p>
   {:else}
-    <main class="agenda">
-      {#if overdue.length > 0}
-        <section class="group overdue">
-          <h2 class="group-title">Atrasadas</h2>
-          <ul class="cards">
-            {#each overdue as task (task.id)}
-              {@render cardRow(task)}
-            {/each}
-          </ul>
-        </section>
+    <nav class="view-switch" role="group" aria-label="Visão da agenda">
+      <button class:active={view === 'month'} aria-pressed={view === 'month'} onclick={() => (view = 'month')}>
+        Mês
+      </button>
+      <button class:active={view === 'week'} aria-pressed={view === 'week'} onclick={() => (view = 'week')}>
+        Semana
+      </button>
+      <button class:active={view === 'day'} aria-pressed={view === 'day'} onclick={() => (view = 'day')}>
+        Dia
+      </button>
+    </nav>
+
+    <nav class="calendar-nav">
+      <button
+        class="ghost"
+        aria-label={view === 'month' ? 'Mês anterior' : view === 'week' ? 'Semana anterior' : 'Dia anterior'}
+        onclick={() => nav(-1)}
+      >
+        <Icon name="chevron-left" size="1.1em" />
+      </button>
+      <button class="label" title="Ir para hoje" onclick={goToday}>{navLabel}</button>
+      <button
+        class="ghost"
+        aria-label={view === 'month' ? 'Próximo mês' : view === 'week' ? 'Próxima semana' : 'Próximo dia'}
+        onclick={() => nav(1)}
+      >
+        <Icon name="chevron-right" size="1.1em" />
+      </button>
+      {#if !onToday}
+        <button class="hoje" onclick={goToday}>hoje</button>
       {/if}
+    </nav>
 
-      {#each days as day (day)}
-        <section class="group" class:today={day === today}>
-          <header class="day-header">
-            <button
-              class="add"
-              aria-label="Adicionar tarefa neste dia"
-              onclick={() => startAdding(day)}
-            >
-              <Icon name="plus" size="1em" />
-            </button>
-            <h2 class="day-label">
-              <span>{dayLabel(day)}</span>
-              {#if day === today}<span class="badge-today">hoje</span>{/if}
-            </h2>
-          </header>
-
-          {#if addingDay === day}
-            <form class="composer" onsubmit={(e) => submitNew(day, e)}>
-              <Select
-                compact
-                bind:value={newProjectId}
-                ariaLabel="Projeto da nova tarefa"
-                options={projects.map((p) => ({ value: p.id, label: p.name }))}
-              />
-              <input
-                bind:value={newTitle}
-                placeholder="Nova tarefa"
-                aria-label="Título da nova tarefa"
-              />
-              <div class="composer-actions">
-                <button type="submit" class="primary">Adicionar</button>
-                <button type="button" class="ghost" onclick={cancelAdding}>Cancelar</button>
-              </div>
-            </form>
-          {/if}
-
-          {#if tasksByDay.get(day)?.length}
-            <ul class="cards">
-              {#each tasksByDay.get(day) ?? [] as task (task.id)}
-                {@render cardRow(task)}
+    <main class="agenda">
+      <div class="col">
+        {#if view === 'month'}
+          <section class="calendar" aria-label={navLabel}>
+            <div class="weekday-head">
+              {#each WEEKDAYS_SHORT as w}<span>{w}</span>{/each}
+            </div>
+            <div class="grid">
+              {#each monthCells as cell (cell.key)}
+                {@const info = cellInfo(cell.key)}
+                <button
+                  class="cell"
+                  class:dim={!cell.inMonth}
+                  class:today={cell.key === today}
+                  aria-label="{dayLabel(cell.key)}{info.open > 0 ? `, ${info.open} tarefas` : ''}"
+                  onclick={() => openDay(cell.key)}
+                >
+                  <span class="daynum" class:overdue={info.overdue}>{info.day}</span>
+                  <span class="dots">
+                    {#each info.colors as color, i (i)}<span class="dot" style="--c: {color}"></span>{/each}
+                    {#if info.open > 3}<span class="more">+{info.open}</span>{/if}
+                    {#if info.open === 0 && info.done > 0}<span class="done-count">✓{info.done}</span>{/if}
+                  </span>
+                </button>
               {/each}
-            </ul>
-          {/if}
-        </section>
-      {/each}
+            </div>
+          </section>
+          {@render overdueSection()}
+        {:else if view === 'week'}
+          <section class="week-strip" aria-label="Dias da semana">
+            {#each weekDays as day (day)}
+              {@const info = cellInfo(day)}
+              <button
+                class="wday"
+                class:selected={day === cursor}
+                class:today={day === today}
+                aria-pressed={day === cursor}
+                onclick={() => (cursor = day)}
+              >
+                <span class="wname">{WEEKDAYS_SHORT[weekdayOf(day)]}</span>
+                <span class="wnum">{info.day}</span>
+                <span class="dots">
+                  {#each info.colors as color, i (i)}<span class="dot" style="--c: {color}"></span>{/each}
+                  {#if info.open > 3}<span class="more">+{info.open}</span>{/if}
+                  {#if info.open === 0 && info.done > 0}<span class="done-count">✓{info.done}</span>{/if}
+                </span>
+              </button>
+            {/each}
+          </section>
+          {@render overdueSection()}
+          {@render daySection(cursor)}
+        {:else}
+          {@render overdueSection()}
+          {@render daySection(cursor)}
+        {/if}
+      </div>
     </main>
   {/if}
 </div>
@@ -373,26 +564,267 @@
     text-align: center;
   }
 
+  /* Alternador Mês / Semana / Dia. */
+  .view-switch {
+    flex: none;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 2px;
+    margin: 8px 12px 0;
+    padding: 3px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--bg);
+  }
+
+  .view-switch button {
+    min-height: 34px;
+    border: none;
+    border-radius: 9px;
+    background: transparent;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+
+  .view-switch button.active {
+    background: var(--panel);
+    color: var(--text);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
+  }
+
+  /* Barra de navegação do período exibido. */
+  .calendar-nav {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 8px 0;
+    padding-left: max(8px, env(safe-area-inset-left));
+    padding-right: max(8px, env(safe-area-inset-right));
+  }
+
+  .calendar-nav .ghost {
+    padding: 6px 8px;
+  }
+
+  .calendar-nav .label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding: 8px 4px;
+    border: none;
+    background: transparent;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text);
+    text-transform: capitalize;
+  }
+
+  .calendar-nav .hoje {
+    padding: 6px 10px;
+    border: 1px solid var(--accent);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--accent);
+    font-size: 12px;
+    font-weight: 600;
+  }
+
   .agenda {
     flex: 1;
     overflow-y: auto;
-    padding: 4px 12px calc(24px + env(safe-area-inset-bottom));
+    padding: 8px 12px calc(24px + env(safe-area-inset-bottom));
     padding-left: max(12px, env(safe-area-inset-left));
     padding-right: max(12px, env(safe-area-inset-right));
   }
 
-  .group {
-    margin-top: 20px;
+  .col {
+    width: 100%;
+    max-width: 640px;
+    margin: 0 auto;
   }
 
-  .group-title {
-    margin: 0 0 6px;
-    padding: 0 4px;
+  /* Grid mensal. */
+  .calendar {
+    padding-top: 4px;
+  }
+
+  .weekday-head,
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+  }
+
+  .weekday-head span {
+    padding: 2px 0 8px;
+    font-size: 11px;
+    font-weight: 600;
+    text-align: center;
+    text-transform: capitalize;
+    color: var(--muted);
+  }
+
+  .grid {
+    gap: 2px;
+  }
+
+  .cell {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 2px;
+    min-height: 52px;
+    padding: 4px 0 6px;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+  }
+
+  .cell.today {
+    background: var(--accent-soft);
+  }
+
+  .cell.dim {
+    opacity: 0.55;
+  }
+
+  .daynum {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 999px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  .cell.today .daynum {
+    border: 2px solid var(--accent);
+    color: var(--accent);
+    font-weight: 700;
+  }
+
+  .daynum.overdue {
+    color: var(--danger);
+    font-weight: 700;
+  }
+
+  .cell.today .daynum.overdue {
+    border-color: var(--danger);
+    color: var(--danger);
+  }
+
+  .dots {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 3px;
+    min-height: 10px;
+  }
+
+  .cell .dot,
+  .wday .dot {
+    width: 6px;
+    height: 6px;
+  }
+
+  .more,
+  .done-count {
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+
+  .done-count {
+    color: var(--ok);
+  }
+
+  /* Faixa semanal. */
+  .week-strip {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 4px;
+    padding: 4px 0 2px;
+  }
+
+  .wday {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: 6px 0 8px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--panel);
+  }
+
+  .wday.selected {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+
+  .wname {
+    font-size: 11px;
+    text-transform: capitalize;
+    color: var(--muted);
+  }
+
+  .wnum {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  .wday.today .wnum {
+    color: var(--accent);
+    font-weight: 700;
+  }
+
+  /* Atrasadas (recolhível). */
+  .overdue {
+    margin-top: 14px;
+  }
+
+  .overdue-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid var(--danger);
+    border-radius: 12px;
+    background: var(--danger-bg);
+    color: var(--danger-text);
     font-size: 12px;
     font-weight: 700;
-    letter-spacing: 0.08em;
+    letter-spacing: 0.06em;
     text-transform: uppercase;
-    color: var(--danger);
+  }
+
+  .overdue .count {
+    min-width: 22px;
+    padding: 2px 6px;
+    border-radius: 999px;
+    background: var(--danger);
+    color: #fff;
+    font-size: 11px;
+    text-align: center;
+  }
+
+  .overdue .cards {
+    margin-top: 8px;
+  }
+
+  .group {
+    margin-top: 18px;
   }
 
   .day-header {
@@ -539,5 +971,13 @@
 
   .composer-actions button {
     min-height: 40px;
+  }
+
+  .empty {
+    margin: 0;
+    padding: 24px 4px;
+    font-size: 13px;
+    color: var(--muted);
+    text-align: center;
   }
 </style>
