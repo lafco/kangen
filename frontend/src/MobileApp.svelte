@@ -187,6 +187,9 @@
       open: open.length,
       done: list.length - open.length,
       colors: open.slice(0, 3).map((t) => projectColor(t)),
+      // Mini-cards do grid mensal (abertos antes dos concluídos) e excedente.
+      tasks: list.slice(0, 3),
+      extra: Math.max(0, list.length - 3),
       overdue: open.some((t) => t.due_date !== null && t.due_date < today),
     };
   }
@@ -527,22 +530,49 @@
             <div class="grid">
               {#each monthCells as cell (cell.key)}
                 {@const info = cellInfo(cell.key)}
-                <button
+                <div
                   class="cell"
                   class:dim={!cell.inMonth}
                   class:today={cell.key === today}
                   class:dragover={dragOverDay === cell.key}
                   data-day={cell.key}
+                  role="button"
+                  tabindex="0"
                   aria-label="{dayLabel(cell.key)}{info.open > 0 ? `, ${info.open} tarefas` : ''}"
                   onclick={() => openDay(cell.key)}
+                  onkeydown={(e) => e.key === 'Enter' && openDay(cell.key)}
                 >
                   <span class="daynum" class:overdue={info.overdue}>{info.day}</span>
-                  <span class="dots">
-                    {#each info.colors as color, i (i)}<span class="dot" style="--c: {color}"></span>{/each}
-                    {#if info.open > 3}<span class="more">+{info.open}</span>{/if}
-                    {#if info.open === 0 && info.done > 0}<span class="done-count">✓{info.done}</span>{/if}
+                  <span class="minis">
+                    {#each info.tasks as task (task.id)}
+                      <button
+                        class="mini"
+                        class:done={task.completed}
+                        style="--c: {projectColor(task)}"
+                        title={task.title}
+                        aria-label="{task.title}{task.completed ? ' (concluída)' : ''}"
+                        onclick={(e) => {
+                          e.stopPropagation();
+                          openTask(task);
+                        }}
+                      >
+                        {task.title}
+                      </button>
+                    {/each}
+                    {#if info.extra > 0}
+                      <button
+                        class="mini more-mini"
+                        aria-label="Mais {info.extra} tarefas — abrir o dia"
+                        onclick={(e) => {
+                          e.stopPropagation();
+                          openDay(cell.key);
+                        }}
+                      >
+                        +{info.extra}
+                      </button>
+                    {/if}
                   </span>
-                </button>
+                </div>
               {/each}
             </div>
           </section>
@@ -762,11 +792,10 @@
   .cell {
     display: flex;
     flex-direction: column;
-    align-items: center;
-    justify-content: flex-start;
-    gap: 2px;
-    min-height: 52px;
-    padding: 4px 0 6px;
+    align-items: stretch;
+    gap: 3px;
+    min-height: 68px;
+    padding: 3px 2px 4px;
     border: none;
     border-radius: 10px;
     background: transparent;
@@ -787,13 +816,15 @@
   }
 
   .daynum {
+    align-self: flex-end;
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 28px;
-    height: 28px;
+    width: 24px;
+    height: 24px;
+    margin-right: 2px;
     border-radius: 999px;
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 600;
     color: var(--text);
   }
@@ -814,6 +845,46 @@
     color: var(--danger);
   }
 
+  /* Mini-cards dentro das células do mês. */
+  .minis {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .mini {
+    display: block;
+    width: 100%;
+    min-height: 15px;
+    padding: 1px 2px 1px 5px;
+    border: none;
+    border-left: 3px solid var(--c, var(--accent));
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--c, var(--accent)) 16%, transparent);
+    color: var(--text);
+    font-size: 9px;
+    font-weight: 500;
+    line-height: 1.35;
+    text-align: left;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .mini.done {
+    opacity: 0.55;
+    text-decoration: line-through;
+  }
+
+  .more-mini {
+    border-left-color: transparent;
+    background: transparent;
+    color: var(--muted);
+    font-weight: 700;
+    text-align: center;
+  }
+
   .dots {
     display: flex;
     align-items: center;
@@ -823,7 +894,6 @@
     min-height: 10px;
   }
 
-  .cell .dot,
   .wday .dot {
     width: 6px;
     height: 6px;
