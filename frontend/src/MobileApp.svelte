@@ -230,6 +230,11 @@
     void store.initialize();
   });
 
+  /** Recomeça a carga inicial (usado pelo "tentar de novo" do banner de erro). */
+  function retry(): void {
+    void store.initialize();
+  }
+
   // Aplica o tema/fonte/cor salvos (mesmo que o app desktop).
   $effect(() => {
     const root = document.documentElement;
@@ -435,107 +440,110 @@
   {#if store.error}
     <div class="banner">
       <span>{store.error}</span>
-      <button class="ghost" onclick={() => (store.error = null)}>fechar</button>
+      <div class="banner-actions">
+        <button class="ghost" onclick={retry}>tentar de novo</button>
+        <button class="ghost" onclick={() => (store.error = null)}>fechar</button>
+      </div>
     </div>
   {/if}
 
   {#if store.loading}
-    <p class="placeholder">Carregando…</p>
-  {:else}
-    <nav class="view-switch" role="group" aria-label="Visão da agenda">
-      <button class:active={view === 'month'} aria-pressed={view === 'month'} onclick={() => switchView('month')}>
-        Mês
-      </button>
-      <button class:active={view === 'week'} aria-pressed={view === 'week'} onclick={() => switchView('week')}>
-        Semana
-      </button>
-      <button class:active={view === 'day'} aria-pressed={view === 'day'} onclick={() => switchView('day')}>
-        Dia
-      </button>
-    </nav>
-
-    <nav class="calendar-nav">
-      {#if view === 'day'}
-        <button
-          class="back"
-          aria-label="Voltar para {dayReturn === 'week' ? 'a semana' : 'o mês'}"
-          title="Voltar"
-          onclick={() => (view = dayReturn)}
-        >
-          <Icon name="arrow-left" size="1.1em" />
-        </button>
-      {/if}
-      <button
-        class="ghost"
-        aria-label={view === 'month' ? 'Mês anterior' : view === 'week' ? 'Semana anterior' : 'Dia anterior'}
-        onclick={() => nav(-1)}
-      >
-        <Icon name="chevron-left" size="1.1em" />
-      </button>
-      <button class="label" title="Ir para hoje" onclick={goToday}>{navLabel}</button>
-      <button
-        class="ghost"
-        aria-label={view === 'month' ? 'Próximo mês' : view === 'week' ? 'Próxima semana' : 'Próximo dia'}
-        onclick={() => nav(1)}
-      >
-        <Icon name="chevron-right" size="1.1em" />
-      </button>
-      {#if !onToday}
-        <button class="hoje" onclick={goToday}>hoje</button>
-      {/if}
-    </nav>
-
-    <main class="agenda" class:month={view === 'month'}>
-      <div class="col">
-        {#if view === 'month'}
-          <section class="calendar" aria-label={navLabel}>
-            <div class="weekday-head">
-              {#each WEEKDAYS_SHORT as w}<span>{w}</span>{/each}
-            </div>
-            <div class="grid">
-              {#each monthCells as cell (cell.key)}
-                {@const info = cellInfo(cell.key)}
-                <div
-                  class="cell"
-                  class:dim={!cell.inMonth}
-                  class:today={cell.key === today}
-                  class:dragover={dragOverDay === cell.key}
-                  data-day={cell.key}
-                  role="button"
-                  tabindex="0"
-                  aria-label="{dayLabel(cell.key)}{info.open > 0 ? `, ${info.open} tarefas` : ''}"
-                  onclick={() => openDay(cell.key)}
-                  onkeydown={(e) => e.key === 'Enter' && openDay(cell.key)}
-                >
-                  <span class="daynum" class:overdue={info.overdue}>{info.day}</span>
-                  <span class="minis">
-                    {#each info.tasks as task (task.id)}
-                      <span
-                        class="mini"
-                        class:done={task.completed}
-                        style="--c: {projectColor(task)}"
-                      >
-                        {task.title}
-                      </span>
-                    {/each}
-                    {#if info.extra > 0}
-                      <span class="mini more-mini">+{info.extra}</span>
-                    {/if}
-                  </span>
-                </div>
-              {/each}
-            </div>
-          </section>
-        {:else if view === 'week'}
-          {@render weekStrip()}
-          {@render daySection(cursor)}
-        {:else}
-          {@render weekStrip()}
-          {@render daySection(cursor)}
-        {/if}
-      </div>
-    </main>
+    <p class="loading-line" role="status">carregando…</p>
   {/if}
+
+  <nav class="view-switch" role="group" aria-label="Visão da agenda">
+    <button class:active={view === 'month'} aria-pressed={view === 'month'} onclick={() => switchView('month')}>
+      Mês
+    </button>
+    <button class:active={view === 'week'} aria-pressed={view === 'week'} onclick={() => switchView('week')}>
+      Semana
+    </button>
+    <button class:active={view === 'day'} aria-pressed={view === 'day'} onclick={() => switchView('day')}>
+      Dia
+    </button>
+  </nav>
+
+  <nav class="calendar-nav">
+    {#if view === 'day'}
+      <button
+        class="back"
+        aria-label="Voltar para {dayReturn === 'week' ? 'a semana' : 'o mês'}"
+        title="Voltar"
+        onclick={() => (view = dayReturn)}
+      >
+        <Icon name="arrow-left" size="1.1em" />
+      </button>
+    {/if}
+    <button
+      class="ghost"
+      aria-label={view === 'month' ? 'Mês anterior' : view === 'week' ? 'Semana anterior' : 'Dia anterior'}
+      onclick={() => nav(-1)}
+    >
+      <Icon name="chevron-left" size="1.1em" />
+    </button>
+    <button class="label" title="Ir para hoje" onclick={goToday}>{navLabel}</button>
+    <button
+      class="ghost"
+      aria-label={view === 'month' ? 'Próximo mês' : view === 'week' ? 'Próxima semana' : 'Próximo dia'}
+      onclick={() => nav(1)}
+    >
+      <Icon name="chevron-right" size="1.1em" />
+    </button>
+    {#if !onToday}
+      <button class="hoje" onclick={goToday}>hoje</button>
+    {/if}
+  </nav>
+
+  <main class="agenda" class:month={view === 'month'}>
+    <div class="col">
+      {#if view === 'month'}
+        <section class="calendar" aria-label={navLabel}>
+          <div class="weekday-head">
+            {#each WEEKDAYS_SHORT as w}<span>{w}</span>{/each}
+          </div>
+          <div class="grid">
+            {#each monthCells as cell (cell.key)}
+              {@const info = cellInfo(cell.key)}
+              <div
+                class="cell"
+                class:dim={!cell.inMonth}
+                class:today={cell.key === today}
+                class:dragover={dragOverDay === cell.key}
+                data-day={cell.key}
+                role="button"
+                tabindex="0"
+                aria-label="{dayLabel(cell.key)}{info.open > 0 ? `, ${info.open} tarefas` : ''}"
+                onclick={() => openDay(cell.key)}
+                onkeydown={(e) => e.key === 'Enter' && openDay(cell.key)}
+              >
+                <span class="daynum" class:overdue={info.overdue}>{info.day}</span>
+                <span class="minis">
+                  {#each info.tasks as task (task.id)}
+                    <span
+                      class="mini"
+                      class:done={task.completed}
+                      style="--c: {projectColor(task)}"
+                    >
+                      {task.title}
+                    </span>
+                  {/each}
+                  {#if info.extra > 0}
+                    <span class="mini more-mini">+{info.extra}</span>
+                  {/if}
+                </span>
+              </div>
+            {/each}
+          </div>
+        </section>
+      {:else if view === 'week'}
+        {@render weekStrip()}
+        {@render daySection(cursor)}
+      {:else}
+        {@render weekStrip()}
+        {@render daySection(cursor)}
+      {/if}
+    </div>
+  </main>
 </div>
 
 {#if dragTask}
@@ -618,8 +626,29 @@
     color: var(--danger-text);
   }
 
-  .placeholder {
-    padding: 48px;
+  .banner span {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .banner-actions {
+    flex: none;
+    display: flex;
+    gap: 4px;
+  }
+
+  .banner-actions .ghost {
+    padding: 6px 8px;
+    color: inherit;
+  }
+
+  /* Indicador discreto enquanto a carga inicial ainda não terminou:
+     o calendário já aparece por baixo, então não bloqueia a tela. */
+  .loading-line {
+    flex: none;
+    margin: 0;
+    padding: 6px 12px;
+    font-size: 12px;
     color: var(--muted);
     text-align: center;
   }

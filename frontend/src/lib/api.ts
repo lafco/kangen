@@ -34,6 +34,14 @@ import type {
 const BASE = import.meta.env.VITE_API_BASE ?? '/api/v1';
 const TOKEN = import.meta.env.VITE_APP_TOKEN;
 
+/**
+ * Tempo máximo de espera por resposta da API. Sem isso, uma conexão que
+ * "engasga" (ex.: túnel do Tailscale caindo no meio do request) deixa o
+ * app preso em "Carregando…" para sempre — o fetch nunca resolve nem
+ * rejeita. Com o abort, vira um erro visível e o usuário pode tentar de novo.
+ */
+const REQUEST_TIMEOUT_MS = 15_000;
+
 function headers(): Record<string, string> {
   const h: Record<string, string> = { 'content-type': 'application/json' };
   if (TOKEN) h['authorization'] = `Bearer ${TOKEN}`;
@@ -41,11 +49,24 @@ function headers(): Record<string, string> {
 }
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const res = await fetch(`${BASE}${path}`, {
-    method,
-    headers: headers(),
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}${path}`, {
+      method,
+      headers: headers(),
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: controller.signal,
+    });
+  } catch (err) {
+    clearTimeout(timer);
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new Error('Tempo esgotado ao falar com o servidor — tente de novo.');
+    }
+    throw err;
+  }
+  clearTimeout(timer);
 
   // `DELETE` é idempotente: apagar algo que já não existe não é erro.
   // (evita ruído de 404, ex.: apagar o mesmo item várias vezes em sequência)
