@@ -19,12 +19,18 @@ caminho carregado:
   entre meses e destaque de hoje.
 - **Visão diária**: clicar num dia do mês abre os cards daquele dia, com
   **botão voltar** (seta ←) que retorna ao mês, faixa dos 7 dias para
-  navegar/arrastar e criar/editar/concluir/reabrir cards.
+  navegar/arrastar e criar/editar cards.
 - **Cards completos no dia**: título, projeto (cor e nome), chips de
   categoria e balões de prioridade, repetição, checklist (`feitos/total`) e
   cards filhos — as mesmas informações do card no desktop.
+- **Segurar o card** (~meio segundo) abre o menu de contexto (o equivalente
+  ao clique direito do desktop): **Editar**, **Concluir/Reabrir** e
+  **Excluir**. Um toque simples continua abrindo a edição.
 - **Arrastar card entre dias**: segure a alça (⠿) à direita do card e arraste
   para um dia da faixa de 7 dias (visão dia).
+- **Botão voltar do Android**: fecha o menu/editor quando aberto, volta do
+  dia para o mês e só encerra o app quando já está no mês (evento
+  `back-button` do shell Tauri).
 - Criar card num dia (com seletor de projeto), alternar entre os perfis
   (Lindo/Linda) e mostrar/ocultar concluídas.
 

@@ -234,8 +234,108 @@
     }
   }
 
+  // ── Menu do card (segurar por um instante) ────────────────────────────────
+  // Segurar o dedo no card abre o menu de contexto (o equivalente ao clique
+  // direito do desktop): editar, concluir/reabrir e excluir.
+  const PRESS_MS = 600;
+  const PRESS_MOVE_TOLERANCE = 10;
+
+  let cardMenu = $state<{ task: Task; x: number; y: number } | null>(null);
+  let pressTimer: ReturnType<typeof setTimeout> | null = null;
+  let pressStart = { x: 0, y: 0 };
+  /** Ignora o clique logo após o menu abrir (o dedo ainda está no card). */
+  let suppressClick = false;
+
+  function startPress(task: Task, event: PointerEvent): void {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    cancelPress();
+    pressStart = { x: event.clientX, y: event.clientY };
+    suppressClick = false;
+    pressTimer = setTimeout(() => {
+      pressTimer = null;
+      suppressClick = true;
+      openCardMenu(task, event.clientX, event.clientY);
+    }, PRESS_MS);
+  }
+
+  function movePress(event: PointerEvent): void {
+    if (pressTimer === null) return;
+    const dx = event.clientX - pressStart.x;
+    const dy = event.clientY - pressStart.y;
+    if (dx * dx + dy * dy > PRESS_MOVE_TOLERANCE * PRESS_MOVE_TOLERANCE) cancelPress();
+  }
+
+  function cancelPress(): void {
+    if (pressTimer !== null) {
+      clearTimeout(pressTimer);
+      pressTimer = null;
+    }
+  }
+
+  /** Abre o menu do card perto do dedo, mantendo-o dentro da tela. */
+  function openCardMenu(task: Task, x: number, y: number): void {
+    const width = 190;
+    const height = 148;
+    const left = Math.max(8, Math.min(x, window.innerWidth - width - 8));
+    const top = Math.max(8, Math.min(y, window.innerHeight - height - 8));
+    cardMenu = { task, x: left, y: top };
+  }
+
+  function closeCardMenu(): void {
+    cardMenu = null;
+  }
+
+  function cardMenuAction(action: 'edit' | 'toggle' | 'delete'): void {
+    const menu = cardMenu;
+    closeCardMenu();
+    if (!menu) return;
+    if (action === 'edit') {
+      void store.openTaskInProject(menu.task.project_id, menu.task.id);
+    } else if (action === 'toggle') {
+      void store.toggleComplete(menu.task);
+    } else {
+      void store.deleteTask(menu.task.id);
+    }
+  }
+
+  // ── Botão voltar do Android ────────────────────────────────────────────────
+  // O shell Tauri emite "back-button" (com { canGoBack }) quando o celular
+  // aperta voltar e há um listener registrado; sem listener, o shell decide
+  // sozinho (goBack ou fechar o app). Registrando aqui, assumimos o controle:
+  // menu → fecha; composer → cancela; modal → fecha; dia → mês; mês → sai.
+  type TauriAppApi = {
+    onBackButtonPress?: (handler: (payload: { canGoBack: boolean }) => void) => Promise<unknown>;
+    exit?: (code?: number) => Promise<unknown>;
+  };
+
+  const tauriApp: TauriAppApi | undefined = (
+    window as Window & { __TAURI__?: { app?: TauriAppApi } }
+  ).__TAURI__?.app;
+
+  function handleBack(): void {
+    if (cardMenu) {
+      closeCardMenu();
+      return;
+    }
+    if (addingDay !== null) {
+      cancelAdding();
+      return;
+    }
+    if (store.editingTaskId) {
+      store.closeTask();
+      return;
+    }
+    if (view === 'day') {
+      view = 'month';
+      return;
+    }
+    // Visão mensal: o app pode sair.
+    void tauriApp?.exit?.(0);
+  }
+
   onMount(() => {
     void store.initialize();
+    void tauriApp?.onBackButtonPress?.(handleBack);
   });
 
   /** Recomeça a carga inicial (usado pelo "tentar de novo" do banner de erro). */
@@ -326,14 +426,19 @@
   {@const cats = store.categoriesOfTask(task.id)}
   <li class="card-row" class:done={task.completed} class:dragging={dragTask?.id === task.id}>
     <button
-      class="check"
-      class:done={task.completed}
-      aria-label={task.completed ? 'Reabrir' : 'Concluir'}
-      onclick={() => void store.toggleComplete(task)}
+      class="card-body"
+      onclick={() => {
+        if (suppressClick) {
+          suppressClick = false;
+          return;
+        }
+        openTask(task);
+      }}
+      onpointerdown={(e) => startPress(task, e)}
+      onpointermove={movePress}
+      onpointerup={cancelPress}
+      onpointercancel={cancelPress}
     >
-      {task.completed ? '✓' : ''}
-    </button>
-    <button class="card-body" onclick={() => openTask(task)}>
       <span class="card-top">
         <span class="dot" style="--c: {projectColor(task)}"></span>
         <span class="card-title">{task.title}</span>
@@ -571,6 +676,38 @@
     </div>
   </main>
 </div>
+
+{#if cardMenu}
+  <button
+    class="menu-backdrop"
+    aria-label="Fechar menu"
+    onclick={() => {
+      // O clique gerado ao soltar o dedo logo após o segurar cairia aqui e
+      // fecharia o menu na hora; ignora esse primeiro clique.
+      if (suppressClick) {
+        suppressClick = false;
+        return;
+      }
+      closeCardMenu();
+    }}
+  ></button>
+  <div
+    class="card-menu"
+    role="menu"
+    aria-label="Ações do card"
+    style="left: {cardMenu.x}px; top: {cardMenu.y}px"
+  >
+    <button role="menuitem" onclick={() => cardMenuAction('edit')}>
+      <Icon name="pencil" size="1em" /> Editar
+    </button>
+    <button role="menuitem" onclick={() => cardMenuAction('toggle')}>
+      <Icon name="check" size="1em" /> {cardMenu.task.completed ? 'Reabrir' : 'Concluir'}
+    </button>
+    <button role="menuitem" class="danger" onclick={() => cardMenuAction('delete')}>
+      <Icon name="trash" size="1em" /> Excluir
+    </button>
+  </div>
+{/if}
 
 {#if dragTask}
   <div class="drag-ghost" style="left: {dragPos.x}px; top: {dragPos.y}px">
@@ -1019,22 +1156,6 @@
     opacity: 0.35;
   }
 
-  .check {
-    flex: none;
-    width: 44px;
-    min-height: 44px;
-    justify-content: center;
-    border: none;
-    border-radius: 0;
-    background: transparent;
-    color: var(--muted);
-    font-size: 16px;
-  }
-
-  .check.done {
-    color: var(--ok);
-  }
-
   .card-body {
     flex: 1;
     min-width: 0;
@@ -1114,6 +1235,50 @@
 
   .handle:active {
     color: var(--accent);
+  }
+
+  /* Menu do card, aberto ao segurar o dedo por um instante. */
+  .menu-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 1200;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    --btn-bg: transparent;
+    --btn-bg-hover: transparent;
+    --btn-border: transparent;
+    --btn-border-hover: transparent;
+    cursor: default;
+  }
+
+  .card-menu {
+    position: fixed;
+    z-index: 1201;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 180px;
+    padding: 6px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--panel);
+    box-shadow: 0 16px 44px rgb(0 0 0 / 0.5);
+  }
+
+  .card-menu button {
+    justify-content: flex-start;
+    min-height: 40px;
+    padding: 8px 10px;
+    border-color: transparent;
+    border-radius: 8px;
+    background: transparent;
+    text-align: left;
+  }
+
+  .card-menu button.danger {
+    color: var(--danger);
   }
 
   /* Fantasma que segue o dedo durante o arrasto. */
