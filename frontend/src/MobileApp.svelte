@@ -60,19 +60,6 @@
     ),
   );
 
-  /** Cards vencidos (antes de hoje) ainda em aberto. */
-  const overdue = $derived.by(() =>
-    store.visibleCalendarTasks
-      .filter((t) => t.due_date !== null && t.due_date < today && !t.completed)
-      .sort((a, b) =>
-        a.due_date! < b.due_date!
-          ? -1
-          : a.due_date! > b.due_date!
-            ? 1
-            : a.due_position - b.due_position,
-      ),
-  );
-
   /** Cards agrupados por dia (YYYY-MM-DD), com abertos antes dos concluídos. */
   const tasksByDay = $derived.by(() => {
     const map = new Map<string, Task[]>();
@@ -188,8 +175,9 @@
       done: list.length - open.length,
       colors: open.slice(0, 3).map((t) => projectColor(t)),
       // Mini-cards do grid mensal (abertos antes dos concluídos) e excedente.
-      tasks: list.slice(0, 3),
-      extra: Math.max(0, list.length - 3),
+      // No máximo 2: o grid do mês tem altura fixa, sem scroll.
+      tasks: list.slice(0, 2),
+      extra: Math.max(0, list.length - 2),
       overdue: open.some((t) => t.due_date !== null && t.due_date < today),
     };
   }
@@ -198,7 +186,6 @@
   let addingDay = $state<string | null>(null);
   let newTitle = $state('');
   let newProjectId = $state<string | null>(null);
-  let showOverdue = $state(false);
 
   // ── Arrastar card entre dias ─────────────────────────────────────────────
   // Para onde a visão do dia volta (mês por padrão; semana se veio de lá).
@@ -362,28 +349,6 @@
   </section>
 {/snippet}
 
-{#snippet overdueSection()}
-  {#if overdue.length > 0}
-    <section class="overdue">
-      <button
-        class="overdue-toggle"
-        aria-expanded={showOverdue}
-        onclick={() => (showOverdue = !showOverdue)}
-      >
-        <span>Atrasadas</span>
-        <span class="count">{overdue.length}</span>
-      </button>
-      {#if showOverdue}
-        <ul class="cards">
-          {#each overdue as task (task.id)}
-            {@render cardRow(task)}
-          {/each}
-        </ul>
-      {/if}
-    </section>
-  {/if}
-{/snippet}
-
 {#snippet daySection(day: string)}
   <section class="group" class:today={day === today}>
     <header class="day-header">
@@ -520,7 +485,7 @@
       {/if}
     </nav>
 
-    <main class="agenda">
+    <main class="agenda" class:month={view === 'month'}>
       <div class="col">
         {#if view === 'month'}
           <section class="calendar" aria-label={navLabel}>
@@ -545,45 +510,27 @@
                   <span class="daynum" class:overdue={info.overdue}>{info.day}</span>
                   <span class="minis">
                     {#each info.tasks as task (task.id)}
-                      <button
+                      <span
                         class="mini"
                         class:done={task.completed}
                         style="--c: {projectColor(task)}"
-                        title={task.title}
-                        aria-label="{task.title}{task.completed ? ' (concluída)' : ''}"
-                        onclick={(e) => {
-                          e.stopPropagation();
-                          openTask(task);
-                        }}
                       >
                         {task.title}
-                      </button>
+                      </span>
                     {/each}
                     {#if info.extra > 0}
-                      <button
-                        class="mini more-mini"
-                        aria-label="Mais {info.extra} tarefas — abrir o dia"
-                        onclick={(e) => {
-                          e.stopPropagation();
-                          openDay(cell.key);
-                        }}
-                      >
-                        +{info.extra}
-                      </button>
+                      <span class="mini more-mini">+{info.extra}</span>
                     {/if}
                   </span>
                 </div>
               {/each}
             </div>
           </section>
-          {@render overdueSection()}
         {:else if view === 'week'}
           {@render weekStrip()}
-          {@render overdueSection()}
           {@render daySection(cursor)}
         {:else}
           {@render weekStrip()}
-          {@render overdueSection()}
           {@render daySection(cursor)}
         {/if}
       </div>
@@ -759,6 +706,17 @@
     padding-right: max(12px, env(safe-area-inset-right));
   }
 
+  /* No mês, nada de scroll: o grid ocupa exatamente a altura disponível. */
+  .agenda.month {
+    overflow: hidden;
+  }
+
+  .agenda.month .col {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+  }
+
   .col {
     width: 100%;
     max-width: 640px;
@@ -767,13 +725,24 @@
 
   /* Grid mensal. */
   .calendar {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
     padding-top: 4px;
   }
 
   .weekday-head,
   .grid {
     display: grid;
-    grid-template-columns: repeat(7, 1fr);
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+
+  .grid {
+    flex: 1;
+    min-height: 0;
+    gap: 2px;
+    grid-auto-rows: 1fr;
   }
 
   .weekday-head span {
@@ -785,16 +754,14 @@
     color: var(--muted);
   }
 
-  .grid {
-    gap: 2px;
-  }
-
   .cell {
     display: flex;
     flex-direction: column;
     align-items: stretch;
     gap: 3px;
-    min-height: 68px;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
     padding: 3px 2px 4px;
     border: none;
     border-radius: 10px;
@@ -955,42 +922,6 @@
   .wday.today .wnum {
     color: var(--accent);
     font-weight: 700;
-  }
-
-  /* Atrasadas (recolhível). */
-  .overdue {
-    margin-top: 14px;
-  }
-
-  .overdue-toggle {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    width: 100%;
-    padding: 10px 12px;
-    border: 1px solid var(--danger);
-    border-radius: 12px;
-    background: var(--danger-bg);
-    color: var(--danger-text);
-    font-size: 12px;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-  }
-
-  .overdue .count {
-    min-width: 22px;
-    padding: 2px 6px;
-    border-radius: 999px;
-    background: var(--danger);
-    color: #fff;
-    font-size: 11px;
-    text-align: center;
-  }
-
-  .overdue .cards {
-    margin-top: 8px;
   }
 
   .group {
