@@ -14,15 +14,17 @@ caminho carregado:
 
 ## O que a Agenda mobile faz
 
-- Abre na **visão mensal** (calendário): grid do mês com indicadores por dia
-  (bolinhas na cor do projeto), navegação entre meses e destaque de hoje.
-- **Visão semanal**: faixa com os 7 dias e os cards do dia selecionado.
-- **Visão diária**: os cards do dia, com criar/editar/concluir/reabrir.
-- Clicar num dia do mês abre a visão daquele dia, com **botão voltar**
-  (seta ←) que retorna ao mês.
+- Abre na **visão mensal** (calendário): grid do mês com mini-cards por dia
+  (na cor do projeto, quantos couberem na célula + contador `+N`), navegação
+  entre meses e destaque de hoje.
+- **Visão diária**: clicar num dia do mês abre os cards daquele dia, com
+  **botão voltar** (seta ←) que retorna ao mês, faixa dos 7 dias para
+  navegar/arrastar e criar/editar/concluir/reabrir cards.
+- **Cards completos no dia**: título, projeto (cor e nome), chips de
+  categoria e balões de prioridade, repetição, checklist (`feitos/total`) e
+  cards filhos — as mesmas informações do card no desktop.
 - **Arrastar card entre dias**: segure a alça (⠿) à direita do card e arraste
-  para um dia da faixa semanal (visões dia/semana) ou do grid (visão mês).
-- Seção **Atrasadas** (recolhível) com os cards vencidos ainda em aberto.
+  para um dia da faixa de 7 dias (visão dia).
 - Criar card num dia (com seletor de projeto), alternar entre os perfis
   (Lindo/Linda) e mostrar/ocultar concluídas.
 

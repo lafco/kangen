@@ -4,6 +4,7 @@
   import { fontStack } from './lib/fonts';
   import { applyPreferences } from './lib/preferences';
   import Icon from './lib/components/Icon.svelte';
+  import BadgeIcon from './lib/components/BadgeIcon.svelte';
   import ProfileAvatar from './lib/components/ProfileAvatar.svelte';
   import Select from './lib/components/Select.svelte';
   import TaskModal from './lib/components/TaskModal.svelte';
@@ -13,7 +14,7 @@
   const WEEKDAYS_SHORT = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
   const MONTHS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 
-  type View = 'month' | 'week' | 'day';
+  type View = 'month' | 'day';
 
   function pad(n: number): string {
     return n < 10 ? `0${n}` : String(n);
@@ -78,8 +79,8 @@
   });
 
   // ── Navegação do calendário ──────────────────────────────────────────────
-  // `cursor` é sempre uma chave de data: na visão mês/semana ele define o
-  // período exibido; na visão dia, ele É o dia.
+  // `cursor` é sempre uma chave de data: na visão mês ele define o período
+  // exibido; na visão dia, ele É o dia.
   let view = $state<View>('month');
   let cursor = $state(today);
 
@@ -106,32 +107,18 @@
     return list;
   });
 
-  const weekLabel = $derived.by(() => {
-    const first = parseKey(weekDays[0]);
-    const last = parseKey(weekDays[6]);
-    if (first.year === last.year && first.month === last.month) {
-      return `${first.day}–${last.day} de ${MONTHS[last.month]}`;
-    }
-    if (first.year === last.year) {
-      return `${first.day} ${MONTHS[first.month]} – ${last.day} ${MONTHS[last.month]}`;
-    }
-    return `${first.day} ${MONTHS[first.month]} ${first.year} – ${last.day} ${MONTHS[last.month]} ${last.year}`;
-  });
-
   const navLabel = $derived.by(() => {
     if (view === 'month') {
       const { year, month } = parseKey(cursor);
       const m = MONTHS[month];
       return `${m[0].toUpperCase()}${m.slice(1)} ${year}`;
     }
-    if (view === 'week') return weekLabel;
     return dayLabel(cursor);
   });
 
   /** A visão atual contém hoje? (controla o chip "hoje"). */
   const onToday = $derived.by(() => {
     if (view === 'day') return cursor === today;
-    if (view === 'week') return weekDays.includes(today);
     const c = parseKey(cursor);
     const t = parseKey(today);
     return c.year === t.year && c.month === t.month;
@@ -141,8 +128,6 @@
     if (view === 'month') {
       const { year, month } = parseKey(cursor);
       cursor = dateKey(new Date(year, month + delta, 1));
-    } else if (view === 'week') {
-      cursor = shiftDay(cursor, delta * 7);
     } else {
       cursor = shiftDay(cursor, delta);
     }
@@ -155,14 +140,7 @@
   /** Abre a visão do dia (vinda de um clique no grid mensal). */
   function openDay(key: string): void {
     cursor = key;
-    dayReturn = view;
     view = 'day';
-  }
-
-  /** Troca de visão pelo seletor; ao entrar no dia, lembra de onde veio. */
-  function switchView(next: View): void {
-    if (next === 'day' && view !== 'day') dayReturn = view;
-    view = next;
   }
 
   // ── Quantos mini-cards cabem numa célula do mês ────────────────────────────
@@ -220,8 +198,6 @@
   let newProjectId = $state<string | null>(null);
 
   // ── Arrastar card entre dias ─────────────────────────────────────────────
-  // Para onde a visão do dia volta (mês por padrão; semana se veio de lá).
-  let dayReturn = $state<View>('month');
   let dragTask = $state<Task | null>(null);
   let dragPos = $state({ x: 0, y: 0 });
   /** Dia sob o dedo durante o arrasto (alvo de drop), se houver. */
@@ -328,9 +304,26 @@
   function projectColor(task: Task): string {
     return projectOf(task)?.color ?? 'var(--accent)';
   }
+
+  const PRIORITY_LABELS = ['', 'Baixa', 'Média', 'Alta'];
+  const RECURRENCE_LABELS: Record<string, string> = {
+    daily: 'diária',
+    weekly: 'semanal',
+    monthly: 'mensal',
+    yearly: 'anual',
+  };
+
+  /** Cards filhos de uma tarefa (busca no calendário global, não só no projeto). */
+  function childrenCount(taskId: string): number {
+    return store.calendarTasks.filter((t) => t.parent_id === taskId).length;
+  }
 </script>
 
 {#snippet cardRow(task: Task)}
+  {@const checklist = store.checklistOfTask(task.id)}
+  {@const doneChecklist = checklist.filter((i) => i.done).length}
+  {@const kids = childrenCount(task.id)}
+  {@const cats = store.categoriesOfTask(task.id)}
   <li class="card-row" class:done={task.completed} class:dragging={dragTask?.id === task.id}>
     <button
       class="check"
@@ -341,10 +334,31 @@
       {task.completed ? '✓' : ''}
     </button>
     <button class="card-body" onclick={() => openTask(task)}>
-      <span class="dot" style="--c: {projectColor(task)}"></span>
-      <span class="card-title">{task.title}</span>
-      {#if store.showProjectOnAgenda && projectOf(task)}
-        <span class="project-name" style="--c: {projectColor(task)}">{projectOf(task)!.name}</span>
+      <span class="card-top">
+        <span class="dot" style="--c: {projectColor(task)}"></span>
+        <span class="card-title">{task.title}</span>
+        {#if store.showProjectOnAgenda && projectOf(task)}
+          <span class="project-name" style="--c: {projectColor(task)}">{projectOf(task)!.name}</span>
+        {/if}
+      </span>
+      {#if cats.length > 0 || task.priority > 0 || task.recurrence_freq || checklist.length > 0 || kids > 0}
+        <span class="card-meta">
+          {#each cats as category (category.id)}
+            <span class="cat" style="--c: {category.color}">{category.name}</span>
+          {/each}
+          {#if task.priority > 0}
+            <span class="badge prio"><BadgeIcon type="prio" />{PRIORITY_LABELS[task.priority] ?? ''}</span>
+          {/if}
+          {#if task.recurrence_freq}
+            <span class="badge repeat"><BadgeIcon type="repeat" />{RECURRENCE_LABELS[task.recurrence_freq] ?? ''}</span>
+          {/if}
+          {#if checklist.length > 0}
+            <span class="badge sub"><BadgeIcon type="sub" />{doneChecklist}/{checklist.length}</span>
+          {/if}
+          {#if kids > 0}
+            <span class="badge kids"><BadgeIcon type="kids" />{kids}</span>
+          {/if}
+        </span>
       {/if}
     </button>
     <button
@@ -483,32 +497,15 @@
     <p class="loading-line" role="status">carregando…</p>
   {/if}
 
-  <nav class="view-switch" role="group" aria-label="Visão da agenda">
-    <button class:active={view === 'month'} aria-pressed={view === 'month'} onclick={() => switchView('month')}>
-      Mês
-    </button>
-    <button class:active={view === 'week'} aria-pressed={view === 'week'} onclick={() => switchView('week')}>
-      Semana
-    </button>
-    <button class:active={view === 'day'} aria-pressed={view === 'day'} onclick={() => switchView('day')}>
-      Dia
-    </button>
-  </nav>
-
   <nav class="calendar-nav">
     {#if view === 'day'}
-      <button
-        class="back"
-        aria-label="Voltar para {dayReturn === 'week' ? 'a semana' : 'o mês'}"
-        title="Voltar"
-        onclick={() => (view = dayReturn)}
-      >
+      <button class="back" aria-label="Voltar para o mês" title="Voltar" onclick={() => (view = 'month')}>
         <Icon name="arrow-left" size="1.1em" />
       </button>
     {/if}
     <button
       class="ghost"
-      aria-label={view === 'month' ? 'Mês anterior' : view === 'week' ? 'Semana anterior' : 'Dia anterior'}
+      aria-label={view === 'month' ? 'Mês anterior' : 'Dia anterior'}
       onclick={() => nav(-1)}
     >
       <Icon name="chevron-left" size="1.1em" />
@@ -516,7 +513,7 @@
     <button class="label" title="Ir para hoje" onclick={goToday}>{navLabel}</button>
     <button
       class="ghost"
-      aria-label={view === 'month' ? 'Próximo mês' : view === 'week' ? 'Próxima semana' : 'Próximo dia'}
+      aria-label={view === 'month' ? 'Próximo mês' : 'Próximo dia'}
       onclick={() => nav(1)}
     >
       <Icon name="chevron-right" size="1.1em" />
@@ -567,9 +564,6 @@
             {/each}
           </div>
         </section>
-      {:else if view === 'week'}
-        {@render weekStrip()}
-        {@render daySection(cursor)}
       {:else}
         {@render weekStrip()}
         {@render daySection(cursor)}
@@ -683,35 +677,6 @@
     font-size: 12px;
     color: var(--muted);
     text-align: center;
-  }
-
-  /* Alternador Mês / Semana / Dia. */
-  .view-switch {
-    flex: none;
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 2px;
-    margin: 8px 12px 0;
-    padding: 3px;
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    background: var(--bg);
-  }
-
-  .view-switch button {
-    min-height: 34px;
-    border: none;
-    border-radius: 9px;
-    background: transparent;
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--muted);
-  }
-
-  .view-switch button.active {
-    background: var(--panel);
-    color: var(--text);
-    box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
   }
 
   /* Barra de navegação do período exibido. */
@@ -938,7 +903,7 @@
     color: var(--ok);
   }
 
-  /* Faixa semanal. */
+  /* Faixa dos 7 dias: navegação rápida e alvo de arrasto na visão do dia. */
   .week-strip {
     display: grid;
     grid-template-columns: repeat(7, 1fr);
@@ -1073,8 +1038,10 @@
   .card-body {
     flex: 1;
     min-width: 0;
-    align-items: center;
-    gap: 8px;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
     padding: 10px 12px;
     border: none;
     border-radius: 0;
@@ -1082,6 +1049,13 @@
     text-align: left;
     font-weight: 400;
     color: var(--text);
+  }
+
+  .card-top {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
   }
 
   .dot {
@@ -1098,6 +1072,8 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    font-size: 14px;
+    font-weight: 500;
   }
 
   .card-row.done .card-title {
@@ -1110,8 +1086,17 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 12px;
+    font-size: 11px;
     color: var(--c, var(--muted));
+  }
+
+  /* Linha de chips/balões: categorias, prioridade, repetição, checklist, filhos. */
+  .card-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
   }
 
   /* Alça de arrastar (touch-action: none para não conflitar com o scroll). */
