@@ -168,7 +168,14 @@
   /** Abre a visão do dia (vinda de um clique no grid mensal). */
   function openDay(key: string): void {
     cursor = key;
+    dayReturn = view;
     view = 'day';
+  }
+
+  /** Troca de visão pelo seletor; ao entrar no dia, lembra de onde veio. */
+  function switchView(next: View): void {
+    if (next === 'day' && view !== 'day') dayReturn = view;
+    view = next;
   }
 
   /** Indicadores de um dia (para o grid mensal e a faixa semanal). */
@@ -189,6 +196,45 @@
   let newTitle = $state('');
   let newProjectId = $state<string | null>(null);
   let showOverdue = $state(false);
+
+  // ── Arrastar card entre dias ─────────────────────────────────────────────
+  // Para onde a visão do dia volta (mês por padrão; semana se veio de lá).
+  let dayReturn = $state<View>('month');
+  let dragTask = $state<Task | null>(null);
+  let dragPos = $state({ x: 0, y: 0 });
+  /** Dia sob o dedo durante o arrasto (alvo de drop), se houver. */
+  let dragOverDay = $state<string | null>(null);
+
+  function startDrag(task: Task, event: PointerEvent): void {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    event.preventDefault();
+    dragTask = task;
+    dragPos = { x: event.clientX, y: event.clientY };
+    dragOverDay = null;
+    // Captura o ponteiro para receber move/up mesmo fora do card.
+    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+  }
+
+  function moveDrag(event: PointerEvent): void {
+    if (!dragTask) return;
+    dragPos = { x: event.clientX, y: event.clientY };
+    const el = document
+      .elementFromPoint(event.clientX, event.clientY)
+      ?.closest('[data-day]') as HTMLElement | null;
+    dragOverDay = el?.dataset.day ?? null;
+  }
+
+  function endDrag(): void {
+    if (!dragTask) return;
+    const task = dragTask;
+    const day = dragOverDay;
+    dragTask = null;
+    dragOverDay = null;
+    if (day && day !== task.due_date) {
+      // Vai para o fim do dia de destino (mesmo comportamento do desktop).
+      void store.moveTaskToDay(task.id, day, null);
+    }
+  }
 
   onMount(() => {
     void store.initialize();
@@ -258,7 +304,7 @@
 </script>
 
 {#snippet cardRow(task: Task)}
-  <li class="card-row" class:done={task.completed}>
+  <li class="card-row" class:done={task.completed} class:dragging={dragTask?.id === task.id}>
     <button
       class="check"
       class:done={task.completed}
@@ -274,7 +320,43 @@
         <span class="project-name" style="--c: {projectColor(task)}">{projectOf(task)!.name}</span>
       {/if}
     </button>
+    <button
+      class="handle"
+      title="Arrastar para outro dia"
+      aria-label="Arrastar {task.title} para outro dia"
+      onpointerdown={(e) => startDrag(task, e)}
+      onpointermove={moveDrag}
+      onpointerup={endDrag}
+      onpointercancel={endDrag}
+    >
+      <Icon name="grip-vertical" size="1em" />
+    </button>
   </li>
+{/snippet}
+
+{#snippet weekStrip()}
+  <section class="week-strip" aria-label="Dias da semana">
+    {#each weekDays as day (day)}
+      {@const info = cellInfo(day)}
+      <button
+        class="wday"
+        class:selected={day === cursor}
+        class:today={day === today}
+        class:dragover={dragOverDay === day}
+        data-day={day}
+        aria-pressed={day === cursor}
+        onclick={() => (cursor = day)}
+      >
+        <span class="wname">{WEEKDAYS_SHORT[weekdayOf(day)]}</span>
+        <span class="wnum">{info.day}</span>
+        <span class="dots">
+          {#each info.colors as color, i (i)}<span class="dot" style="--c: {color}"></span>{/each}
+          {#if info.open > 3}<span class="more">+{info.open}</span>{/if}
+          {#if info.open === 0 && info.done > 0}<span class="done-count">✓{info.done}</span>{/if}
+        </span>
+      </button>
+    {/each}
+  </section>
 {/snippet}
 
 {#snippet overdueSection()}
@@ -393,18 +475,28 @@
     <p class="placeholder">Carregando…</p>
   {:else}
     <nav class="view-switch" role="group" aria-label="Visão da agenda">
-      <button class:active={view === 'month'} aria-pressed={view === 'month'} onclick={() => (view = 'month')}>
+      <button class:active={view === 'month'} aria-pressed={view === 'month'} onclick={() => switchView('month')}>
         Mês
       </button>
-      <button class:active={view === 'week'} aria-pressed={view === 'week'} onclick={() => (view = 'week')}>
+      <button class:active={view === 'week'} aria-pressed={view === 'week'} onclick={() => switchView('week')}>
         Semana
       </button>
-      <button class:active={view === 'day'} aria-pressed={view === 'day'} onclick={() => (view = 'day')}>
+      <button class:active={view === 'day'} aria-pressed={view === 'day'} onclick={() => switchView('day')}>
         Dia
       </button>
     </nav>
 
     <nav class="calendar-nav">
+      {#if view === 'day'}
+        <button
+          class="back"
+          aria-label="Voltar para {dayReturn === 'week' ? 'a semana' : 'o mês'}"
+          title="Voltar"
+          onclick={() => (view = dayReturn)}
+        >
+          <Icon name="arrow-left" size="1.1em" />
+        </button>
+      {/if}
       <button
         class="ghost"
         aria-label={view === 'month' ? 'Mês anterior' : view === 'week' ? 'Semana anterior' : 'Dia anterior'}
@@ -439,6 +531,8 @@
                   class="cell"
                   class:dim={!cell.inMonth}
                   class:today={cell.key === today}
+                  class:dragover={dragOverDay === cell.key}
+                  data-day={cell.key}
                   aria-label="{dayLabel(cell.key)}{info.open > 0 ? `, ${info.open} tarefas` : ''}"
                   onclick={() => openDay(cell.key)}
                 >
@@ -454,29 +548,11 @@
           </section>
           {@render overdueSection()}
         {:else if view === 'week'}
-          <section class="week-strip" aria-label="Dias da semana">
-            {#each weekDays as day (day)}
-              {@const info = cellInfo(day)}
-              <button
-                class="wday"
-                class:selected={day === cursor}
-                class:today={day === today}
-                aria-pressed={day === cursor}
-                onclick={() => (cursor = day)}
-              >
-                <span class="wname">{WEEKDAYS_SHORT[weekdayOf(day)]}</span>
-                <span class="wnum">{info.day}</span>
-                <span class="dots">
-                  {#each info.colors as color, i (i)}<span class="dot" style="--c: {color}"></span>{/each}
-                  {#if info.open > 3}<span class="more">+{info.open}</span>{/if}
-                  {#if info.open === 0 && info.done > 0}<span class="done-count">✓{info.done}</span>{/if}
-                </span>
-              </button>
-            {/each}
-          </section>
+          {@render weekStrip()}
           {@render overdueSection()}
           {@render daySection(cursor)}
         {:else}
+          {@render weekStrip()}
           {@render overdueSection()}
           {@render daySection(cursor)}
         {/if}
@@ -484,6 +560,13 @@
     </main>
   {/if}
 </div>
+
+{#if dragTask}
+  <div class="drag-ghost" style="left: {dragPos.x}px; top: {dragPos.y}px">
+    <span class="dot" style="--c: {projectColor(dragTask)}"></span>
+    <span class="ghost-title">{dragTask.title}</span>
+  </div>
+{/if}
 
 <TaskModal />
 
@@ -608,6 +691,11 @@
     padding: 6px 8px;
   }
 
+  .calendar-nav .back {
+    padding: 6px 10px;
+    color: var(--accent);
+  }
+
   .calendar-nav .label {
     flex: 1;
     min-width: 0;
@@ -682,6 +770,12 @@
     border: none;
     border-radius: 10px;
     background: transparent;
+  }
+
+  .cell.dragover {
+    background: var(--accent-soft);
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
   }
 
   .cell.today {
@@ -768,6 +862,12 @@
   .wday.selected {
     border-color: var(--accent);
     background: var(--accent-soft);
+  }
+
+  .wday.dragover {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    box-shadow: 0 0 0 2px var(--accent);
   }
 
   .wname {
@@ -888,6 +988,10 @@
     opacity: 0.62;
   }
 
+  .card-row.dragging {
+    opacity: 0.35;
+  }
+
   .check {
     flex: none;
     width: 44px;
@@ -946,6 +1050,51 @@
     white-space: nowrap;
     font-size: 12px;
     color: var(--c, var(--muted));
+  }
+
+  /* Alça de arrastar (touch-action: none para não conflitar com o scroll). */
+  .handle {
+    flex: none;
+    width: 30px;
+    justify-content: center;
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    opacity: 0.55;
+    touch-action: none;
+    cursor: grab;
+  }
+
+  .handle:active {
+    color: var(--accent);
+  }
+
+  /* Fantasma que segue o dedo durante o arrasto. */
+  .drag-ghost {
+    position: fixed;
+    z-index: 1000;
+    left: 0;
+    top: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    max-width: 240px;
+    padding: 10px 14px;
+    border: 1px solid var(--accent);
+    border-radius: 12px;
+    background: var(--panel);
+    box-shadow: 0 10px 28px rgb(0 0 0 / 0.28);
+    color: var(--text);
+    font-size: 14px;
+    font-weight: 500;
+    transform: translate(-50%, -120%);
+    pointer-events: none;
+  }
+
+  .ghost-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .composer {

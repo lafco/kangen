@@ -18,7 +18,10 @@ caminho carregado:
   (bolinhas na cor do projeto), navegação entre meses e destaque de hoje.
 - **Visão semanal**: faixa com os 7 dias e os cards do dia selecionado.
 - **Visão diária**: os cards do dia, com criar/editar/concluir/reabrir.
-- Clicar num dia do mês abre a visão daquele dia.
+- Clicar num dia do mês abre a visão daquele dia, com **botão voltar**
+  (seta ←) que retorna ao mês.
+- **Arrastar card entre dias**: segure a alça (⠿) à direita do card e arraste
+  para um dia da faixa semanal (visões dia/semana) ou do grid (visão mês).
 - Seção **Atrasadas** (recolhível) com os cards vencidos ainda em aberto.
 - Criar card num dia (com seletor de projeto), alternar entre os perfis
   (Lindo/Linda) e mostrar/ocultar concluídas.
