@@ -165,19 +165,51 @@
     view = next;
   }
 
+  // ── Quantos mini-cards cabem numa célula do mês ────────────────────────────
+  // O grid do mês tem altura fixa (sem scroll), então o limite é derivado do
+  // espaço real de cada célula: mede o grid e divide pelo número de linhas.
+  // Assim cabem mais minis em telas altas/meses de 5 linhas e menos em telas
+  // baixas/meses de 6 linhas — em vez de um limite fixo de 2.
+  let gridEl = $state<HTMLElement | null>(null);
+  /** Quantos mini-cards exibir por célula (recalculado conforme o espaço). */
+  let miniLimit = $state(3);
+
+  $effect(() => {
+    const el = gridEl;
+    const cellCount = monthCells.length; // reexecuta ao navegar o mês (5↔6 linhas)
+    if (!el || cellCount === 0) return;
+
+    const update = () => {
+      const rows = Math.ceil(cellCount / 7);
+      // Altura de cada célula (gap de 2px entre linhas).
+      const cellHeight = el.clientHeight / rows - 2;
+      // Altura livre além do número do dia (24px), paddings (3+4px) e do vão
+      // até as minis (3px). Cada mini ocupa 15px + 2px de gap.
+      const fit = Math.floor((cellHeight - 32) / 17);
+      miniLimit = Math.max(2, Math.min(6, fit));
+    };
+
+    update();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  });
+
   /** Indicadores de um dia (para o grid mensal e a faixa semanal). */
   function cellInfo(key: string) {
     const list = tasksByDay.get(key) ?? [];
     const open = list.filter((t) => !t.completed);
+    // Mini-cards do grid mensal (abertos antes dos concluídos). O contador
+    // "+N" também ocupa uma linha, então reserva espaço para ele.
+    const shown = list.length > miniLimit ? miniLimit - 1 : list.length;
     return {
       day: parseKey(key).day,
       open: open.length,
       done: list.length - open.length,
       colors: open.slice(0, 3).map((t) => projectColor(t)),
-      // Mini-cards do grid mensal (abertos antes dos concluídos) e excedente.
-      // No máximo 2: o grid do mês tem altura fixa, sem scroll.
-      tasks: list.slice(0, 2),
-      extra: Math.max(0, list.length - 2),
+      tasks: list.slice(0, shown),
+      extra: Math.max(0, list.length - shown),
       overdue: open.some((t) => t.due_date !== null && t.due_date < today),
     };
   }
@@ -501,7 +533,7 @@
           <div class="weekday-head">
             {#each WEEKDAYS_SHORT as w}<span>{w}</span>{/each}
           </div>
-          <div class="grid">
+          <div class="grid" bind:this={gridEl}>
             {#each monthCells as cell (cell.key)}
               {@const info = cellInfo(cell.key)}
               <div
