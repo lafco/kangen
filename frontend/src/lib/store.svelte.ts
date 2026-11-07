@@ -406,6 +406,15 @@ class Store {
     return this.projects.find((p) => p.is_journal) ?? null;
   }
 
+  /**
+   * Projeto fixo "Plantas", com aba própria acima das Notas. Identificado
+   * pelo nome; no futuro deve virar um módulo próprio (flag no banco, como
+   * o `is_journal` das Notas).
+   */
+  get plantasProject(): Project | null {
+    return this.projects.find((p) => p.name.trim().toLowerCase() === 'plantas') ?? null;
+  }
+
   /** Cards do dia em exibição (tarefas do container Notas com esse vencimento). */
   get journalDayTasks(): Task[] {
     return this.tasks.filter((t) => t.due_date === this.journalDate);
@@ -562,6 +571,24 @@ class Store {
     if (!result) return;
     this.calendarTasks = this.hidePending(result[0]);
     this.checklistItems = this.hidePendingChecklist(result[1]);
+  }
+
+  // --- Aba Plantas (projeto fixo) --------------------------------------------
+
+  /**
+   * Abre o board do projeto fixo "Plantas". Se o projeto ainda não existir
+   * (ex.: foi removido), a aba fica oculta e este método não faz nada.
+   */
+  async openPlantas(): Promise<void> {
+    const project = this.plantasProject;
+    if (!project) return;
+    this.showGlobalCalendar = false;
+    this.showJournal = false;
+    this.showCanvas = false;
+    this.view = 'board';
+    if (this.selectedProjectId !== project.id) {
+      await this.selectProject(project.id);
+    }
   }
 
   // --- Aba Notas (diário) ---------------------------------------------------

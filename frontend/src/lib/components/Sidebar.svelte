@@ -15,8 +15,10 @@
   let addingCanvas = $state(false);
   let canvasName = $state('');
 
-  /** Projetos comuns visíveis no perfil ativo (Notas tem aba própria). */
-  const projects = $derived(store.visibleProjects.filter((p) => !p.is_journal));
+  /** Projetos comuns visíveis no perfil ativo (Notas e Plantas têm abas próprias). */
+  const projects = $derived(
+    store.visibleProjects.filter((p) => !p.is_journal && p.id !== store.plantasProject?.id),
+  );
 
   const meAvatarLabel = $derived(
     ME_AVATARS.find((option) => option.id === store.meAvatar)?.label ?? 'Meu perfil',
@@ -76,6 +78,20 @@
         <Icon name="calendar" size="1.05em" />
         <span>Agenda</span>
       </button>
+
+      {#if store.plantasProject}
+        <button
+          class="item agenda"
+          class:active={!store.showGlobalCalendar &&
+            !store.showJournal &&
+            !store.showCanvas &&
+            store.selectedProjectId === store.plantasProject?.id}
+          onclick={() => void store.openPlantas()}
+        >
+          <Icon name="plant" size="1.05em" />
+          <span>Plantas</span>
+        </button>
+      {/if}
 
       <button
         class="item agenda"
