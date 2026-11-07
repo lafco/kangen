@@ -141,6 +141,13 @@ echo "frequência inválida (espera 400): status=$(status -X POST "$BASE/api/v1/
 echo "histórico da tarefa semanal:"
 api "$BASE/api/v1/tasks/$RID/activities" | jq -c '.[] | {kind,detail}'
 
+echo "== feed ICS da Agenda =="
+curl -s "$BASE/agenda.ics?profile=all" > /tmp/kangen_smoke_ics.txt
+echo "eventos no feed (profile=all): $(grep -c 'BEGIN:VEVENT' /tmp/kangen_smoke_ics.txt)"
+grep -q 'SUMMARY:Semanal' /tmp/kangen_smoke_ics.txt && echo "contém a tarefa recorrente 'Semanal'"
+echo "perfil inválido: status=$(curl -s -o /dev/null -w '%{http_code}' "$BASE/agenda.ics?profile=xyz")"
+rm -f /tmp/kangen_smoke_ics.txt
+
 echo "== limpeza =="
 echo "delete projeto: $(status -X DELETE "$BASE/api/v1/projects/$PID")"
 echo "delete outro:   $(status -X DELETE "$BASE/api/v1/projects/$OPID")"

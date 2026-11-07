@@ -3,6 +3,7 @@ mod categories;
 mod checklist;
 mod comments;
 mod health;
+mod ics;
 mod journal;
 mod projects;
 mod sections;
@@ -158,6 +159,11 @@ pub fn router(state: AppState) -> Router {
         get(move || serve_apk(apk_file.clone())),
     );
 
+    // Feed ICS da Agenda para apps de calendário (iPhone/Google). Público,
+    // igual ao APK: clientes de calendário não enviam o token Bearer ao
+    // assinar uma URL.
+    app = app.route("/agenda.ics", get(ics::agenda_ics));
+
     // SPA: serve os assets de `frontend/dist/assets` e cai para `index.html`
     // (status 200) em qualquer rota do cliente.
     match state.config.static_dir.clone() {
@@ -165,9 +171,23 @@ pub fn router(state: AppState) -> Router {
             let assets_dir = dir.join("assets");
             let index_file = dir.join("index.html");
             let mobile_file = dir.join("mobile.html");
+            let mobile_sw_file = dir.join("mobile/sw.js");
+            let mobile_manifest_file = dir.join("mobile/manifest.webmanifest");
+            let mobile_icons_dir = dir.join("mobile/icons");
             app = app
                 .nest_service("/assets", ServeDir::new(assets_dir))
                 .route("/mobile", get(move || serve_mobile(mobile_file.clone())))
+                // PWA da Agenda: rotas explícitas porque o fallback entregaria
+                // o index.html do desktop (conteúdo errado para estes paths).
+                .route(
+                    "/mobile/manifest.webmanifest",
+                    get(move || serve_manifest(mobile_manifest_file.clone())),
+                )
+                .route(
+                    "/mobile/sw.js",
+                    get(move || serve_sw(mobile_sw_file.clone())),
+                )
+                .nest_service("/mobile/icons", ServeDir::new(mobile_icons_dir))
                 .fallback_service(ServeFile::new(index_file));
         }
         None => {
@@ -193,6 +213,48 @@ async fn static_disabled() -> impl IntoResponse {
 async fn serve_mobile(file: std::path::PathBuf) -> Response {
     match tokio::fs::read(&file).await {
         Ok(bytes) => ([(header::CONTENT_TYPE, "text/html; charset=utf-8")], bytes).into_response(),
+        Err(_) => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+/// Serve o service worker do PWA em `/mobile/sw.js`.
+///
+/// O cabeçalho `Service-Worker-Allowed` amplia o escopo padrão (que seria
+/// `/mobile/`, o diretório do script) para `/mobile` — a página vive em
+/// `/mobile`, sem barra final. O `no-cache` faz o navegador revalidar o SW a
+/// cada abertura, então versões novas entram sem hard refresh.
+async fn serve_sw(file: std::path::PathBuf) -> Response {
+    match tokio::fs::read(&file).await {
+        Ok(bytes) => (
+            [
+                (
+                    header::CONTENT_TYPE,
+                    "application/javascript; charset=utf-8",
+                ),
+                (header::CACHE_CONTROL, "no-cache"),
+                (
+                    header::HeaderName::from_static("service-worker-allowed"),
+                    "/mobile",
+                ),
+            ],
+            bytes,
+        )
+            .into_response(),
+        Err(_) => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+/// Serve o manifest do PWA em `/mobile/manifest.webmanifest`.
+async fn serve_manifest(file: std::path::PathBuf) -> Response {
+    match tokio::fs::read(&file).await {
+        Ok(bytes) => (
+            [
+                (header::CONTENT_TYPE, "application/manifest+json"),
+                (header::CACHE_CONTROL, "no-cache"),
+            ],
+            bytes,
+        )
+            .into_response(),
         Err(_) => StatusCode::NOT_FOUND.into_response(),
     }
 }

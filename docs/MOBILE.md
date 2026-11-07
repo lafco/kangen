@@ -160,7 +160,42 @@ README ou abra o link acima; baixe e toque no APK (o Android pode pedir para
 liberar "instalar de fontes desconhecidas"). Mudanças de UI/backend não exigem
 reinstalar: o app carrega a Agenda do servidor.
 
+## PWA (iPhone sem macOS — e qualquer celular)
+
+Para usar a Agenda no iPhone sem app nativo (não precisa de macOS, Apple ID
+nem assinatura), o `/mobile` também funciona como **PWA**:
+
+1. No iPhone, abra `https://daily.taildfed10.ts.net/mobile` no Safari (com o
+   Tailscale ligado).
+2. Toque em **Compartilhar** (↑) → **Adicionar à Tela de Início**.
+3. Confirme — o ícone do kangen aparece na home e abre em tela cheia, como um
+   app (sem a barra do Safari). No Android/Chrome: menu ⋮ → **Instalar app**.
+
+O que isso envolve:
+
+- `frontend/public/mobile/manifest.webmanifest` — nome, ícones, cores e
+  `start_url`/`scope` em `/mobile` (copiado pelo Vite para `dist/mobile/`).
+- `frontend/public/mobile/sw.js` — service worker com escopo `/mobile`:
+  navegações são rede-primeiro (a UI vem do servidor, como sempre) e os assets
+  do Vite ficam em cache (offline abre a última versão boa).
+- Rotas em `crates/server/src/routes/mod.rs` que servem esses arquivos com os
+  cabeçalhos certos: `Service-Worker-Allowed: /mobile` permite o escopo sem a
+  barra final, e `no-cache` faz o navegador revalidar o SW a cada abertura.
+- Ícones em `frontend/public/mobile/icons/` (cópias dos ícones do Tauri).
+
+Mudanças de UI continuam vindo do servidor: rode `scripts/build.sh` e reabra
+(o SW revalida o shell a cada abertura). Limitações em relação ao app nativo:
+não há notificações push, e o iOS pode descartar dados locais se o PWA ficar
+semanas sem uso.
+
+> O PWA e o APK Android coexistem sem problema: o escopo do service worker é
+> só `/mobile`, então o SPA do desktop não é afetado.
+
 ## iOS
+
+> **Sem macOS?** Use o PWA (seção acima) — é o caminho recomendado para
+> iPhone fora do ambiente Apple, sem custo e sem assinatura. O restante desta
+> seção é para o app nativo.
 
 ```sh
 cd frontend

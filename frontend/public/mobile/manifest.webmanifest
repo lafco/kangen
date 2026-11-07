@@ -1,0 +1,32 @@
+{
+  "id": "/mobile",
+  "name": "kangen · Agenda",
+  "short_name": "kangen",
+  "description": "Agenda do kangen — os mesmos projetos do desktop, no bolso.",
+  "lang": "pt-BR",
+  "dir": "ltr",
+  "start_url": "/mobile",
+  "scope": "/mobile",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#101012",
+  "theme_color": "#101012",
+  "icons": [
+    {
+      "src": "/mobile/icons/icon-128.png",
+      "sizes": "128x128",
+      "type": "image/png"
+    },
+    {
+      "src": "/mobile/icons/icon-256.png",
+      "sizes": "256x256",
+      "type": "image/png"
+    },
+    {
+      "src": "/mobile/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

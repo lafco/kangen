@@ -132,9 +132,41 @@ passo completo (pré-requisitos, build local e CI) em
   login no GitHub).
 - **iOS**: exige macOS/Xcode para assinar e instalar; não há instalador de um
   clique via GitHub (veja `docs/MOBILE.md` para as opções de distribuição).
+  **Sem macOS, use o PWA**: abra `https://daily.taildfed10.ts.net/mobile` no
+  Safari e **Compartilhar → Adicionar à Tela de Início** — vira app em tela
+  cheia, sem assinatura.
 
 Também via Tailscale: o celular precisa do app Tailscale conectado ao mesmo
 tailnet para alcançar o servidor.
+
+### Agenda no celular via feed ICS
+
+Para quem usa iPhone (ou quer ver a agenda no Google Calendar) sem instalar o
+app, o servidor publica um feed ICS com os cards que têm vencimento — eventos
+de dia inteiro, atualizados automaticamente:
+
+```
+https://daily.taildfed10.ts.net/agenda.ics
+```
+
+Por padrão o feed traz só os projetos **compartilhados** (`shared`). Para
+outros escopos, use o parâmetro `?profile=`:
+
+| URL | Projetos no feed |
+|---|---|
+| `?profile=shared` (padrão) | só os compartilhados |
+| `?profile=me` | Lindo + compartilhados |
+| `?profile=her` | Linda + compartilhados |
+| `?profile=all` | todos |
+
+**Assinar no iPhone (Apple Calendar):** Ajustes → Calendário → Contas →
+Adicionar Conta → Outra → **Assinar Calendário**, e cole a URL. O iOS recarrega
+o feed sozinho a cada poucas horas (com o Tailscale conectado no celular para
+alcançar o servidor). Cards concluídos não aparecem; concluir um card no kangen
+remove o evento do calendário.
+
+> O feed é público (apps de calendário não enviam o token do `APP_TOKEN`);
+> o acesso fica limitado ao tailnet pelo `tailscale serve`, como todo o resto.
 
 ## Configuração (`.env`)
 
