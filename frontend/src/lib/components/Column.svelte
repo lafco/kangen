@@ -126,11 +126,11 @@
     display: flex;
     flex-direction: column;
     gap: var(--section-gap, 8px);
+    min-height: 0;
     padding: var(--section-pad, 10px);
     border: 1px solid var(--section-outline, var(--border));
     border-radius: 10px;
     background: var(--section-surface, var(--panel));
-    max-height: calc(100vh - 140px);
   }
 
   .column.dragover {
@@ -139,6 +139,7 @@
   }
 
   .column-header {
+    flex: none;
     display: flex;
     align-items: center;
     gap: 8px;
@@ -173,6 +174,8 @@
   }
 
   .cards {
+    flex: 1;
+    min-height: 0;
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -190,6 +193,7 @@
   }
 
   .add-card {
+    flex: none;
     text-align: left;
   }
 
@@ -198,5 +202,9 @@
     margin-top: 4px;
     color: var(--muted);
     font-size: 10px;
+  }
+
+  .composer {
+    flex: none;
   }
 </style>

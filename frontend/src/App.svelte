@@ -30,6 +30,18 @@
         store.view === 'calendar'),
   );
 
+  /**
+   * No board a página não rola: a área das seções ocupa o espaço restante e
+   * cada seção rola os próprios cards internamente.
+   */
+  const boardView = $derived(
+    !!store.selectedProject &&
+      !store.showGlobalCalendar &&
+      !store.showJournal &&
+      !store.showCanvas &&
+      store.view === 'board',
+  );
+
   onMount(() => {
     store.initialize();
   });
@@ -96,7 +108,12 @@
     </div>
   {/if}
   <Sidebar />
-  <main class="main" class:canvas={store.showCanvas} class:calendar-view={calendarView}>
+  <main
+    class="main"
+    class:canvas={store.showCanvas}
+    class:calendar-view={calendarView}
+    class:board-view={boardView}
+  >
     {#if store.error}
       <div class="banner">
         <span>{store.error}</span>
@@ -185,7 +202,15 @@
     overflow: hidden;
   }
 
+  /* No board a página fica fixa; o scroll acontece só dentro das seções. */
+  .main.board-view {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
   .banner {
+    flex: none;
     display: flex;
     align-items: center;
     justify-content: space-between;

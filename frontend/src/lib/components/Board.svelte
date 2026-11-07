@@ -139,6 +139,7 @@
 
 <style>
   .board-header {
+    flex: none;
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
@@ -165,11 +166,13 @@
   }
 
   .board {
+    flex: 1;
+    min-height: 0;
     display: flex;
     gap: 14px;
-    align-items: flex-start;
+    align-items: stretch;
     overflow-x: auto;
-    padding-bottom: 16px;
+    overflow-y: hidden;
     scrollbar-width: none; /* Firefox */
   }
 
@@ -178,6 +181,7 @@
   }
 
   .toolbar {
+    flex: none;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
