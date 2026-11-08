@@ -159,7 +159,6 @@ pub struct Task {
     pub title: String,
     pub notes: String,
     pub completed: bool,
-    pub priority: i16,
     pub due_date: Option<NaiveDate>,
     /// Frequência de recorrência (`daily`/`weekly`/`monthly`/`yearly`) ou `None`.
     pub recurrence_freq: Option<String>,
@@ -191,8 +190,6 @@ pub struct CreateTask {
     pub notes: Option<String>,
     #[serde(default)]
     pub section_id: Option<Uuid>,
-    #[serde(default)]
-    pub priority: Option<i16>,
     #[serde(default)]
     pub due_date: Option<NaiveDate>,
     /// Frequência de recorrência (opcional).
@@ -226,8 +223,6 @@ pub struct UpdateTask {
     pub notes: Option<String>,
     #[serde(default)]
     pub completed: Option<bool>,
-    #[serde(default)]
-    pub priority: Option<i16>,
     /// Nova posição (fractional index). Usado ao reordenar/mover de seção.
     #[serde(default)]
     pub position: Option<f64>,

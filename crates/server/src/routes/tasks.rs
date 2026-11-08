@@ -20,14 +20,12 @@ pub struct TaskFilter {
     #[serde(default)]
     pub q: Option<String>,
     #[serde(default)]
-    pub priority: Option<i16>,
-    #[serde(default)]
     pub completed: Option<bool>,
 }
 
 /// Lista as tarefas de um projeto. Seções vêm primeiro (por `position`),
 /// tarefas sem seção (`inbox`) no topo; dentro de cada seção, por `position`.
-/// Aceita filtros de busca, prioridade e conclusão.
+/// Aceita filtros de busca e conclusão.
 pub async fn list_tasks(
     State(state): State<AppState>,
     Path(project_id): Path<Uuid>,
@@ -43,9 +41,6 @@ pub async fn list_tasks(
     );
     qb.push_bind(project_id);
 
-    if let Some(priority) = filter.priority {
-        qb.push(" AND t.priority = ").push_bind(priority);
-    }
     if let Some(completed) = filter.completed {
         qb.push(" AND t.completed = ").push_bind(completed);
     }
@@ -155,9 +150,9 @@ pub async fn create_task(
 
     let task = sqlx::query_as::<_, Task>(
         "INSERT INTO tasks \
-            (id, project_id, section_id, title, notes, priority, due_date, position, \
+            (id, project_id, section_id, title, notes, due_date, position, \
              due_position, recurrence_freq, recurrence_interval, parent_id, plant_id) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) \
          RETURNING *",
     )
     .bind(Uuid::new_v4())
@@ -165,7 +160,6 @@ pub async fn create_task(
     .bind(payload.section_id)
     .bind(title)
     .bind(payload.notes.unwrap_or_default())
-    .bind(payload.priority.unwrap_or(0))
     .bind(payload.due_date)
     .bind(position)
     .bind(due_position)
@@ -242,9 +236,6 @@ pub async fn update_task(
         .fetch_one(&state.pool)
         .await?;
         qb.push(", done_position = ").push_bind(done_position);
-    }
-    if let Some(priority) = payload.priority {
-        qb.push(", priority = ").push_bind(priority);
     }
     if moving_project.is_none() {
         if let Some(position) = payload.position {
@@ -355,9 +346,9 @@ pub async fn update_task(
             if let Some(next_due) = next_occurrence(anchor, freq, task.recurrence_interval) {
                 let next = sqlx::query_as::<_, Task>(
                     "INSERT INTO tasks \
-                        (project_id, section_id, title, notes, priority, due_date, position, \
+                        (project_id, section_id, title, notes, due_date, position, \
                          due_position, recurrence_freq, recurrence_interval, parent_id, plant_id) \
-                     SELECT project_id, section_id, title, notes, priority, $2, position, \
+                     SELECT project_id, section_id, title, notes, $2, position, \
                             COALESCE((SELECT MAX(due_position) FROM tasks WHERE due_date = $2), 0) + 1, \
                             recurrence_freq, recurrence_interval, parent_id, plant_id \
                      FROM tasks WHERE id = $1 \

@@ -204,7 +204,7 @@ select:focus {
   color: var(--muted);
 }
 
-/* Balões (data, checklist, prioridade, repetição) do card.
+/* Balões (data, checklist, repetição) do card.
    O estilo é controlado pelas preferências (classe `.badge-style-*` no <html>)
    e o raio pela variável `--badge-radius`. Cada tipo define `--badge-color`. */
 .badge {
@@ -223,10 +223,6 @@ select:focus {
 
 .badge.due {
   --badge-color: var(--warn);
-}
-
-.badge.prio {
-  --badge-color: var(--muted);
 }
 
 .badge.sub {

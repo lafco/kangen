@@ -35,7 +35,6 @@ export interface Task {
   title: string;
   notes: string;
   completed: boolean;
-  priority: number;
   due_date: string | null;
   recurrence_freq: string | null;
   recurrence_interval: number;
@@ -91,7 +90,6 @@ export interface CreateTask {
   title: string;
   notes?: string;
   section_id?: string | null;
-  priority?: number;
   due_date?: string | null;
   recurrence_freq?: string | null;
   recurrence_interval?: number;
@@ -109,7 +107,6 @@ export interface UpdateTask {
   title?: string;
   notes?: string;
   completed?: boolean;
-  priority?: number;
   position?: number;
   /** Nova ordem dentro do dia do calendário. */
   due_position?: number;

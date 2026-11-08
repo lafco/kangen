@@ -1017,7 +1017,6 @@
               </div>
               {#if task}
                 <div class="node-meta">
-                  {#if task.priority > 0}<span class="pill prio">P{task.priority}</span>{/if}
                   {#if task.due_date}<span class="pill due">{formatDue(task.due_date)}</span>{/if}
                 </div>
               {/if}
@@ -1579,11 +1578,6 @@
     border-radius: 999px;
     border: 1px solid var(--border);
     color: var(--muted);
-  }
-
-  .pill.prio {
-    color: var(--warn);
-    border-color: color-mix(in srgb, var(--warn) 40%, transparent);
   }
 
   .note {

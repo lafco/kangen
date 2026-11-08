@@ -15,9 +15,7 @@
   const project = $derived(store.selectedProject);
   const sections = $derived(project ? store.sectionsFor(project.id) : []);
   const hasFilters = $derived(
-    store.filters.q.trim() !== '' ||
-      store.filters.priority !== null ||
-      store.filters.status !== 'all',
+    store.filters.q.trim() !== '' || store.filters.status !== 'all',
   );
 
   function onSearch() {
@@ -64,18 +62,6 @@
       oninput={onSearch}
       placeholder="Buscar tarefas…"
       aria-label="Buscar tarefas"
-    />
-    <Select
-      class="auto"
-      bind:value={store.filters.priority}
-      onchange={() => store.applyFilters()}
-      ariaLabel="Prioridade"
-      options={[
-        { value: null, label: 'Todas as prioridades' },
-        { value: 1, label: 'Baixa' },
-        { value: 2, label: 'Média' },
-        { value: 3, label: 'Alta' },
-      ]}
     />
     <Select
       class="auto"

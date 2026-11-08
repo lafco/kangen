@@ -626,10 +626,10 @@ async fn insert_cultivo_task(
 
     let task = sqlx::query_as::<_, Task>(
         "INSERT INTO tasks \
-            (id, project_id, section_id, title, notes, priority, due_date, position, \
+            (id, project_id, section_id, title, notes, due_date, position, \
              due_position, recurrence_freq, recurrence_interval, parent_id, plant_id, \
              plant_fase_id, plant_origin, cultivo_item_id) \
-         VALUES ($1, $2, NULL, $3, $4, 0, $5, 0, $6, NULL, 1, NULL, $7, $8, 'cultivo', $9) \
+         VALUES ($1, $2, NULL, $3, $4, $5, 0, $6, NULL, 1, NULL, $7, $8, 'cultivo', $9) \
          RETURNING *",
     )
     .bind(Uuid::new_v4())

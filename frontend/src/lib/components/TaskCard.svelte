@@ -58,9 +58,6 @@
   const shownCategories = $derived(categories.slice(0, 3));
   const extraCategories = $derived(categories.length - shownCategories.length);
 
-  const priorityLabels = ['', 'Baixa', 'Média', 'Alta'];
-  const priorityLabel = $derived(priorityLabels[task.priority] ?? '');
-
   const recurrenceLabels: Record<string, string> = {
     daily: 'diária',
     weekly: 'semanal',
@@ -71,10 +68,9 @@
     task.recurrence_freq ? (recurrenceLabels[task.recurrence_freq] ?? '') : '',
   );
 
-  /** Se há algum balão (data, prioridade, repetição, checklist, filhos) a exibir. */
+  /** Se há algum balão (data, repetição, checklist, filhos) a exibir. */
   const hasMeta = $derived(
     (mode !== 'calendar' && !!task.due_date) ||
-      task.priority > 0 ||
       !!task.recurrence_freq ||
       checklist.length > 0 ||
       children.length > 0,
@@ -437,9 +433,6 @@
   <div class="meta" class:side={store.badgePlacement === 'side'}>
     {#if mode !== 'calendar' && task.due_date}
       <span class="badge due"><BadgeIcon type="due" />{formatDue(task.due_date)}</span>
-    {/if}
-    {#if task.priority > 0}
-      <span class="badge prio"><BadgeIcon type="prio" />{priorityLabel}</span>
     {/if}
     {#if task.recurrence_freq}
       <span class="badge repeat"><BadgeIcon type="repeat" />{recurrenceLabel}</span>

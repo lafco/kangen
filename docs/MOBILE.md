@@ -21,7 +21,7 @@ caminho carregado:
   **botão voltar** (seta ←) que retorna ao mês, faixa dos 7 dias para
   navegar/arrastar e criar/editar cards.
 - **Cards completos no dia**: título, projeto (cor e nome), chips de
-  categoria e balões de prioridade, repetição, checklist (`feitos/total`) e
+  categoria, repetição, checklist (`feitos/total`) e
   cards filhos — as mesmas informações do card no desktop.
 - **Segurar o card** (~meio segundo) abre o menu de contexto (o equivalente
   ao clique direito do desktop): **Editar**, **Concluir/Reabrir** e

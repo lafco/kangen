@@ -2,14 +2,13 @@
   import { store } from '../store.svelte.js';
   import Icon from './Icon.svelte';
 
-  type BadgeType = 'due' | 'prio' | 'repeat' | 'sub' | 'kids';
+  type BadgeType = 'due' | 'repeat' | 'sub' | 'kids';
 
   let { type }: { type: BadgeType } = $props();
 
   /** Emojis usados quando o estilo de ícone escolhido é "emoji". */
   const EMOJI: Record<BadgeType, string> = {
     due: '📅',
-    prio: '🚩',
     repeat: '🔁',
     sub: '✅',
     kids: '🧩',
@@ -19,13 +18,11 @@
   const LINE = $derived(
     type === 'due'
       ? 'calendar'
-      : type === 'prio'
-        ? 'flag'
-        : type === 'repeat'
-          ? 'repeat'
-          : type === 'kids'
-            ? 'children'
-            : 'checklist',
+      : type === 'repeat'
+        ? 'repeat'
+        : type === 'kids'
+          ? 'children'
+          : 'checklist',
   );
 </script>
 

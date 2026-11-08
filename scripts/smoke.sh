@@ -115,7 +115,6 @@ echo "== busca e filtros =="
 api "$BASE/api/v1/projects/$PID/tasks?q=Tarefa" | jq -c '[.[].title]'
 api "$BASE/api/v1/projects/$PID/tasks?q=inexistente" | jq -c '[.[].title]'
 api "$BASE/api/v1/projects/$PID/tasks?completed=true" | jq -c '[.[].title]'
-api "$BASE/api/v1/projects/$PID/tasks?priority=0" | jq -c 'length'
 
 echo "== histórico da 'Tarefa 3' =="
 api "$BASE/api/v1/tasks/$T3/activities" | jq -c '.[] | {kind,detail}'

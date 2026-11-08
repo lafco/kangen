@@ -583,7 +583,6 @@
     return projectOf(task)?.color ?? 'var(--accent)';
   }
 
-  const PRIORITY_LABELS = ['', 'Baixa', 'Média', 'Alta'];
   const RECURRENCE_LABELS: Record<string, string> = {
     daily: 'diária',
     weekly: 'semanal',
@@ -749,14 +748,16 @@
           <span class="project-name" style="--c: {projectColor(task)}">{projectOf(task)!.name}</span>
         {/if}
       </span>
-      {#if cats.length > 0 || task.priority > 0 || task.recurrence_freq || checklist.length > 0 || kids > 0}
+      {#if cats.length > 0 || task.recurrence_freq || checklist.length > 0 || kids > 0 || task.plant_origin === 'cultivo'}
         <span class="card-meta">
+          {#if task.plant_origin === 'cultivo'}
+            <span class="badge fase" style="--badge-color: var(--accent)">
+              {store.faseNameOf(task.plant_fase_id) ?? 'cultivo'}
+            </span>
+          {/if}
           {#each cats as category (category.id)}
             <span class="cat" style="--c: {category.color}">{category.name}</span>
           {/each}
-          {#if task.priority > 0}
-            <span class="badge prio"><BadgeIcon type="prio" />{PRIORITY_LABELS[task.priority] ?? ''}</span>
-          {/if}
           {#if task.recurrence_freq}
             <span class="badge repeat"><BadgeIcon type="repeat" />{RECURRENCE_LABELS[task.recurrence_freq] ?? ''}</span>
           {/if}
@@ -1716,7 +1717,7 @@
     color: var(--c, var(--muted));
   }
 
-  /* Linha de chips/balões: categorias, prioridade, repetição, checklist, filhos. */
+  /* Linha de chips/balões: categorias, repetição, checklist, filhos. */
   .card-meta {
     display: flex;
     flex-wrap: wrap;

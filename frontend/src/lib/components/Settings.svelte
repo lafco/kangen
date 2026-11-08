@@ -311,7 +311,6 @@
         <div class="group-body">
           <div class="preview">
             <span class="badge due"><BadgeIcon type="due" />12/07/2026</span>
-            <span class="badge prio"><BadgeIcon type="prio" />Alta</span>
             <span class="badge repeat"><BadgeIcon type="repeat" />semanal</span>
             <span class="badge sub"><BadgeIcon type="sub" />2/5</span>
           </div>

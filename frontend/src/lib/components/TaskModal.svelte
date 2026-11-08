@@ -13,7 +13,6 @@
   let dueDay = $state('');
   let dueMonth = $state('');
   let dueYear = $state(String(currentYear));
-  let priority = $state(0);
   let sectionId = $state<string | null>(null);
   let plantId = $state<string | null>(null);
   let completed = $state(false);
@@ -80,7 +79,6 @@
       (title !== task.title ||
         notes !== task.notes ||
         dueDateIso !== task.due_date ||
-        priority !== task.priority ||
         sectionId !== task.section_id ||
         plantId !== task.plant_id ||
         completed !== task.completed ||
@@ -113,7 +111,6 @@
       dueMonth = '';
       dueYear = String(currentYear);
     }
-    priority = current.priority;
     sectionId = current.section_id;
     plantId = current.plant_id;
     completed = current.completed;
@@ -128,7 +125,6 @@
       title,
       notes,
       due_date: dueDay === '' && dueMonth === '' ? null : (dueDateIso ?? task.due_date),
-      priority,
       section_id: sectionId,
       plant_id: plantId,
       completed,
@@ -500,20 +496,6 @@
             {/if}
           </label>
         {/if}
-
-        <label>
-          Prioridade
-          <Select
-            bind:value={priority}
-            ariaLabel="Prioridade"
-            options={[
-              { value: 0, label: 'Nenhuma' },
-              { value: 1, label: 'Baixa' },
-              { value: 2, label: 'Média' },
-              { value: 3, label: 'Alta' },
-            ]}
-          />
-        </label>
 
         <label>
           Notas

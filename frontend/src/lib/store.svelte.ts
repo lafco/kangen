@@ -86,9 +86,8 @@ class Store {
   /** Filtros ativos do board (enviados na listagem de tarefas). */
   filters = $state<{
     q: string;
-    priority: number | null;
     status: 'all' | 'open' | 'completed';
-  }>({ q: '', priority: null, status: 'all' });
+  }>({ q: '', status: 'all' });
   selectedProjectId = $state<string | null>(null);
   /** Projeto cujo gerenciador de categorias está aberto (`null` = fechado). */
   categoryManagerProjectId = $state<string | null>(null);
@@ -608,7 +607,7 @@ class Store {
     this.showCanvas = false;
     this.view = 'board';
     // Limpa filtros do board: a timeline precisa ver todos os cards do projeto.
-    this.filters = { q: '', priority: null, status: 'all' };
+    this.filters = { q: '', status: 'all' };
     await this.loadPlantas();
     // Seleciona a planta em exibição (a primeira ativa, se preciso).
     if (!this.plantas.some((p) => p.id === this.selectedPlantaId)) {
@@ -1257,7 +1256,6 @@ class Store {
     const params = new URLSearchParams();
     const q = this.filters.q.trim();
     if (q) params.set('q', q);
-    if (this.filters.priority !== null) params.set('priority', String(this.filters.priority));
     if (this.filters.status === 'open') params.set('completed', 'false');
     if (this.filters.status === 'completed') params.set('completed', 'true');
     const query = params.toString();
@@ -1269,7 +1267,7 @@ class Store {
   }
 
   clearFilters(): Promise<void> {
-    this.filters = { q: '', priority: null, status: 'all' };
+    this.filters = { q: '', status: 'all' };
     return this.refresh();
   }
 
