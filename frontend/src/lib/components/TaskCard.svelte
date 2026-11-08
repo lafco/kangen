@@ -5,7 +5,7 @@
   import Icon from './Icon.svelte';
   import type { Task } from '../types';
 
-  let { task, mode = 'board', global = false, showProject = false, doneTarget = false, draggable = true }: {
+  let { task, mode = 'board', global = false, showProject = false, doneTarget = false, draggable = true, showNotes = false }: {
     task: Task;
     mode?: 'board' | 'calendar';
     global?: boolean;
@@ -14,6 +14,8 @@
     doneTarget?: boolean;
     /** Desabilita arrastar (ex.: cards de cultivo, que têm dia fixo). */
     draggable?: boolean;
+    /** Mostra a nota do card truncada (timeline das plantas). */
+    showNotes?: boolean;
   } = $props();
 
   let dragOver = $state(false);
@@ -43,6 +45,10 @@
   let menuTop = $state(0);
 
   const project = $derived(store.projects.find((p) => p.id === task.project_id) ?? null);
+  /** Cards do projeto Plantas não usam checklist nem cards filhos. */
+  const isPlantas = $derived(
+    store.plantasProject !== null && task.project_id === store.plantasProject.id,
+  );
 
   /** Cor do projeto (definida pelo usuário), usada para diferenciar os cards. */
   const projectColor = $derived(project?.color ?? 'var(--accent)');
@@ -72,8 +78,8 @@
   const hasMeta = $derived(
     (mode !== 'calendar' && !!task.due_date) ||
       !!task.recurrence_freq ||
-      checklist.length > 0 ||
-      children.length > 0,
+      (!isPlantas && checklist.length > 0) ||
+      (!isPlantas && children.length > 0),
   );
 
   function onDragStart(event: DragEvent) {
@@ -437,7 +443,7 @@
     {#if task.recurrence_freq}
       <span class="badge repeat"><BadgeIcon type="repeat" />{recurrenceLabel}</span>
     {/if}
-    {#if checklist.length > 0}
+    {#if !isPlantas && checklist.length > 0}
       <button
         class="badge sub"
         bind:this={badgeEl}
@@ -448,7 +454,7 @@
         <BadgeIcon type="sub" />{doneChecklist}/{checklist.length}
       </button>
     {/if}
-    {#if children.length > 0}
+    {#if !isPlantas && children.length > 0}
       <button
         class="badge kids"
         class:blocked={kidsBlocked}
@@ -514,6 +520,10 @@
 
   {#if showProject && project}
     <span class="project" style="--c: {projectColor}">{project.name}</span>
+  {/if}
+
+  {#if showNotes && task.notes.trim()}
+    <p class="notes" title={task.notes}>{task.notes}</p>
   {/if}
 
   {#if hasMeta && store.badgePlacement === 'below'}
@@ -760,6 +770,18 @@
   .card.completed .title {
     color: var(--muted);
     text-decoration: line-through;
+  }
+
+  .notes {
+    margin: 6px 2px 2px;
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.45;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    white-space: normal;
   }
 
   .top {

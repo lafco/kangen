@@ -125,7 +125,8 @@
       title,
       notes,
       due_date: dueDay === '' && dueMonth === '' ? null : (dueDateIso ?? task.due_date),
-      section_id: sectionId,
+      // Cards do projeto Plantas não usam colunas: nem envia section_id.
+      ...(isPlantasTask ? {} : { section_id: sectionId }),
       plant_id: plantId,
       completed,
       recurrence_freq: recurrenceFreq === '' ? null : recurrenceFreq,
@@ -343,7 +344,7 @@
       </header>
 
       <div class="body">
-        {#if parentTask}
+        {#if !isPlantasTask && parentTask}
           <button
             type="button"
             class="parent-link"
@@ -355,17 +356,19 @@
           </button>
         {/if}
 
-        <label>
-          Coluna
-          <Select
-            bind:value={sectionId}
-            ariaLabel="Coluna"
-            options={[
-              { value: null, label: 'Inbox' },
-              ...sections.map((section) => ({ value: section.id, label: section.name })),
-            ]}
-          />
-        </label>
+        {#if !isPlantasTask}
+          <label>
+            Coluna
+            <Select
+              bind:value={sectionId}
+              ariaLabel="Coluna"
+              options={[
+                { value: null, label: 'Inbox' },
+                ...sections.map((section) => ({ value: section.id, label: section.name })),
+              ]}
+            />
+          </label>
+        {/if}
 
         {#if isPlantasTask}
           <label>
@@ -525,74 +528,76 @@
           {/if}
         </div>
 
-        <section>
-          <h3>Checklist</h3>
-          <ul>
-            {#each checklist as item (item.id)}
-              <li class:done={item.done}>
-                <button
-                  class="check-row"
-                  class:done={item.done}
-                  title={item.done ? 'Desmarcar' : 'Marcar como concluído'}
-                  onclick={() => store.updateChecklistItem(item.id, { done: !item.done })}
-                >
-                  <span class="check" class:done={item.done}>{item.done ? '✓' : ''}</span>
-                  <span class="check-label">{item.content}</span>
-                </button>
-                <button class="ghost danger" onclick={() => store.deleteChecklistItem(item.id)}>
-                  ×
-                </button>
-              </li>
-            {:else}
-              <li class="empty">Sem itens</li>
-            {/each}
-          </ul>
-          <form class="inline-form" onsubmit={addChecklistItem}>
-            <input bind:value={newChecklist} placeholder="Novo item" />
-            <button type="submit" class="primary">Adicionar</button>
-          </form>
-        </section>
+        {#if !isPlantasTask}
+          <section>
+            <h3>Checklist</h3>
+            <ul>
+              {#each checklist as item (item.id)}
+                <li class:done={item.done}>
+                  <button
+                    class="check-row"
+                    class:done={item.done}
+                    title={item.done ? 'Desmarcar' : 'Marcar como concluído'}
+                    onclick={() => store.updateChecklistItem(item.id, { done: !item.done })}
+                  >
+                    <span class="check" class:done={item.done}>{item.done ? '✓' : ''}</span>
+                    <span class="check-label">{item.content}</span>
+                  </button>
+                  <button class="ghost danger" onclick={() => store.deleteChecklistItem(item.id)}>
+                    ×
+                  </button>
+                </li>
+              {:else}
+                <li class="empty">Sem itens</li>
+              {/each}
+            </ul>
+            <form class="inline-form" onsubmit={addChecklistItem}>
+              <input bind:value={newChecklist} placeholder="Novo item" />
+              <button type="submit" class="primary">Adicionar</button>
+            </form>
+          </section>
 
-        <section class:blocked={sectionBlocked}>
-          <h3>Cards filhos</h3>
-          <ul>
-            {#each children as child (child.id)}
-              <li class:done={child.completed}>
-                <button
-                  class="check-row"
-                  class:done={child.completed}
-                  title="Abrir card"
-                  onclick={() => store.openTask(child.id)}
-                >
-                  <span class="check" class:done={child.completed}>
-                    {child.completed ? '✓' : ''}
-                  </span>
-                  <span class="check-label">{child.title}</span>
-                </button>
-                <button
-                  class="ghost"
-                  title="Desvincular (tornar raiz)"
-                  onclick={() => store.setTaskParent(child.id, null)}
-                >
-                  ×
-                </button>
-              </li>
-            {:else}
-              <li class="empty">Sem cards filhos</li>
-            {/each}
-          </ul>
-          {#key store.editingTaskId}
-            <!-- Busca fuzzy entre os cards abertos: cria um novo ou vincula um existente. -->
-            <FuzzySelect
-              options={childOptions}
-              placeholder="Criar ou vincular card filho"
-              emptyText="Nenhum card aberto encontrado"
-              createLabel={(q) => `Criar card "${q}"`}
-              onSelect={linkChild}
-              onCreate={createChild}
-            />
-          {/key}
-        </section>
+          <section class:blocked={sectionBlocked}>
+            <h3>Cards filhos</h3>
+            <ul>
+              {#each children as child (child.id)}
+                <li class:done={child.completed}>
+                  <button
+                    class="check-row"
+                    class:done={child.completed}
+                    title="Abrir card"
+                    onclick={() => store.openTask(child.id)}
+                  >
+                    <span class="check" class:done={child.completed}>
+                      {child.completed ? '✓' : ''}
+                    </span>
+                    <span class="check-label">{child.title}</span>
+                  </button>
+                  <button
+                    class="ghost"
+                    title="Desvincular (tornar raiz)"
+                    onclick={() => store.setTaskParent(child.id, null)}
+                  >
+                    ×
+                  </button>
+                </li>
+              {:else}
+                <li class="empty">Sem cards filhos</li>
+              {/each}
+            </ul>
+            {#key store.editingTaskId}
+              <!-- Busca fuzzy entre os cards abertos: cria um novo ou vincula um existente. -->
+              <FuzzySelect
+                options={childOptions}
+                placeholder="Criar ou vincular card filho"
+                emptyText="Nenhum card aberto encontrado"
+                createLabel={(q) => `Criar card "${q}"`}
+                onSelect={linkChild}
+                onCreate={createChild}
+              />
+            {/key}
+          </section>
+        {/if}
       </div>
 
       <footer>

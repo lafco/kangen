@@ -765,6 +765,8 @@
   {@const doneChecklist = checklist.filter((i) => i.done).length}
   {@const kids = childrenCount(task.id)}
   {@const cats = store.categoriesOfTask(task.id)}
+  <!-- Cards do projeto Plantas não usam checklist nem cards filhos. -->
+  {@const isPlantasCard = store.plantasProject !== null && task.project_id === store.plantasProject.id}
   <li class="card-row" class:done={task.completed} class:dragging={dragTask?.id === task.id}>
     <button
       class="card-body"
@@ -787,7 +789,7 @@
           <span class="project-name" style="--c: {projectColor(task)}">{projectOf(task)!.name}</span>
         {/if}
       </span>
-      {#if cats.length > 0 || task.recurrence_freq || checklist.length > 0 || kids > 0 || task.plant_origin === 'cultivo'}
+      {#if cats.length > 0 || task.recurrence_freq || (!isPlantasCard && checklist.length > 0) || (!isPlantasCard && kids > 0) || task.plant_origin === 'cultivo'}
         <span class="card-meta">
           {#if task.plant_origin === 'cultivo'}
             <span class="badge fase" style="--badge-color: var(--accent)">
@@ -800,10 +802,10 @@
           {#if task.recurrence_freq}
             <span class="badge repeat"><BadgeIcon type="repeat" />{RECURRENCE_LABELS[task.recurrence_freq] ?? ''}</span>
           {/if}
-          {#if checklist.length > 0}
+          {#if !isPlantasCard && checklist.length > 0}
             <span class="badge sub"><BadgeIcon type="sub" />{doneChecklist}/{checklist.length}</span>
           {/if}
-          {#if kids > 0}
+          {#if !isPlantasCard && kids > 0}
             <span class="badge kids"><BadgeIcon type="kids" />{kids}</span>
           {/if}
         </span>
