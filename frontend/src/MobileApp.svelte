@@ -8,7 +8,8 @@
   import ProfileAvatar from './lib/components/ProfileAvatar.svelte';
   import Select from './lib/components/Select.svelte';
   import TaskModal from './lib/components/TaskModal.svelte';
-  import type { Task } from './lib/types';
+  import PlantaContextMenu from './lib/components/PlantaContextMenu.svelte';
+  import type { Planta, Task } from './lib/types';
 
   const WEEKDAYS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
   const WEEKDAYS_SHORT = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
@@ -460,6 +461,10 @@
   ).__TAURI__?.app;
 
   function handleBack(): void {
+    if (plantMenu) {
+      plantMenu = null;
+      return;
+    }
     if (cardMenu) {
       closeCardMenu();
       return;
@@ -621,6 +626,40 @@
   const plantaVisible = $derived(
     hidePlantDone ? plantaTasks.filter((t) => !t.completed) : plantaTasks,
   );
+
+  // ── Menu da planta (toque longo no título = botão direito do desktop) ─────
+  let plantMenu = $state<{ x: number; y: number; planta: Planta } | null>(null);
+  let plantPressTimer: ReturnType<typeof setTimeout> | null = null;
+  let plantPressStart = { x: 0, y: 0 };
+
+  function openPlantMenu(x: number, y: number): void {
+    if (!planta) return;
+    plantMenu = { x, y, planta };
+  }
+
+  function startPlantPress(event: PointerEvent): void {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    cancelPlantPress();
+    plantPressStart = { x: event.clientX, y: event.clientY };
+    plantPressTimer = setTimeout(() => {
+      plantPressTimer = null;
+      openPlantMenu(event.clientX, event.clientY);
+    }, PRESS_MS);
+  }
+
+  function movePlantPress(event: PointerEvent): void {
+    if (plantPressTimer === null) return;
+    const dx = event.clientX - plantPressStart.x;
+    const dy = event.clientY - plantPressStart.y;
+    if (dx * dx + dy * dy > PRESS_MOVE_TOLERANCE * PRESS_MOVE_TOLERANCE) cancelPlantPress();
+  }
+
+  function cancelPlantPress(): void {
+    if (plantPressTimer !== null) {
+      clearTimeout(plantPressTimer);
+      plantPressTimer = null;
+    }
+  }
 
   /** Cards sem data, na ordem do board. */
   const plantaUndated = $derived(
@@ -1054,7 +1093,14 @@
           </form>
         {:else}
           <div class="planta-titles">
-            <h2>
+            <h2
+              onpointerdown={startPlantPress}
+              onpointermove={movePlantPress}
+              onpointerup={cancelPlantPress}
+              onpointercancel={cancelPlantPress}
+              onpointerleave={cancelPlantPress}
+              oncontextmenu={(event) => event.preventDefault()}
+            >
               {planta.name}
               {#if planta.archived}<span class="planta-archived">Arquivada</span>{/if}
             </h2>
@@ -1075,14 +1121,6 @@
             </button>
             <button class="ghost" title="Editar planta" aria-label="Editar planta" onclick={startPlantEdit}>
               <Icon name="pencil" size="1.05em" />
-            </button>
-            <button
-              class="ghost"
-              title={planta.archived ? 'Reativar planta' : 'Arquivar planta'}
-              aria-label={planta.archived ? 'Reativar planta' : 'Arquivar planta'}
-              onclick={() => void store.togglePlantaArchived(planta.id)}
-            >
-              <Icon name={planta.archived ? 'restore' : 'archive'} size="1.05em" />
             </button>
           </div>
         {/if}
@@ -1215,6 +1253,15 @@
     <span class="dot" style="--c: {projectColor(dragTask)}"></span>
     <span class="ghost-title">{dragTask.title}</span>
   </div>
+{/if}
+
+{#if plantMenu}
+  <PlantaContextMenu
+    planta={plantMenu.planta}
+    x={plantMenu.x}
+    y={plantMenu.y}
+    onclose={() => (plantMenu = null)}
+  />
 {/if}
 
 <TaskModal />
@@ -1972,6 +2019,10 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    /* O toque longo abre o menu da planta: sem seleção/callout nativo. */
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
   }
 
   .planta-archived {

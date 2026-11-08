@@ -6,7 +6,8 @@
   import TaskCard from './TaskCard.svelte';
   import Select from './Select.svelte';
   import Icon from './Icon.svelte';
-  import type { Planta, Task } from '../types';
+  import PlantaContextMenu from './PlantaContextMenu.svelte';
+  import type { Planta, PlantaCultivo, PlantaFase, Task, UpdatePlantaCultivo } from '../types';
 
   const WEEKDAYS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
   const MONTHS = [
@@ -31,6 +32,8 @@
   let addingPlant = $state(false);
   let plantName = $state('');
   let hideDone = $state(false);
+  /** Menu de contexto (botão direito) aberto sobre uma planta da lista. */
+  let plantMenu = $state<{ x: number; y: number; planta: Planta } | null>(null);
   /**
    * Composer aberto: `'undated'` / `'geral-undated'` / `'geral-today'` / data ISO
    * (visão da planta) ou `null` = fechado.
@@ -163,10 +166,9 @@
     }
   }
 
-  function removePlant(planta: Planta) {
-    if (confirm(`Remover a planta "${planta.name}"? Os cards dela também serão removidos.`)) {
-      void store.deletePlanta(planta.id);
-    }
+  function openPlantMenu(event: MouseEvent, planta: Planta) {
+    event.preventDefault();
+    plantMenu = { x: event.clientX, y: event.clientY, planta };
   }
 
   function selectPlanta(id: string) {
@@ -178,6 +180,136 @@
   function openGeral() {
     geral = true;
     addingDay = null;
+  }
+
+  // --- Cultivo (template de cards automáticos) --------------------------------
+
+  const RECURRENCE_OPTIONS: { value: string | null; label: string }[] = [
+    { value: null, label: 'Uma vez' },
+    { value: 'daily', label: 'Diária' },
+    { value: 'weekly', label: 'Semanal' },
+    { value: 'monthly', label: 'Mensal' },
+    { value: 'yearly', label: 'Anual' },
+  ];
+
+  let showCultivo = $state(false);
+  let addingFase = $state(false);
+  let newFaseName = $state('');
+  let newCultivoTitle = $state('');
+  let newCultivoFaseId = $state('');
+  let newCultivoOffset = $state(0);
+  let newCultivoFreq = $state<string | null>(null);
+  let newCultivoInterval = $state(1);
+
+  const faseOptions = $derived(store.plantaFases.map((f) => ({ value: f.id, label: f.name })));
+
+  // Carrega fases e template ao trocar de planta.
+  $effect(() => {
+    if (planta && !geral) void store.loadPlantaCultivo(planta.id);
+  });
+
+  // Fase padrão do composer: a primeira disponível.
+  $effect(() => {
+    if (!faseOptions.some((o) => o.value === newCultivoFaseId)) {
+      newCultivoFaseId = faseOptions[0]?.value ?? '';
+    }
+  });
+
+  function isCultivo(task: Task): boolean {
+    return task.plant_origin === 'cultivo';
+  }
+
+  function faseName(faseId: string | null): string | null {
+    return store.faseNameOf(faseId);
+  }
+
+  function faseHasItems(faseId: string): boolean {
+    return store.plantaCultivos.some((c) => c.fase_id === faseId);
+  }
+
+  async function submitFase(event: SubmitEvent) {
+    event.preventDefault();
+    const value = newFaseName.trim();
+    const id = planta?.id;
+    if (!value || !id) return;
+    await store.createFase(id, value);
+    newFaseName = '';
+    addingFase = false;
+  }
+
+  function renameFase(fase: PlantaFase, event: Event) {
+    const value = (event.currentTarget as HTMLInputElement).value.trim();
+    const id = planta?.id;
+    if (value && value !== fase.name && id) {
+      void store.updateFase(id, fase.id, { name: value });
+    }
+  }
+
+  async function removeFase(fase: PlantaFase) {
+    const id = planta?.id;
+    if (!id || faseHasItems(fase.id)) return;
+    if (!confirm(`Remover a fase "${fase.name}"?`)) return;
+    await store.deleteFase(id, fase.id);
+  }
+
+  async function submitCultivo(event: SubmitEvent) {
+    event.preventDefault();
+    const value = newCultivoTitle.trim();
+    const id = planta?.id;
+    if (!value || !id || !newCultivoFaseId) return;
+    await store.createCultivo(id, {
+      title: value,
+      fase_id: newCultivoFaseId,
+      offset_days: Math.max(0, Math.floor(newCultivoOffset)),
+      recurrence_freq: newCultivoFreq,
+      recurrence_interval: Math.max(1, Math.floor(newCultivoInterval)),
+    });
+    newCultivoTitle = '';
+    newCultivoOffset = 0;
+    newCultivoFreq = null;
+    newCultivoInterval = 1;
+  }
+
+  function renameCultivoItem(item: PlantaCultivo, event: Event) {
+    const value = (event.currentTarget as HTMLInputElement).value.trim();
+    const id = planta?.id;
+    if (value && value !== item.title && id) {
+      void store.updateCultivo(id, item.id, { title: value });
+    }
+  }
+
+  function updateCultivoItem(item: PlantaCultivo, patch: UpdatePlantaCultivo) {
+    const id = planta?.id;
+    if (id) void store.updateCultivo(id, item.id, patch);
+  }
+
+  function offsetOfItem(item: PlantaCultivo, event: Event) {
+    const value = Number((event.currentTarget as HTMLInputElement).value);
+    if (Number.isNaN(value)) return;
+    const n = Math.max(0, Math.floor(value));
+    if (n !== item.offset_days) updateCultivoItem(item, { offset_days: n });
+  }
+
+  function intervalOfItem(item: PlantaCultivo, event: Event) {
+    const value = Number((event.currentTarget as HTMLInputElement).value);
+    if (Number.isNaN(value)) return;
+    const n = Math.max(1, Math.floor(value));
+    if (n !== item.recurrence_interval) {
+      updateCultivoItem(item, { recurrence_interval: n });
+    }
+  }
+
+  async function removeCultivoItem(item: PlantaCultivo) {
+    const id = planta?.id;
+    if (!id) return;
+    if (
+      !confirm(
+        `Remover "${item.title}" do cultivo? Os cards futuros ainda não concluídos serão apagados.`,
+      )
+    ) {
+      return;
+    }
+    await store.deleteCultivo(id, item.id);
   }
 
   // --- Reordenação da lista (arrastar) ----------------------------------------
@@ -272,6 +404,9 @@
     event.preventDefault();
     const taskId = event.dataTransfer?.getData('text/plain');
     if (!taskId) return;
+    // Cards de cultivo têm o dia definido pelo template: não podem ser movidos.
+    const dragged = store.tasks.find((t) => t.id === taskId);
+    if (dragged?.plant_origin === 'cultivo') return;
     if (key === null) {
       await store.updateTask(taskId, { due_date: null });
     } else {
@@ -324,23 +459,12 @@
         ondragover={(event) => onPlantDragOver(event, p.id)}
         ondragleave={(event) => onPlantDragLeave(event, p.id)}
         ondrop={(event) => onPlantDrop(event, p.id)}
+        oncontextmenu={(event) => openPlantMenu(event, p)}
       >
         <button class="plant-btn" title={p.name} onclick={() => selectPlanta(p.id)}>
           <Icon name="plant" size="1em" />
           <span class="plant-name">{p.name}</span>
         </button>
-        <div class="row-actions">
-          <button
-            class="ghost small"
-            title={p.archived ? 'Reativar planta' : 'Arquivar planta'}
-            onclick={() => void store.togglePlantaArchived(p.id)}
-          >
-            <Icon name="archive" size="0.95em" />
-          </button>
-          <button class="ghost small danger" title="Remover planta" onclick={() => removePlant(p)}>
-            <Icon name="trash" size="0.95em" />
-          </button>
-        </div>
       </div>
     {/each}
 
@@ -413,8 +537,13 @@
           <div class="cards">
             {#each geralUndated as task (task.id)}
               <div class="geral-item">
-                <span class="plant-tag">{plantaNameOf(task)}</span>
-                <TaskCard {task} mode="calendar" />
+                <span class="plant-tag">
+                  {plantaNameOf(task)}
+                  {#if isCultivo(task)}
+                    · <span class="fase-chip">{faseName(task.plant_fase_id) ?? 'cultivo'}</span>
+                  {/if}
+                </span>
+                <TaskCard {task} mode="calendar" draggable={!isCultivo(task)} />
               </div>
             {/each}
           </div>
@@ -462,8 +591,13 @@
           <div class="cards">
             {#each geralToday as task (task.id)}
               <div class="geral-item">
-                <span class="plant-tag">{plantaNameOf(task)}</span>
-                <TaskCard {task} mode="calendar" />
+                <span class="plant-tag">
+                  {plantaNameOf(task)}
+                  {#if isCultivo(task)}
+                    · <span class="fase-chip">{faseName(task.plant_fase_id) ?? 'cultivo'}</span>
+                  {/if}
+                </span>
+                <TaskCard {task} mode="calendar" draggable={!isCultivo(task)} />
               </div>
             {/each}
           </div>
@@ -499,6 +633,9 @@
           {#if planta.archived}<span class="chip">Arquivada</span>{/if}
         </div>
         <div class="tools">
+          <button class="ghost small" onclick={() => (showCultivo = !showCultivo)}>
+            Cultivo
+          </button>
           <label
             class="hide-completed"
             class:active={hideDone}
@@ -514,6 +651,170 @@
           <button class="ghost small" onclick={scrollToToday}>Hoje</button>
         </div>
       </header>
+
+      {#if showCultivo}
+        <section class="cultivo-panel" aria-label="Cultivo">
+          <header class="cultivo-header">
+            <h3>Cultivo</h3>
+            <p class="subtitle">
+              Cards gerados automaticamente a partir do início
+              {#if planta.start_date}
+                ({planta.start_date})
+              {:else}
+                — defina a data de início para gerar
+              {/if}.
+            </p>
+          </header>
+
+          {#if !planta.start_date}
+            <p class="hint">
+              O cultivo exige uma data de início. Defina o campo “Início” acima para começar a
+              gerar cards.
+            </p>
+          {:else}
+            <div class="fases">
+              {#each store.plantaFases as fase (fase.id)}
+                <div class="fase-row">
+                  <input
+                    class="fase-name"
+                    value={fase.name}
+                    aria-label="Nome da fase"
+                    onchange={(event) => renameFase(fase, event)}
+                  />
+                  <button
+                    class="ghost small danger"
+                    title={faseHasItems(fase.id)
+                      ? 'Remova os itens desta fase antes de apagá-la'
+                      : 'Remover fase'}
+                    disabled={faseHasItems(fase.id)}
+                    onclick={() => void removeFase(fase)}
+                  >
+                    <Icon name="trash" size="0.95em" />
+                  </button>
+                </div>
+              {/each}
+              {#if addingFase}
+                <form class="fase-add" onsubmit={submitFase}>
+                  <input
+                    bind:value={newFaseName}
+                    placeholder="Nova fase"
+                    aria-label="Nova fase"
+                    use:autofocus
+                    use:composerKeys={() => (addingFase = false)}
+                  />
+                  <button type="submit" class="primary">Adicionar</button>
+                  <button type="button" class="ghost" onclick={() => (addingFase = false)}>
+                    Cancelar
+                  </button>
+                </form>
+              {/if}
+              <button class="ghost small" onclick={() => (addingFase = !addingFase)}>
+                + fase
+              </button>
+            </div>
+
+            <div class="cultivo-items">
+              {#each store.plantaCultivos as item (item.id)}
+                <div class="cultivo-row">
+                  <input
+                    class="cultivo-title"
+                    value={item.title}
+                    aria-label="Título do item"
+                    onchange={(event) => renameCultivoItem(item, event)}
+                  />
+                  <Select
+                    class="auto"
+                    value={item.fase_id}
+                    ariaLabel="Fase"
+                    options={faseOptions}
+                    onchange={(value) => updateCultivoItem(item, { fase_id: value })}
+                  />
+                  <label class="offset" title="Dias após o início da planta">
+                    Dia +
+                    <input
+                      type="number"
+                      min="0"
+                      value={item.offset_days}
+                      aria-label="Dias após o início"
+                      onchange={(event) => offsetOfItem(item, event)}
+                    />
+                  </label>
+                  <Select
+                    class="auto"
+                    value={item.recurrence_freq}
+                    ariaLabel="Repetição"
+                    options={RECURRENCE_OPTIONS}
+                    onchange={(value) =>
+                      updateCultivoItem(item, { recurrence_freq: value })}
+                  />
+                  {#if item.recurrence_freq}
+                    <label class="interval" title="Intervalo da repetição">
+                      a cada
+                      <input
+                        type="number"
+                        min="1"
+                        value={item.recurrence_interval}
+                        aria-label="Intervalo da repetição"
+                        onchange={(event) => intervalOfItem(item, event)}
+                      />
+                    </label>
+                  {/if}
+                  <button
+                    class="ghost small danger"
+                    title="Remover item"
+                    onclick={() => void removeCultivoItem(item)}
+                  >
+                    <Icon name="trash" size="0.95em" />
+                  </button>
+                </div>
+              {/each}
+
+              <form class="cultivo-add" onsubmit={submitCultivo}>
+                <input
+                  bind:value={newCultivoTitle}
+                  placeholder="Título do card"
+                  aria-label="Título do card"
+                />
+                <label class="offset" title="Dias após o início da planta">
+                  Dia +
+                  <input
+                    type="number"
+                    min="0"
+                    bind:value={newCultivoOffset}
+                    aria-label="Dias após o início"
+                  />
+                </label>
+                <Select
+                  class="auto"
+                  bind:value={newCultivoFaseId}
+                  ariaLabel="Fase"
+                  options={faseOptions}
+                />
+                <Select
+                  class="auto"
+                  bind:value={newCultivoFreq}
+                  ariaLabel="Repetição"
+                  options={RECURRENCE_OPTIONS}
+                />
+                {#if newCultivoFreq}
+                  <label class="interval" title="Intervalo da repetição">
+                    a cada
+                    <input
+                      type="number"
+                      min="1"
+                      bind:value={newCultivoInterval}
+                      aria-label="Intervalo da repetição"
+                    />
+                  </label>
+                {/if}
+                <button type="submit" class="primary" disabled={!newCultivoFaseId}>
+                  Adicionar
+                </button>
+              </form>
+            </div>
+          {/if}
+        </section>
+      {/if}
 
       <div class="feed">
         <div
@@ -547,7 +848,10 @@
           {/if}
           <div class="cards">
             {#each undated as task (task.id)}
-              <TaskCard {task} mode="calendar" />
+              {#if isCultivo(task)}
+                <span class="fase-chip">{faseName(task.plant_fase_id) ?? 'cultivo'}</span>
+              {/if}
+              <TaskCard {task} mode="calendar" draggable={!isCultivo(task)} />
             {/each}
           </div>
         </div>
@@ -588,7 +892,10 @@
             {/if}
             <div class="cards">
               {#each tasks as task (task.id)}
-                <TaskCard {task} mode="calendar" />
+                {#if isCultivo(task)}
+                  <span class="fase-chip">{faseName(task.plant_fase_id) ?? 'cultivo'}</span>
+                {/if}
+                <TaskCard {task} mode="calendar" draggable={!isCultivo(task)} />
               {/each}
             </div>
           </div>
@@ -608,6 +915,15 @@
     {/if}
   </section>
 </div>
+
+{#if plantMenu}
+  <PlantaContextMenu
+    planta={plantMenu.planta}
+    x={plantMenu.x}
+    y={plantMenu.y}
+    onclose={() => (plantMenu = null)}
+  />
+{/if}
 
 <style>
   .plantas {
@@ -706,18 +1022,6 @@
 
   .geral-row .plant-name {
     font-weight: 600;
-  }
-
-  .row-actions {
-    display: none;
-    flex: none;
-    gap: 2px;
-    padding-right: 4px;
-  }
-
-  .plant-row:hover .row-actions,
-  .plant-row:focus-within .row-actions {
-    display: flex;
   }
 
   .hint {
@@ -935,6 +1239,148 @@
     font-size: 11px;
     font-weight: 600;
     padding-left: 2px;
+  }
+
+  .fase-chip {
+    display: inline-block;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--accent) 14%, transparent);
+    color: var(--accent);
+    font-size: 10.5px;
+    font-weight: 600;
+    vertical-align: middle;
+  }
+
+  .plant-tag .fase-chip {
+    margin-left: 2px;
+  }
+
+  /* --- Painel do cultivo --- */
+
+  .cultivo-panel {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-bottom: 12px;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--panel);
+  }
+
+  .cultivo-header {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .cultivo-header h3 {
+    margin: 0;
+    font-size: 14px;
+  }
+
+  .fases {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .fase-row {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px 4px 2px 10px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--panel-2);
+  }
+
+  .fase-name {
+    width: 90px;
+    padding: 2px 4px;
+    margin: 0;
+    background: transparent;
+    border-color: transparent;
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  .fase-name:hover,
+  .fase-name:focus {
+    border-color: var(--border);
+    background: var(--panel);
+  }
+
+  .fase-add {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .fase-add input {
+    width: 120px;
+    margin: 0;
+    font-size: 12px;
+  }
+
+  .cultivo-items {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .cultivo-row,
+  .cultivo-add {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .cultivo-row {
+    padding: 6px 8px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--panel-2);
+  }
+
+  .cultivo-title {
+    flex: 1;
+    min-width: 140px;
+    padding: 3px 6px;
+    margin: 0;
+    font-size: 13px;
+  }
+
+  .cultivo-add {
+    padding-top: 6px;
+    border-top: 1px dashed var(--border);
+  }
+
+  .cultivo-add > input {
+    flex: 1;
+    min-width: 140px;
+    margin: 0;
+  }
+
+  .offset,
+  .interval {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  .offset input,
+  .interval input {
+    width: 52px;
+    padding: 3px 6px;
+    margin: 0;
+    font-size: 12px;
   }
 
   .placeholder {
