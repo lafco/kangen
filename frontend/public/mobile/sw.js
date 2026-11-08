@@ -30,9 +30,11 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
 
   // Navegação (abrir a Agenda): tenta o servidor e guarda a última versão boa.
+  // `cache: 'reload'` pula o cache HTTP — a UI vem sempre fresca do servidor
+  // (sem Tailscale, cai no shell em cache).
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request)
+      fetch(request, { cache: 'reload' })
         .then((response) => {
           const copy = response.clone();
           caches.open(CACHE).then((cache) => cache.put(SHELL, copy));

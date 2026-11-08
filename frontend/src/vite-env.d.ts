@@ -1,12 +1,4 @@
 /// <reference types="vite/client" />
 
-interface ImportMetaEnv {
-  /** Base da API. Em dev o proxy do Vite resolve `/api/v1`. */
-  readonly VITE_API_BASE?: string;
-  /** Token opcional quando o servidor roda com APP_TOKEN. */
-  readonly VITE_APP_TOKEN?: string;
-}
-
-interface ImportMeta {
-  readonly env: ImportMetaEnv;
-}
+/** Carimbo do build, injetado pelo `define` do vite.config.ts. */
+declare const __KANGEN_BUILD__: string;

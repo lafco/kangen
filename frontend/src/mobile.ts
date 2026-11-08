@@ -18,4 +18,22 @@ if (location.pathname === '/mobile' && 'serviceWorker' in navigator) {
     .catch((err) => console.warn('service worker não registrado:', err));
 }
 
+// Recarga ao voltar para o primeiro plano: o iOS retoma o PWA do estado
+// suspenso sem recarregar a página, então a UI ficaria presa na versão
+// antiga. Depois de um tempo em segundo plano, recarrega — o service worker
+// busca o shell na rede (rede-primeiro), então a versão nova chega sozinha.
+// Trocar rapidamente de app (menos de 10 s) não recarrega, para não perder
+// o que estava fazendo.
+const RELOAD_AFTER_HIDDEN_MS = 10_000;
+let hiddenAt: number | null = null;
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') {
+    hiddenAt = Date.now();
+  } else if (hiddenAt !== null) {
+    const away = Date.now() - hiddenAt;
+    hiddenAt = null;
+    if (away > RELOAD_AFTER_HIDDEN_MS) location.reload();
+  }
+});
+
 export default app;

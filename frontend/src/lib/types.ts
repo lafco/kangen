@@ -331,7 +331,6 @@ export interface CreateCanvasStroke {
 export interface Planta {
   id: string;
   name: string;
-  notes: string;
   /** Data de início informativa (rótulo "Dia +N" na timeline). */
   start_date: string | null;
   archived: boolean;
@@ -342,7 +341,6 @@ export interface Planta {
 
 export interface CreatePlanta {
   name: string;
-  notes?: string;
   start_date?: string | null;
   position?: number;
 }
@@ -350,7 +348,6 @@ export interface CreatePlanta {
 /** Campos ausentes são mantidos; `start_date: null` limpa a data de início. */
 export interface UpdatePlanta {
   name?: string;
-  notes?: string;
   start_date?: string | null;
   archived?: boolean;
   position?: number;

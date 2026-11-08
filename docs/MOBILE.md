@@ -184,9 +184,13 @@ O que isso envolve:
 - Ícones em `frontend/public/mobile/icons/` (cópias dos ícones do Tauri).
 
 Mudanças de UI continuam vindo do servidor: rode `scripts/build.sh` e reabra
-(o SW revalida o shell a cada abertura). Limitações em relação ao app nativo:
-não há notificações push, e o iOS pode descartar dados locais se o PWA ficar
-semanas sem uso.
+(o SW revalida o shell a cada abertura). **O iOS retoma o PWA suspenso sem
+recarregar a página** — o app contorna isso recarregando sozinho ao voltar do
+segundo plano (depois de ~10 s fora; trocas rápidas de app não recarregam) e
+lembrando a semana em que você estava. Se algo parecer velho, mate o app no
+seletor (deslize para cima) e abra de novo, com o Tailscale ligado. Limitações
+em relação ao app nativo: não há notificações push, e o iOS pode descartar
+dados locais se o PWA ficar semanas sem uso.
 
 > O PWA e o APK Android coexistem sem problema: o escopo do service worker é
 > só `/mobile`, então o SPA do desktop não é afetado.

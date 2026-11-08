@@ -41,13 +41,12 @@ pub async fn create_planta(
     };
 
     let planta = sqlx::query_as::<_, Planta>(
-        "INSERT INTO plantas (id, name, notes, start_date, position) \
-         VALUES ($1, $2, $3, $4, $5) \
+        "INSERT INTO plantas (id, name, start_date, position) \
+         VALUES ($1, $2, $3, $4) \
          RETURNING *",
     )
     .bind(Uuid::new_v4())
     .bind(name)
-    .bind(payload.notes.unwrap_or_default())
     .bind(payload.start_date)
     .bind(position)
     .fetch_one(&state.pool)
@@ -77,9 +76,6 @@ pub async fn update_planta(
             return Err(AppError::BadRequest("nome é obrigatório".into()));
         }
         qb.push(", name = ").push_bind(name);
-    }
-    if let Some(notes) = payload.notes {
-        qb.push(", notes = ").push_bind(notes);
     }
     if let Some(start_date) = payload.start_date {
         qb.push(", start_date = ").push_bind(start_date);

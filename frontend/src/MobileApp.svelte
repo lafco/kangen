@@ -14,6 +14,9 @@
   const WEEKDAYS_SHORT = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
   const MONTHS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 
+  /** Carimbo do build (definido no vite.config.ts) — mostrado no topo. */
+  const buildStamp = __KANGEN_BUILD__;
+
   type View = 'month' | 'day';
 
   function pad(n: number): string {
@@ -438,7 +441,16 @@
   onMount(() => {
     void store.initialize();
     void tauriApp?.onBackButtonPress?.(handleBack);
+    // Volta para a semana em que estava antes de fechar/reabrir o app
+    // (o iOS recarrega o PWA ao voltar do segundo plano).
+    const saved = localStorage.getItem('kangen-mobile-week');
+    if (saved && /^\d{4}-\d{2}-\d{2}$/.test(saved)) cursor = saved;
     void focusWeek(cursor);
+  });
+
+  // Lembra a semana em foco para restaurá-la numa recarga.
+  $effect(() => {
+    localStorage.setItem('kangen-mobile-week', focusedWeekStart);
   });
 
   /** Recomeça a carga inicial (usado pelo "tentar de novo" do banner de erro). */
@@ -537,12 +549,10 @@
   /** Composer de card aberto: data ISO, 'undated' (sem data) ou `null` = fechado. */
   let addingPlantDay = $state<string | 'undated' | null>(null);
   let newPlantCard = $state('');
-  let newPlantDate = $state(today);
-  /** Edição inline da planta (nome, início e notas). */
+  /** Edição inline da planta (nome e início). */
   let editingPlant = $state(false);
   let editPlantName = $state('');
   let editPlantStart = $state('');
-  let editPlantNotes = $state('');
 
   const planta = $derived(store.selectedPlanta);
   const plantaTasks = $derived(planta ? store.tasksOfPlanta(planta.id) : []);
@@ -603,7 +613,6 @@
     if (!planta) return;
     editPlantName = planta.name;
     editPlantStart = planta.start_date ?? '';
-    editPlantNotes = planta.notes;
     editingPlant = true;
   }
 
@@ -619,7 +628,6 @@
     await store.updatePlanta(id, {
       name,
       start_date: editPlantStart || null,
-      notes: editPlantNotes,
     });
     editingPlant = false;
   }
@@ -647,21 +655,6 @@
       plant_id: plantaId,
     });
     addingPlantDay = null;
-    newPlantCard = '';
-  }
-
-  async function submitTopPlantCard(event: SubmitEvent): Promise<void> {
-    event.preventDefault();
-    const value = newPlantCard.trim();
-    const plantaId = planta?.id;
-    const projectId = store.plantasProject?.id;
-    if (!value || !plantaId || !projectId) return;
-    await store.createTaskInProject(projectId, {
-      title: value,
-      section_id: null,
-      due_date: newPlantDate === '' ? null : newPlantDate,
-      plant_id: plantaId,
-    });
     newPlantCard = '';
   }
 </script>
@@ -824,7 +817,10 @@
         </button>
       </div>
     {:else}
-      <h1>Agenda</h1>
+      <div class="title-group">
+        <h1>Agenda</h1>
+        <span class="build" title="Carimbo do build do frontend">{buildStamp}</span>
+      </div>
     {/if}
     <div class="tools">
       {#if !store.showPlantas}
@@ -989,11 +985,6 @@
           <form class="composer planta-edit" onsubmit={submitPlantEdit}>
             <input bind:value={editPlantName} aria-label="Nome da planta" />
             <input type="date" bind:value={editPlantStart} aria-label="Data de início" />
-            <textarea
-              bind:value={editPlantNotes}
-              placeholder="Notas da planta (opcional)"
-              aria-label="Notas da planta"
-            ></textarea>
             <div class="composer-actions">
               <button type="submit" class="primary">Salvar</button>
               <button type="button" class="ghost" onclick={cancelPlantEdit}>Cancelar</button>
@@ -1034,21 +1025,6 @@
           </div>
         {/if}
       </header>
-
-      {#if !editingPlant && planta.notes}
-        <p class="planta-notes">{planta.notes}</p>
-      {/if}
-
-      <form class="planta-top" onsubmit={submitTopPlantCard}>
-        <input
-          class="title"
-          bind:value={newPlantCard}
-          placeholder="Adicionar card…"
-          aria-label="Título do card"
-        />
-        <input type="date" class="date" bind:value={newPlantDate} aria-label="Data" />
-        <button type="submit" class="primary">Adicionar</button>
-      </form>
 
       <div class="planta-feed">
         <section class="group">
@@ -1208,6 +1184,20 @@
     font-weight: 700;
   }
 
+  .title-group {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .topbar .build {
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+    color: var(--muted);
+  }
+
   .tools {
     display: flex;
     align-items: center;
@@ -1285,9 +1275,11 @@
     display: flex;
     align-items: center;
     gap: 4px;
-    padding: 6px 8px 0;
+    padding: 6px 8px;
     padding-left: max(8px, env(safe-area-inset-left));
     padding-right: max(8px, env(safe-area-inset-right));
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
   }
 
   .calendar-nav .ghost {
@@ -1355,7 +1347,6 @@
     grid-template-columns: repeat(7, minmax(0, 1fr));
     gap: 2px;
     grid-auto-rows: var(--week-row);
-    padding-top: 4px;
   }
 
   .weekday-head {
@@ -1365,12 +1356,11 @@
     display: grid;
     grid-column: 1 / -1;
     grid-template-columns: repeat(7, minmax(0, 1fr));
-    background: var(--bg);
-    border-bottom: 1px solid var(--border);
+    background: var(--panel);
   }
 
   .weekday-head span {
-    padding: 2px 0 8px;
+    padding: 4px 0 8px;
     font-size: 11px;
     font-weight: 600;
     text-align: center;
@@ -1960,35 +1950,6 @@
     flex: 1;
     min-width: 0;
     margin-bottom: 10px;
-  }
-
-  .planta-notes {
-    margin: 0 4px 10px;
-    font-size: 13px;
-    color: var(--muted);
-    white-space: pre-wrap;
-  }
-
-  /* Composer fixo no topo da timeline (título + data + botão). */
-  .planta-top {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-bottom: 14px;
-    padding: 8px;
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    background: var(--panel);
-  }
-
-  .planta-top .title {
-    flex: 1 1 100%;
-    min-width: 0;
-  }
-
-  .planta-top .date {
-    flex: 1 1 auto;
-    min-width: 0;
   }
 
   .planta-feed .group.dragover .day-label {

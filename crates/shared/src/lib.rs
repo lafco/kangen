@@ -578,7 +578,6 @@ pub struct CreateCanvasStroke {
 pub struct Planta {
     pub id: Uuid,
     pub name: String,
-    pub notes: String,
     pub start_date: Option<NaiveDate>,
     pub archived: bool,
     pub position: f64,
@@ -590,8 +589,6 @@ pub struct Planta {
 pub struct CreatePlanta {
     pub name: String,
     #[serde(default)]
-    pub notes: Option<String>,
-    #[serde(default)]
     pub start_date: Option<NaiveDate>,
     #[serde(default)]
     pub position: Option<f64>,
@@ -602,8 +599,6 @@ pub struct CreatePlanta {
 pub struct UpdatePlanta {
     #[serde(default)]
     pub name: Option<String>,
-    #[serde(default)]
-    pub notes: Option<String>,
     #[serde(default, deserialize_with = "double_option")]
     pub start_date: Option<Option<NaiveDate>>,
     #[serde(default)]

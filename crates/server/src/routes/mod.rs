@@ -16,7 +16,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, patch};
 use axum::Router;
 use sqlx::PgPool;
-use tower_http::services::{ServeDir, ServeFile};
+use tower_http::services::ServeDir;
 use tower_http::trace::TraceLayer;
 use uuid::Uuid;
 
@@ -197,7 +197,7 @@ pub fn router(state: AppState) -> Router {
                     get(move || serve_sw(mobile_sw_file.clone())),
                 )
                 .nest_service("/mobile/icons", ServeDir::new(mobile_icons_dir))
-                .fallback_service(ServeFile::new(index_file));
+                .fallback(get(move || serve_index(index_file.clone())));
         }
         None => {
             app = app.fallback(static_disabled);
@@ -218,10 +218,37 @@ async fn static_disabled() -> impl IntoResponse {
     )
 }
 
+/// Serve o `index.html` do SPA com `Cache-Control: no-cache`: o navegador
+/// sempre revalida, então um rebuild do frontend aparece na próxima recarga
+/// (sem ficar preso num HTML antigo que aponta para assets já removidos).
+async fn serve_index(file: std::path::PathBuf) -> Response {
+    match tokio::fs::read(&file).await {
+        Ok(bytes) => (
+            [
+                (header::CONTENT_TYPE, "text/html; charset=utf-8"),
+                (header::CACHE_CONTROL, "no-cache"),
+            ],
+            bytes,
+        )
+            .into_response(),
+        Err(_) => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
 /// Serve a interface mobile (a Agenda) em `/mobile`.
+///
+/// O `no-cache` faz o navegador revalidar o HTML a cada abertura — a UI vem
+/// do servidor, então versões novas devem aparecer sem hard refresh.
 async fn serve_mobile(file: std::path::PathBuf) -> Response {
     match tokio::fs::read(&file).await {
-        Ok(bytes) => ([(header::CONTENT_TYPE, "text/html; charset=utf-8")], bytes).into_response(),
+        Ok(bytes) => (
+            [
+                (header::CONTENT_TYPE, "text/html; charset=utf-8"),
+                (header::CACHE_CONTROL, "no-cache"),
+            ],
+            bytes,
+        )
+            .into_response(),
         Err(_) => StatusCode::NOT_FOUND.into_response(),
     }
 }

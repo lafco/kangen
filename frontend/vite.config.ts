@@ -23,4 +23,17 @@ export default defineConfig({
       },
     },
   },
+  // Carimbo do build, exibido ao lado do título "Agenda" para conferir
+  // se o celular está rodando a versão mais nova (o iOS segura o PWA em
+  // cache/memória, então é fácil ficar numa versão velha sem saber).
+  define: {
+    __KANGEN_BUILD__: JSON.stringify(
+      new Date().toLocaleString('pt-BR', {
+        day: '2-digit',
+        month: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+    ),
+  },
 });
