@@ -44,6 +44,12 @@ feito pelo `tailscale serve`, que termina o TLS e encaminha para `127.0.0.1`.
 Depois de mudar código (frontend ou backend):
 
 ```sh
+scripts/update-all.sh   # build + restart + verificação + resumo dos aparelhos
+```
+
+Equivalentes manuais:
+
+```sh
 scripts/build.sh --release
 systemctl --user restart kangen-server
 ```

@@ -41,7 +41,8 @@ cd frontend && npm install && npm run dev    # terminal 2 — http://localhost:5
 ```
 
 > O backend só entrega o que estiver em `frontend/dist`. Depois de mexer em
-> `frontend/src`, rode `scripts/build.sh` de novo e faça *hard refresh*.
+> `frontend/src`, rode `scripts/update-all.sh` (build + restart + verificação)
+> e faça *hard refresh*.
 
 ### 4. Produção
 
@@ -186,6 +187,7 @@ Com `APP_TOKEN` definido, exporte `VITE_APP_TOKEN` antes de compilar o front
 
 ```sh
 scripts/build.sh            # SPA + backend (--release para produção)
+scripts/update-all.sh       # atualiza tudo: build + restart + verificação + resumo
 bash scripts/smoke.sh       # smoke test da API (sobe, testa e derruba)
 node scripts/ws-check.mjs   # inspeciona os eventos do WebSocket
 bash scripts/backup.sh      # pg_dump com rotação (backups/)

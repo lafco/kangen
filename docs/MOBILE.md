@@ -250,5 +250,7 @@ um bundle assinado (.aab) em vez do APK.
 - As chamadas à API continuam relativas (`/api/v1`, `/ws`), então resolvem para
   a mesma origem do Tailscale automaticamente.
 
-Depois de mexer em `frontend/src`, rode `scripts/build.sh` (ou
-`npm run build`) para o servidor entregar a versão nova.
+Depois de mexer em `frontend/src`, rode `scripts/update-all.sh` (ou
+`npm run build`) para o servidor entregar a versão nova — o script cuida do
+restart, da verificação dos endpoints e imprime o carimbo do build para
+conferir no celular.
