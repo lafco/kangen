@@ -56,6 +56,20 @@ async fn main() -> anyhow::Result<()> {
         config: Arc::new(config.clone()),
         events,
     };
+
+    // Job diário do cultivo: mantém o horizonte de cards gerados (o primeiro
+    // tick roda na subida, cobrindo o tempo em que o servidor ficou parado).
+    {
+        let state = state.clone();
+        tokio::spawn(async move {
+            let mut ticker = tokio::time::interval(std::time::Duration::from_secs(60 * 60));
+            loop {
+                ticker.tick().await;
+                crate::routes::cultivos::materialize_all(&state).await;
+            }
+        });
+    }
+
     let app = routes::router(state);
 
     let listener = tokio::net::TcpListener::bind(&config.bind_addr)

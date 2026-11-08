@@ -1,11 +1,13 @@
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::Json;
+use chrono::NaiveDate;
 use kangen_shared::{Action, ChangeEvent, CreatePlanta, Entity, Planta, UpdatePlanta};
 use sqlx::{Postgres, QueryBuilder};
 use uuid::Uuid;
 
 use crate::error::{AppError, AppResult};
+use crate::routes::cultivos;
 use crate::state::AppState;
 
 /// Lista as plantas: ativas primeiro (por `position`), arquivadas no fim.
@@ -52,6 +54,17 @@ pub async fn create_planta(
     .fetch_one(&state.pool)
     .await?;
 
+    // Fases padrão do cultivo (plantar, germinar, florescer, colher).
+    sqlx::query(
+        "INSERT INTO planta_fases (planta_id, name, position) \
+         SELECT $1, name, position \
+         FROM (VALUES ('plantar', 0), ('germinar', 1), ('florescer', 2), ('colher', 3)) \
+              AS f(name, position)",
+    )
+    .bind(planta.id)
+    .execute(&state.pool)
+    .await?;
+
     state.publish(ChangeEvent::new(
         Entity::Planta,
         Action::Created,
@@ -63,11 +76,25 @@ pub async fn create_planta(
 }
 
 /// Atualiza parcialmente uma planta. `start_date: null` limpa a data de início.
+/// Mudar o início recalcula o cultivo: cards futuros não concluídos são
+/// apagados e regenerados a partir da nova data (nunca para trás).
 pub async fn update_planta(
     State(state): State<AppState>,
     Path(id): Path<Uuid>,
     Json(payload): Json<UpdatePlanta>,
 ) -> AppResult<Json<Planta>> {
+    // Início atual, para saber se o cultivo precisa ser recalculado.
+    let current_start =
+        sqlx::query_scalar::<_, Option<NaiveDate>>("SELECT start_date FROM plantas WHERE id = $1")
+            .bind(id)
+            .fetch_optional(&state.pool)
+            .await?
+            .ok_or(AppError::NotFound)?;
+    let start_changed = payload
+        .start_date
+        .map(|value| value != current_start)
+        .unwrap_or(false);
+
     let mut qb = QueryBuilder::<Postgres>::new("UPDATE plantas SET updated_at = now()");
 
     if let Some(name) = payload.name {
@@ -102,6 +129,11 @@ pub async fn update_planta(
         None,
         planta.id,
     ));
+
+    // Recalcula os cards do cultivo quando o início muda.
+    if start_changed {
+        cultivos::regenerate_planta(&state, planta.id).await?;
+    }
 
     Ok(Json(planta))
 }

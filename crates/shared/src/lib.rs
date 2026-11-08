@@ -169,6 +169,12 @@ pub struct Task {
     pub parent_id: Option<Uuid>,
     /// Planta a que o card pertence (módulo Plantas). `None` = sem vínculo.
     pub plant_id: Option<Uuid>,
+    /// Fase do cultivo que gerou o card (`None` em cards manuais).
+    pub plant_fase_id: Option<Uuid>,
+    /// Origem do card na planta: `cultivo` (gerado pelo template) ou `cuidado` (manual).
+    pub plant_origin: String,
+    /// Item do template de cultivo que gerou o card (`None` em cards manuais).
+    pub cultivo_item_id: Option<Uuid>,
     pub position: f64,
     /// Ordem manual entre cards com o mesmo `due_date` (calendário/Agenda).
     pub due_position: f64,
@@ -272,6 +278,8 @@ pub enum Entity {
     CanvasEdge,
     CanvasStroke,
     Planta,
+    PlantaFase,
+    PlantaCultivo,
 }
 
 /// Tipo de mudança.
@@ -571,9 +579,9 @@ pub struct CreateCanvasStroke {
 // Planta (módulo Plantas)
 // ---------------------------------------------------------------------------
 
-/// Uma planta: agrupa cards numa linha do tempo por dia. A data de início é
-/// opcional e informativa (usada para o rótulo "Dia +N" na timeline); não
-/// gera tarefas automaticamente.
+/// Uma planta: agrupa cards numa linha do tempo por dia. A data de início
+/// ancora o cultivo (rótulo "Dia +N" e geração automática de cards a partir
+/// do template).
 #[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
 pub struct Planta {
     pub id: Uuid,
@@ -605,4 +613,88 @@ pub struct UpdatePlanta {
     pub archived: Option<bool>,
     #[serde(default)]
     pub position: Option<f64>,
+}
+
+// ---------------------------------------------------------------------------
+// Cultivo (fases e template de geração de cards)
+// ---------------------------------------------------------------------------
+
+/// Fase de um cultivo (ex.: plantar, germinar, florescer, colher).
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+pub struct PlantaFase {
+    pub id: Uuid,
+    pub planta_id: Uuid,
+    pub name: String,
+    pub position: i32,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct CreatePlantaFase {
+    pub name: String,
+    #[serde(default)]
+    pub position: Option<i32>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct UpdatePlantaFase {
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub position: Option<i32>,
+}
+
+/// Item do template de cultivo: um card gerado `offset_days` dias após o
+/// início da planta, opcionalmente recorrente.
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+pub struct PlantaCultivo {
+    pub id: Uuid,
+    pub planta_id: Uuid,
+    pub fase_id: Uuid,
+    pub title: String,
+    pub notes: String,
+    pub offset_days: i32,
+    pub recurrence_freq: Option<String>,
+    pub recurrence_interval: i32,
+    pub position: i32,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct CreatePlantaCultivo {
+    pub fase_id: Uuid,
+    pub title: String,
+    #[serde(default)]
+    pub notes: Option<String>,
+    #[serde(default)]
+    pub offset_days: Option<i32>,
+    /// Frequência de recorrência (opcional); `None` = ocorrência única.
+    #[serde(default)]
+    pub recurrence_freq: Option<String>,
+    /// Intervalo da recorrência ("a cada N"); padrão 1.
+    #[serde(default)]
+    pub recurrence_interval: Option<i32>,
+    #[serde(default)]
+    pub position: Option<i32>,
+}
+
+/// Campos ausentes são mantidos; `recurrence_freq: null` remove a recorrência.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct UpdatePlantaCultivo {
+    #[serde(default)]
+    pub fase_id: Option<Uuid>,
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub notes: Option<String>,
+    #[serde(default)]
+    pub offset_days: Option<i32>,
+    #[serde(default, deserialize_with = "double_option")]
+    pub recurrence_freq: Option<Option<String>>,
+    #[serde(default)]
+    pub recurrence_interval: Option<i32>,
+    #[serde(default)]
+    pub position: Option<i32>,
 }

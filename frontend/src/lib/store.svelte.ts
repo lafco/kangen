@@ -10,8 +10,11 @@ import type {
   Category,
   ChangeEvent,
   ChecklistItem,
+  CreatePlantaCultivo,
   JournalEntry,
   Planta,
+  PlantaCultivo,
+  PlantaFase,
   Project,
   ProjectProfile,
   Section,
@@ -21,6 +24,8 @@ import type {
   UpdateCategory,
   UpdateChecklistItem,
   UpdatePlanta,
+  UpdatePlantaCultivo,
+  UpdatePlantaFase,
   UpdateProject,
   UpdateTask,
 } from './types';
@@ -113,6 +118,10 @@ class Store {
   plantas = $state<Planta[]>([]);
   /** Planta em exibição na timeline. */
   selectedPlantaId = $state<string | null>(null);
+  /** Fases do cultivo da planta em exibição. */
+  plantaFases = $state<PlantaFase[]>([]);
+  /** Itens do template de cultivo da planta em exibição. */
+  plantaCultivos = $state<PlantaCultivo[]>([]);
 
   // --- Perfil ativo ---
   /**
@@ -615,6 +624,10 @@ class Store {
     } else if (this.selectedProjectId) {
       await this.refresh();
     }
+    // Fases e template de cultivo da planta em exibição.
+    if (this.selectedPlantaId) {
+      await this.loadPlantaCultivo(this.selectedPlantaId);
+    }
   }
 
   /** Plantas ativas, na ordem da lista (arquivadas no fim). */
@@ -631,6 +644,22 @@ class Store {
   /** Cards de uma planta. */
   tasksOfPlanta(plantaId: string): Task[] {
     return this.tasks.filter((t) => t.plant_id === plantaId);
+  }
+
+  /** Nome da fase de um card de cultivo (`null` se não resolvida). */
+  faseNameOf(faseId: string | null): string | null {
+    if (!faseId) return null;
+    return this.plantaFases.find((f) => f.id === faseId)?.name ?? null;
+  }
+
+  /** Carrega fases e template de cultivo de uma planta. */
+  async loadPlantaCultivo(plantaId: string): Promise<void> {
+    const result = await this.run(() =>
+      Promise.all([api.listFases(plantaId), api.listCultivos(plantaId)]),
+    );
+    if (!result) return;
+    this.plantaFases = result[0];
+    this.plantaCultivos = result[1];
   }
 
   /** Carrega a lista de plantas. */
@@ -674,6 +703,69 @@ class Store {
     if (this.selectedPlantaId === id) {
       this.selectedPlantaId = this.plantas.find((p) => !p.archived)?.id ?? null;
     }
+    await this.refresh();
+  }
+
+  // --- Cultivo (fases e template) --------------------------------------------
+
+  async createFase(plantaId: string, name: string): Promise<void> {
+    const fase = await this.run(() => api.createFase(plantaId, { name }));
+    if (!fase) return;
+    this.plantaFases = [...this.plantaFases, fase].sort((a, b) => a.position - b.position);
+  }
+
+  async updateFase(plantaId: string, faseId: string, patch: UpdatePlantaFase): Promise<void> {
+    const updated = await this.run(() => api.updateFase(plantaId, faseId, patch));
+    if (!updated) return;
+    this.plantaFases = this.plantaFases
+      .map((f) => (f.id === updated.id ? updated : f))
+      .sort((a, b) => a.position - b.position);
+  }
+
+  async deleteFase(plantaId: string, faseId: string): Promise<boolean> {
+    const done = await this.run(async () => {
+      await api.deleteFase(plantaId, faseId);
+      return true;
+    });
+    if (!done) return false;
+    this.plantaFases = this.plantaFases.filter((f) => f.id !== faseId);
+    return true;
+  }
+
+  async createCultivo(
+    plantaId: string,
+    body: CreatePlantaCultivo,
+  ): Promise<PlantaCultivo | undefined> {
+    const item = await this.run(() => api.createCultivo(plantaId, body));
+    if (!item) return undefined;
+    this.plantaCultivos = [...this.plantaCultivos, item].sort(
+      (a, b) => a.position - b.position,
+    );
+    // O servidor já gerou os cards futuros; recarrega para exibi-los.
+    await this.refresh();
+    return item;
+  }
+
+  async updateCultivo(
+    plantaId: string,
+    itemId: string,
+    patch: UpdatePlantaCultivo,
+  ): Promise<void> {
+    const updated = await this.run(() => api.updateCultivo(plantaId, itemId, patch));
+    if (!updated) return;
+    this.plantaCultivos = this.plantaCultivos
+      .map((c) => (c.id === updated.id ? updated : c))
+      .sort((a, b) => a.position - b.position);
+    await this.refresh();
+  }
+
+  async deleteCultivo(plantaId: string, itemId: string): Promise<void> {
+    const done = await this.run(async () => {
+      await api.deleteCultivo(plantaId, itemId);
+      return true;
+    });
+    if (!done) return;
+    this.plantaCultivos = this.plantaCultivos.filter((c) => c.id !== itemId);
     await this.refresh();
   }
 
@@ -1237,6 +1329,8 @@ class Store {
       event.entity === 'canvas_edge' ||
       event.entity === 'canvas_stroke' ||
       event.entity === 'planta' ||
+      event.entity === 'planta_fase' ||
+      event.entity === 'planta_cultivo' ||
       event.project_id !== null
     ) {
       this.scheduleRefresh();
@@ -1282,6 +1376,9 @@ class Store {
       await this.loadPlantas();
       if (this.selectedPlantaId && !this.plantas.some((p) => p.id === this.selectedPlantaId)) {
         this.selectedPlantaId = this.plantas.find((p) => !p.archived)?.id ?? this.plantas[0]?.id ?? null;
+      }
+      if (this.selectedPlantaId) {
+        await this.loadPlantaCultivo(this.selectedPlantaId);
       }
     }
     if (this.showCanvas) {

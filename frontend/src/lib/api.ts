@@ -13,11 +13,15 @@ import type {
   CreateCategory,
   CreateJournalEntry,
   CreatePlanta,
+  CreatePlantaCultivo,
+  CreatePlantaFase,
   CreateProject,
   CreateSection,
   CreateTask,
   JournalEntry,
   Planta,
+  PlantaCultivo,
+  PlantaFase,
   Project,
   Section,
   Task,
@@ -29,6 +33,8 @@ import type {
   UpdateChecklistItem,
   UpdateJournalEntry,
   UpdatePlanta,
+  UpdatePlantaCultivo,
+  UpdatePlantaFase,
   UpdateProject,
   UpdateSection,
   UpdateTask,
@@ -173,6 +179,24 @@ export const api = {
   updatePlanta: (id: string, body: UpdatePlanta) =>
     request<Planta>('PATCH', `/plantas/${id}`, body),
   deletePlanta: (id: string) => request<void>('DELETE', `/plantas/${id}`),
+
+  // Cultivo (fases e template de geração de cards)
+  listFases: (plantaId: string) =>
+    request<PlantaFase[]>('GET', `/plantas/${plantaId}/fases`),
+  createFase: (plantaId: string, body: CreatePlantaFase) =>
+    request<PlantaFase>('POST', `/plantas/${plantaId}/fases`, body),
+  updateFase: (plantaId: string, faseId: string, body: UpdatePlantaFase) =>
+    request<PlantaFase>('PATCH', `/plantas/${plantaId}/fases/${faseId}`, body),
+  deleteFase: (plantaId: string, faseId: string) =>
+    request<void>('DELETE', `/plantas/${plantaId}/fases/${faseId}`),
+  listCultivos: (plantaId: string) =>
+    request<PlantaCultivo[]>('GET', `/plantas/${plantaId}/cultivos`),
+  createCultivo: (plantaId: string, body: CreatePlantaCultivo) =>
+    request<PlantaCultivo>('POST', `/plantas/${plantaId}/cultivos`, body),
+  updateCultivo: (plantaId: string, itemId: string, body: UpdatePlantaCultivo) =>
+    request<PlantaCultivo>('PATCH', `/plantas/${plantaId}/cultivos/${itemId}`, body),
+  deleteCultivo: (plantaId: string, itemId: string) =>
+    request<void>('DELETE', `/plantas/${plantaId}/cultivos/${itemId}`),
 };
 
 /** URL do WebSocket de eventos, respeitando `VITE_API_BASE` e o token. */

@@ -2,6 +2,7 @@ mod canvas;
 mod categories;
 mod checklist;
 mod comments;
+pub(crate) mod cultivos;
 mod health;
 mod ics;
 mod journal;
@@ -143,6 +144,22 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/plantas/{planta_id}",
             patch(plantas::update_planta).delete(plantas::delete_planta),
+        )
+        .route(
+            "/plantas/{planta_id}/fases",
+            get(cultivos::list_fases).post(cultivos::create_fase),
+        )
+        .route(
+            "/plantas/{planta_id}/fases/{fase_id}",
+            patch(cultivos::update_fase).delete(cultivos::delete_fase),
+        )
+        .route(
+            "/plantas/{planta_id}/cultivos",
+            get(cultivos::list_cultivos).post(cultivos::create_cultivo),
+        )
+        .route(
+            "/plantas/{planta_id}/cultivos/{item_id}",
+            patch(cultivos::update_cultivo).delete(cultivos::delete_cultivo),
         )
         // Caminhos de API desconhecidos respondem JSON, não o SPA.
         .fallback(api_not_found)

@@ -28,6 +28,8 @@
   let datePickerEl = $state<HTMLInputElement | null>(null);
 
   const task = $derived(store.editingTask);
+  /** Cards de cultivo têm dia, planta e repetição fixos (definidos no template). */
+  const isCultivo = $derived(task?.plant_origin === 'cultivo');
   const sections = $derived(
     store.selectedProject ? store.sectionsFor(store.selectedProject.id) : [],
   );
@@ -375,11 +377,15 @@
             <Select
               bind:value={plantId}
               ariaLabel="Planta"
+              disabled={isCultivo}
               options={[
                 { value: null, label: 'Sem planta' },
                 ...plantas.map((planta) => ({ value: planta.id, label: planta.name })),
               ]}
             />
+            {#if isCultivo}
+              <small class="hint">Definida pelo cultivo da planta.</small>
+            {/if}
           </label>
         {/if}
 
@@ -405,6 +411,7 @@
               placeholder="dd"
               aria-label="Dia"
               value={dueDay}
+              disabled={isCultivo}
               oninput={onDayInput}
             />
             <span class="sep">/</span>
@@ -417,6 +424,7 @@
               aria-label="Mês"
               bind:this={monthEl}
               value={dueMonth}
+              disabled={isCultivo}
               oninput={onMonthInput}
             />
             <span class="sep">/</span>
@@ -429,6 +437,7 @@
               aria-label="Ano"
               bind:this={yearEl}
               value={dueYear}
+              disabled={isCultivo}
               oninput={onYearInput}
             />
             <button
@@ -436,6 +445,7 @@
               class="calendar-btn"
               title="Escolher no calendário"
               aria-label="Escolher no calendário"
+              disabled={isCultivo}
               onclick={openCalendar}
             >
               <Icon name="calendar" size="1.05em" />
@@ -450,41 +460,46 @@
               onchange={onPickDate}
             />
           </div>
-        </label>
-
-        <label>
-          Repetição
-          <div class="repeat">
-            <Select
-              class="auto"
-              bind:value={recurrenceFreq}
-              ariaLabel="Repetição"
-              options={[
-                { value: '', label: 'Nunca' },
-                { value: 'daily', label: 'Diária' },
-                { value: 'weekly', label: 'Semanal' },
-                { value: 'monthly', label: 'Mensal' },
-                { value: 'yearly', label: 'Anual' },
-              ]}
-            />
-            {#if recurrenceFreq}
-              <span class="every">a cada</span>
-              <input
-                class="interval"
-                type="number"
-                min="1"
-                bind:value={recurrenceInterval}
-              />
-              <span class="unit">{recurrenceUnit}</span>
-            {/if}
-          </div>
-          {#if recurrenceFreq}
-            <small class="hint"
-              >Ao concluir, este card é encerrado e um novo é criado para a próxima
-              ocorrência.</small
-            >
+          {#if isCultivo}
+            <small class="hint">O dia vem do template de cultivo; edite o template para mudar.</small>
           {/if}
         </label>
+
+        {#if !isCultivo}
+          <label>
+            Repetição
+            <div class="repeat">
+              <Select
+                class="auto"
+                bind:value={recurrenceFreq}
+                ariaLabel="Repetição"
+                options={[
+                  { value: '', label: 'Nunca' },
+                  { value: 'daily', label: 'Diária' },
+                  { value: 'weekly', label: 'Semanal' },
+                  { value: 'monthly', label: 'Mensal' },
+                  { value: 'yearly', label: 'Anual' },
+                ]}
+              />
+              {#if recurrenceFreq}
+                <span class="every">a cada</span>
+                <input
+                  class="interval"
+                  type="number"
+                  min="1"
+                  bind:value={recurrenceInterval}
+                />
+                <span class="unit">{recurrenceUnit}</span>
+              {/if}
+            </div>
+            {#if recurrenceFreq}
+              <small class="hint"
+                >Ao concluir, este card é encerrado e um novo é criado para a próxima
+                ocorrência.</small
+              >
+            {/if}
+          </label>
+        {/if}
 
         <label>
           Prioridade

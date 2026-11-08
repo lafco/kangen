@@ -43,6 +43,12 @@ export interface Task {
   parent_id: string | null;
   /** Planta a que o card pertence (módulo Plantas); `null` = sem vínculo. */
   plant_id: string | null;
+  /** Fase do cultivo que gerou o card (`null` em cards manuais). */
+  plant_fase_id: string | null;
+  /** Origem do card na planta: `cultivo` (gerado pelo template) ou `cuidado` (manual). */
+  plant_origin: string;
+  /** Item do template de cultivo que gerou o card (`null` em cards manuais). */
+  cultivo_item_id: string | null;
   position: number;
   /** Ordem manual entre cards com o mesmo vencimento (calendário/Agenda). */
   due_position: number;
@@ -133,7 +139,9 @@ export type Entity =
   | 'canvas_node'
   | 'canvas_edge'
   | 'canvas_stroke'
-  | 'planta';
+  | 'planta'
+  | 'planta_fase'
+  | 'planta_cultivo';
 export type Action = 'created' | 'updated' | 'deleted';
 
 /** Evento enviado pelo servidor via WebSocket. */
@@ -350,5 +358,63 @@ export interface UpdatePlanta {
   name?: string;
   start_date?: string | null;
   archived?: boolean;
+  position?: number;
+}
+
+// --- Cultivo (fases e template de geração de cards) -------------------------
+
+/** Fase de um cultivo (ex.: plantar, germinar, florescer, colher). */
+export interface PlantaFase {
+  id: string;
+  planta_id: string;
+  name: string;
+  position: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreatePlantaFase {
+  name: string;
+  position?: number;
+}
+
+export interface UpdatePlantaFase {
+  name?: string;
+  position?: number;
+}
+
+/** Item do template de cultivo: um card gerado `offset_days` dias após o início. */
+export interface PlantaCultivo {
+  id: string;
+  planta_id: string;
+  fase_id: string;
+  title: string;
+  notes: string;
+  offset_days: number;
+  recurrence_freq: string | null;
+  recurrence_interval: number;
+  position: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreatePlantaCultivo {
+  fase_id: string;
+  title: string;
+  notes?: string;
+  offset_days?: number;
+  recurrence_freq?: string | null;
+  recurrence_interval?: number;
+  position?: number;
+}
+
+/** Campos ausentes são mantidos; `recurrence_freq: null` remove a recorrência. */
+export interface UpdatePlantaCultivo {
+  fase_id?: string;
+  title?: string;
+  notes?: string;
+  offset_days?: number;
+  recurrence_freq?: string | null;
+  recurrence_interval?: number;
   position?: number;
 }

@@ -5,13 +5,15 @@
   import Icon from './Icon.svelte';
   import type { Task } from '../types';
 
-  let { task, mode = 'board', global = false, showProject = false, doneTarget = false }: {
+  let { task, mode = 'board', global = false, showProject = false, doneTarget = false, draggable = true }: {
     task: Task;
     mode?: 'board' | 'calendar';
     global?: boolean;
     showProject?: boolean;
     /** Coluna Done: soltar um card aqui o conclui. */
     doneTarget?: boolean;
+    /** Desabilita arrastar (ex.: cards de cultivo, que têm dia fixo). */
+    draggable?: boolean;
   } = $props();
 
   let dragOver = $state(false);
@@ -79,6 +81,10 @@
   );
 
   function onDragStart(event: DragEvent) {
+    if (!draggable) {
+      event.preventDefault();
+      return;
+    }
     if (event.dataTransfer) {
       event.dataTransfer.setData('text/plain', task.id);
       event.dataTransfer.effectAllowed = 'move';
@@ -475,7 +481,7 @@
   style="--card-color: {projectColor}"
   data-task-id={task.id}
   bind:this={cardEl}
-  draggable="true"
+  draggable={draggable}
   ondragstart={onDragStart}
   ondragover={onDragOver}
   ondragleave={() => (dragOver = false)}
