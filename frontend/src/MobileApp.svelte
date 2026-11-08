@@ -817,12 +817,10 @@
         </button>
       </div>
     {:else}
-      <div class="title-group">
-        <h1>Agenda</h1>
-        <span class="build" title="Carimbo do build do frontend">{buildStamp}</span>
-      </div>
+      <h1>Agenda</h1>
     {/if}
     <div class="tools">
+      <span class="build" title="Carimbo do build do frontend">{buildStamp}</span>
       {#if !store.showPlantas}
         <button
           class="ghost"
@@ -1184,13 +1182,6 @@
     font-weight: 700;
   }
 
-  .title-group {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-    min-width: 0;
-  }
-
   .topbar .build {
     font-size: 10px;
     font-weight: 500;
@@ -1345,6 +1336,10 @@
     --week-row: 140px; /* em sincronia com WEEK_ROW no script */
     display: grid;
     grid-template-columns: repeat(7, minmax(0, 1fr));
+    /* Primeira linha (cabeçalho dos dias) com altura do conteúdo; as demais
+       (células) usam a altura fixa do scroll infinito. Sem isso, o cabeçalho
+       era esticado para 140px — uma faixa sólida gigante no topo. */
+    grid-template-rows: auto;
     gap: 2px;
     grid-auto-rows: var(--week-row);
   }
