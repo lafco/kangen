@@ -28,9 +28,10 @@ caminho carregado:
   **Excluir**. Um toque simples continua abrindo a edição.
 - **Arrastar card entre dias**: segure a alça (⠿) à direita do card e arraste
   para um dia da faixa de 7 dias (visão dia).
-- **Botão voltar do Android**: fecha o menu/editor quando aberto, volta do
-  dia para o mês e só encerra o app quando já está no mês (evento
-  `back-button` do shell Tauri).
+- **Voltar (Android e iOS)**: o botão/gesto de voltar (arrastar do canto da
+  tela) fecha o editor/menu quando aberto, volta do dia para o mês e só
+  encerra o app quando já está no mês — as telas são espelhadas no history do
+  navegador, então o gesto do iOS navega a pilha em vez de fechar o PWA.
 - Criar card num dia (com seletor de projeto), alternar entre os perfis
   (Lindo/Linda) e mostrar/ocultar concluídas.
 

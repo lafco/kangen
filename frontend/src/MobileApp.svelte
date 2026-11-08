@@ -158,6 +158,7 @@
   function openDay(key: string): void {
     cursor = key;
     view = 'day';
+    pushScreen('day', { day: key });
   }
 
   /** Volta à visão mensal, posicionada na semana do dia que estava aberto. */
@@ -165,6 +166,63 @@
     view = 'month';
     void focusWeek(cursor);
   }
+
+  // ── Pilha de telas espelhada no history ────────────────────────────────────
+  // O gesto de voltar do iOS (arrastar do canto da tela) e o botão voltar do
+  // Android navegam o history do navegador; o `popstate` sincroniza a tela com
+  // a entrada de chegada. Assim o gesto fecha a edição / volta para o mês em
+  // vez de fechar o app. Cada entrada guarda a tela no `state` para o handler
+  // funcionar também no gesto de avanço (não só no de voltar).
+  let screens = $state<string[]>([]);
+
+  function pushScreen(name: string, extra?: Record<string, unknown>): void {
+    screens = [...screens, name];
+    history.pushState({ screen: name, ...extra }, '');
+  }
+
+  function popstateHandler(event: PopStateEvent): void {
+    const st = event.state as { screen?: string; day?: string; task?: string } | null;
+    const arrived = st?.screen;
+    if (arrived === 'day') {
+      screens = ['day'];
+      if (store.editingTaskId) store.closeTask();
+      if (st?.day) cursor = st.day;
+      view = 'day';
+    } else if (arrived === 'editor') {
+      screens = ['day', 'editor'];
+      view = 'day'; // o editor abre por cima da visão do dia
+      if (st?.task && store.editingTaskId !== st.task) store.openTask(st.task);
+    } else {
+      // Chegou no mês (entrada base, sem state).
+      screens = [];
+      if (store.editingTaskId) store.closeTask();
+      if (view === 'day') {
+        view = 'month';
+        void focusWeek(cursor);
+      }
+    }
+  }
+
+  /** Volta uma tela via history (seta ← da visão do dia). */
+  function goBack(): void {
+    if (screens.length > 0) {
+      history.back();
+    } else {
+      backToMonth();
+    }
+  }
+
+  // Espelha o editor de tarefas no history: abrir empilha uma entrada; fechar
+  // pelo X/salvar também consome a entrada (via history.back), mantendo a
+  // pilha coerente com o que está na tela.
+  $effect(() => {
+    const id = store.editingTaskId;
+    if (id) {
+      if (screens[screens.length - 1] !== 'editor') pushScreen('editor', { task: id });
+    } else if (screens.includes('editor')) {
+      history.back();
+    }
+  });
 
   // ── Geometria da visão mensal (scroll infinito) ────────────────────────────
   // Mede no DOM a altura da linha de semana e a posição da primeira célula,
@@ -423,7 +481,8 @@
       return;
     }
     if (store.editingTaskId) {
-      store.closeTask();
+      // O popstate fecha o editor — mesmo caminho do gesto de voltar.
+      history.back();
       return;
     }
     if (store.showPlantas) {
@@ -431,7 +490,8 @@
       return;
     }
     if (view === 'day') {
-      backToMonth();
+      // O popstate volta para o mês — mesmo caminho do gesto de voltar.
+      history.back();
       return;
     }
     // Visão mensal: o app pode sair.
@@ -441,6 +501,9 @@
   onMount(() => {
     void store.initialize();
     void tauriApp?.onBackButtonPress?.(handleBack);
+    // O gesto de voltar (arrastar do canto) navega o history; o popstate
+    // desfaz a tela do topo da pilha (edição → fecha; dia → mês).
+    window.addEventListener('popstate', popstateHandler);
     // Volta para a semana em que estava antes de fechar/reabrir o app
     // (o iOS recarrega o PWA ao voltar do segundo plano).
     const saved = localStorage.getItem('kangen-mobile-week');
@@ -871,7 +934,7 @@
   {#if !store.showPlantas}
   <nav class="calendar-nav">
     {#if view === 'day'}
-      <button class="back" aria-label="Voltar para o mês" title="Voltar" onclick={backToMonth}>
+      <button class="back" aria-label="Voltar para o mês" title="Voltar" onclick={goBack}>
         <Icon name="arrow-left" size="1.1em" />
       </button>
     {/if}
