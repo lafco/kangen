@@ -127,12 +127,6 @@
     return offset > 0 ? `Dia +${offset}` : `Dia ${offset}`;
   }
 
-  function scrollToToday() {
-    document
-      .getElementById(`planta-day-${todayKey}`)
-      ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }
-
   // Atalho `n` (nova tarefa): abre o composer do dia de hoje.
   $effect(() => {
     if (store.pendingNewTask && store.showPlantas) {
@@ -412,6 +406,158 @@
     } else {
       await store.moveTaskToDay(taskId, key, null);
     }
+  }
+
+  // --- Linha do tempo horizontal ---------------------------------------------
+
+  /** Largura (px) de cada dia na linha. */
+  const LINE_DAY_W = 190;
+  /** Até quantos dias vazios seguidos continuam no mesmo trecho (sem comprimir). */
+  const LINE_GAP_MAX = 7;
+  /** Largura de um vão comprimido entre trechos. */
+  const LINE_GAP_W = 150;
+  /** Dias vazios acrescentados no fim para criar cards futuros. */
+  const LINE_END_PAD = 4;
+
+  /** Linha horizontal (novo) ou lista vertical (antigo). */
+  let lineView = $state(true);
+  let lineEl = $state<HTMLDivElement | null>(null);
+  let panning = $state(false);
+  let panStartX = 0;
+  let panStartScroll = 0;
+
+  interface LineDay {
+    key: string;
+    x: number;
+    tasks: Task[];
+    isToday: boolean;
+  }
+
+  interface LineGap {
+    key: string;
+    x: number;
+    days: number;
+  }
+
+  type LineItem = { kind: 'day'; day: LineDay } | { kind: 'gap'; gap: LineGap };
+
+  function dateOf(key: string): number {
+    return new Date(`${key}T00:00:00Z`).getTime();
+  }
+
+  function addDaysKey(key: string, days: number): string {
+    return new Date(dateOf(key) + days * 86_400_000).toISOString().slice(0, 10);
+  }
+
+  function dayDiff(a: string, b: string): number {
+    return Math.round((dateOf(b) - dateOf(a)) / 86_400_000);
+  }
+
+  /**
+   * Colunas da linha horizontal: cada dia com cards vira um ponto; dias
+   * vazios aparecem como tracinhos dentro do mesmo trecho e os vãos grandes
+   * são comprimidos ("N dias"). O cursor avança igual no SVG e no flex,
+   * então os pontos da linha batem com as colunas.
+   */
+  const hline = $derived.by(() => {
+    const byDay = new Map(days);
+    const keys = feedDays.map(([k]) => k); // já inclui hoje, em ordem
+    const items: LineItem[] = [];
+    if (keys.length === 0) return { items, width: 0 };
+
+    const segments: [string, string][] = [];
+    let segStart = keys[0];
+    let segEnd = keys[0];
+    for (let i = 1; i < keys.length; i++) {
+      if (dayDiff(segEnd, keys[i]) <= LINE_GAP_MAX) {
+        segEnd = keys[i];
+      } else {
+        segments.push([segStart, segEnd]);
+        segStart = keys[i];
+        segEnd = keys[i];
+      }
+    }
+    segments.push([segStart, segEnd]);
+
+    let cursor = 0;
+    for (let s = 0; s < segments.length; s++) {
+      let [a, b] = segments[s];
+      if (s === segments.length - 1) b = addDaysKey(b, LINE_END_PAD);
+      if (s > 0) {
+        const skipped = dayDiff(segments[s - 1][1], a) - 1;
+        if (skipped > 0) items.push({ kind: 'gap', gap: { key: `gap-${s}`, x: cursor, days: skipped } });
+        cursor += LINE_GAP_W;
+      }
+      const span = dayDiff(a, b);
+      for (let i = 0; i <= span; i++) {
+        const key = addDaysKey(a, i);
+        items.push({
+          kind: 'day',
+          day: { key, x: cursor, tasks: byDay.get(key) ?? [], isToday: key === todayKey },
+        });
+        cursor += LINE_DAY_W;
+      }
+    }
+    return { items, width: cursor + 40 };
+  });
+
+  /** Rótulo curto do dia na coluna (ex.: "8" / "dom"). */
+  function lineDayLabel(key: string): { day: string; week: string } {
+    const [year, month, day] = key.split('-').map(Number);
+    const week = WEEKDAYS[new Date(year, month - 1, day).getDay()].slice(0, 3);
+    return { day: String(day), week };
+  }
+
+  function scrollToToday(smooth = true) {
+    if (lineView && lineEl) {
+      const today = hline.items.find(
+        (item) => item.kind === 'day' && item.day.isToday,
+      );
+      if (today && today.kind === 'day') {
+        lineEl.scrollTo({
+          left: today.day.x - lineEl.clientWidth / 2 + LINE_DAY_W / 2,
+          behavior: smooth ? 'smooth' : 'auto',
+        });
+        return;
+      }
+    }
+    document
+      .getElementById(`planta-day-${todayKey}`)
+      ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  // Centraliza hoje ao abrir uma planta (sem animação).
+  $effect(() => {
+    if (planta && lineView && !geral) {
+      void tick().then(() => scrollToToday(false));
+    }
+  });
+
+  /** Rola a linha com o scroll vertical do mouse/trackpad. */
+  function onWheel(event: WheelEvent) {
+    if (!lineEl) return;
+    if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
+      event.preventDefault();
+      lineEl.scrollLeft += event.deltaY;
+    }
+  }
+
+  /** Arrastar a própria linha também navega (pan). */
+  function onLinePanStart(event: PointerEvent) {
+    if (!lineEl || event.button !== 0) return;
+    panning = true;
+    panStartX = event.clientX;
+    panStartScroll = lineEl.scrollLeft;
+    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+  }
+
+  function onLinePanMove(event: PointerEvent) {
+    if (!panning || !lineEl) return;
+    lineEl.scrollLeft = panStartScroll - (event.clientX - panStartX);
+  }
+
+  function onLinePanEnd() {
+    panning = false;
   }
 </script>
 
