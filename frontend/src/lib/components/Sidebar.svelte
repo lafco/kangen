@@ -82,10 +82,7 @@
       {#if store.plantasProject}
         <button
           class="item agenda"
-          class:active={!store.showGlobalCalendar &&
-            !store.showJournal &&
-            !store.showCanvas &&
-            store.selectedProjectId === store.plantasProject?.id}
+          class:active={store.showPlantas}
           onclick={() => void store.openPlantas()}
         >
           <Icon name="plant" size="1.05em" />

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { store } from './lib/store.svelte.js';
   import { fontStack } from './lib/fonts';
   import { applyPreferences } from './lib/preferences';
@@ -79,24 +79,36 @@
   });
 
   // ── Navegação do calendário ──────────────────────────────────────────────
-  // `cursor` é sempre uma chave de data: na visão mês ele define o período
-  // exibido; na visão dia, ele É o dia.
+  // `cursor` é sempre uma chave de data: na visão dia ele É o dia; na visão
+  // mês, a posição é definida por `focusedWeekStart` (scroll contínuo).
   let view = $state<View>('month');
   let cursor = $state(today);
 
-  /** Células do grid mensal (inclui os dias de fora do mês, acinzentados). */
-  const monthCells = $derived.by(() => {
-    const { year, month } = parseKey(cursor);
-    const firstKey = dateKey(new Date(year, month, 1));
-    const lead = weekdayOf(firstKey);
-    const total = new Date(year, month + 1, 0).getDate();
-    const cells: { key: string; inMonth: boolean }[] = [];
-    for (let i = lead; i > 0; i--) cells.push({ key: shiftDay(firstKey, -i), inMonth: false });
-    for (let d = 0; d < total; d++) cells.push({ key: shiftDay(firstKey, d), inMonth: true });
-    while (cells.length % 7 !== 0) {
-      cells.push({ key: shiftDay(cells[cells.length - 1].key, 1), inMonth: false });
-    }
-    return cells;
+  // ── Visão mensal: scroll infinito de semanas (estilo Asana) ─────────────
+  // Cada semana é uma linha de 7 células com altura fixa. Ao rolar, a janela
+  // de semanas renderizadas cresce para os dois lados e aparar o que ficou
+  // longe — o mês vira um scroll contínuo e o rótulo do topo acompanha a
+  // semana em foco. As tarefas vêm todas do store (sem paginação), então
+  // qualquer data pode ser renderizada.
+  const WEEK_ROW = 140; // altura (px) de cada célula — em sincronia com --week-row no CSS
+  const GAP = 2; // gap do grid (px) — idem, ver .calendar
+  const LEAD_WEEKS = 4; // buffer de semanas antes da borda disparar a extensão
+  const WINDOW_WEEKS = 16; // semanas renderizadas (~4 meses)
+
+  let scrollEl = $state<HTMLElement | null>(null);
+  /** Domingo da primeira semana renderizada. */
+  let weekStart = $state(shiftDay(shiftDay(today, -weekdayOf(today)), -LEAD_WEEKS * 7));
+  let weekCount = $state(WINDOW_WEEKS);
+  /** Domingo da semana em foco (a que aparece no topo). */
+  let focusedWeekStart = $state(shiftDay(today, -weekdayOf(today)));
+  /** Compensação de scrollTop a aplicar depois que a janela mudar de tamanho. */
+  let pendingScroll = $state(0);
+
+  /** Dias renderizados no mês (consecutivos, começando no domingo). */
+  const monthDays = $derived.by(() => {
+    const list: string[] = [];
+    for (let i = 0; i < weekCount * 7; i++) list.push(shiftDay(weekStart, i));
+    return list;
   });
 
   /** Dias da semana (dom..sáb) que contém o cursor. */
@@ -109,7 +121,9 @@
 
   const navLabel = $derived.by(() => {
     if (view === 'month') {
-      const { year, month } = parseKey(cursor);
+      // Mês da quarta-feira da semana focada (o dia do meio evita o rótulo
+      // piscar entre dois meses na borda).
+      const { year, month } = parseKey(shiftDay(focusedWeekStart, 3));
       const m = MONTHS[month];
       return `${m[0].toUpperCase()}${m.slice(1)} ${year}`;
     }
@@ -119,15 +133,14 @@
   /** A visão atual contém hoje? (controla o chip "hoje"). */
   const onToday = $derived.by(() => {
     if (view === 'day') return cursor === today;
-    const c = parseKey(cursor);
-    const t = parseKey(today);
-    return c.year === t.year && c.month === t.month;
+    return focusedWeekStart === shiftDay(today, -weekdayOf(today));
   });
 
   function nav(delta: number): void {
     if (view === 'month') {
-      const { year, month } = parseKey(cursor);
-      cursor = dateKey(new Date(year, month + delta, 1));
+      // Mês ±1 a partir do mês da semana focada.
+      const { year, month } = parseKey(shiftDay(focusedWeekStart, 3));
+      void focusWeek(dateKey(new Date(year, month + delta, 1)));
     } else {
       cursor = shiftDay(cursor, delta);
     }
@@ -135,6 +148,7 @@
 
   function goToday(): void {
     cursor = today;
+    if (view === 'month') void focusWeek(today);
   }
 
   /** Abre a visão do dia (vinda de um clique no grid mensal). */
@@ -143,36 +157,108 @@
     view = 'day';
   }
 
-  // ── Quantos mini-cards cabem numa célula do mês ────────────────────────────
-  // O grid do mês tem altura fixa (sem scroll), então o limite é derivado do
-  // espaço real de cada célula: mede o grid e divide pelo número de linhas.
-  // Assim cabem mais minis em telas altas/meses de 5 linhas e menos em telas
-  // baixas/meses de 6 linhas — em vez de um limite fixo de 2.
-  let gridEl = $state<HTMLElement | null>(null);
-  /** Quantos mini-cards exibir por célula (recalculado conforme o espaço). */
-  let miniLimit = $state(3);
+  /** Volta à visão mensal, posicionada na semana do dia que estava aberto. */
+  function backToMonth(): void {
+    view = 'month';
+    void focusWeek(cursor);
+  }
 
-  $effect(() => {
-    const el = gridEl;
-    const cellCount = monthCells.length; // reexecuta ao navegar o mês (5↔6 linhas)
-    if (!el || cellCount === 0) return;
+  // ── Geometria da visão mensal (scroll infinito) ────────────────────────────
+  // Mede no DOM a altura da linha de semana e a posição da primeira célula,
+  // em vez de assumir valores fixos (o cabeçalho dos dias da semana entra na
+  // conta do posicionamento).
+  function monthMetrics() {
+    const el = scrollEl;
+    if (!el) return null;
+    const head = el.querySelector<HTMLElement>('.weekday-head');
+    const cells = el.querySelectorAll<HTMLElement>('.cell');
+    if (!head || cells.length < 2) return null;
+    const first = cells[0];
+    const firstTop =
+      first.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
+    // Células 0 e 7 estão na mesma coluna, em linhas consecutivas.
+    const pitch = cells.length >= 8 ? cells[7].offsetTop - first.offsetTop : WEEK_ROW + GAP;
+    return { firstTop, pitch, headH: head.offsetHeight };
+  }
 
-    const update = () => {
-      const rows = Math.ceil(cellCount / 7);
-      // Altura de cada célula (gap de 2px entre linhas).
-      const cellHeight = el.clientHeight / rows - 2;
-      // Altura livre além do número do dia (24px), paddings (3+4px) e do vão
-      // até as minis (3px). Cada mini ocupa 15px + 2px de gap.
-      const fit = Math.floor((cellHeight - 32) / 17);
-      miniLimit = Math.max(2, Math.min(6, fit));
+  /** Índice (em dias) de uma chave a partir do início da janela renderizada. */
+  function dayIndexOf(key: string): number {
+    const utc = (k: string) => {
+      const [y, m, d] = k.split('-').map(Number);
+      return Date.UTC(y, m - 1, d);
     };
+    return Math.round((utc(key) - utc(weekStart)) / 86400000);
+  }
 
-    update();
-    if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(update);
-    observer.observe(el);
-    return () => observer.disconnect();
+  /** Rola até a semana que contém `key`, recriando a janela se preciso. */
+  async function focusWeek(key: string): Promise<void> {
+    const target = shiftDay(key, -weekdayOf(key));
+    focusedWeekStart = target;
+    let idx = dayIndexOf(target) / 7;
+    if (idx < 0 || idx >= weekCount) {
+      weekStart = shiftDay(target, -LEAD_WEEKS * 7);
+      weekCount = WINDOW_WEEKS;
+    }
+    // Espera o DOM: a janela pode ter acabado de mudar (ou o mês acabado de
+    // remontar ao voltar da visão do dia), e só então mede e posiciona.
+    await tick();
+    idx = dayIndexOf(target) / 7;
+    const el = scrollEl;
+    const m = el && monthMetrics();
+    if (el && m) {
+      // Deixa a semana no topo, logo abaixo do cabeçalho fixo dos dias.
+      el.scrollTop = Math.max(0, m.firstTop + idx * m.pitch - m.headH - GAP);
+    }
+  }
+
+  /** Scroll da visão mensal: foca a semana no topo e estende a janela. */
+  function handleScroll(): void {
+    if (view !== 'month') return;
+    const el = scrollEl;
+    const m = el && monthMetrics();
+    if (!el || !m) return;
+
+    const y = el.scrollTop + m.headH + GAP; // coordenada da primeira linha visível
+    const idx = Math.max(0, Math.min(weekCount - 1, Math.round((y - m.firstTop) / m.pitch)));
+    focusedWeekStart = shiftDay(weekStart, idx * 7);
+
+    // Estende a janela quando a borda se aproxima (para os dois lados).
+    if (y - m.firstTop < LEAD_WEEKS * m.pitch) {
+      weekStart = shiftDay(weekStart, -LEAD_WEEKS * 7);
+      weekCount += LEAD_WEEKS;
+      pendingScroll += LEAD_WEEKS * m.pitch;
+    }
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < LEAD_WEEKS * m.pitch) {
+      weekCount += LEAD_WEEKS;
+    }
+
+    // Apara o lado distante para o DOM não crescer sem limite.
+    const topExcess = idx - LEAD_WEEKS;
+    if (topExcess > 0 && weekCount - topExcess > WINDOW_WEEKS) {
+      const remove = Math.min(topExcess, weekCount - WINDOW_WEEKS);
+      weekStart = shiftDay(weekStart, remove * 7);
+      weekCount -= remove;
+      pendingScroll -= remove * m.pitch;
+    }
+    const bottomExcess = weekCount - 1 - idx - LEAD_WEEKS;
+    if (bottomExcess > 0 && weekCount - bottomExcess > WINDOW_WEEKS) {
+      weekCount -= Math.min(bottomExcess, weekCount - WINDOW_WEEKS);
+    }
+  }
+
+  // Aplica a compensação de scroll depois que a janela mudar (o DOM precisa
+  // crescer/encolher antes de ajustar o scrollTop).
+  $effect(() => {
+    if (pendingScroll === 0) return;
+    void monthDays.length;
+    const el = scrollEl;
+    if (!el) return;
+    el.scrollTop += pendingScroll;
+    pendingScroll = 0;
   });
+
+  /** Quantos mini-cards exibir por célula (células mais altas, mais minis). */
+  const MINI_LIMIT = 6;
 
   /** Indicadores de um dia (para o grid mensal e a faixa semanal). */
   function cellInfo(key: string) {
@@ -180,7 +266,7 @@
     const open = list.filter((t) => !t.completed);
     // Mini-cards do grid mensal (abertos antes dos concluídos). O contador
     // "+N" também ocupa uma linha, então reserva espaço para ele.
-    const shown = list.length > miniLimit ? miniLimit - 1 : list.length;
+    const shown = list.length > MINI_LIMIT ? MINI_LIMIT - 1 : list.length;
     return {
       day: parseKey(key).day,
       open: open.length,
@@ -317,6 +403,18 @@
       closeCardMenu();
       return;
     }
+    if (editingPlant) {
+      cancelPlantEdit();
+      return;
+    }
+    if (addingPlant) {
+      addingPlant = false;
+      return;
+    }
+    if (addingPlantDay !== null) {
+      cancelPlantCard();
+      return;
+    }
     if (addingDay !== null) {
       cancelAdding();
       return;
@@ -325,8 +423,12 @@
       store.closeTask();
       return;
     }
+    if (store.showPlantas) {
+      store.openGlobalCalendar();
+      return;
+    }
     if (view === 'day') {
-      view = 'month';
+      backToMonth();
       return;
     }
     // Visão mensal: o app pode sair.
@@ -336,6 +438,7 @@
   onMount(() => {
     void store.initialize();
     void tauriApp?.onBackButtonPress?.(handleBack);
+    void focusWeek(cursor);
   });
 
   /** Recomeça a carga inicial (usado pelo "tentar de novo" do banner de erro). */
@@ -417,9 +520,153 @@
   function childrenCount(taskId: string): number {
     return store.calendarTasks.filter((t) => t.parent_id === taskId).length;
   }
+
+  // ── Plantas (linha do tempo) ─────────────────────────────────────────────
+  // A aba Plantas usa o estado do store (`showPlantas`, `selectedPlantaId`);
+  // o conteúdo é a timeline: cards agrupados por dia, com rótulos "Dia +N"
+  // contados a partir da data de início da planta.
+
+  // Se o projeto-container das Plantas sumir (ex.: removido), volta à Agenda.
+  $effect(() => {
+    if (store.showPlantas && !store.plantasProject) store.openGlobalCalendar();
+  });
+
+  let addingPlant = $state(false);
+  let plantName = $state('');
+  let hidePlantDone = $state(false);
+  /** Composer de card aberto: data ISO, 'undated' (sem data) ou `null` = fechado. */
+  let addingPlantDay = $state<string | 'undated' | null>(null);
+  let newPlantCard = $state('');
+  let newPlantDate = $state(today);
+  /** Edição inline da planta (nome, início e notas). */
+  let editingPlant = $state(false);
+  let editPlantName = $state('');
+  let editPlantStart = $state('');
+  let editPlantNotes = $state('');
+
+  const planta = $derived(store.selectedPlanta);
+  const plantaTasks = $derived(planta ? store.tasksOfPlanta(planta.id) : []);
+  const plantaVisible = $derived(
+    hidePlantDone ? plantaTasks.filter((t) => !t.completed) : plantaTasks,
+  );
+
+  /** Cards sem data, na ordem do board. */
+  const plantaUndated = $derived(
+    plantaVisible.filter((t) => !t.due_date).sort((a, b) => a.position - b.position),
+  );
+
+  /** Cards agrupados por dia (ordem cronológica), ordenados por `due_position`. */
+  const plantaDays = $derived.by(() => {
+    const map = new Map<string, Task[]>();
+    for (const t of plantaVisible) {
+      if (!t.due_date) continue;
+      const list = map.get(t.due_date);
+      if (list) list.push(t);
+      else map.set(t.due_date, [t]);
+    }
+    return [...map.entries()]
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(
+        ([key, tasks]) =>
+          [key, tasks.sort((a, b) => a.due_position - b.due_position)] as const,
+      );
+  });
+
+  /** Dias desde a data de início (`null` se a planta não tem início). */
+  function plantDayOffset(key: string): number | null {
+    if (!planta?.start_date) return null;
+    const start = parseKey(planta.start_date);
+    const day = parseKey(key);
+    return Math.round(
+      (new Date(day.year, day.month, day.day).getTime() -
+        new Date(start.year, start.month, start.day).getTime()) /
+        86_400_000,
+    );
+  }
+
+  function plantOffsetLabel(offset: number): string {
+    if (offset === 0) return 'Dia 0 · plantio';
+    return offset > 0 ? `Dia +${offset}` : `Dia ${offset}`;
+  }
+
+  async function submitPlant(event: SubmitEvent): Promise<void> {
+    event.preventDefault();
+    const value = plantName.trim();
+    if (!value) return;
+    const created = await store.createPlanta(value);
+    if (created) store.selectedPlantaId = created.id;
+    plantName = '';
+    addingPlant = false;
+  }
+
+  function startPlantEdit(): void {
+    if (!planta) return;
+    editPlantName = planta.name;
+    editPlantStart = planta.start_date ?? '';
+    editPlantNotes = planta.notes;
+    editingPlant = true;
+  }
+
+  function cancelPlantEdit(): void {
+    editingPlant = false;
+  }
+
+  async function submitPlantEdit(event: SubmitEvent): Promise<void> {
+    event.preventDefault();
+    const id = planta?.id;
+    const name = editPlantName.trim();
+    if (!id || !name) return;
+    await store.updatePlanta(id, {
+      name,
+      start_date: editPlantStart || null,
+      notes: editPlantNotes,
+    });
+    editingPlant = false;
+  }
+
+  function openPlantComposer(key: string | 'undated'): void {
+    addingPlantDay = key;
+    newPlantCard = '';
+  }
+
+  function cancelPlantCard(): void {
+    addingPlantDay = null;
+    newPlantCard = '';
+  }
+
+  async function submitPlantCard(event: SubmitEvent, key: string | 'undated'): Promise<void> {
+    event.preventDefault();
+    const value = newPlantCard.trim();
+    const plantaId = planta?.id;
+    const projectId = store.plantasProject?.id;
+    if (!value || !plantaId || !projectId) return;
+    await store.createTaskInProject(projectId, {
+      title: value,
+      section_id: null,
+      due_date: key === 'undated' ? null : key,
+      plant_id: plantaId,
+    });
+    addingPlantDay = null;
+    newPlantCard = '';
+  }
+
+  async function submitTopPlantCard(event: SubmitEvent): Promise<void> {
+    event.preventDefault();
+    const value = newPlantCard.trim();
+    const plantaId = planta?.id;
+    const projectId = store.plantasProject?.id;
+    if (!value || !plantaId || !projectId) return;
+    await store.createTaskInProject(projectId, {
+      title: value,
+      section_id: null,
+      due_date: newPlantDate === '' ? null : newPlantDate,
+      plant_id: plantaId,
+    });
+    newPlantCard = '';
+  }
 </script>
 
-{#snippet cardRow(task: Task)}
+{#snippet cardRow(task: Task, showProject: boolean)}
   {@const checklist = store.checklistOfTask(task.id)}
   {@const doneChecklist = checklist.filter((i) => i.done).length}
   {@const kids = childrenCount(task.id)}
@@ -442,7 +689,7 @@
       <span class="card-top">
         <span class="dot" style="--c: {projectColor(task)}"></span>
         <span class="card-title">{task.title}</span>
-        {#if store.showProjectOnAgenda && projectOf(task)}
+        {#if showProject && projectOf(task)}
           <span class="project-name" style="--c: {projectColor(task)}">{projectOf(task)!.name}</span>
         {/if}
       </span>
@@ -544,7 +791,7 @@
     {#if tasksByDay.get(day)?.length}
       <ul class="cards">
         {#each tasksByDay.get(day) ?? [] as task (task.id)}
-          {@render cardRow(task)}
+          {@render cardRow(task, store.showProjectOnAgenda)}
         {/each}
       </ul>
     {:else if addingDay !== day}
@@ -555,18 +802,43 @@
 
 <div class="mobile">
   <header class="topbar">
-    <h1>Agenda</h1>
+    {#if store.plantasProject}
+      <div class="tabs" role="tablist" aria-label="Seções do app">
+        <button
+          role="tab"
+          aria-selected={!store.showPlantas}
+          class:active={!store.showPlantas}
+          onclick={() => store.openGlobalCalendar()}
+        >
+          <Icon name="calendar" size="1em" />
+          <span>Agenda</span>
+        </button>
+        <button
+          role="tab"
+          aria-selected={store.showPlantas}
+          class:active={store.showPlantas}
+          onclick={() => void store.openPlantas()}
+        >
+          <Icon name="plant" size="1em" />
+          <span>Plantas</span>
+        </button>
+      </div>
+    {:else}
+      <h1>Agenda</h1>
+    {/if}
     <div class="tools">
-      <button
-        class="ghost"
-        class:active={store.calendarHideCompleted}
-        title={store.calendarHideCompleted ? 'Mostrar tarefas concluídas' : 'Ocultar tarefas concluídas'}
-        aria-label={store.calendarHideCompleted ? 'Mostrar tarefas concluídas' : 'Ocultar tarefas concluídas'}
-        aria-pressed={store.calendarHideCompleted}
-        onclick={() => (store.calendarHideCompleted = !store.calendarHideCompleted)}
-      >
-        <Icon name="eye-off" size="1.2em" />
-      </button>
+      {#if !store.showPlantas}
+        <button
+          class="ghost"
+          class:active={store.calendarHideCompleted}
+          title={store.calendarHideCompleted ? 'Mostrar tarefas concluídas' : 'Ocultar tarefas concluídas'}
+          aria-label={store.calendarHideCompleted ? 'Mostrar tarefas concluídas' : 'Ocultar tarefas concluídas'}
+          aria-pressed={store.calendarHideCompleted}
+          onclick={() => (store.calendarHideCompleted = !store.calendarHideCompleted)}
+        >
+          <Icon name="eye-off" size="1.2em" />
+        </button>
+      {/if}
       <div class="profiles" role="group" aria-label="Perfil ativo">
         <button
           class:active={store.profile === 'me'}
@@ -602,9 +874,10 @@
     <p class="loading-line" role="status">carregando…</p>
   {/if}
 
+  {#if !store.showPlantas}
   <nav class="calendar-nav">
     {#if view === 'day'}
-      <button class="back" aria-label="Voltar para o mês" title="Voltar" onclick={() => (view = 'month')}>
+      <button class="back" aria-label="Voltar para o mês" title="Voltar" onclick={backToMonth}>
         <Icon name="arrow-left" size="1.1em" />
       </button>
     {/if}
@@ -628,46 +901,43 @@
     {/if}
   </nav>
 
-  <main class="agenda" class:month={view === 'month'}>
+  <main class="agenda" class:month={view === 'month'} bind:this={scrollEl} onscroll={handleScroll}>
     <div class="col">
       {#if view === 'month'}
         <section class="calendar" aria-label={navLabel}>
           <div class="weekday-head">
             {#each WEEKDAYS_SHORT as w}<span>{w}</span>{/each}
           </div>
-          <div class="grid" bind:this={gridEl}>
-            {#each monthCells as cell (cell.key)}
-              {@const info = cellInfo(cell.key)}
-              <div
-                class="cell"
-                class:dim={!cell.inMonth}
-                class:today={cell.key === today}
-                class:dragover={dragOverDay === cell.key}
-                data-day={cell.key}
-                role="button"
-                tabindex="0"
-                aria-label="{dayLabel(cell.key)}{info.open > 0 ? `, ${info.open} tarefas` : ''}"
-                onclick={() => openDay(cell.key)}
-                onkeydown={(e) => e.key === 'Enter' && openDay(cell.key)}
-              >
-                <span class="daynum" class:overdue={info.overdue}>{info.day}</span>
-                <span class="minis">
-                  {#each info.tasks as task (task.id)}
-                    <span
-                      class="mini"
-                      class:done={task.completed}
-                      style="--c: {projectColor(task)}"
-                    >
-                      {task.title}
-                    </span>
-                  {/each}
-                  {#if info.extra > 0}
-                    <span class="mini more-mini">+{info.extra}</span>
-                  {/if}
-                </span>
-              </div>
-            {/each}
-          </div>
+          {#each monthDays as day (day)}
+            {@const info = cellInfo(day)}
+            <div
+              class="cell"
+              class:today={day === today}
+              class:dragover={dragOverDay === day}
+              data-day={day}
+              role="button"
+              tabindex="0"
+              aria-label="{dayLabel(day)}{info.open > 0 ? `, ${info.open} tarefas` : ''}"
+              onclick={() => openDay(day)}
+              onkeydown={(e) => e.key === 'Enter' && openDay(day)}
+            >
+              <span class="daynum" class:overdue={info.overdue}>{info.day}</span>
+              <span class="minis">
+                {#each info.tasks as task (task.id)}
+                  <span
+                    class="mini"
+                    class:done={task.completed}
+                    style="--c: {projectColor(task)}"
+                  >
+                    {task.title}
+                  </span>
+                {/each}
+                {#if info.extra > 0}
+                  <span class="mini more-mini">+{info.extra}</span>
+                {/if}
+              </span>
+            </div>
+          {/each}
         </section>
       {:else}
         {@render weekStrip()}
@@ -675,6 +945,199 @@
       {/if}
     </div>
   </main>
+  {:else}
+  <main class="plantas">
+    <div class="plantas-chips" aria-label="Plantas">
+      {#each store.activePlantas as p (p.id)}
+        <button
+          class="chip"
+          class:selected={p.id === store.selectedPlantaId}
+          class:archived={p.archived}
+          onclick={() => (store.selectedPlantaId = p.id)}
+        >
+          <Icon name="plant" size="1em" />
+          <span>{p.name}</span>
+        </button>
+      {/each}
+      <button
+        class="chip add"
+        class:active={addingPlant}
+        aria-label="Nova planta"
+        onclick={() => (addingPlant = !addingPlant)}
+      >
+        <Icon name="plus" size="1em" />
+      </button>
+    </div>
+
+    {#if addingPlant}
+      <form class="composer planta-composer" onsubmit={submitPlant}>
+        <input
+          bind:value={plantName}
+          placeholder="Nome da planta"
+          aria-label="Nome da planta"
+        />
+        <div class="composer-actions">
+          <button type="submit" class="primary">Criar</button>
+          <button type="button" class="ghost" onclick={() => (addingPlant = false)}>Cancelar</button>
+        </div>
+      </form>
+    {/if}
+
+    {#if planta}
+      <header class="planta-head">
+        {#if editingPlant}
+          <form class="composer planta-edit" onsubmit={submitPlantEdit}>
+            <input bind:value={editPlantName} aria-label="Nome da planta" />
+            <input type="date" bind:value={editPlantStart} aria-label="Data de início" />
+            <textarea
+              bind:value={editPlantNotes}
+              placeholder="Notas da planta (opcional)"
+              aria-label="Notas da planta"
+            ></textarea>
+            <div class="composer-actions">
+              <button type="submit" class="primary">Salvar</button>
+              <button type="button" class="ghost" onclick={cancelPlantEdit}>Cancelar</button>
+            </div>
+          </form>
+        {:else}
+          <div class="planta-titles">
+            <h2>
+              {planta.name}
+              {#if planta.archived}<span class="planta-archived">Arquivada</span>{/if}
+            </h2>
+            {#if planta.start_date}
+              <span class="planta-start">início {dayLabel(planta.start_date)}</span>
+            {/if}
+          </div>
+          <div class="planta-actions">
+            <button
+              class="ghost"
+              class:active={hidePlantDone}
+              title="Ocultar concluídos"
+              aria-label="Ocultar concluídos"
+              aria-pressed={hidePlantDone}
+              onclick={() => (hidePlantDone = !hidePlantDone)}
+            >
+              <Icon name="eye-off" size="1.05em" />
+            </button>
+            <button class="ghost" title="Editar planta" aria-label="Editar planta" onclick={startPlantEdit}>
+              <Icon name="pencil" size="1.05em" />
+            </button>
+            <button
+              class="ghost"
+              title={planta.archived ? 'Reativar planta' : 'Arquivar planta'}
+              aria-label={planta.archived ? 'Reativar planta' : 'Arquivar planta'}
+              onclick={() => void store.togglePlantaArchived(planta.id)}
+            >
+              <Icon name={planta.archived ? 'restore' : 'archive'} size="1.05em" />
+            </button>
+          </div>
+        {/if}
+      </header>
+
+      {#if !editingPlant && planta.notes}
+        <p class="planta-notes">{planta.notes}</p>
+      {/if}
+
+      <form class="planta-top" onsubmit={submitTopPlantCard}>
+        <input
+          class="title"
+          bind:value={newPlantCard}
+          placeholder="Adicionar card…"
+          aria-label="Título do card"
+        />
+        <input type="date" class="date" bind:value={newPlantDate} aria-label="Data" />
+        <button type="submit" class="primary">Adicionar</button>
+      </form>
+
+      <div class="planta-feed">
+        <section class="group">
+          <header class="day-header">
+            <button
+              class="add"
+              aria-label="Adicionar card sem data"
+              onclick={() => openPlantComposer('undated')}
+            >
+              <Icon name="plus" size="1em" />
+            </button>
+            <h2 class="day-label muted"><span>Sem data</span></h2>
+          </header>
+
+          {#if addingPlantDay === 'undated'}
+            <form class="composer" onsubmit={(e) => submitPlantCard(e, 'undated')}>
+              <input
+                bind:value={newPlantCard}
+                placeholder="Título do card"
+                aria-label="Título do card"
+              />
+              <div class="composer-actions">
+                <button type="submit" class="primary">Adicionar</button>
+                <button type="button" class="ghost" onclick={cancelPlantCard}>Cancelar</button>
+              </div>
+            </form>
+          {/if}
+
+          {#if plantaUndated.length > 0}
+            <ul class="cards">
+              {#each plantaUndated as task (task.id)}
+                {@render cardRow(task, false)}
+              {/each}
+            </ul>
+          {:else if addingPlantDay !== 'undated'}
+            <p class="empty">Nenhum card sem data.</p>
+          {/if}
+        </section>
+
+        {#each plantaDays as [key, tasks] (key)}
+          {@const offset = planta.start_date ? plantDayOffset(key) : null}
+          <section
+            class="group"
+            class:today={key === today}
+            class:dragover={dragOverDay === key}
+            data-day={key}
+          >
+            <header class="day-header">
+              <button
+                class="add"
+                aria-label="Adicionar card neste dia"
+                onclick={() => openPlantComposer(key)}
+              >
+                <Icon name="plus" size="1em" />
+              </button>
+              <h2 class="day-label">
+                <span>{dayLabel(key)}</span>
+                {#if offset !== null}<span class="day-offset">{plantOffsetLabel(offset)}</span>{/if}
+                {#if key === today}<span class="badge-today">hoje</span>{/if}
+              </h2>
+            </header>
+
+            {#if addingPlantDay === key}
+              <form class="composer" onsubmit={(e) => submitPlantCard(e, key)}>
+                <input
+                  bind:value={newPlantCard}
+                  placeholder="Título do card"
+                  aria-label="Título do card"
+                />
+                <div class="composer-actions">
+                  <button type="submit" class="primary">Adicionar</button>
+                  <button type="button" class="ghost" onclick={cancelPlantCard}>Cancelar</button>
+                </div>
+              </form>
+            {/if}
+
+            <ul class="cards">
+              {#each tasks as task (task.id)}
+                {@render cardRow(task, false)}
+              {/each}
+            </ul>
+          </section>
+        {/each}
+      </div>
+    {:else}
+      <p class="empty plantas-empty">Selecione ou crie uma planta para ver a linha do tempo.</p>
+    {/if}
+  </main>
+  {/if}
 </div>
 
 {#if cardMenu}
@@ -864,20 +1327,18 @@
   .agenda {
     flex: 1;
     overflow-y: auto;
+    /* O navegador não deve “segurar” a posição quando a janela de semanas
+       cresce por cima — a compensação é feita no JS. */
+    overflow-anchor: none;
     padding: 8px 12px calc(24px + env(safe-area-inset-bottom));
     padding-left: max(12px, env(safe-area-inset-left));
     padding-right: max(12px, env(safe-area-inset-right));
   }
 
-  /* No mês, nada de scroll: o grid ocupa exatamente a altura disponível. */
+  /* No mês, o cabeçalho dos dias gruda no topo; o padding superior fica em 0
+     para ele encostar no topo do scrollport sem fresta. */
   .agenda.month {
-    overflow: hidden;
-  }
-
-  .agenda.month .col {
-    height: 100%;
-    display: flex;
-    flex-direction: column;
+    padding-top: 0;
   }
 
   .col {
@@ -886,26 +1347,26 @@
     margin: 0 auto;
   }
 
-  /* Grid mensal. */
+  /* Grid mensal (scroll contínuo): linhas de altura fixa para a geometria do
+     scroll infinito bater com o CSS; o cabeçalho dos dias fica fixo no topo. */
   .calendar {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
+    --week-row: 140px; /* em sincronia com WEEK_ROW no script */
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 2px;
+    grid-auto-rows: var(--week-row);
     padding-top: 4px;
   }
 
-  .weekday-head,
-  .grid {
+  .weekday-head {
+    position: sticky;
+    top: 0;
+    z-index: 2;
     display: grid;
+    grid-column: 1 / -1;
     grid-template-columns: repeat(7, minmax(0, 1fr));
-  }
-
-  .grid {
-    flex: 1;
-    min-height: 0;
-    gap: 2px;
-    grid-auto-rows: 1fr;
+    background: var(--bg);
+    border-bottom: 1px solid var(--border);
   }
 
   .weekday-head span {
@@ -939,10 +1400,6 @@
 
   .cell.today {
     background: var(--accent-soft);
-  }
-
-  .cell.dim {
-    opacity: 0.55;
   }
 
   .daynum {
@@ -1340,5 +1797,219 @@
     font-size: 13px;
     color: var(--muted);
     text-align: center;
+  }
+
+  /* Abas Agenda/Plantas: controle segmentado no lugar do título do topbar. */
+  .tabs {
+    flex: 1;
+    min-width: 0;
+    max-width: 260px;
+    display: flex;
+    gap: 2px;
+    padding: 3px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--panel-2);
+  }
+
+  .tabs button {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    min-height: 32px;
+    padding: 4px 8px;
+    border-color: transparent;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .tabs button span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .tabs button.active {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  /* Aba Plantas. */
+  .plantas {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px 12px calc(24px + env(safe-area-inset-bottom));
+    padding-left: max(12px, env(safe-area-inset-left));
+    padding-right: max(12px, env(safe-area-inset-right));
+  }
+
+  /* Faixa de plantas (chips): escolher a planta em exibição ou criar uma. */
+  .plantas-chips {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    margin-bottom: 10px;
+    padding-bottom: 2px;
+  }
+
+  .plantas-chips .chip {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 34px;
+    padding: 6px 12px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--panel);
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 500;
+  }
+
+  .plantas-chips .chip :global(.icon) {
+    color: var(--accent);
+  }
+
+  .plantas-chips .chip.selected {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  .plantas-chips .chip.archived:not(.selected) {
+    opacity: 0.55;
+  }
+
+  .plantas-chips .chip.add {
+    color: var(--muted);
+  }
+
+  .plantas-chips .chip.add.active {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .planta-composer {
+    margin-bottom: 10px;
+  }
+
+  .planta-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 2px 4px 8px;
+  }
+
+  .planta-titles {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .planta-titles h2 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    font-size: 17px;
+    font-weight: 700;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .planta-archived {
+    flex: none;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--panel-2);
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 500;
+  }
+
+  .planta-start {
+    display: block;
+    margin-top: 2px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .planta-actions {
+    flex: none;
+    display: flex;
+    gap: 4px;
+  }
+
+  .planta-actions .ghost {
+    padding: 6px 8px;
+  }
+
+  .planta-actions .ghost.active {
+    --btn-fg: var(--accent);
+  }
+
+  .planta-edit {
+    flex: 1;
+    min-width: 0;
+    margin-bottom: 10px;
+  }
+
+  .planta-notes {
+    margin: 0 4px 10px;
+    font-size: 13px;
+    color: var(--muted);
+    white-space: pre-wrap;
+  }
+
+  /* Composer fixo no topo da timeline (título + data + botão). */
+  .planta-top {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 14px;
+    padding: 8px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--panel);
+  }
+
+  .planta-top .title {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .planta-top .date {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .planta-feed .group.dragover .day-label {
+    color: var(--accent);
+  }
+
+  .day-label.muted {
+    color: var(--muted);
+  }
+
+  .day-label.muted span {
+    text-transform: none;
+  }
+
+  .day-label .day-offset {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+
+  .plantas-empty {
+    padding-top: 48px;
   }
 </style>

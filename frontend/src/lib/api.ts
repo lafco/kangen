@@ -12,10 +12,12 @@ import type {
   CreateCanvasStroke,
   CreateCategory,
   CreateJournalEntry,
+  CreatePlanta,
   CreateProject,
   CreateSection,
   CreateTask,
   JournalEntry,
+  Planta,
   Project,
   Section,
   Task,
@@ -26,6 +28,7 @@ import type {
   UpdateCategory,
   UpdateChecklistItem,
   UpdateJournalEntry,
+  UpdatePlanta,
   UpdateProject,
   UpdateSection,
   UpdateTask,
@@ -163,6 +166,13 @@ export const api = {
   createCanvasStroke: (canvasId: string, body: CreateCanvasStroke) =>
     request<CanvasStroke>('POST', `/canvases/${canvasId}/strokes`, body),
   deleteCanvasStroke: (id: string) => request<void>('DELETE', `/canvas-strokes/${id}`),
+
+  // Plantas (linha do tempo)
+  listPlantas: () => request<Planta[]>('GET', '/plantas'),
+  createPlanta: (body: CreatePlanta) => request<Planta>('POST', '/plantas', body),
+  updatePlanta: (id: string, body: UpdatePlanta) =>
+    request<Planta>('PATCH', `/plantas/${id}`, body),
+  deletePlanta: (id: string) => request<void>('DELETE', `/plantas/${id}`),
 };
 
 /** URL do WebSocket de eventos, respeitando `VITE_API_BASE` e o token. */

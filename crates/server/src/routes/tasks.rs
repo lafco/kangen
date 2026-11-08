@@ -49,7 +49,12 @@ pub async fn list_tasks(
     if let Some(completed) = filter.completed {
         qb.push(" AND t.completed = ").push_bind(completed);
     }
-    if let Some(query) = filter.q.as_ref().map(|q| q.trim()).filter(|q| !q.is_empty()) {
+    if let Some(query) = filter
+        .q
+        .as_ref()
+        .map(|q| q.trim())
+        .filter(|q| !q.is_empty())
+    {
         qb.push(" AND (t.search @@ websearch_to_tsquery('portuguese', ")
             .push_bind(query.to_string())
             .push(") OR t.title ILIKE '%' || ")
@@ -76,7 +81,10 @@ pub async fn list_all_tasks(State(state): State<AppState>) -> AppResult<Json<Vec
 }
 
 /// Busca uma tarefa por id.
-pub async fn get_task(State(state): State<AppState>, Path(id): Path<Uuid>) -> AppResult<Json<Task>> {
+pub async fn get_task(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+) -> AppResult<Json<Task>> {
     let task = fetch_task(&state, id).await?;
     Ok(Json(task))
 }
@@ -96,6 +104,10 @@ pub async fn create_task(
 
     if let Some(section_id) = payload.section_id {
         ensure_section_in_project(&state, section_id, project_id).await?;
+    }
+
+    if let Some(plant_id) = payload.plant_id {
+        ensure_plant_exists(&state, plant_id).await?;
     }
 
     if let Some(freq) = payload.recurrence_freq.as_deref() {
@@ -144,8 +156,8 @@ pub async fn create_task(
     let task = sqlx::query_as::<_, Task>(
         "INSERT INTO tasks \
             (id, project_id, section_id, title, notes, priority, due_date, position, \
-             due_position, recurrence_freq, recurrence_interval, parent_id) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) \
+             due_position, recurrence_freq, recurrence_interval, parent_id, plant_id) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) \
          RETURNING *",
     )
     .bind(Uuid::new_v4())
@@ -160,6 +172,7 @@ pub async fn create_task(
     .bind(payload.recurrence_freq)
     .bind(recurrence_interval)
     .bind(payload.parent_id)
+    .bind(payload.plant_id)
     .fetch_one(&state.pool)
     .await?;
 
@@ -277,6 +290,12 @@ pub async fn update_task(
     if let Some(parent_id) = payload.parent_id {
         qb.push(", parent_id = ").push_bind(parent_id);
     }
+    if let Some(plant_id) = payload.plant_id {
+        if let Some(pid) = plant_id {
+            ensure_plant_exists(&state, pid).await?;
+        }
+        qb.push(", plant_id = ").push_bind(plant_id);
+    }
     if moving_project.is_none() {
         if let Some(section_id) = payload.section_id {
             if let Some(sid) = section_id {
@@ -298,6 +317,7 @@ pub async fn update_task(
         .await?;
         qb.push(", project_id = ").push_bind(project_id);
         qb.push(", section_id = ").push_bind(Option::<Uuid>::None);
+        qb.push(", plant_id = ").push_bind(Option::<Uuid>::None);
         qb.push(", position = ").push_bind(position);
     }
 
@@ -336,10 +356,10 @@ pub async fn update_task(
                 let next = sqlx::query_as::<_, Task>(
                     "INSERT INTO tasks \
                         (project_id, section_id, title, notes, priority, due_date, position, \
-                         due_position, recurrence_freq, recurrence_interval, parent_id) \
+                         due_position, recurrence_freq, recurrence_interval, parent_id, plant_id) \
                      SELECT project_id, section_id, title, notes, priority, $2, position, \
                             COALESCE((SELECT MAX(due_position) FROM tasks WHERE due_date = $2), 0) + 1, \
-                            recurrence_freq, recurrence_interval, parent_id \
+                            recurrence_freq, recurrence_interval, parent_id, plant_id \
                      FROM tasks WHERE id = $1 \
                      RETURNING *",
                 )
@@ -387,13 +407,12 @@ pub async fn delete_task(
     State(state): State<AppState>,
     Path(id): Path<Uuid>,
 ) -> AppResult<StatusCode> {
-    let project_id = sqlx::query_scalar::<_, Uuid>(
-        "DELETE FROM tasks WHERE id = $1 RETURNING project_id",
-    )
-    .bind(id)
-    .fetch_optional(&state.pool)
-    .await?
-    .ok_or(AppError::NotFound)?;
+    let project_id =
+        sqlx::query_scalar::<_, Uuid>("DELETE FROM tasks WHERE id = $1 RETURNING project_id")
+            .bind(id)
+            .fetch_optional(&state.pool)
+            .await?
+            .ok_or(AppError::NotFound)?;
 
     state.publish(ChangeEvent::new(
         Entity::Task,
@@ -428,6 +447,19 @@ async fn ensure_section_in_project(
 
     if !exists {
         return Err(AppError::BadRequest("seção não pertence ao projeto".into()));
+    }
+    Ok(())
+}
+
+async fn ensure_plant_exists(state: &AppState, plant_id: Uuid) -> AppResult<()> {
+    let exists =
+        sqlx::query_scalar::<_, bool>("SELECT EXISTS(SELECT 1 FROM plantas WHERE id = $1)")
+            .bind(plant_id)
+            .fetch_one(&state.pool)
+            .await?;
+
+    if !exists {
+        return Err(AppError::BadRequest("planta não existe".into()));
     }
     Ok(())
 }

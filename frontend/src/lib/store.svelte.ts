@@ -11,6 +11,7 @@ import type {
   ChangeEvent,
   ChecklistItem,
   JournalEntry,
+  Planta,
   Project,
   ProjectProfile,
   Section,
@@ -19,6 +20,7 @@ import type {
   UpdateCanvasNode,
   UpdateCategory,
   UpdateChecklistItem,
+  UpdatePlanta,
   UpdateProject,
   UpdateTask,
 } from './types';
@@ -103,6 +105,14 @@ class Store {
   canvasEdges = $state<CanvasEdge[]>([]);
   /** Traços livres (lápis) do canvas em exibição. */
   canvasStrokes = $state<CanvasStroke[]>([]);
+
+  // --- Módulo Plantas (linha do tempo) ---
+  /** Se a aba Plantas está ativa (acima dos projetos, como Notas/Canvas). */
+  showPlantas = $state(false);
+  /** Plantas existentes. */
+  plantas = $state<Planta[]>([]);
+  /** Planta em exibição na timeline. */
+  selectedPlantaId = $state<string | null>(null);
 
   // --- Perfil ativo ---
   /**
@@ -504,8 +514,11 @@ class Store {
 
     this.projects = projects;
     void this.loadCanvases();
+    void this.loadPlantas();
     await this.loadCategories();
-    const first = projects.find((p) => !p.is_journal && this.isProjectVisible(p));
+    const first = projects.find(
+      (p) => !p.is_journal && this.isProjectVisible(p) && p.id !== this.plantasProject?.id,
+    );
     if (first) {
       await this.selectProject(first.id);
     }
@@ -533,7 +546,8 @@ class Store {
     const selected = this.selectedProject;
     if (selected && this.isProjectVisible(selected)) return;
 
-    const next = this.visibleProjects.find((p) => !p.is_journal) ?? null;
+    const next =
+      this.visibleProjects.find((p) => !p.is_journal && p.id !== this.plantasProject?.id) ?? null;
     if (next) {
       await this.selectProject(next.id);
     } else {
@@ -547,6 +561,7 @@ class Store {
   async selectProject(id: string): Promise<void> {
     this.selectedProjectId = id;
     this.selectedTaskId = null;
+    this.showPlantas = false;
     await this.refresh();
   }
 
@@ -560,6 +575,7 @@ class Store {
     this.showGlobalCalendar = true;
     this.showJournal = false;
     this.showCanvas = false;
+    this.showPlantas = false;
     void this.loadCalendarTasks();
   }
 
@@ -573,22 +589,92 @@ class Store {
     this.checklistItems = this.hidePendingChecklist(result[1]);
   }
 
-  // --- Aba Plantas (projeto fixo) --------------------------------------------
+  // --- Aba Plantas (linha do tempo) ------------------------------------------
 
-  /**
-   * Abre o board do projeto fixo "Plantas". Se o projeto ainda não existir
-   * (ex.: foi removido), a aba fica oculta e este método não faz nada.
-   */
+  /** Abre o módulo Plantas: lista + timeline da planta selecionada. */
   async openPlantas(): Promise<void> {
-    const project = this.plantasProject;
-    if (!project) return;
+    this.showPlantas = true;
     this.showGlobalCalendar = false;
     this.showJournal = false;
     this.showCanvas = false;
     this.view = 'board';
-    if (this.selectedProjectId !== project.id) {
-      await this.selectProject(project.id);
+    // Limpa filtros do board: a timeline precisa ver todos os cards do projeto.
+    this.filters = { q: '', priority: null, status: 'all' };
+    await this.loadPlantas();
+    // Seleciona a planta em exibição (a primeira ativa, se preciso).
+    if (!this.plantas.some((p) => p.id === this.selectedPlantaId)) {
+      this.selectedPlantaId =
+        this.plantas.find((p) => !p.archived)?.id ?? this.plantas[0]?.id ?? null;
     }
+    // Carrega os cards do projeto-container (Agenda/ICS continuam nele).
+    const project = this.plantasProject;
+    if (project && this.selectedProjectId !== project.id) {
+      await this.selectProject(project.id);
+      // `selectProject` desliga `showPlantas`; religa após a troca.
+      this.showPlantas = true;
+    } else if (this.selectedProjectId) {
+      await this.refresh();
+    }
+  }
+
+  /** Plantas ativas, na ordem da lista (arquivadas no fim). */
+  get activePlantas(): Planta[] {
+    return [...this.plantas].sort(
+      (a, b) => Number(a.archived) - Number(b.archived) || a.position - b.position,
+    );
+  }
+
+  get selectedPlanta(): Planta | null {
+    return this.plantas.find((p) => p.id === this.selectedPlantaId) ?? null;
+  }
+
+  /** Cards de uma planta. */
+  tasksOfPlanta(plantaId: string): Task[] {
+    return this.tasks.filter((t) => t.plant_id === plantaId);
+  }
+
+  /** Carrega a lista de plantas. */
+  async loadPlantas(): Promise<void> {
+    const list = await this.run(() => api.listPlantas());
+    if (list) this.plantas = list;
+  }
+
+  async createPlanta(name: string): Promise<Planta | undefined> {
+    const planta = await this.run(() => api.createPlanta({ name }));
+    if (!planta) return undefined;
+    this.plantas = [...this.plantas, planta];
+    return planta;
+  }
+
+  async updatePlanta(id: string, patch: UpdatePlanta): Promise<void> {
+    const updated = await this.run(() => api.updatePlanta(id, patch));
+    if (!updated) return;
+    this.plantas = this.plantas.map((p) => (p.id === updated.id ? updated : p));
+  }
+
+  /** Alterna arquivada/ativa. Ao arquivar a planta em exibição, troca para outra. */
+  async togglePlantaArchived(id: string): Promise<void> {
+    const planta = this.plantas.find((p) => p.id === id);
+    if (!planta) return;
+    await this.updatePlanta(id, { archived: !planta.archived });
+    if (planta.archived === false && this.selectedPlantaId === id) {
+      const next = this.plantas.find((p) => !p.archived && p.id !== id);
+      this.selectedPlantaId = next?.id ?? null;
+    }
+  }
+
+  async deletePlanta(id: string): Promise<void> {
+    const done = await this.run(async () => {
+      await api.deletePlanta(id);
+      return true;
+    });
+    if (!done) return;
+    this.plantas = this.plantas.filter((p) => p.id !== id);
+    // Os cards da planta foram apagados em cascata: recarrega o projeto.
+    if (this.selectedPlantaId === id) {
+      this.selectedPlantaId = this.plantas.find((p) => !p.archived)?.id ?? null;
+    }
+    await this.refresh();
   }
 
   // --- Aba Notas (diário) ---------------------------------------------------
@@ -598,6 +684,7 @@ class Store {
     this.showJournal = true;
     this.showGlobalCalendar = false;
     this.showCanvas = false;
+    this.showPlantas = false;
     if (date) this.journalDate = date;
     const project = this.journalProject;
     if (project && this.selectedProjectId !== project.id) {
@@ -657,9 +744,12 @@ class Store {
     this.showGlobalCalendar = false;
     this.showJournal = false;
     this.showCanvas = false;
+    this.showPlantas = false;
     this.view = 'board';
-    if (this.selectedProject?.is_journal) {
-      const target = this.visibleProjects.find((p) => !p.is_journal);
+    if (this.selectedProject?.is_journal || this.selectedProject?.id === this.plantasProject?.id) {
+      const target = this.visibleProjects.find(
+        (p) => !p.is_journal && p.id !== this.plantasProject?.id,
+      );
       if (target) void this.selectProject(target.id);
     }
   }
@@ -716,6 +806,7 @@ class Store {
     this.showCanvas = true;
     this.showGlobalCalendar = false;
     this.showJournal = false;
+    this.showPlantas = false;
     await Promise.all([this.loadCanvases(), this.loadCalendarTasks()]);
     const target = id ?? this.selectedCanvasId ?? this.canvases[0]?.id ?? null;
     if (target && this.canvases.some((c) => c.id === target)) {
@@ -1145,6 +1236,7 @@ class Store {
       event.entity === 'canvas_node' ||
       event.entity === 'canvas_edge' ||
       event.entity === 'canvas_stroke' ||
+      event.entity === 'planta' ||
       event.project_id !== null
     ) {
       this.scheduleRefresh();
@@ -1169,7 +1261,9 @@ class Store {
         this.selectedProjectId &&
         !this.visibleProjects.some((p) => p.id === this.selectedProjectId)
       ) {
-        const next = this.visibleProjects.find((p) => !p.is_journal);
+        const next = this.visibleProjects.find(
+          (p) => !p.is_journal && p.id !== this.plantasProject?.id,
+        );
         if (next) {
           await this.selectProject(next.id);
           await this.loadCalendarTasks();
@@ -1184,6 +1278,12 @@ class Store {
     await this.refresh();
     await this.loadCalendarTasks();
     if (this.showJournal) await this.loadJournalDay();
+    if (this.showPlantas) {
+      await this.loadPlantas();
+      if (this.selectedPlantaId && !this.plantas.some((p) => p.id === this.selectedPlantaId)) {
+        this.selectedPlantaId = this.plantas.find((p) => !p.archived)?.id ?? this.plantas[0]?.id ?? null;
+      }
+    }
     if (this.showCanvas) {
       await this.loadCanvases();
       if (
@@ -1350,6 +1450,7 @@ class Store {
       section_id: string | null;
       due_date?: string | null;
       parent_id?: string | null;
+      plant_id?: string | null;
     },
   ): Promise<Task | null> {
     const task = await this.run(() => api.createTask(projectId, input));

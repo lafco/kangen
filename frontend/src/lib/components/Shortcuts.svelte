@@ -19,6 +19,7 @@
           ['b', 'Visão Board'],
           ['c', 'Visão Agenda'],
           ['m', 'Canvas'],
+          ['p', 'Plantas'],
           ['f', 'Abrir a nota diária'],
           ['d', 'Nota de hoje'],
           ['n', 'Nova tarefa / anotação'],
@@ -208,7 +209,7 @@
       navigateCalendar(dRow, dCol);
       return;
     }
-    if (store.showJournal || store.showCanvas) return;
+    if (store.showJournal || store.showCanvas || store.showPlantas) return;
     if (!store.selectedProjectId) return;
     if (store.view === 'calendar') navigateCalendar(dRow, dCol);
     else navigateBoard(dCol, dRow);
@@ -245,6 +246,7 @@
       store.showGlobalCalendar ||
       store.showJournal ||
       store.showCanvas ||
+      store.showPlantas ||
       store.view !== 'board' ||
       store.selectedProject?.is_journal
     ) {
@@ -322,6 +324,10 @@
       case 'm':
         event.preventDefault();
         void store.openCanvas();
+        break;
+      case 'p':
+        event.preventDefault();
+        void store.openPlantas();
         break;
       case 'f':
         event.preventDefault();

@@ -5,6 +5,7 @@ mod comments;
 mod health;
 mod ics;
 mod journal;
+mod plantas;
 mod projects;
 mod sections;
 mod tasks;
@@ -134,6 +135,14 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/canvas-strokes/{stroke_id}",
             axum::routing::delete(canvas::delete_stroke),
+        )
+        .route(
+            "/plantas",
+            get(plantas::list_plantas).post(plantas::create_planta),
+        )
+        .route(
+            "/plantas/{planta_id}",
+            patch(plantas::update_planta).delete(plantas::delete_planta),
         )
         // Caminhos de API desconhecidos respondem JSON, não o SPA.
         .fallback(api_not_found)

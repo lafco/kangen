@@ -167,6 +167,8 @@ pub struct Task {
     pub recurrence_interval: i32,
     /// Card pai (vínculo pai/filho). `None` = card raiz.
     pub parent_id: Option<Uuid>,
+    /// Planta a que o card pertence (módulo Plantas). `None` = sem vínculo.
+    pub plant_id: Option<Uuid>,
     pub position: f64,
     /// Ordem manual entre cards com o mesmo `due_date` (calendário/Agenda).
     pub due_position: f64,
@@ -196,6 +198,9 @@ pub struct CreateTask {
     /// Card pai, quando este card é criado como filho.
     #[serde(default)]
     pub parent_id: Option<Uuid>,
+    /// Planta a que o card pertence (módulo Plantas).
+    #[serde(default)]
+    pub plant_id: Option<Uuid>,
     /// Quando omitida, a tarefa vai para o fim da seção.
     #[serde(default)]
     pub position: Option<f64>,
@@ -237,6 +242,9 @@ pub struct UpdateTask {
     /// Card pai; `null` remove o vínculo (torna raiz).
     #[serde(default, deserialize_with = "double_option")]
     pub parent_id: Option<Option<Uuid>>,
+    /// Planta do card; `null` remove o vínculo.
+    #[serde(default, deserialize_with = "double_option")]
+    pub plant_id: Option<Option<Uuid>>,
     /// Move a tarefa para outro projeto (vai para a Inbox do destino).
     #[serde(default)]
     pub project_id: Option<Uuid>,
@@ -263,6 +271,7 @@ pub enum Entity {
     CanvasNode,
     CanvasEdge,
     CanvasStroke,
+    Planta,
 }
 
 /// Tipo de mudança.
@@ -556,4 +565,49 @@ pub struct CreateCanvasStroke {
     pub color: Option<String>,
     #[serde(default)]
     pub width: Option<f64>,
+}
+
+// ---------------------------------------------------------------------------
+// Planta (módulo Plantas)
+// ---------------------------------------------------------------------------
+
+/// Uma planta: agrupa cards numa linha do tempo por dia. A data de início é
+/// opcional e informativa (usada para o rótulo "Dia +N" na timeline); não
+/// gera tarefas automaticamente.
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+pub struct Planta {
+    pub id: Uuid,
+    pub name: String,
+    pub notes: String,
+    pub start_date: Option<NaiveDate>,
+    pub archived: bool,
+    pub position: f64,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct CreatePlanta {
+    pub name: String,
+    #[serde(default)]
+    pub notes: Option<String>,
+    #[serde(default)]
+    pub start_date: Option<NaiveDate>,
+    #[serde(default)]
+    pub position: Option<f64>,
+}
+
+/// Campos ausentes são mantidos; `start_date: null` limpa a data de início.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct UpdatePlanta {
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub notes: Option<String>,
+    #[serde(default, deserialize_with = "double_option")]
+    pub start_date: Option<Option<NaiveDate>>,
+    #[serde(default)]
+    pub archived: Option<bool>,
+    #[serde(default)]
+    pub position: Option<f64>,
 }

@@ -15,6 +15,7 @@
   let dueYear = $state(String(currentYear));
   let priority = $state(0);
   let sectionId = $state<string | null>(null);
+  let plantId = $state<string | null>(null);
   let completed = $state(false);
   let recurrenceFreq = $state('');
   let recurrenceInterval = $state(1);
@@ -29,6 +30,11 @@
   const task = $derived(store.editingTask);
   const sections = $derived(
     store.selectedProject ? store.sectionsFor(store.selectedProject.id) : [],
+  );
+  const plantas = $derived(store.plantas);
+  /** Só mostra o seletor de planta em cards do projeto Plantas. */
+  const isPlantasTask = $derived(
+    task !== null && store.plantasProject !== null && task.project_id === store.plantasProject.id,
   );
   const checklist = $derived(task ? store.checklistOfTask(task.id) : []);
   const categories = $derived(task ? store.categoriesForProject(task.project_id) : []);
@@ -74,6 +80,7 @@
         dueDateIso !== task.due_date ||
         priority !== task.priority ||
         sectionId !== task.section_id ||
+        plantId !== task.plant_id ||
         completed !== task.completed ||
         (recurrenceFreq === '' ? null : recurrenceFreq) !== task.recurrence_freq ||
         recurrenceInterval !== task.recurrence_interval),
@@ -106,6 +113,7 @@
     }
     priority = current.priority;
     sectionId = current.section_id;
+    plantId = current.plant_id;
     completed = current.completed;
     recurrenceFreq = current.recurrence_freq ?? '';
     recurrenceInterval = current.recurrence_interval;
@@ -120,6 +128,7 @@
       due_date: dueDay === '' && dueMonth === '' ? null : (dueDateIso ?? task.due_date),
       priority,
       section_id: sectionId,
+      plant_id: plantId,
       completed,
       recurrence_freq: recurrenceFreq === '' ? null : recurrenceFreq,
       recurrence_interval: recurrenceInterval,
@@ -359,6 +368,20 @@
             ]}
           />
         </label>
+
+        {#if isPlantasTask}
+          <label>
+            Planta
+            <Select
+              bind:value={plantId}
+              ariaLabel="Planta"
+              options={[
+                { value: null, label: 'Sem planta' },
+                ...plantas.map((planta) => ({ value: planta.id, label: planta.name })),
+              ]}
+            />
+          </label>
+        {/if}
 
         <div class="title-row">
           <label>

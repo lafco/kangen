@@ -8,6 +8,7 @@
   import Calendar from './lib/components/Calendar.svelte';
   import Journal from './lib/components/Journal.svelte';
   import Canvas from './lib/components/Canvas.svelte';
+  import Plantas from './lib/components/Plantas.svelte';
   import TaskModal from './lib/components/TaskModal.svelte';
   import CategoryManager from './lib/components/CategoryManager.svelte';
   import Settings from './lib/components/Settings.svelte';
@@ -27,6 +28,7 @@
       (!!store.selectedProject &&
         !store.showJournal &&
         !store.showCanvas &&
+        !store.showPlantas &&
         store.view === 'calendar'),
   );
 
@@ -39,8 +41,12 @@
       !store.showGlobalCalendar &&
       !store.showJournal &&
       !store.showCanvas &&
+      !store.showPlantas &&
       store.view === 'board',
   );
+
+  /** O módulo Plantas também ocupa a altura toda (lista + timeline internas). */
+  const plantasView = $derived(store.showPlantas);
 
   onMount(() => {
     store.initialize();
@@ -113,6 +119,7 @@
     class:canvas={store.showCanvas}
     class:calendar-view={calendarView}
     class:board-view={boardView}
+    class:plantas-view={plantasView}
   >
     {#if store.error}
       <div class="banner">
@@ -129,6 +136,8 @@
       <Journal />
     {:else if store.showCanvas}
       <Canvas />
+    {:else if store.showPlantas}
+      <Plantas />
     {:else if store.selectedProject}
       {#if store.view === 'board'}
         <Board />
@@ -204,6 +213,13 @@
 
   /* No board a página fica fixa; o scroll acontece só dentro das seções. */
   .main.board-view {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* O módulo Plantas ocupa a altura toda; a timeline rola internamente. */
+  .main.plantas-view {
     display: flex;
     flex-direction: column;
     overflow: hidden;

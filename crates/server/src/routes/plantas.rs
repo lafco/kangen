@@ -1,0 +1,130 @@
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
+use axum::Json;
+use kangen_shared::{Action, ChangeEvent, CreatePlanta, Entity, Planta, UpdatePlanta};
+use sqlx::{Postgres, QueryBuilder};
+use uuid::Uuid;
+
+use crate::error::{AppError, AppResult};
+use crate::state::AppState;
+
+/// Lista as plantas: ativas primeiro (por `position`), arquivadas no fim.
+pub async fn list_plantas(State(state): State<AppState>) -> AppResult<Json<Vec<Planta>>> {
+    let plantas = sqlx::query_as::<_, Planta>(
+        "SELECT * FROM plantas ORDER BY archived, position, created_at",
+    )
+    .fetch_all(&state.pool)
+    .await?;
+
+    Ok(Json(plantas))
+}
+
+/// Cria uma planta. Sem `position`, vai para o fim da lista.
+pub async fn create_planta(
+    State(state): State<AppState>,
+    Json(payload): Json<CreatePlanta>,
+) -> AppResult<(StatusCode, Json<Planta>)> {
+    let name = payload.name.trim();
+    if name.is_empty() {
+        return Err(AppError::BadRequest("nome é obrigatório".into()));
+    }
+
+    let position = match payload.position {
+        Some(position) => position,
+        None => {
+            sqlx::query_scalar::<_, f64>(
+                "SELECT COALESCE(MAX(position), 0) + 1 FROM plantas WHERE NOT archived",
+            )
+            .fetch_one(&state.pool)
+            .await?
+        }
+    };
+
+    let planta = sqlx::query_as::<_, Planta>(
+        "INSERT INTO plantas (id, name, notes, start_date, position) \
+         VALUES ($1, $2, $3, $4, $5) \
+         RETURNING *",
+    )
+    .bind(Uuid::new_v4())
+    .bind(name)
+    .bind(payload.notes.unwrap_or_default())
+    .bind(payload.start_date)
+    .bind(position)
+    .fetch_one(&state.pool)
+    .await?;
+
+    state.publish(ChangeEvent::new(
+        Entity::Planta,
+        Action::Created,
+        None,
+        planta.id,
+    ));
+
+    Ok((StatusCode::CREATED, Json(planta)))
+}
+
+/// Atualiza parcialmente uma planta. `start_date: null` limpa a data de início.
+pub async fn update_planta(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+    Json(payload): Json<UpdatePlanta>,
+) -> AppResult<Json<Planta>> {
+    let mut qb = QueryBuilder::<Postgres>::new("UPDATE plantas SET updated_at = now()");
+
+    if let Some(name) = payload.name {
+        let name = name.trim().to_string();
+        if name.is_empty() {
+            return Err(AppError::BadRequest("nome é obrigatório".into()));
+        }
+        qb.push(", name = ").push_bind(name);
+    }
+    if let Some(notes) = payload.notes {
+        qb.push(", notes = ").push_bind(notes);
+    }
+    if let Some(start_date) = payload.start_date {
+        qb.push(", start_date = ").push_bind(start_date);
+    }
+    if let Some(archived) = payload.archived {
+        qb.push(", archived = ").push_bind(archived);
+    }
+    if let Some(position) = payload.position {
+        qb.push(", position = ").push_bind(position);
+    }
+
+    qb.push(" WHERE id = ").push_bind(id);
+    qb.push(" RETURNING *");
+
+    let planta = qb
+        .build_query_as::<Planta>()
+        .fetch_optional(&state.pool)
+        .await?
+        .ok_or(AppError::NotFound)?;
+
+    state.publish(ChangeEvent::new(
+        Entity::Planta,
+        Action::Updated,
+        None,
+        planta.id,
+    ));
+
+    Ok(Json(planta))
+}
+
+/// Remove uma planta (e seus cards, em cascata).
+pub async fn delete_planta(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+) -> AppResult<StatusCode> {
+    let result = sqlx::query("DELETE FROM plantas WHERE id = $1")
+        .bind(id)
+        .execute(&state.pool)
+        .await?;
+
+    if result.rows_affected() == 0 {
+        return Err(AppError::NotFound);
+    }
+
+    state.publish(ChangeEvent::new(Entity::Planta, Action::Deleted, None, id));
+
+    Ok(StatusCode::NO_CONTENT)
+}

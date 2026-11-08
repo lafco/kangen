@@ -41,6 +41,8 @@ export interface Task {
   recurrence_interval: number;
   /** Card pai (vínculo pai/filho); `null` = card raiz. */
   parent_id: string | null;
+  /** Planta a que o card pertence (módulo Plantas); `null` = sem vínculo. */
+  plant_id: string | null;
   position: number;
   /** Ordem manual entre cards com o mesmo vencimento (calendário/Agenda). */
   due_position: number;
@@ -89,6 +91,8 @@ export interface CreateTask {
   recurrence_interval?: number;
   /** Cria o card já como filho deste card. */
   parent_id?: string | null;
+  /** Planta a que o card pertence (módulo Plantas). */
+  plant_id?: string | null;
   position?: number;
   /** Ordem no dia do calendário; quando omitida, vai para o fim do dia. */
   due_position?: number;
@@ -110,6 +114,8 @@ export interface UpdateTask {
   recurrence_interval?: number;
   /** Card pai; `null` remove o vínculo (torna raiz). */
   parent_id?: string | null;
+  /** Planta do card; `null` remove o vínculo. */
+  plant_id?: string | null;
   /** Move a tarefa para outro projeto (vai para a Inbox do destino). */
   project_id?: string;
   section_id?: string | null;
@@ -126,7 +132,8 @@ export type Entity =
   | 'canvas'
   | 'canvas_node'
   | 'canvas_edge'
-  | 'canvas_stroke';
+  | 'canvas_stroke'
+  | 'planta';
 export type Action = 'created' | 'updated' | 'deleted';
 
 /** Evento enviado pelo servidor via WebSocket. */
@@ -316,4 +323,35 @@ export interface CreateCanvasStroke {
   points: number[];
   color?: string;
   width?: number;
+}
+
+// --- Plantas ----------------------------------------------------------------
+
+/** Uma planta: agrupa cards numa linha do tempo por dia. */
+export interface Planta {
+  id: string;
+  name: string;
+  notes: string;
+  /** Data de início informativa (rótulo "Dia +N" na timeline). */
+  start_date: string | null;
+  archived: boolean;
+  position: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreatePlanta {
+  name: string;
+  notes?: string;
+  start_date?: string | null;
+  position?: number;
+}
+
+/** Campos ausentes são mantidos; `start_date: null` limpa a data de início. */
+export interface UpdatePlanta {
+  name?: string;
+  notes?: string;
+  start_date?: string | null;
+  archived?: boolean;
+  position?: number;
 }
