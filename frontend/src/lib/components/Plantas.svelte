@@ -187,6 +187,7 @@
   let newCultivoOffset = $state(0);
   let newCultivoInterval = $state(1);
   let newCultivoCount = $state(1);
+  let newCultivoNotes = $state('');
   /** Quantos dias adiar tudo (atrasou o desenvolvimento). */
   let shiftDays = $state(1);
 
@@ -252,11 +253,13 @@
       offset_days: Math.max(0, Math.floor(newCultivoOffset)),
       recurrence_interval: Math.max(1, Math.floor(newCultivoInterval)),
       recurrence_count: Math.min(1000, Math.max(1, Math.floor(newCultivoCount))),
+      notes: newCultivoNotes.trim(),
     });
     newCultivoTitle = '';
     newCultivoOffset = 0;
     newCultivoInterval = 1;
     newCultivoCount = 1;
+    newCultivoNotes = '';
   }
 
   function renameCultivoItem(item: PlantaCultivo, event: Event) {
@@ -264,6 +267,15 @@
     const id = planta?.id;
     if (value && value !== item.title && id) {
       void store.updateCultivo(id, item.id, { title: value });
+    }
+  }
+
+  /** Notas do item: propagadas a todos os cards repetidos ainda não concluídos. */
+  function notesOfItem(item: PlantaCultivo, event: Event) {
+    const value = (event.currentTarget as HTMLInputElement).value.trim();
+    const id = planta?.id;
+    if (value !== item.notes && id) {
+      void store.updateCultivo(id, item.id, { notes: value });
     }
   }
 
@@ -1162,6 +1174,14 @@
                   >
                     <Icon name="trash" size="0.95em" />
                   </button>
+                  <input
+                    class="cultivo-notes"
+                    value={item.notes}
+                    placeholder="Notas (aparecem em todos os cards gerados)"
+                    aria-label="Notas do item"
+                    title="Notas do card — propagadas a todos os cards repetidos ainda não concluídos"
+                    onchange={(event) => notesOfItem(item, event)}
+                  />
                 </div>
               {/each}
 
@@ -1209,6 +1229,12 @@
                 <button type="submit" class="primary" disabled={!newCultivoFaseId}>
                   Adicionar
                 </button>
+                <input
+                  class="cultivo-notes"
+                  bind:value={newCultivoNotes}
+                  placeholder="Notas (aparecem em todos os cards gerados)"
+                  aria-label="Notas do item"
+                />
               </form>
             </div>
           {/if}
@@ -1800,6 +1826,16 @@
 
   .cultivo-row.past {
     opacity: 0.55;
+  }
+
+  .cultivo-row .cultivo-notes,
+  .cultivo-add .cultivo-notes {
+    flex: 1 1 100%;
+    min-width: 140px;
+    padding: 3px 6px;
+    margin: 0;
+    font-size: 12px;
+    color: var(--muted);
   }
 
   .cultivo-title {
