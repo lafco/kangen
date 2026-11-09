@@ -419,7 +419,7 @@
   let panStartScroll = 0;
 
   /** Layout da linha (compartilhado com o mobile via `lib/timeline`). */
-  const hline = $derived(buildTimeline(geral ? geralVisible : visible, todayKey));
+  const hline = $derived(buildTimeline(geral ? geralVisible : visible, todayKey, { gapPx: 6 }));
 
   /** Cards sem data da visão atual (linha). */
   const lineUndated = $derived(
@@ -1764,15 +1764,15 @@
     gap: 4px;
   }
 
-  /* Faixa rolável: a linha em cima, as colunas dos dias embaixo. */
+  /* Faixa rolável: a linha em cima, as colunas dos dias embaixo. Sem moldura:
+     as células dos dias são o próprio contêiner (como o grid do calendário). */
   .hline {
     flex: 1;
     min-height: 0;
     position: relative;
     overflow: auto;
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    background: var(--panel);
+    border: none;
+    background: transparent;
     scrollbar-gutter: stable;
   }
 
@@ -1785,6 +1785,8 @@
     position: relative;
     min-width: 100%;
     min-height: 100%;
+    display: flex;
+    flex-direction: column;
   }
 
   .hline-svg {
@@ -1855,11 +1857,13 @@
   }
 
   .hline-days {
+    flex: 1;
     display: flex;
     align-items: stretch;
-    padding-top: 0;
+    gap: 6px;
     width: max-content;
     min-width: 100%;
+    padding: 4px 0 10px;
   }
 
   .hline-gap {
@@ -1888,9 +1892,11 @@
 
   .hline-day {
     flex: none;
-    min-height: 280px;
+    min-height: 160px;
     padding: 8px 10px 12px;
-    border-left: 1px solid var(--border);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--panel);
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -1901,25 +1907,32 @@
   }
 
   .hline-day.today {
-    background: color-mix(in srgb, var(--accent) 5%, transparent);
-    border-left: 2px solid var(--accent);
-    padding-left: 9px;
+    background: var(--accent-soft);
+    border-color: var(--accent);
   }
 
   .hline-day-head {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     gap: 6px;
-    min-height: 22px;
+    min-height: 26px;
   }
 
   .hline-day-head .num {
-    font-size: 15px;
-    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 600;
   }
 
   .hline-day.today .num {
+    border: 2px solid var(--accent);
     color: var(--accent);
+    font-weight: 700;
   }
 
   .hline-day-head .week {
