@@ -462,11 +462,18 @@ pub async fn shift_planta(
         ));
     }
 
-    let planta = sqlx::query_as::<_, Planta>("SELECT * FROM plantas WHERE id = $1")
+    let mut planta = sqlx::query_as::<_, Planta>("SELECT * FROM plantas WHERE id = $1")
         .bind(planta_id)
         .fetch_optional(&state.pool)
         .await?
         .ok_or(AppError::NotFound)?;
+    // A resposta leva o destaque de "tem cultivo" (não vem do SELECT *).
+    planta.has_cultivo = sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS(SELECT 1 FROM planta_cultivos WHERE planta_id = $1)",
+    )
+    .bind(planta_id)
+    .fetch_one(&state.pool)
+    .await?;
     let Some(start) = planta.start_date else {
         return Err(AppError::BadRequest(
             "a planta não tem data de início".into(),
@@ -564,11 +571,19 @@ pub async fn shift_planta(
     }
     .ok_or_else(|| AppError::BadRequest("deslocamento fora do intervalo de datas".into()))?;
 
-    let planta = sqlx::query_as::<_, Planta>(
+    let mut planta = sqlx::query_as::<_, Planta>(
         "UPDATE plantas SET start_date = $2, updated_at = now() WHERE id = $1 RETURNING *",
     )
     .bind(planta_id)
     .bind(new_start)
+    .fetch_one(&state.pool)
+    .await?;
+
+    // A resposta leva o destaque de "tem cultivo" (não vem do UPDATE).
+    planta.has_cultivo = sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS(SELECT 1 FROM planta_cultivos WHERE planta_id = $1)",
+    )
+    .bind(planta_id)
     .fetch_one(&state.pool)
     .await?;
 

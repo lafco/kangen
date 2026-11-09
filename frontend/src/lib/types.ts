@@ -340,6 +340,8 @@ export interface Planta {
   start_date: string | null;
   /** Fase atual do cultivo; fases anteriores não geram mais cards futuros. */
   current_fase_id: string | null;
+  /** `true` quando a planta tem itens no template de cultivo. */
+  has_cultivo: boolean;
   archived: boolean;
   position: number;
   created_at: string;

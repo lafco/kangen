@@ -585,6 +585,10 @@ pub struct Planta {
     /// Fase atual do cultivo (`None` = ainda não definida). Itens de fases
     /// anteriores à fase atual não geram mais cards futuros.
     pub current_fase_id: Option<Uuid>,
+    /// `true` quando a planta tem itens no template de cultivo (usado para
+    /// destacar essas plantas na lista).
+    #[sqlx(default)]
+    pub has_cultivo: bool,
     pub archived: bool,
     pub position: f64,
     pub created_at: DateTime<Utc>,

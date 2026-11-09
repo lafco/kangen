@@ -629,10 +629,16 @@ class Store {
     }
   }
 
-  /** Plantas ativas, na ordem da lista (arquivadas no fim). */
+  /**
+   * Plantas na ordem da lista: ativas primeiro, e dentro das ativas as que
+   * têm cultivo vêm no começo (destacadas); arquivadas no fim.
+   */
   get activePlantas(): Planta[] {
     return [...this.plantas].sort(
-      (a, b) => Number(a.archived) - Number(b.archived) || a.position - b.position,
+      (a, b) =>
+        Number(a.archived) - Number(b.archived) ||
+        Number(b.has_cultivo) - Number(a.has_cultivo) ||
+        a.position - b.position,
     );
   }
 

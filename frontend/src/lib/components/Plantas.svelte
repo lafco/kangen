@@ -804,6 +804,7 @@
         class="plant-row"
         role="listitem"
         class:selected={!geral && p.id === store.selectedPlantaId}
+        class:with-cultivo={p.has_cultivo}
         class:over-before={dragTarget?.id === p.id && dragTarget?.place === 'before'}
         class:over-after={dragTarget?.id === p.id && dragTarget?.place === 'after'}
         draggable="true"
@@ -816,6 +817,9 @@
         <button class="plant-btn" title={p.name} onclick={() => selectPlanta(p.id)}>
           <Icon name="plant" size="1em" />
           <span class="plant-name">{p.name}</span>
+          {#if p.has_cultivo}
+            <span class="cultivo-dot" title="Tem cultivo"></span>
+          {/if}
         </button>
       </div>
     {/each}
@@ -1436,6 +1440,21 @@
 
   .plant-row.selected {
     background: var(--accent-soft);
+  }
+
+  /* Plantas com cultivo: cor levemente diferente para identificar fácil. */
+  .plant-row.with-cultivo {
+    background: var(--accent-soft);
+  }
+
+  .cultivo-dot {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    margin-left: auto;
+    margin-right: 4px;
+    border-radius: 50%;
+    background: var(--accent);
   }
 
   .plant-row.over-before::before,

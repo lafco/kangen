@@ -11,9 +11,13 @@ use crate::routes::cultivos;
 use crate::state::AppState;
 
 /// Lista as plantas: ativas primeiro (por `position`), arquivadas no fim.
+/// Inclui `has_cultivo`, para destacar as plantas com template de cultivo.
 pub async fn list_plantas(State(state): State<AppState>) -> AppResult<Json<Vec<Planta>>> {
     let plantas = sqlx::query_as::<_, Planta>(
-        "SELECT * FROM plantas ORDER BY archived, position, created_at",
+        "SELECT p.*, \
+                EXISTS(SELECT 1 FROM planta_cultivos c WHERE c.planta_id = p.id) AS has_cultivo \
+         FROM plantas p \
+         ORDER BY archived, position, created_at",
     )
     .fetch_all(&state.pool)
     .await?;
@@ -129,11 +133,19 @@ pub async fn update_planta(
     qb.push(" WHERE id = ").push_bind(id);
     qb.push(" RETURNING *");
 
-    let planta = qb
+    let mut planta = qb
         .build_query_as::<Planta>()
         .fetch_optional(&state.pool)
         .await?
         .ok_or(AppError::NotFound)?;
+
+    // A resposta leva o destaque de "tem cultivo" (não vem do UPDATE).
+    planta.has_cultivo = sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS(SELECT 1 FROM planta_cultivos WHERE planta_id = $1)",
+    )
+    .bind(id)
+    .fetch_one(&state.pool)
+    .await?;
 
     state.publish(ChangeEvent::new(
         Entity::Planta,
