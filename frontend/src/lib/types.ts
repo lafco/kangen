@@ -338,6 +338,8 @@ export interface Planta {
   name: string;
   /** Data de início informativa (rótulo "Dia +N" na timeline). */
   start_date: string | null;
+  /** Fase atual do cultivo; fases anteriores não geram mais cards futuros. */
+  current_fase_id: string | null;
   archived: boolean;
   position: number;
   created_at: string;
@@ -354,6 +356,8 @@ export interface CreatePlanta {
 export interface UpdatePlanta {
   name?: string;
   start_date?: string | null;
+  /** Fase atual do cultivo; `null` limpa. */
+  current_fase_id?: string | null;
   archived?: boolean;
   position?: number;
 }
@@ -380,7 +384,9 @@ export interface UpdatePlantaFase {
   position?: number;
 }
 
-/** Item do template de cultivo: um card gerado `offset_days` dias após o início. */
+/** Item do template de cultivo: um card gerado `offset_days` dias após o
+ * início, repetido `recurrence_count` vezes no total, a cada
+ * `recurrence_interval` dias. */
 export interface PlantaCultivo {
   id: string;
   planta_id: string;
@@ -388,8 +394,10 @@ export interface PlantaCultivo {
   title: string;
   notes: string;
   offset_days: number;
-  recurrence_freq: string | null;
+  /** Dias entre repetições. */
   recurrence_interval: number;
+  /** Quantidade total de cards (1 = ocorrência única). */
+  recurrence_count: number;
   position: number;
   created_at: string;
   updated_at: string;
@@ -400,18 +408,18 @@ export interface CreatePlantaCultivo {
   title: string;
   notes?: string;
   offset_days?: number;
-  recurrence_freq?: string | null;
   recurrence_interval?: number;
+  recurrence_count?: number;
   position?: number;
 }
 
-/** Campos ausentes são mantidos; `recurrence_freq: null` remove a recorrência. */
+/** Campos ausentes são mantidos. */
 export interface UpdatePlantaCultivo {
   fase_id?: string;
   title?: string;
   notes?: string;
   offset_days?: number;
-  recurrence_freq?: string | null;
   recurrence_interval?: number;
+  recurrence_count?: number;
   position?: number;
 }

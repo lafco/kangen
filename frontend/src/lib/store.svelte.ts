@@ -680,6 +680,17 @@ class Store {
     this.plantas = this.plantas.map((p) => (p.id === updated.id ? updated : p));
   }
 
+  /**
+   * Adia (ou antecipa) o cultivo inteiro: o início da planta e todos os
+   * cards não concluídos andam `days` dias para frente (atrasou).
+   */
+  async shiftPlanta(id: string, days: number): Promise<void> {
+    const updated = await this.run(() => api.shiftPlanta(id, { days }));
+    if (!updated) return;
+    this.plantas = this.plantas.map((p) => (p.id === updated.id ? updated : p));
+    await this.refresh();
+  }
+
   /** Alterna arquivada/ativa. Ao arquivar a planta em exibição, troca para outra. */
   async togglePlantaArchived(id: string): Promise<void> {
     const planta = this.plantas.find((p) => p.id === id);

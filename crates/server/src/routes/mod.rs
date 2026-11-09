@@ -146,6 +146,10 @@ pub fn router(state: AppState) -> Router {
             patch(plantas::update_planta).delete(plantas::delete_planta),
         )
         .route(
+            "/plantas/{planta_id}/shift",
+            axum::routing::post(cultivos::shift_planta),
+        )
+        .route(
             "/plantas/{planta_id}/fases",
             get(cultivos::list_fases).post(cultivos::create_fase),
         )

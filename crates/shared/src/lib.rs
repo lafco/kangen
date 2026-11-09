@@ -582,6 +582,9 @@ pub struct Planta {
     pub id: Uuid,
     pub name: String,
     pub start_date: Option<NaiveDate>,
+    /// Fase atual do cultivo (`None` = ainda não definida). Itens de fases
+    /// anteriores à fase atual não geram mais cards futuros.
+    pub current_fase_id: Option<Uuid>,
     pub archived: bool,
     pub position: f64,
     pub created_at: DateTime<Utc>,
@@ -604,6 +607,9 @@ pub struct UpdatePlanta {
     pub name: Option<String>,
     #[serde(default, deserialize_with = "double_option")]
     pub start_date: Option<Option<NaiveDate>>,
+    /// Fase atual do cultivo; `null` limpa (volta a gerar todas as fases).
+    #[serde(default, deserialize_with = "double_option")]
+    pub current_fase_id: Option<Option<Uuid>>,
     #[serde(default)]
     pub archived: Option<bool>,
     #[serde(default)]
@@ -641,7 +647,8 @@ pub struct UpdatePlantaFase {
 }
 
 /// Item do template de cultivo: um card gerado `offset_days` dias após o
-/// início da planta, opcionalmente recorrente.
+/// início da planta, repetido `recurrence_count` vezes no total, espaçado por
+/// `recurrence_interval` dias.
 #[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
 pub struct PlantaCultivo {
     pub id: Uuid,
@@ -650,8 +657,10 @@ pub struct PlantaCultivo {
     pub title: String,
     pub notes: String,
     pub offset_days: i32,
-    pub recurrence_freq: Option<String>,
+    /// Dias entre repetições. Sempre >= 1.
     pub recurrence_interval: i32,
+    /// Quantidade total de cards gerados (1 = ocorrência única). Sempre >= 1.
+    pub recurrence_count: i32,
     pub position: i32,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
@@ -665,17 +674,17 @@ pub struct CreatePlantaCultivo {
     pub notes: Option<String>,
     #[serde(default)]
     pub offset_days: Option<i32>,
-    /// Frequência de recorrência (opcional); `None` = ocorrência única.
-    #[serde(default)]
-    pub recurrence_freq: Option<String>,
-    /// Intervalo da recorrência ("a cada N"); padrão 1.
+    /// Dias entre repetições; padrão 1.
     #[serde(default)]
     pub recurrence_interval: Option<i32>,
+    /// Quantidade total de cards ("vezes"); padrão 1 (ocorrência única).
+    #[serde(default)]
+    pub recurrence_count: Option<i32>,
     #[serde(default)]
     pub position: Option<i32>,
 }
 
-/// Campos ausentes são mantidos; `recurrence_freq: null` remove a recorrência.
+/// Campos ausentes são mantidos.
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct UpdatePlantaCultivo {
     #[serde(default)]
@@ -686,10 +695,16 @@ pub struct UpdatePlantaCultivo {
     pub notes: Option<String>,
     #[serde(default)]
     pub offset_days: Option<i32>,
-    #[serde(default, deserialize_with = "double_option")]
-    pub recurrence_freq: Option<Option<String>>,
     #[serde(default)]
     pub recurrence_interval: Option<i32>,
     #[serde(default)]
+    pub recurrence_count: Option<i32>,
+    #[serde(default)]
     pub position: Option<i32>,
+}
+
+/// Desloca todo o cultivo de uma planta em `days` dias (positivo = adiar).
+#[derive(Debug, Clone, Deserialize)]
+pub struct ShiftPlanta {
+    pub days: i32,
 }

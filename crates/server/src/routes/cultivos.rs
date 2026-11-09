@@ -3,9 +3,8 @@ use axum::http::StatusCode;
 use axum::Json;
 use chrono::{Days, NaiveDate, Utc};
 use kangen_shared::{
-    is_valid_recurrence_freq, next_occurrence, Action, ChangeEvent, CreatePlantaCultivo,
-    CreatePlantaFase, Entity, PlantaCultivo, PlantaFase, Task, UpdatePlantaCultivo,
-    UpdatePlantaFase,
+    Action, ChangeEvent, CreatePlantaCultivo, CreatePlantaFase, Entity, Planta, PlantaCultivo,
+    PlantaFase, ShiftPlanta, Task, UpdatePlantaCultivo, UpdatePlantaFase,
 };
 use sqlx::{PgPool, Postgres, QueryBuilder};
 use uuid::Uuid;
@@ -17,8 +16,9 @@ use crate::state::AppState;
 /// esse horizonte, então cards novos vão aparecendo conforme o tempo passa.
 pub(crate) const CULTIVO_HORIZON_DAYS: i64 = 60;
 
-/// Limite de segurança para andar na recorrência (evita loop infinito).
-const MAX_STEPS: i32 = 10_000;
+/// Limite de segurança para a quantidade de cards por item (evita geração
+/// absurda ao digitar um número muito grande).
+const MAX_RECURRENCE_COUNT: i32 = 1000;
 
 // ---------------------------------------------------------------------------
 // Fases
@@ -202,18 +202,17 @@ pub async fn create_cultivo(
             "dias após o início deve ser >= 0".into(),
         ));
     }
-    if let Some(freq) = payload.recurrence_freq.as_deref() {
-        if !is_valid_recurrence_freq(freq) {
-            return Err(AppError::BadRequest(
-                "frequência de recorrência inválida".into(),
-            ));
-        }
-    }
     let recurrence_interval = payload.recurrence_interval.unwrap_or(1);
     if recurrence_interval < 1 {
         return Err(AppError::BadRequest(
-            "intervalo de recorrência deve ser >= 1".into(),
+            "intervalo de repetição deve ser >= 1".into(),
         ));
+    }
+    let recurrence_count = payload.recurrence_count.unwrap_or(1);
+    if !(1..=MAX_RECURRENCE_COUNT).contains(&recurrence_count) {
+        return Err(AppError::BadRequest(format!(
+            "quantidade de vezes deve estar entre 1 e {MAX_RECURRENCE_COUNT}"
+        )));
     }
 
     let position =
@@ -230,7 +229,7 @@ pub async fn create_cultivo(
     let item = sqlx::query_as::<_, PlantaCultivo>(
         "INSERT INTO planta_cultivos \
             (id, planta_id, fase_id, title, notes, offset_days, \
-             recurrence_freq, recurrence_interval, position) \
+             recurrence_interval, recurrence_count, position) \
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) \
          RETURNING *",
     )
@@ -240,8 +239,8 @@ pub async fn create_cultivo(
     .bind(title)
     .bind(payload.notes.unwrap_or_default())
     .bind(offset_days)
-    .bind(payload.recurrence_freq)
     .bind(recurrence_interval)
+    .bind(recurrence_count)
     .bind(position)
     .fetch_one(&state.pool)
     .await?;
@@ -281,12 +280,14 @@ pub async fn update_cultivo(
     }
 
     let today = Utc::now().date_naive();
+    // Mudança de fase também regenera: se o item cair numa fase anterior à
+    // fase atual, seus cards futuros precisam sumir.
     let schedule_changed = payload.offset_days.is_some()
-        || payload.recurrence_freq.is_some()
-        || payload.recurrence_interval.is_some();
+        || payload.recurrence_interval.is_some()
+        || payload.recurrence_count.is_some()
+        || payload.fase_id.is_some();
     let title_changed = payload.title.is_some();
     let notes_changed = payload.notes.is_some();
-    let fase_changed = payload.fase_id.is_some();
 
     let mut qb = QueryBuilder::<Postgres>::new("UPDATE planta_cultivos SET updated_at = now()");
     if let Some(fase_id) = payload.fase_id {
@@ -311,23 +312,21 @@ pub async fn update_cultivo(
         }
         qb.push(", offset_days = ").push_bind(offset_days);
     }
-    if let Some(freq) = payload.recurrence_freq {
-        if let Some(value) = freq.as_deref() {
-            if !is_valid_recurrence_freq(value) {
-                return Err(AppError::BadRequest(
-                    "frequência de recorrência inválida".into(),
-                ));
-            }
-        }
-        qb.push(", recurrence_freq = ").push_bind(freq);
-    }
     if let Some(interval) = payload.recurrence_interval {
         if interval < 1 {
             return Err(AppError::BadRequest(
-                "intervalo de recorrência deve ser >= 1".into(),
+                "intervalo de repetição deve ser >= 1".into(),
             ));
         }
         qb.push(", recurrence_interval = ").push_bind(interval);
+    }
+    if let Some(count) = payload.recurrence_count {
+        if !(1..=MAX_RECURRENCE_COUNT).contains(&count) {
+            return Err(AppError::BadRequest(format!(
+                "quantidade de vezes deve estar entre 1 e {MAX_RECURRENCE_COUNT}"
+            )));
+        }
+        qb.push(", recurrence_count = ").push_bind(count);
     }
     if let Some(position) = payload.position {
         qb.push(", position = ").push_bind(position);
@@ -363,17 +362,6 @@ pub async fn update_cultivo(
             )
             .bind(item.id)
             .bind(item.notes.clone())
-            .bind(today)
-            .execute(&state.pool)
-            .await?;
-        }
-        if fase_changed {
-            sqlx::query(
-                "UPDATE tasks SET plant_fase_id = $2 \
-                 WHERE cultivo_item_id = $1 AND NOT completed AND due_date >= $3",
-            )
-            .bind(item.id)
-            .bind(item.fase_id)
             .bind(today)
             .execute(&state.pool)
             .await?;
@@ -450,6 +438,84 @@ pub(crate) async fn regenerate_planta(state: &AppState, planta_id: Uuid) -> AppR
     Ok(())
 }
 
+/// Adia (ou antecipa) todo o cultivo de uma planta em `days` dias: desloca a
+/// data de início e todos os cards não concluídos (cultivo e manuais); os
+/// cards futuros do cultivo são então regenerados a partir da nova data.
+/// Útil quando o desenvolvimento atrasa (ex.: os nós esperados demoraram a
+/// aparecer) e tudo precisa andar para frente.
+pub async fn shift_planta(
+    State(state): State<AppState>,
+    Path(planta_id): Path<Uuid>,
+    Json(payload): Json<ShiftPlanta>,
+) -> AppResult<Json<Planta>> {
+    let days = payload.days;
+    if days == 0 {
+        return Err(AppError::BadRequest(
+            "dias deve ser diferente de zero".into(),
+        ));
+    }
+
+    let start =
+        sqlx::query_scalar::<_, Option<NaiveDate>>("SELECT start_date FROM plantas WHERE id = $1")
+            .bind(planta_id)
+            .fetch_optional(&state.pool)
+            .await?
+            .ok_or(AppError::NotFound)?;
+    let Some(start) = start else {
+        return Err(AppError::BadRequest(
+            "a planta não tem data de início".into(),
+        ));
+    };
+
+    let days_abs = Days::new(u64::from(days.unsigned_abs()));
+    let new_start = if days > 0 {
+        start.checked_add_days(days_abs)
+    } else {
+        start.checked_sub_days(days_abs)
+    }
+    .ok_or_else(|| AppError::BadRequest("deslocamento fora do intervalo de datas".into()))?;
+
+    let planta = sqlx::query_as::<_, Planta>(
+        "UPDATE plantas SET start_date = $2, updated_at = now() WHERE id = $1 RETURNING *",
+    )
+    .bind(planta_id)
+    .bind(new_start)
+    .fetch_one(&state.pool)
+    .await?;
+
+    // Desloca todos os cards não concluídos da planta (cultivo e manuais).
+    let shifted = sqlx::query_as::<_, (Uuid, Uuid)>(
+        "UPDATE tasks SET due_date = due_date + $2::int \
+         WHERE plant_id = $1 AND NOT completed AND due_date IS NOT NULL \
+         RETURNING id, project_id",
+    )
+    .bind(planta_id)
+    .bind(days)
+    .fetch_all(&state.pool)
+    .await?;
+    for (id, project_id) in &shifted {
+        state.publish(ChangeEvent::new(
+            Entity::Task,
+            Action::Updated,
+            Some(*project_id),
+            *id,
+        ));
+    }
+
+    // Recalcula o cultivo a partir da nova data (respeita a fase atual e a
+    // quantidade de vezes de cada item).
+    regenerate_planta(&state, planta_id).await?;
+
+    state.publish(ChangeEvent::new(
+        Entity::Planta,
+        Action::Updated,
+        None,
+        planta_id,
+    ));
+
+    Ok(Json(planta))
+}
+
 /// Materializa o cultivo de todas as plantas (job diário). Só avança: nunca
 /// gera cards retroativo nem duplicados.
 pub(crate) async fn materialize_all(state: &AppState) {
@@ -521,52 +587,68 @@ async fn publish_plantas_tasks_updated(state: &AppState, item_id: Uuid) -> AppRe
     Ok(())
 }
 
-/// Gera os cards futuros de um item, do próximo vencimento pendente até o
-/// horizonte. Nunca gera para trás (datas anteriores a hoje são puladas).
+/// Gera os cards futuros de um item: até `recurrence_count` ocorrências,
+/// espaçadas por `recurrence_interval` dias, a partir de hoje até o horizonte.
+/// Nunca gera para trás (datas anteriores a hoje são puladas). Itens de fases
+/// anteriores à fase atual da planta não geram cards (o estágio já passou).
 async fn regenerate_item(state: &AppState, item: &PlantaCultivo) -> AppResult<()> {
     let Some(project_id) = plantas_project_id(&state.pool).await? else {
         tracing::warn!("cultivo: projeto 'Plantas' não encontrado; cards não gerados");
         return Ok(());
     };
-    let start_date =
-        sqlx::query_scalar::<_, Option<NaiveDate>>("SELECT start_date FROM plantas WHERE id = $1")
-            .bind(item.planta_id)
-            .fetch_one(&state.pool)
-            .await?;
+    let (start_date, current_fase_pos) = sqlx::query_as::<_, (Option<NaiveDate>, Option<i32>)>(
+        "SELECT p.start_date, f.position FROM plantas p \
+         LEFT JOIN planta_fases f ON f.id = p.current_fase_id \
+         WHERE p.id = $1",
+    )
+    .bind(item.planta_id)
+    .fetch_one(&state.pool)
+    .await?;
     let Some(start_date) = start_date else {
         // Sem data de início o cultivo não gera cards.
         return Ok(());
     };
+
+    // Fases anteriores à fase atual não geram mais cards (ex.: os cards de
+    // regar da fase muda somem quando a planta avança para a fase seguinte).
+    if let Some(current_pos) = current_fase_pos {
+        let item_pos =
+            sqlx::query_scalar::<_, i32>("SELECT position FROM planta_fases WHERE id = $1")
+                .bind(item.fase_id)
+                .fetch_one(&state.pool)
+                .await?;
+        if item_pos < current_pos {
+            return Ok(());
+        }
+    }
 
     let today = Utc::now().date_naive();
     let horizon = today
         .checked_add_days(Days::new(CULTIVO_HORIZON_DAYS as u64))
         .unwrap_or(today);
 
+    let count = i64::from(item.recurrence_count.max(1));
+    let interval = u64::try_from(item.recurrence_interval.max(1)).unwrap_or(1);
     let anchor = start_date
         .checked_add_days(Days::new(item.offset_days as u64))
         .unwrap_or(start_date);
 
-    // Primeira data elegível (>= hoje). Ocorrência única no passado não gera.
-    let mut first = anchor;
-    if let Some(freq) = item.recurrence_freq.as_deref() {
-        let mut steps = 0;
-        while first < today {
-            match next_occurrence(first, freq, item.recurrence_interval) {
-                Some(next) => first = next,
-                None => return Ok(()),
-            }
-            steps += 1;
-            if steps > MAX_STEPS {
-                tracing::warn!("cultivo: recorrência sem fim no item {}", item.id);
-                return Ok(());
-            }
+    // Avança as ocorrências anteriores a hoje (contando dentro de `count`).
+    let mut date = anchor;
+    let mut occurrences = 0i64; // quantas ocorrências já ficaram para trás
+    while date < today && occurrences < count {
+        match date.checked_add_days(Days::new(interval)) {
+            Some(next) => date = next,
+            None => return Ok(()),
         }
-    } else if first < today {
+        occurrences += 1;
+    }
+    if occurrences >= count {
+        // Todas as ocorrências ficaram no passado: nada a gerar.
         return Ok(());
     }
 
-    // Não duplica: continua depois do último card já gerado para o item.
+    // Não duplica: pula as ocorrências cuja data já tem card gerado.
     let last = sqlx::query_scalar::<_, Option<NaiveDate>>(
         "SELECT MAX(due_date) FROM tasks WHERE cultivo_item_id = $1",
     )
@@ -574,38 +656,29 @@ async fn regenerate_item(state: &AppState, item: &PlantaCultivo) -> AppResult<()
     .fetch_one(&state.pool)
     .await?;
     if let Some(last) = last {
-        if last >= first {
-            match item.recurrence_freq.as_deref() {
-                Some(freq) => match next_occurrence(last, freq, item.recurrence_interval) {
-                    Some(next) => first = next,
-                    None => return Ok(()),
-                },
-                // Ocorrência única que já existe: nada a fazer.
+        while date <= last && occurrences < count {
+            match date.checked_add_days(Days::new(interval)) {
+                Some(next) => date = next,
                 None => return Ok(()),
             }
+            occurrences += 1;
+        }
+        if occurrences >= count {
+            return Ok(());
         }
     }
 
-    let mut date = first;
-    let mut steps = 0;
-    loop {
+    // Gera as ocorrências restantes até o horizonte.
+    while occurrences < count {
         if date > horizon {
             break;
         }
         insert_cultivo_task(state, project_id, item, date).await?;
-
-        match item.recurrence_freq.as_deref() {
-            Some(freq) => match next_occurrence(date, freq, item.recurrence_interval) {
-                Some(next) => date = next,
-                None => break,
-            },
+        match date.checked_add_days(Days::new(interval)) {
+            Some(next) => date = next,
             None => break,
         }
-        steps += 1;
-        if steps > MAX_STEPS {
-            tracing::warn!("cultivo: geração sem fim no item {}", item.id);
-            break;
-        }
+        occurrences += 1;
     }
     Ok(())
 }
@@ -676,7 +749,11 @@ async fn ensure_planta(pool: &PgPool, planta_id: Uuid) -> AppResult<()> {
     Ok(())
 }
 
-async fn ensure_fase_in_planta(pool: &PgPool, fase_id: Uuid, planta_id: Uuid) -> AppResult<()> {
+pub(crate) async fn ensure_fase_in_planta(
+    pool: &PgPool,
+    fase_id: Uuid,
+    planta_id: Uuid,
+) -> AppResult<()> {
     let exists = sqlx::query_scalar::<_, bool>(
         "SELECT EXISTS(SELECT 1 FROM planta_fases WHERE id = $1 AND planta_id = $2)",
     )

@@ -179,22 +179,16 @@
 
   // --- Cultivo (template de cards automáticos) --------------------------------
 
-  const RECURRENCE_OPTIONS: { value: string | null; label: string }[] = [
-    { value: null, label: 'Uma vez' },
-    { value: 'daily', label: 'Diária' },
-    { value: 'weekly', label: 'Semanal' },
-    { value: 'monthly', label: 'Mensal' },
-    { value: 'yearly', label: 'Anual' },
-  ];
-
   let showCultivo = $state(false);
   let addingFase = $state(false);
   let newFaseName = $state('');
   let newCultivoTitle = $state('');
   let newCultivoFaseId = $state('');
   let newCultivoOffset = $state(0);
-  let newCultivoFreq = $state<string | null>(null);
   let newCultivoInterval = $state(1);
+  let newCultivoCount = $state(1);
+  /** Quantos dias adiar tudo (atrasou o desenvolvimento). */
+  let shiftDays = $state(1);
 
   const faseOptions = $derived(store.plantaFases.map((f) => ({ value: f.id, label: f.name })));
 
@@ -256,13 +250,13 @@
       title: value,
       fase_id: newCultivoFaseId,
       offset_days: Math.max(0, Math.floor(newCultivoOffset)),
-      recurrence_freq: newCultivoFreq,
       recurrence_interval: Math.max(1, Math.floor(newCultivoInterval)),
+      recurrence_count: Math.min(1000, Math.max(1, Math.floor(newCultivoCount))),
     });
     newCultivoTitle = '';
     newCultivoOffset = 0;
-    newCultivoFreq = null;
     newCultivoInterval = 1;
+    newCultivoCount = 1;
   }
 
   function renameCultivoItem(item: PlantaCultivo, event: Event) {
@@ -292,6 +286,60 @@
     if (n !== item.recurrence_interval) {
       updateCultivoItem(item, { recurrence_interval: n });
     }
+  }
+
+  function countOfItem(item: PlantaCultivo, event: Event) {
+    const value = Number((event.currentTarget as HTMLInputElement).value);
+    if (Number.isNaN(value)) return;
+    const n = Math.min(1000, Math.max(1, Math.floor(value)));
+    if (n !== item.recurrence_count) {
+      updateCultivoItem(item, { recurrence_count: n });
+    }
+  }
+
+  /**
+   * Adia o cultivo inteiro: início e cards não concluídos andam `days` dias
+   * para frente (ex.: os nós esperados atrasaram e tudo anda junto).
+   */
+  async function submitShift(event: SubmitEvent) {
+    event.preventDefault();
+    const id = planta?.id;
+    const n = Math.min(3650, Math.max(1, Math.floor(shiftDays)));
+    if (!id || !planta.start_date) return;
+    const plural = n === 1 ? '' : 's';
+    if (
+      !confirm(
+        `Adiar o cultivo em ${n} dia${plural}? O início e todos os cards não concluídos andam para frente.`,
+      )
+    ) {
+      return;
+    }
+    await store.shiftPlanta(id, n);
+    shiftDays = 1;
+  }
+
+  /**
+   * Marca a fase atual da planta. Fases anteriores param de gerar cards
+   * futuros (ex.: os cards de regar da fase muda somem ao entrar na fase
+   * seguinte). Clicar na fase atual de novo limpa a marcação.
+   */
+  async function setCurrentFase(fase: PlantaFase) {
+    const id = planta?.id;
+    if (!id) return;
+    const next = planta.current_fase_id === fase.id ? null : fase.id;
+    await store.updatePlanta(id, { current_fase_id: next });
+    // O servidor remove/regenera cards das fases afetadas.
+    await store.refresh();
+  }
+
+  /** `true` se a fase é anterior à fase atual (não gera mais cards). */
+  function faseIsPast(faseId: string): boolean {
+    const cur = planta?.current_fase_id;
+    if (!cur) return false;
+    const fases = store.plantaFases;
+    const pos = fases.find((f) => f.id === faseId)?.position;
+    const curPos = fases.find((f) => f.id === cur)?.position;
+    return pos !== undefined && curPos !== undefined && pos < curPos;
   }
 
   async function removeCultivoItem(item: PlantaCultivo) {
@@ -974,6 +1022,24 @@
                 — defina a data de início para gerar
               {/if}.
             </p>
+            {#if planta.start_date}
+              <form class="shift-form" onsubmit={submitShift}>
+                <label title="O desenvolvimento atrasou? Anda o início e todos os cards não concluídos para frente.">
+                  Atrasou?
+                  <input
+                    type="number"
+                    min="1"
+                    max="3650"
+                    bind:value={shiftDays}
+                    aria-label="Dias para adiar"
+                  />
+                  dias
+                </label>
+                <button type="submit" class="primary" disabled={shiftDays < 1}>
+                  Adiar tudo
+                </button>
+              </form>
+            {/if}
           </header>
 
           {#if !planta.start_date}
@@ -985,6 +1051,16 @@
             <div class="fases">
               {#each store.plantaFases as fase (fase.id)}
                 <div class="fase-row">
+                  <button
+                    class="fase-current"
+                    class:active={planta.current_fase_id === fase.id}
+                    title={planta.current_fase_id === fase.id
+                      ? 'Fase atual — clique para limpar'
+                      : 'Marcar como fase atual (fases anteriores param de gerar cards)'}
+                    onclick={() => void setCurrentFase(fase)}
+                  >
+                    <Icon name="check" size="0.8em" />
+                  </button>
                   <input
                     class="fase-name"
                     value={fase.name}
@@ -1025,7 +1101,7 @@
 
             <div class="cultivo-items">
               {#each store.plantaCultivos as item (item.id)}
-                <div class="cultivo-row">
+                <div class="cultivo-row" class:past={faseIsPast(item.fase_id)}>
                   <input
                     class="cultivo-title"
                     value={item.title}
@@ -1049,25 +1125,35 @@
                       onchange={(event) => offsetOfItem(item, event)}
                     />
                   </label>
-                  <Select
-                    class="auto"
-                    value={item.recurrence_freq}
-                    ariaLabel="Repetição"
-                    options={RECURRENCE_OPTIONS}
-                    onchange={(value) =>
-                      updateCultivoItem(item, { recurrence_freq: value })}
-                  />
-                  {#if item.recurrence_freq}
-                    <label class="interval" title="Intervalo da repetição">
-                      a cada
-                      <input
-                        type="number"
-                        min="1"
-                        value={item.recurrence_interval}
-                        aria-label="Intervalo da repetição"
-                        onchange={(event) => intervalOfItem(item, event)}
-                      />
-                    </label>
+                  <label class="interval" title="Dias entre repetições">
+                    a cada
+                    <input
+                      type="number"
+                      min="1"
+                      value={item.recurrence_interval}
+                      aria-label="Dias entre repetições"
+                      onchange={(event) => intervalOfItem(item, event)}
+                    />
+                    d
+                  </label>
+                  <label
+                    class="count"
+                    title="Quantas vezes o card se repete no total (1 = uma vez)"
+                  >
+                    ×
+                    <input
+                      type="number"
+                      min="1"
+                      max="1000"
+                      value={item.recurrence_count}
+                      aria-label="Quantas vezes o card se repete"
+                      onchange={(event) => countOfItem(item, event)}
+                    />
+                  </label>
+                  {#if faseIsPast(item.fase_id)}
+                    <span class="past-hint" title="Fase anterior à atual: não gera mais cards">
+                      encerrado
+                    </span>
                   {/if}
                   <button
                     class="ghost small danger"
@@ -1100,23 +1186,26 @@
                   ariaLabel="Fase"
                   options={faseOptions}
                 />
-                <Select
-                  class="auto"
-                  bind:value={newCultivoFreq}
-                  ariaLabel="Repetição"
-                  options={RECURRENCE_OPTIONS}
-                />
-                {#if newCultivoFreq}
-                  <label class="interval" title="Intervalo da repetição">
-                    a cada
-                    <input
-                      type="number"
-                      min="1"
-                      bind:value={newCultivoInterval}
-                      aria-label="Intervalo da repetição"
-                    />
-                  </label>
-                {/if}
+                <label class="interval" title="Dias entre repetições">
+                  a cada
+                  <input
+                    type="number"
+                    min="1"
+                    bind:value={newCultivoInterval}
+                    aria-label="Dias entre repetições"
+                  />
+                  d
+                </label>
+                <label class="count" title="Quantas vezes o card se repete no total (1 = uma vez)">
+                  ×
+                  <input
+                    type="number"
+                    min="1"
+                    max="1000"
+                    bind:value={newCultivoCount}
+                    aria-label="Quantas vezes o card se repete"
+                  />
+                </label>
                 <button type="submit" class="primary" disabled={!newCultivoFaseId}>
                   Adicionar
                 </button>
@@ -1595,6 +1684,29 @@
     font-size: 14px;
   }
 
+  .shift-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 4px;
+  }
+
+  .shift-form label {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  .shift-form input {
+    width: 60px;
+    padding: 3px 6px;
+    margin: 0;
+    font-size: 12px;
+  }
+
   .fases {
     display: flex;
     flex-wrap: wrap;
@@ -1606,10 +1718,35 @@
     display: flex;
     align-items: center;
     gap: 2px;
-    padding: 2px 4px 2px 10px;
+    padding: 2px 4px 2px 6px;
     border: 1px solid var(--border);
     border-radius: 999px;
     background: var(--panel-2);
+  }
+
+  .fase-current {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 50%;
+    background: transparent;
+    color: transparent;
+    cursor: pointer;
+  }
+
+  .fase-current:hover {
+    border-color: var(--accent);
+    color: var(--muted);
+  }
+
+  .fase-current.active {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: #fff;
   }
 
   .fase-name {
@@ -1661,6 +1798,10 @@
     background: var(--panel-2);
   }
 
+  .cultivo-row.past {
+    opacity: 0.55;
+  }
+
   .cultivo-title {
     flex: 1;
     min-width: 140px;
@@ -1681,7 +1822,8 @@
   }
 
   .offset,
-  .interval {
+  .interval,
+  .count {
     display: inline-flex;
     align-items: center;
     gap: 4px;
@@ -1690,11 +1832,25 @@
   }
 
   .offset input,
-  .interval input {
+  .interval input,
+  .count input {
     width: 52px;
     padding: 3px 6px;
     margin: 0;
     font-size: 12px;
+  }
+
+  .count input {
+    width: 64px;
+  }
+
+  .past-hint {
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 11px;
   }
 
   .placeholder {

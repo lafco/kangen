@@ -77,22 +77,28 @@ pub async fn create_planta(
 
 /// Atualiza parcialmente uma planta. `start_date: null` limpa a data de início.
 /// Mudar o início recalcula o cultivo: cards futuros não concluídos são
-/// apagados e regenerados a partir da nova data (nunca para trás).
+/// apagados e regenerados a partir da nova data (nunca para trás). Mudar a
+/// fase atual remove os cards futuros das fases anteriores.
 pub async fn update_planta(
     State(state): State<AppState>,
     Path(id): Path<Uuid>,
     Json(payload): Json<UpdatePlanta>,
 ) -> AppResult<Json<Planta>> {
-    // Início atual, para saber se o cultivo precisa ser recalculado.
-    let current_start =
-        sqlx::query_scalar::<_, Option<NaiveDate>>("SELECT start_date FROM plantas WHERE id = $1")
-            .bind(id)
-            .fetch_optional(&state.pool)
-            .await?
-            .ok_or(AppError::NotFound)?;
+    // Início e fase atuais, para saber se o cultivo precisa ser recalculado.
+    let (current_start, current_fase) = sqlx::query_as::<_, (Option<NaiveDate>, Option<Uuid>)>(
+        "SELECT start_date, current_fase_id FROM plantas WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_optional(&state.pool)
+    .await?
+    .ok_or(AppError::NotFound)?;
     let start_changed = payload
         .start_date
         .map(|value| value != current_start)
+        .unwrap_or(false);
+    let fase_changed = payload
+        .current_fase_id
+        .map(|value| value != current_fase)
         .unwrap_or(false);
 
     let mut qb = QueryBuilder::<Postgres>::new("UPDATE plantas SET updated_at = now()");
@@ -106,6 +112,12 @@ pub async fn update_planta(
     }
     if let Some(start_date) = payload.start_date {
         qb.push(", start_date = ").push_bind(start_date);
+    }
+    if let Some(fase_id) = payload.current_fase_id {
+        if let Some(fid) = fase_id {
+            cultivos::ensure_fase_in_planta(&state.pool, fid, id).await?;
+        }
+        qb.push(", current_fase_id = ").push_bind(fase_id);
     }
     if let Some(archived) = payload.archived {
         qb.push(", archived = ").push_bind(archived);
@@ -130,8 +142,8 @@ pub async fn update_planta(
         planta.id,
     ));
 
-    // Recalcula os cards do cultivo quando o início muda.
-    if start_changed {
+    // Recalcula os cards do cultivo quando o início ou a fase atual mudam.
+    if start_changed || fase_changed {
         cultivos::regenerate_planta(&state, planta.id).await?;
     }
 

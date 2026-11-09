@@ -197,6 +197,8 @@ export const api = {
     request<PlantaCultivo>('PATCH', `/plantas/${plantaId}/cultivos/${itemId}`, body),
   deleteCultivo: (plantaId: string, itemId: string) =>
     request<void>('DELETE', `/plantas/${plantaId}/cultivos/${itemId}`),
+  shiftPlanta: (plantaId: string, body: { days: number }) =>
+    request<Planta>('POST', `/plantas/${plantaId}/shift`, body),
 };
 
 /** URL do WebSocket de eventos, respeitando `VITE_API_BASE` e o token. */
