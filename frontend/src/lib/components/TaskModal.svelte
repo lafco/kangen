@@ -5,6 +5,10 @@
   import FuzzySelect from './FuzzySelect.svelte';
   import Select from './Select.svelte';
 
+  /** Foca o título ao abrir; no mobile passa `false` para o teclado não subir
+      sozinho ao tocar num card. */
+  let { focusTitle = true }: { focusTitle?: boolean } = $props();
+
   /** Ano padrão do vencimento: usado quando o ano não é informado. */
   const currentYear = new Date().getFullYear();
 
@@ -391,7 +395,7 @@
         <div class="title-row">
           <label>
             Título
-            <input bind:value={title} use:autofocus />
+            <input bind:value={title} use:autofocus={focusTitle} />
           </label>
           <label class="inline">
             <input type="checkbox" checked={completed} onchange={toggleCompleted} />

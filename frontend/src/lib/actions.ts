@@ -2,10 +2,11 @@ import type { Action } from 'svelte/action';
 
 /**
  * Foca o elemento ao montar. Substitui o atributo `autofocus`, evitando o aviso
- * de acessibilidade do Svelte.
+ * de acessibilidade do Svelte. Com o parâmetro `false` (ex.: editor aberto pelo
+ * toque no mobile), não foca — o teclado virtual não sobe sozinho.
  */
-export const autofocus: Action<HTMLElement> = (node) => {
-  node.focus();
+export const autofocus: Action<HTMLElement, boolean | undefined> = (node, enabled = true) => {
+  if (enabled) node.focus();
 };
 
 /**
