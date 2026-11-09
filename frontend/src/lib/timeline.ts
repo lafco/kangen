@@ -30,6 +30,11 @@ export interface TimelineLayout {
   width: number;
 }
 
+export interface TimelineOptions {
+  /** Espaço (px) entre colunas (flex gap); incluído no cálculo do `x`. */
+  gapPx?: number;
+}
+
 function dateOf(key: string): number {
   return new Date(`${key}T00:00:00Z`).getTime();
 }
@@ -48,7 +53,12 @@ function dayDiff(a: string, b: string): number {
  * comprimidos ("N dias"). O cursor avança igual no SVG e no flex, então os
  * pontos da linha batem com as colunas.
  */
-export function buildTimeline(tasks: Task[], todayKey: string): TimelineLayout {
+export function buildTimeline(
+  tasks: Task[],
+  todayKey: string,
+  options: TimelineOptions = {},
+): TimelineLayout {
+  const gapPx = options.gapPx ?? 0;
   const byDay = new Map<string, Task[]>();
   for (const t of tasks) {
     if (!t.due_date) continue;
@@ -87,7 +97,7 @@ export function buildTimeline(tasks: Task[], todayKey: string): TimelineLayout {
       if (skipped > 0) {
         items.push({ kind: 'gap', gap: { key: `gap-${s}`, x: cursor, days: skipped } });
       }
-      cursor += LINE_GAP_W;
+      cursor += LINE_GAP_W + gapPx;
     }
     const span = dayDiff(a, b);
     for (let i = 0; i <= span; i++) {
@@ -96,7 +106,7 @@ export function buildTimeline(tasks: Task[], todayKey: string): TimelineLayout {
         kind: 'day',
         day: { key, x: cursor, tasks: byDay.get(key) ?? [], isToday: key === todayKey },
       });
-      cursor += LINE_DAY_W;
+      cursor += LINE_DAY_W + gapPx;
     }
   }
   return { items, width: cursor + 40 };

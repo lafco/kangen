@@ -653,6 +653,8 @@
   /** Linha do tempo horizontal (novo) ou lista vertical (antigo). */
   let plantaLine = $state(true);
   let plantLineEl = $state<HTMLDivElement | null>(null);
+  /** Container rolável da aba Plantas (para o scroll vertical da lista). */
+  let plantasEl = $state<HTMLElement | null>(null);
 
   const planta = $derived(store.selectedPlanta);
   const plantaTasks = $derived(planta ? store.tasksOfPlanta(planta.id) : []);
@@ -680,7 +682,8 @@
 
   // ── Linha do tempo horizontal (compartilhada com o desktop) ───────────────
   const lineVisible = $derived(geral ? geralVisible : plantaVisible);
-  const plantaLineLayout = $derived(buildTimeline(lineVisible, today));
+  /** `gapPx: 6` = respiro entre as células dos dias, como o grid mensal. */
+  const plantaLineLayout = $derived(buildTimeline(lineVisible, today, { gapPx: 6 }));
 
   function scrollPlantLineToToday(smooth = true): void {
     const el = plantLineEl;
@@ -702,6 +705,20 @@
       void tick().then(() => scrollPlantLineToToday(false));
     }
   });
+
+  /** Abre a aba Plantas e posiciona a visão sempre no dia de hoje. */
+  async function openPlantasTab(): Promise<void> {
+    await store.openPlantas();
+    await tick();
+    if (plantaLine) {
+      scrollPlantLineToToday(false);
+    } else {
+      // Visão em lista: rola até a seção de hoje. A Geral sempre a tem; na
+      // timeline de uma planta ela só existe se hoje tiver cards.
+      const el = plantasEl?.querySelector<HTMLElement>(`[data-day="${today}"]`);
+      if (el) el.scrollIntoView({ block: 'start', behavior: 'instant' });
+    }
+  }
 
   function plantaNameOf(task: Task): string {
     return store.plantas.find((p) => p.id === task.plant_id)?.name ?? 'Sem planta';
@@ -1238,7 +1255,7 @@
           role="tab"
           aria-selected={store.showPlantas}
           class:active={store.showPlantas}
-          onclick={() => void store.openPlantas()}
+          onclick={() => void openPlantasTab()}
         >
           <Icon name="plant" size="1em" />
           <span>Plantas</span>
@@ -1369,7 +1386,7 @@
     </div>
   </main>
   {:else}
-  <main class="plantas">
+  <main class="plantas" bind:this={plantasEl}>
     <div class="plantas-chips" aria-label="Plantas">
       <button
         class="chip"
@@ -1566,7 +1583,6 @@
       <header class="planta-head">
         <div class="planta-titles">
           <h2>Geral</h2>
-          <span class="planta-start">Tudo que precisa ser feito, de todas as plantas.</span>
         </div>
         <div class="planta-actions">
           <button
@@ -1648,7 +1664,7 @@
           {/if}
         </section>
 
-        <section class="group">
+        <section class="group" data-day={today}>
           <header class="day-header">
             <button
               class="add"
@@ -1978,7 +1994,9 @@
     padding: 3px 2px 4px;
     border: none;
     border-radius: 10px;
-    background: var(--panel);
+    /* Superfície um pouco mais clara que o fundo: o mês em foco se destaca
+       dos dias esmaecidos dos meses vizinhos (ver .cell.out). */
+    background: color-mix(in srgb, #fff 5%, var(--panel));
   }
 
   /* Dias de meses vizinhos esmaecidos — como na versão web (.day.out). */
@@ -2347,6 +2365,8 @@
     position: relative;
     min-width: 100%;
     min-height: 100%;
+    display: flex;
+    flex-direction: column;
   }
 
   .pline-svg {
@@ -2407,10 +2427,13 @@
   }
 
   .pline-days {
+    flex: 1;
     display: flex;
     align-items: stretch;
+    gap: 6px;
     width: max-content;
     min-width: 100%;
+    padding: 4px 0 6px;
   }
 
   .pline-gap {
@@ -2441,7 +2464,9 @@
     flex: none;
     min-height: 120px;
     padding: 6px 6px 10px;
-    border-left: 1px solid var(--border);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--panel);
     display: flex;
     flex-direction: column;
     gap: 6px;
@@ -2452,9 +2477,8 @@
   }
 
   .pline-day.today {
-    background: color-mix(in srgb, var(--accent) 5%, transparent);
-    border-left: 2px solid var(--accent);
-    padding-left: 5px;
+    background: var(--accent-soft);
+    border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
   }
 
   .pline-head {
@@ -2464,12 +2488,20 @@
   }
 
   .pline-head .num {
-    font-size: 14px;
-    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 600;
   }
 
   .pline-day.today .num {
+    border: 2px solid var(--accent);
     color: var(--accent);
+    font-weight: 700;
   }
 
   .pline-head .week {
@@ -2621,6 +2653,26 @@
 
   .composer-actions button {
     min-height: 40px;
+  }
+
+  /* Composer dentro das colunas estreitas da linha horizontal: os botões
+     ficam empilhados e ocupam a largura toda, para não vazar do container. */
+  .pline-day .composer {
+    padding: 8px;
+    gap: 6px;
+  }
+
+  .pline-day .composer-actions {
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .pline-day .composer-actions button {
+    width: 100%;
+    justify-content: center;
+    min-height: 36px;
+    padding: 6px 8px;
+    font-size: 13px;
   }
 
   .empty {
