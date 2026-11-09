@@ -297,7 +297,15 @@
     const m = el && monthMetrics();
     if (!el || !m) return;
 
-    const y = el.scrollTop + m.headH + GAP; // coordenada da primeira linha visível
+    // No iOS o efeito elástico (bounce) leva o scrollTop para fora dos
+    // limites: negativo no topo e além do máximo embaixo. Reagir a esses
+    // eventos estendia/compensava a janela em cascata — um puxão de poucos
+    // pixels no topo "andava" vários meses. Ignora enquanto está fora.
+    const raw = el.scrollTop;
+    const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
+    if (raw < 0 || raw > maxScroll) return;
+
+    const y = raw + m.headH + GAP; // coordenada da primeira linha visível
     // A semana em foco é a da linha FOCUS_ROW (2ª), não a do topo.
     const idx = Math.max(
       0,
@@ -314,7 +322,7 @@
       weekCount += LEAD_WEEKS;
       pendingScroll += LEAD_WEEKS * m.pitch;
     }
-    if (el.scrollHeight - el.scrollTop - el.clientHeight < LEAD_WEEKS * m.pitch) {
+    if (el.scrollHeight - raw - el.clientHeight < LEAD_WEEKS * m.pitch) {
       weekCount += LEAD_WEEKS;
     }
 
@@ -909,7 +917,7 @@
   }
 </script>
 
-{#snippet cardRow(task: Task, showProject: boolean, showPlant: boolean = false, notes: boolean = false)}
+{#snippet cardRow(task: Task, showProject: boolean, showPlant: boolean = false, notes: boolean = false, withCheck: boolean = false)}
   {@const checklist = store.checklistOfTask(task.id)}
   {@const doneChecklist = checklist.filter((i) => i.done).length}
   {@const kids = childrenCount(task.id)}
@@ -917,6 +925,19 @@
   <!-- Cards do projeto Plantas não usam checklist nem cards filhos. -->
   {@const isPlantasCard = store.plantasProject !== null && task.project_id === store.plantasProject.id}
   <li class="card-row" class:done={task.completed} class:dragging={dragTask?.id === task.id}>
+    {#if withCheck}
+      <!-- Botão de concluir direto na visão do dia, sem abrir a edição. -->
+      <button
+        class="check"
+        class:done={task.completed}
+        class:blocked={store.completionBlockedId === task.id}
+        title={task.completed ? 'Reabrir' : 'Concluir'}
+        aria-label={task.completed ? `Reabrir ${task.title}` : `Concluir ${task.title}`}
+        onclick={() => void store.toggleComplete(task)}
+      >
+        {task.completed ? '✓' : ''}
+      </button>
+    {/if}
     <button
       class="card-body"
       onclick={() => {
@@ -1230,7 +1251,7 @@
     {#if tasksByDay.get(day)?.length}
       <ul class="cards">
         {#each tasksByDay.get(day) ?? [] as task (task.id)}
-          {@render cardRow(task, store.showProjectOnAgenda)}
+          {@render cardRow(task, store.showProjectOnAgenda, false, false, true)}
         {/each}
       </ul>
     {:else if addingDay !== day}
@@ -1778,7 +1799,7 @@
   />
 {/if}
 
-<TaskModal />
+<TaskModal focusTitle={false} />
 
 <style>
   .mobile {
@@ -1947,6 +1968,11 @@
      para ele encostar no topo do scrollport sem fresta. */
   .agenda.month {
     padding-top: 0;
+    /* Sem o efeito elástico do iOS (Safari 16+), o scrollTop nunca sai dos
+       limites durante o bounce — era isso que fazia o mês "pular" vários
+       meses com pouquíssimo scroll. Para iOS mais antigo, o handleScroll
+       também ignora posições fora dos limites. */
+    overscroll-behavior-y: none;
   }
 
   .col {
@@ -2228,6 +2254,36 @@
 
   .card-row.dragging {
     opacity: 0.35;
+  }
+
+  /* Botão de concluir direto na visão do dia (sem abrir a edição). */
+  .card-row .check {
+    flex: none;
+    align-self: center;
+    width: 24px;
+    height: 24px;
+    margin-left: 10px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 8px;
+    background: var(--panel);
+    border: 1.5px solid var(--muted);
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 1;
+  }
+
+  .card-row .check.done {
+    background: var(--ok);
+    border-color: var(--ok);
+    color: #05130b;
+  }
+
+  .card-row .check.blocked {
+    border-color: var(--danger);
+    box-shadow: 0 0 0 1.5px var(--danger);
   }
 
   .card-body {
