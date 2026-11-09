@@ -8,6 +8,7 @@
   import Icon from './Icon.svelte';
   import PlantaContextMenu from './PlantaContextMenu.svelte';
   import type { Planta, PlantaCultivo, PlantaFase, Task, UpdatePlantaCultivo } from '../types';
+  import { buildTimeline, LINE_DAY_W, LINE_GAP_W, lineDayLabel } from '../timeline';
 
   const WEEKDAYS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
   const MONTHS = [
@@ -131,7 +132,7 @@
   $effect(() => {
     if (store.pendingNewTask && store.showPlantas) {
       store.pendingNewTask = false;
-      addingDay = geral ? 'geral-today' : todayKey;
+      addingDay = lineView ? todayKey : geral ? 'geral-today' : todayKey;
       newTitle = '';
       void tick().then(() => composerEl?.focus());
     }
@@ -368,7 +369,7 @@
     newTitle = '';
   }
 
-  async function submitGeralCard(event: SubmitEvent, key: 'geral-undated' | 'geral-today') {
+  async function submitGeralCard(event: SubmitEvent, key: string | 'geral-undated') {
     event.preventDefault();
     const value = newTitle.trim();
     const pid = project?.id;
@@ -376,7 +377,7 @@
     await store.createTaskInProject(pid, {
       title: value,
       section_id: null,
-      due_date: key === 'geral-undated' ? null : todayKey,
+      due_date: key === 'geral-undated' ? null : key,
       plant_id: geralNewPlantId,
     });
     addingDay = null;
@@ -410,15 +411,6 @@
 
   // --- Linha do tempo horizontal ---------------------------------------------
 
-  /** Largura (px) de cada dia na linha. */
-  const LINE_DAY_W = 190;
-  /** Até quantos dias vazios seguidos continuam no mesmo trecho (sem comprimir). */
-  const LINE_GAP_MAX = 7;
-  /** Largura de um vão comprimido entre trechos. */
-  const LINE_GAP_W = 150;
-  /** Dias vazios acrescentados no fim para criar cards futuros. */
-  const LINE_END_PAD = 4;
-
   /** Linha horizontal (novo) ou lista vertical (antigo). */
   let lineView = $state(true);
   let lineEl = $state<HTMLDivElement | null>(null);
@@ -426,87 +418,15 @@
   let panStartX = 0;
   let panStartScroll = 0;
 
-  interface LineDay {
-    key: string;
-    x: number;
-    tasks: Task[];
-    isToday: boolean;
-  }
+  /** Layout da linha (compartilhado com o mobile via `lib/timeline`). */
+  const hline = $derived(buildTimeline(geral ? geralVisible : visible, todayKey));
 
-  interface LineGap {
-    key: string;
-    x: number;
-    days: number;
-  }
-
-  type LineItem = { kind: 'day'; day: LineDay } | { kind: 'gap'; gap: LineGap };
-
-  function dateOf(key: string): number {
-    return new Date(`${key}T00:00:00Z`).getTime();
-  }
-
-  function addDaysKey(key: string, days: number): string {
-    return new Date(dateOf(key) + days * 86_400_000).toISOString().slice(0, 10);
-  }
-
-  function dayDiff(a: string, b: string): number {
-    return Math.round((dateOf(b) - dateOf(a)) / 86_400_000);
-  }
-
-  /**
-   * Colunas da linha horizontal: cada dia com cards vira um ponto; dias
-   * vazios aparecem como tracinhos dentro do mesmo trecho e os vãos grandes
-   * são comprimidos ("N dias"). O cursor avança igual no SVG e no flex,
-   * então os pontos da linha batem com as colunas.
-   */
-  const hline = $derived.by(() => {
-    const byDay = new Map(days);
-    const keys = feedDays.map(([k]) => k); // já inclui hoje, em ordem
-    const items: LineItem[] = [];
-    if (keys.length === 0) return { items, width: 0 };
-
-    const segments: [string, string][] = [];
-    let segStart = keys[0];
-    let segEnd = keys[0];
-    for (let i = 1; i < keys.length; i++) {
-      if (dayDiff(segEnd, keys[i]) <= LINE_GAP_MAX) {
-        segEnd = keys[i];
-      } else {
-        segments.push([segStart, segEnd]);
-        segStart = keys[i];
-        segEnd = keys[i];
-      }
-    }
-    segments.push([segStart, segEnd]);
-
-    let cursor = 0;
-    for (let s = 0; s < segments.length; s++) {
-      let [a, b] = segments[s];
-      if (s === segments.length - 1) b = addDaysKey(b, LINE_END_PAD);
-      if (s > 0) {
-        const skipped = dayDiff(segments[s - 1][1], a) - 1;
-        if (skipped > 0) items.push({ kind: 'gap', gap: { key: `gap-${s}`, x: cursor, days: skipped } });
-        cursor += LINE_GAP_W;
-      }
-      const span = dayDiff(a, b);
-      for (let i = 0; i <= span; i++) {
-        const key = addDaysKey(a, i);
-        items.push({
-          kind: 'day',
-          day: { key, x: cursor, tasks: byDay.get(key) ?? [], isToday: key === todayKey },
-        });
-        cursor += LINE_DAY_W;
-      }
-    }
-    return { items, width: cursor + 40 };
-  });
-
-  /** Rótulo curto do dia na coluna (ex.: "8" / "dom"). */
-  function lineDayLabel(key: string): { day: string; week: string } {
-    const [year, month, day] = key.split('-').map(Number);
-    const week = WEEKDAYS[new Date(year, month - 1, day).getDay()].slice(0, 3);
-    return { day: String(day), week };
-  }
+  /** Cards sem data da visão atual (linha). */
+  const lineUndated = $derived(
+    (geral ? geralVisible : visible)
+      .filter((t) => !t.due_date)
+      .sort((a, b) => a.position - b.position),
+  );
 
   function scrollToToday(smooth = true) {
     if (lineView && lineEl) {
@@ -528,7 +448,7 @@
 
   // Centraliza hoje ao abrir uma planta (sem animação).
   $effect(() => {
-    if (planta && lineView && !geral) {
+    if (lineView && (geral || planta)) {
       void tick().then(() => scrollToToday(false));
     }
   });
@@ -561,7 +481,210 @@
   }
 </script>
 
-<div class="plantas">
+{#snippet lineTimeline()}
+  {#if lineUndated.length > 0}
+    <div
+      class="undated-strip"
+      role="listitem"
+      ondragover={onDragOver}
+      ondrop={(event) => onDropDay(event, null)}
+    >
+      <header class="undated-head">
+        <span class="date muted">Sem data</span>
+        <span class="count">{lineUndated.length}</span>
+        <button
+          class="ghost small"
+          onclick={() => openComposer(geral ? 'geral-undated' : 'undated')}
+        >
+          + card
+        </button>
+      </header>
+      {#if addingDay === (geral ? 'geral-undated' : 'undated')}
+        <form
+          class="composer"
+          onsubmit={(event) =>
+            geral ? submitGeralCard(event, 'geral-undated') : submitCard(event, 'undated')}
+        >
+          {#if geral}
+            <Select
+              class="auto"
+              bind:value={geralNewPlantId}
+              ariaLabel="Planta do card"
+              options={[
+                { value: null, label: 'Sem planta' },
+                ...activePlantas.map((p) => ({ value: p.id, label: p.name })),
+              ]}
+            />
+          {/if}
+          <input
+            bind:value={newTitle}
+            bind:this={composerEl}
+            placeholder="Título do card"
+            aria-label="Título do card"
+            use:autofocus
+            use:composerKeys={cancel}
+          />
+          <div class="row">
+            <button type="submit" class="primary">Adicionar</button>
+            <button type="button" class="ghost" onclick={cancel}>Cancelar</button>
+          </div>
+        </form>
+      {/if}
+      <div class="undated-cards">
+        {#each lineUndated as task (task.id)}
+          <div class="undated-item">
+            {#if geral}
+              <span class="plant-tag">{plantaNameOf(task)}</span>
+            {/if}
+            {#if isCultivo(task)}
+              <span class="fase-chip">{faseName(task.plant_fase_id) ?? 'cultivo'}</span>
+            {/if}
+            <TaskCard {task} mode="calendar" draggable={!isCultivo(task)} showNotes />
+          </div>
+        {/each}
+      </div>
+    </div>
+  {/if}
+
+  <div class="hline" class:panning bind:this={lineEl} onwheel={onWheel}>
+    <div class="hline-canvas" style="width: {hline.width}px">
+      <svg
+        class="hline-svg"
+        width={hline.width}
+        height="56"
+        role="presentation"
+        onpointerdown={onLinePanStart}
+        onpointermove={onLinePanMove}
+        onpointerup={onLinePanEnd}
+        onpointercancel={onLinePanEnd}
+      >
+        <line class="track" x1="0" y1="28" x2={hline.width} y2="28" />
+        {#each hline.items as item (item.kind === 'day' ? item.day.key : item.gap.key)}
+          {#if item.kind === 'gap'}
+            <line
+              class="gap-track"
+              x1={item.gap.x + 6}
+              y1="28"
+              x2={item.gap.x + LINE_GAP_W - 6}
+              y2="28"
+            />
+          {:else}
+            <line
+              class="tick"
+              class:today={item.day.isToday}
+              x1={item.day.x + LINE_DAY_W / 2}
+              y1="22"
+              x2={item.day.x + LINE_DAY_W / 2}
+              y2="34"
+            />
+            {#if item.day.tasks.length > 0 || item.day.isToday}
+              <circle
+                class="dot"
+                class:today={item.day.isToday}
+                cx={item.day.x + LINE_DAY_W / 2}
+                cy="28"
+                r={item.day.isToday ? 6 : 4.5}
+              />
+              {#if item.day.isToday}
+                <circle
+                  class="halo"
+                  cx={item.day.x + LINE_DAY_W / 2}
+                  cy="28"
+                  r="9"
+                />
+              {/if}
+            {/if}
+          {/if}
+        {/each}
+      </svg>
+
+      <div class="hline-days">
+        {#each hline.items as item (item.kind === 'day' ? item.day.key : item.gap.key)}
+          {#if item.kind === 'gap'}
+            <div class="hline-gap" style="width: {LINE_GAP_W}px">
+              <span>{item.gap.days} {item.gap.days === 1 ? 'dia' : 'dias'}</span>
+            </div>
+          {:else}
+            <div
+              class="hline-day"
+              class:today={item.day.isToday}
+              class:empty={item.day.tasks.length === 0}
+              style="width: {LINE_DAY_W}px"
+              role="listitem"
+              ondragover={onDragOver}
+              ondrop={(event) => onDropDay(event, item.day.key)}
+            >
+              <header class="hline-day-head">
+                <span class="num">{lineDayLabel(item.day.key, WEEKDAYS).day}</span>
+                <span class="week">{lineDayLabel(item.day.key, WEEKDAYS).week}</span>
+                {#if planta && planta.start_date}
+                  <span class="offset">{offsetLabel(dayOffset(planta, item.day.key) ?? 0)}</span>
+                {/if}
+                <button
+                  class="ghost small"
+                  title="Novo card neste dia"
+                  aria-label="Novo card neste dia"
+                  onclick={() => openComposer(item.day.key)}
+                >
+                  +
+                </button>
+              </header>
+              {#if addingDay === item.day.key}
+                <form
+                  class="composer"
+                  onsubmit={(event) =>
+                    geral ? submitGeralCard(event, item.day.key) : submitCard(event, item.day.key)}
+                >
+                  {#if geral}
+                    <Select
+                      class="auto"
+                      bind:value={geralNewPlantId}
+                      ariaLabel="Planta do card"
+                      options={[
+                        { value: null, label: 'Sem planta' },
+                        ...activePlantas.map((p) => ({ value: p.id, label: p.name })),
+                      ]}
+                    />
+                  {/if}
+                  <input
+                    bind:value={newTitle}
+                    bind:this={composerEl}
+                    placeholder="Título do card"
+                    aria-label="Título do card"
+                    use:autofocus
+                    use:composerKeys={cancel}
+                  />
+                  <div class="row">
+                    <button type="submit" class="primary">Adicionar</button>
+                    <button type="button" class="ghost" onclick={cancel}>Cancelar</button>
+                  </div>
+                </form>
+              {/if}
+              <div class="hline-cards">
+                {#each item.day.tasks as task (task.id)}
+                  {#if geral}
+                    <span class="plant-tag">{plantaNameOf(task)}</span>
+                  {/if}
+                  {#if isCultivo(task)}
+                    <span class="fase-chip">{faseName(task.plant_fase_id) ?? 'cultivo'}</span>
+                  {/if}
+                  <TaskCard
+                    {task}
+                    mode="calendar"
+                    draggable={!isCultivo(task)}
+                    showNotes
+                  />
+                {/each}
+              </div>
+            </div>
+          {/if}
+        {/each}
+      </div>
+    </div>
+  </div>
+{/snippet}
+
+<div class="plantas" class:line-mode={lineView}>
   <aside class="list">
     <header class="list-header">
       <h2>Plantas</h2>
@@ -627,20 +750,44 @@
           <h1>Geral</h1>
           <p class="subtitle">Tudo que precisa ser feito hoje, de todas as plantas.</p>
         </div>
-        <label
-          class="hide-completed"
-          class:active={hideDone}
-          title={hideDone ? 'Mostrar concluídos' : 'Ocultar concluídos'}
-        >
-          <input
-            type="checkbox"
-            bind:checked={hideDone}
-            aria-label="Ocultar concluídos"
-          />
-          <Icon name="eye-off" size="1.1em" />
-        </label>
+        <div class="tools">
+          <div class="view-switch" role="group" aria-label="Visualização da timeline">
+            <button
+              class="ghost small"
+              class:active={lineView}
+              onclick={() => (lineView = true)}
+            >
+              Linha
+            </button>
+            <button
+              class="ghost small"
+              class:active={!lineView}
+              onclick={() => (lineView = false)}
+            >
+              Lista
+            </button>
+          </div>
+          <label
+            class="hide-completed"
+            class:active={hideDone}
+            title={hideDone ? 'Mostrar concluídos' : 'Ocultar concluídos'}
+          >
+            <input
+              type="checkbox"
+              bind:checked={hideDone}
+              aria-label="Ocultar concluídos"
+            />
+            <Icon name="eye-off" size="1.1em" />
+          </label>
+          {#if lineView}
+            <button class="ghost small" onclick={() => scrollToToday()}>Hoje</button>
+          {/if}
+        </div>
       </header>
 
+      {#if lineView}
+        {@render lineTimeline()}
+      {:else}
       <div class="feed">
         <div
           class="day"
@@ -710,7 +857,7 @@
             </button>
           </header>
           {#if addingDay === 'geral-today'}
-            <form class="composer" onsubmit={(event) => submitGeralCard(event, 'geral-today')}>
+            <form class="composer" onsubmit={(event) => submitGeralCard(event, todayKey)}>
               <Select
                 class="auto"
                 bind:value={geralNewPlantId}
@@ -753,6 +900,7 @@
           <p class="hint">Nenhum card ainda. Use os botões “+ card” para começar.</p>
         {/if}
       </div>
+      {/if}
     {:else if planta}
       <!-- Visão de uma planta: linha do tempo -->
       <header class="planta-header">
@@ -779,6 +927,22 @@
           {#if planta.archived}<span class="chip">Arquivada</span>{/if}
         </div>
         <div class="tools">
+          <div class="view-switch" role="group" aria-label="Visualização da timeline">
+            <button
+              class="ghost small"
+              class:active={lineView}
+              onclick={() => (lineView = true)}
+            >
+              Linha
+            </button>
+            <button
+              class="ghost small"
+              class:active={!lineView}
+              onclick={() => (lineView = false)}
+            >
+              Lista
+            </button>
+          </div>
           <button class="ghost small" onclick={() => (showCultivo = !showCultivo)}>
             Cultivo
           </button>
@@ -794,7 +958,7 @@
             />
             <Icon name="eye-off" size="1.1em" />
           </label>
-          <button class="ghost small" onclick={scrollToToday}>Hoje</button>
+          <button class="ghost small" onclick={() => scrollToToday()}>Hoje</button>
         </div>
       </header>
 
@@ -962,6 +1126,9 @@
         </section>
       {/if}
 
+      {#if lineView}
+        {@render lineTimeline()}
+      {:else}
       <div class="feed">
         <div
           class="day"
@@ -1047,6 +1214,7 @@
           </div>
         {/each}
       </div>
+      {/if}
     {:else}
       <div class="placeholder">
         {#if store.plantas.length === 0}
@@ -1542,5 +1710,315 @@
   button.small {
     font-size: 12px;
     padding: 2px 6px;
+  }
+
+  /* --- Linha do tempo horizontal --- */
+
+  .view-switch {
+    display: flex;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--panel-2);
+  }
+
+  .view-switch button.active {
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+    border-radius: 6px;
+  }
+
+  .undated-strip {
+    flex: none;
+    margin-bottom: 10px;
+    padding: 10px 12px;
+    border: 1px dashed var(--border);
+    border-radius: 10px;
+    background: var(--panel);
+  }
+
+  .undated-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 8px;
+  }
+
+  .undated-head .ghost {
+    margin-left: auto;
+  }
+
+  .undated-cards {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .undated-item {
+    width: 230px;
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  /* Faixa rolável: a linha em cima, as colunas dos dias embaixo. */
+  .hline {
+    flex: 1;
+    min-height: 0;
+    position: relative;
+    overflow: auto;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--panel);
+    scrollbar-gutter: stable;
+  }
+
+  .hline.panning {
+    cursor: grabbing;
+    user-select: none;
+  }
+
+  .hline-canvas {
+    position: relative;
+    min-width: 100%;
+    min-height: 100%;
+  }
+
+  .hline-svg {
+    position: sticky;
+    top: 0;
+    display: block;
+    cursor: grab;
+    touch-action: none;
+    background: linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--accent) 7%, transparent),
+      transparent 60%
+    );
+  }
+
+  .hline-svg:active {
+    cursor: grabbing;
+  }
+
+  .hline-svg .track {
+    stroke: var(--border);
+    stroke-width: 2;
+  }
+
+  .hline-svg .tick {
+    stroke: var(--border);
+    stroke-width: 1.5;
+  }
+
+  .hline-svg .tick.today {
+    stroke: var(--accent);
+    stroke-width: 2;
+  }
+
+  .hline-svg .gap-track {
+    stroke: var(--border);
+    stroke-width: 1.5;
+    stroke-dasharray: 5 6;
+    opacity: 0.7;
+  }
+
+  .hline-svg .dot {
+    fill: var(--accent);
+  }
+
+  .hline-svg .dot.today {
+    fill: var(--accent);
+  }
+
+  .hline-svg .halo {
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 1.5;
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: hline-halo 2.2s ease-out infinite;
+  }
+
+  @keyframes hline-halo {
+    from {
+      transform: scale(0.6);
+      opacity: 0.8;
+    }
+    to {
+      transform: scale(1.9);
+      opacity: 0;
+    }
+  }
+
+  .hline-days {
+    display: flex;
+    align-items: stretch;
+    padding-top: 0;
+    width: max-content;
+    min-width: 100%;
+  }
+
+  .hline-gap {
+    flex: none;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding-top: 10px;
+    color: var(--muted);
+    font-size: 10.5px;
+  }
+
+  .hline-gap span {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+  }
+
+  .hline-gap span::before,
+  .hline-gap span::after {
+    content: '';
+    width: 22px;
+    border-top: 1px dashed var(--border);
+  }
+
+  .hline-day {
+    flex: none;
+    min-height: 280px;
+    padding: 8px 10px 12px;
+    border-left: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .hline-day.empty {
+    opacity: 0.55;
+  }
+
+  .hline-day.today {
+    background: color-mix(in srgb, var(--accent) 5%, transparent);
+    border-left: 2px solid var(--accent);
+    padding-left: 9px;
+  }
+
+  .hline-day-head {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    min-height: 22px;
+  }
+
+  .hline-day-head .num {
+    font-size: 15px;
+    font-weight: 700;
+  }
+
+  .hline-day.today .num {
+    color: var(--accent);
+  }
+
+  .hline-day-head .week {
+    color: var(--muted);
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  .hline-day-head .offset {
+    margin-right: auto;
+  }
+
+  .hline-day-head .ghost {
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+
+  .hline-day:hover .hline-day-head .ghost,
+  .hline-day:focus-within .hline-day-head .ghost {
+    opacity: 1;
+  }
+
+  .hline-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    align-items: stretch;
+  }
+
+  /* --- Modo linha: lista de plantas vira uma faixa embaixo --- */
+
+  .plantas.line-mode {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .plantas.line-mode .timeline {
+    order: 1;
+    flex: 1;
+    overflow-y: auto;
+  }
+
+  .plantas.line-mode .list {
+    order: 2;
+    flex: none;
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-right: none;
+    border-top: 1px solid var(--border);
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+
+  .plantas.line-mode .list-header {
+    flex: none;
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+  }
+
+  .plantas.line-mode .list-header h2 {
+    font-size: 12px;
+  }
+
+  .plantas.line-mode .new-plant {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0;
+    border: none;
+    background: none;
+  }
+
+  .plantas.line-mode .new-plant .row {
+    margin-top: 0;
+  }
+
+  .plantas.line-mode .plant-row {
+    flex: none;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+  }
+
+  .plantas.line-mode .plant-row.selected {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+  }
+
+  .plantas.line-mode .plant-btn {
+    padding: 4px 10px;
+  }
+
+  .plantas.line-mode .hint {
+    flex: none;
+    padding: 0 8px;
   }
 </style>

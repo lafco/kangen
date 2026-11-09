@@ -10,6 +10,7 @@
   import TaskModal from './lib/components/TaskModal.svelte';
   import PlantaContextMenu from './lib/components/PlantaContextMenu.svelte';
   import type { Planta, Task } from './lib/types';
+  import { buildTimeline, LINE_DAY_W, LINE_GAP_W, lineDayLabel } from './lib/timeline';
 
   const WEEKDAYS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
   const WEEKDAYS_SHORT = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
@@ -97,6 +98,9 @@
   const WEEK_ROW = 140; // altura (px) de cada célula — em sincronia com --week-row no CSS
   const GAP = 2; // gap do grid (px) — idem, ver .calendar
   const LEAD_WEEKS = 4; // buffer de semanas antes da borda disparar a extensão
+  // Linha em que a semana focada fica (0 = primeira): a 2ª linha mantém a
+  // semana anterior visível acima, dando contexto ao pular para hoje/mês.
+  const FOCUS_ROW = 1;
   const WINDOW_WEEKS = 16; // semanas renderizadas (~4 meses)
 
   let scrollEl = $state<HTMLElement | null>(null);
@@ -123,16 +127,26 @@
     return list;
   });
 
+  /** Mês em foco na visão mensal: o mês da quarta-feira da semana focada
+      (o dia do meio evita o rótulo piscar entre dois meses na borda). */
+  const focusedMonth = $derived.by(() => {
+    const { year, month } = parseKey(shiftDay(focusedWeekStart, 3));
+    return { year, month };
+  });
+
   const navLabel = $derived.by(() => {
     if (view === 'month') {
-      // Mês da quarta-feira da semana focada (o dia do meio evita o rótulo
-      // piscar entre dois meses na borda).
-      const { year, month } = parseKey(shiftDay(focusedWeekStart, 3));
-      const m = MONTHS[month];
-      return `${m[0].toUpperCase()}${m.slice(1)} ${year}`;
+      const m = MONTHS[focusedMonth.month];
+      return `${m[0].toUpperCase()}${m.slice(1)} ${focusedMonth.year}`;
     }
     return dayLabel(cursor);
   });
+
+  /** O dia fica fora do mês em foco? (esmaece os dias dos meses vizinhos). */
+  function isOutOfFocus(key: string): boolean {
+    const { year, month } = parseKey(key);
+    return year !== focusedMonth.year || month !== focusedMonth.month;
+  }
 
   /** A visão atual contém hoje? (controla o chip "hoje"). */
   const onToday = $derived.by(() => {
@@ -143,8 +157,7 @@
   function nav(delta: number): void {
     if (view === 'month') {
       // Mês ±1 a partir do mês da semana focada.
-      const { year, month } = parseKey(shiftDay(focusedWeekStart, 3));
-      void focusWeek(dateKey(new Date(year, month + delta, 1)));
+      void focusWeek(dateKey(new Date(focusedMonth.year, focusedMonth.month + delta, 1)));
     } else {
       cursor = shiftDay(cursor, delta);
     }
@@ -268,8 +281,11 @@
     const el = scrollEl;
     const m = el && monthMetrics();
     if (el && m) {
-      // Deixa a semana no topo, logo abaixo do cabeçalho fixo dos dias.
-      el.scrollTop = Math.max(0, m.firstTop + idx * m.pitch - m.headH - GAP);
+      // Deixa a semana focada na 2ª linha visível (a anterior fica acima).
+      el.scrollTop = Math.max(
+        0,
+        m.firstTop + (idx - FOCUS_ROW) * m.pitch - m.headH - GAP,
+      );
     }
   }
 
@@ -281,7 +297,14 @@
     if (!el || !m) return;
 
     const y = el.scrollTop + m.headH + GAP; // coordenada da primeira linha visível
-    const idx = Math.max(0, Math.min(weekCount - 1, Math.round((y - m.firstTop) / m.pitch)));
+    // A semana em foco é a da linha FOCUS_ROW (2ª), não a do topo.
+    const idx = Math.max(
+      0,
+      Math.min(
+        weekCount - 1,
+        Math.round((y - m.firstTop + FOCUS_ROW * m.pitch) / m.pitch),
+      ),
+    );
     focusedWeekStart = shiftDay(weekStart, idx * 7);
 
     // Estende a janela quando a borda se aproxima (para os dois lados).
@@ -612,20 +635,77 @@
 
   let addingPlant = $state(false);
   let plantName = $state('');
+  /** Visão Geral (nenhuma planta selecionada) — como a aba "Geral" do desktop. */
+  let geral = $state(true);
   let hidePlantDone = $state(false);
   /** Composer de card aberto: data ISO, 'undated' (sem data) ou `null` = fechado. */
   let addingPlantDay = $state<string | 'undated' | null>(null);
   let newPlantCard = $state('');
+  /** Composer da visão Geral: data ISO, 'undated' (sem data) ou `null` = fechado. */
+  let addingGeralDay = $state<string | 'undated' | null>(null);
+  let newGeralCard = $state('');
+  /** Planta destino do card criado na visão Geral (`null` = sem planta). */
+  let newGeralPlantId = $state<string | null>(null);
   /** Edição inline da planta (nome e início). */
   let editingPlant = $state(false);
   let editPlantName = $state('');
   let editPlantStart = $state('');
+  /** Linha do tempo horizontal (novo) ou lista vertical (antigo). */
+  let plantaLine = $state(true);
+  let plantLineEl = $state<HTMLDivElement | null>(null);
 
   const planta = $derived(store.selectedPlanta);
   const plantaTasks = $derived(planta ? store.tasksOfPlanta(planta.id) : []);
   const plantaVisible = $derived(
     hidePlantDone ? plantaTasks.filter((t) => !t.completed) : plantaTasks,
   );
+
+  // ── Visão Geral: todos os cards do projeto Plantas ────────────────────────
+  const geralTasks = $derived(
+    store.plantasProject
+      ? store.tasks.filter((t) => t.project_id === store.plantasProject!.id)
+      : [],
+  );
+  const geralVisible = $derived(
+    hidePlantDone ? geralTasks.filter((t) => !t.completed) : geralTasks,
+  );
+  const geralUndated = $derived(
+    geralVisible.filter((t) => !t.due_date).sort((a, b) => a.position - b.position),
+  );
+  const geralToday = $derived(
+    geralVisible
+      .filter((t) => t.due_date === today)
+      .sort((a, b) => a.due_position - b.due_position),
+  );
+
+  // ── Linha do tempo horizontal (compartilhada com o desktop) ───────────────
+  const lineVisible = $derived(geral ? geralVisible : plantaVisible);
+  const plantaLineLayout = $derived(buildTimeline(lineVisible, today));
+
+  function scrollPlantLineToToday(smooth = true): void {
+    const el = plantLineEl;
+    if (!el) return;
+    const todayColumn = plantaLineLayout.items.find(
+      (item) => item.kind === 'day' && item.day.isToday,
+    );
+    if (todayColumn && todayColumn.kind === 'day') {
+      el.scrollTo({
+        left: todayColumn.day.x - el.clientWidth / 2 + LINE_DAY_W / 2,
+        behavior: smooth ? 'smooth' : 'auto',
+      });
+    }
+  }
+
+  // Centraliza hoje ao abrir a visão de linha (sem animação).
+  $effect(() => {
+    if (plantaLine && (geral || planta)) {
+      void tick().then(() => scrollPlantLineToToday(false));
+    }
+  });
+
+  function plantaNameOf(task: Task): string {
+    return store.plantas.find((p) => p.id === task.plant_id)?.name ?? 'Sem planta';
+  }
 
   // ── Menu da planta (toque longo no título = botão direito do desktop) ─────
   let plantMenu = $state<{ x: number; y: number; planta: Planta } | null>(null);
@@ -666,6 +746,9 @@
     plantaVisible.filter((t) => !t.due_date).sort((a, b) => a.position - b.position),
   );
 
+  /** Cards sem data da visão atual (linha horizontal). */
+  const lineUndated = $derived(geral ? geralUndated : plantaUndated);
+
   /** Cards agrupados por dia (ordem cronológica), ordenados por `due_position`. */
   const plantaDays = $derived.by(() => {
     const map = new Map<string, Task[]>();
@@ -705,7 +788,10 @@
     const value = plantName.trim();
     if (!value) return;
     const created = await store.createPlanta(value);
-    if (created) store.selectedPlantaId = created.id;
+    if (created) {
+      store.selectedPlantaId = created.id;
+      geral = false;
+    }
     plantName = '';
     addingPlant = false;
   }
@@ -738,6 +824,51 @@
     newPlantCard = '';
   }
 
+  /** Volta à visão Geral (desmarca a planta em exibição). */
+  function openGeral(): void {
+    geral = true;
+    addingPlantDay = null;
+    addingGeralDay = null;
+  }
+
+  /** Seleciona uma planta e sai da visão Geral. */
+  function selectPlanta(id: string): void {
+    geral = false;
+    addingGeralDay = null;
+    store.selectedPlantaId = id;
+  }
+
+  function openGeralComposer(key: 'undated' | 'today'): void {
+    addingGeralDay = key;
+    newGeralCard = '';
+  }
+
+  /** Abre o composer da visão Geral numa data específica da linha. */
+  function openGeralDayComposer(key: string): void {
+    addingGeralDay = key;
+    newGeralCard = '';
+  }
+
+  function cancelGeralCard(): void {
+    addingGeralDay = null;
+    newGeralCard = '';
+  }
+
+  async function submitGeralCard(event: SubmitEvent, key: string | 'undated'): Promise<void> {
+    event.preventDefault();
+    const value = newGeralCard.trim();
+    const projectId = store.plantasProject?.id;
+    if (!value || !projectId) return;
+    await store.createTaskInProject(projectId, {
+      title: value,
+      section_id: null,
+      due_date: key === 'undated' ? null : key,
+      plant_id: newGeralPlantId ?? null,
+    });
+    addingGeralDay = null;
+    newGeralCard = '';
+  }
+
   function cancelPlantCard(): void {
     addingPlantDay = null;
     newPlantCard = '';
@@ -760,7 +891,7 @@
   }
 </script>
 
-{#snippet cardRow(task: Task, showProject: boolean)}
+{#snippet cardRow(task: Task, showProject: boolean, showPlant: boolean = false, notes: boolean = false)}
   {@const checklist = store.checklistOfTask(task.id)}
   {@const doneChecklist = checklist.filter((i) => i.done).length}
   {@const kids = childrenCount(task.id)}
@@ -788,6 +919,9 @@
         {#if showProject && projectOf(task)}
           <span class="project-name" style="--c: {projectColor(task)}">{projectOf(task)!.name}</span>
         {/if}
+        {#if showPlant}
+          <span class="plant-tag">{plantaNameOf(task)}</span>
+        {/if}
       </span>
       {#if cats.length > 0 || task.recurrence_freq || (!isPlantasCard && checklist.length > 0) || (!isPlantasCard && kids > 0) || task.plant_origin === 'cultivo'}
         <span class="card-meta">
@@ -809,6 +943,9 @@
             <span class="badge kids"><BadgeIcon type="kids" />{kids}</span>
           {/if}
         </span>
+      {/if}
+      {#if notes && task.notes.trim()}
+        <span class="card-notes">{task.notes}</span>
       {/if}
     </button>
     <button
@@ -848,6 +985,192 @@
       </button>
     {/each}
   </section>
+{/snippet}
+
+{#snippet plantLineView()}
+  {#if lineUndated.length > 0}
+    <div class="pline-undated">
+      <header class="pline-undated-head">
+        <span class="day-label muted">Sem data</span>
+        <button
+          class="add"
+          aria-label="Adicionar card sem data"
+          onclick={() => (geral ? openGeralComposer('undated') : openPlantComposer('undated'))}
+        >
+          <Icon name="plus" size="1em" />
+        </button>
+      </header>
+      {#if (geral ? addingGeralDay === 'undated' : addingPlantDay === 'undated')}
+        {#if geral}
+          <form class="composer" onsubmit={(e) => submitGeralCard(e, 'undated')}>
+            <Select
+              compact
+              bind:value={newGeralPlantId}
+              ariaLabel="Planta do card"
+              options={[
+                { value: null, label: 'Sem planta' },
+                ...store.activePlantas
+                  .filter((p) => !p.archived)
+                  .map((p) => ({ value: p.id, label: p.name })),
+              ]}
+            />
+            <input
+              bind:value={newGeralCard}
+              placeholder="Título do card"
+              aria-label="Título do card"
+            />
+            <div class="composer-actions">
+              <button type="submit" class="primary">Adicionar</button>
+              <button type="button" class="ghost" onclick={cancelGeralCard}>Cancelar</button>
+            </div>
+          </form>
+        {:else}
+          <form class="composer" onsubmit={(e) => submitPlantCard(e, 'undated')}>
+            <input
+              bind:value={newPlantCard}
+              placeholder="Título do card"
+              aria-label="Título do card"
+            />
+            <div class="composer-actions">
+              <button type="submit" class="primary">Adicionar</button>
+              <button type="button" class="ghost" onclick={cancelPlantCard}>Cancelar</button>
+            </div>
+          </form>
+        {/if}
+      {/if}
+      <ul class="pline-undated-cards">
+        {#each lineUndated as task (task.id)}
+          {@render cardRow(task, false, geral, true)}
+        {/each}
+      </ul>
+    </div>
+  {/if}
+
+  <div class="pline" bind:this={plantLineEl}>
+    <div class="pline-canvas" style="width: {plantaLineLayout.width}px">
+      <svg
+        class="pline-svg"
+        width={plantaLineLayout.width}
+        height="44"
+        role="presentation"
+      >
+        <line class="track" x1="0" y1="22" x2={plantaLineLayout.width} y2="22" />
+        {#each plantaLineLayout.items as item (item.kind === 'day' ? item.day.key : item.gap.key)}
+          {#if item.kind === 'gap'}
+            <line
+              class="gap-track"
+              x1={item.gap.x + 6}
+              y1="22"
+              x2={item.gap.x + LINE_GAP_W - 6}
+              y2="22"
+            />
+          {:else}
+            <line
+              class="tick"
+              class:today={item.day.isToday}
+              x1={item.day.x + LINE_DAY_W / 2}
+              y1="16"
+              x2={item.day.x + LINE_DAY_W / 2}
+              y2="28"
+            />
+            {#if item.day.tasks.length > 0 || item.day.isToday}
+              <circle
+                class="dot"
+                class:today={item.day.isToday}
+                cx={item.day.x + LINE_DAY_W / 2}
+                cy="22"
+                r={item.day.isToday ? 5.5 : 4}
+              />
+              {#if item.day.isToday}
+                <circle
+                  class="halo"
+                  cx={item.day.x + LINE_DAY_W / 2}
+                  cy="22"
+                  r="8"
+                />
+              {/if}
+            {/if}
+          {/if}
+        {/each}
+      </svg>
+
+      <div class="pline-days">
+        {#each plantaLineLayout.items as item (item.kind === 'day' ? item.day.key : item.gap.key)}
+          {#if item.kind === 'gap'}
+            <div class="pline-gap" style="width: {LINE_GAP_W}px">
+              <span>{item.gap.days}d</span>
+            </div>
+          {:else}
+            <div
+              class="pline-day"
+              class:today={item.day.isToday}
+              class:empty={item.day.tasks.length === 0}
+              style="width: {LINE_DAY_W}px"
+            >
+              <header class="pline-head">
+                <span class="num">{lineDayLabel(item.day.key, WEEKDAYS_SHORT).day}</span>
+                <span class="week">{lineDayLabel(item.day.key, WEEKDAYS_SHORT).week}</span>
+                {#if !geral && planta && planta.start_date}
+                  <span class="day-offset">{plantOffsetLabel(plantDayOffset(item.day.key) ?? 0)}</span>
+                {/if}
+                <button
+                  class="add"
+                  aria-label="Adicionar card neste dia"
+                  onclick={() =>
+                    geral ? openGeralDayComposer(item.day.key) : openPlantComposer(item.day.key)}
+                >
+                  <Icon name="plus" size="0.9em" />
+                </button>
+              </header>
+              {#if (geral ? addingGeralDay === item.day.key : addingPlantDay === item.day.key)}
+                {#if geral}
+                  <form class="composer" onsubmit={(e) => submitGeralCard(e, item.day.key)}>
+                    <Select
+                      compact
+                      bind:value={newGeralPlantId}
+                      ariaLabel="Planta do card"
+                      options={[
+                        { value: null, label: 'Sem planta' },
+                        ...store.activePlantas
+                          .filter((p) => !p.archived)
+                          .map((p) => ({ value: p.id, label: p.name })),
+                      ]}
+                    />
+                    <input
+                      bind:value={newGeralCard}
+                      placeholder="Título do card"
+                      aria-label="Título do card"
+                    />
+                    <div class="composer-actions">
+                      <button type="submit" class="primary">Adicionar</button>
+                      <button type="button" class="ghost" onclick={cancelGeralCard}>Cancelar</button>
+                    </div>
+                  </form>
+                {:else}
+                  <form class="composer" onsubmit={(e) => submitPlantCard(e, item.day.key)}>
+                    <input
+                      bind:value={newPlantCard}
+                      placeholder="Título do card"
+                      aria-label="Título do card"
+                    />
+                    <div class="composer-actions">
+                      <button type="submit" class="primary">Adicionar</button>
+                      <button type="button" class="ghost" onclick={cancelPlantCard}>Cancelar</button>
+                    </div>
+                  </form>
+                {/if}
+              {/if}
+              <ul class="pline-cards">
+                {#each item.day.tasks as task (task.id)}
+                  {@render cardRow(task, false, geral, true)}
+                {/each}
+              </ul>
+            </div>
+          {/if}
+        {/each}
+      </div>
+    </div>
+  </div>
 {/snippet}
 
 {#snippet daySection(day: string)}
@@ -995,7 +1318,7 @@
     >
       <Icon name="chevron-right" size="1.1em" />
     </button>
-    {#if !onToday}
+    {#if !onToday || view === 'month'}
       <button class="hoje" onclick={goToday}>hoje</button>
     {/if}
   </nav>
@@ -1011,6 +1334,7 @@
             {@const info = cellInfo(day)}
             <div
               class="cell"
+              class:out={isOutOfFocus(day)}
               class:today={day === today}
               class:dragover={dragOverDay === day}
               data-day={day}
@@ -1047,12 +1371,20 @@
   {:else}
   <main class="plantas">
     <div class="plantas-chips" aria-label="Plantas">
+      <button
+        class="chip"
+        class:selected={geral}
+        onclick={openGeral}
+      >
+        <Icon name="checklist" size="1em" />
+        <span>Geral</span>
+      </button>
       {#each store.activePlantas as p (p.id)}
         <button
           class="chip"
-          class:selected={p.id === store.selectedPlantaId}
+          class:selected={!geral && p.id === store.selectedPlantaId}
           class:archived={p.archived}
-          onclick={() => (store.selectedPlantaId = p.id)}
+          onclick={() => selectPlanta(p.id)}
         >
           <Icon name="plant" size="1em" />
           <span>{p.name}</span>
@@ -1082,7 +1414,7 @@
       </form>
     {/if}
 
-    {#if planta}
+    {#if !geral && planta}
       <header class="planta-head">
         {#if editingPlant}
           <form class="composer planta-edit" onsubmit={submitPlantEdit}>
@@ -1124,10 +1456,27 @@
             <button class="ghost" title="Editar planta" aria-label="Editar planta" onclick={startPlantEdit}>
               <Icon name="pencil" size="1.05em" />
             </button>
+            <div class="pline-switch" role="group" aria-label="Visualização da timeline">
+              <button class="ghost" class:active={plantaLine} onclick={() => (plantaLine = true)}>Linha</button>
+              <button class="ghost" class:active={!plantaLine} onclick={() => (plantaLine = false)}>Lista</button>
+            </div>
+            {#if plantaLine}
+              <button
+                class="ghost"
+                title="Ir para hoje"
+                aria-label="Ir para hoje"
+                onclick={() => scrollPlantLineToToday()}
+              >
+                Hoje
+              </button>
+            {/if}
           </div>
         {/if}
       </header>
 
+      {#if plantaLine}
+        {@render plantLineView()}
+      {:else}
       <div class="planta-feed">
         <section class="group">
           <header class="day-header">
@@ -1211,8 +1560,150 @@
           </section>
         {/each}
       </div>
+      {/if}
     {:else}
-      <p class="empty plantas-empty">Selecione ou crie uma planta para ver a linha do tempo.</p>
+      <!-- Visão Geral: tudo de todas as plantas. -->
+      <header class="planta-head">
+        <div class="planta-titles">
+          <h2>Geral</h2>
+          <span class="planta-start">Tudo que precisa ser feito, de todas as plantas.</span>
+        </div>
+        <div class="planta-actions">
+          <button
+            class="ghost"
+            class:active={hidePlantDone}
+            title="Ocultar concluídos"
+            aria-label="Ocultar concluídos"
+            aria-pressed={hidePlantDone}
+            onclick={() => (hidePlantDone = !hidePlantDone)}
+          >
+            <Icon name="eye-off" size="1.05em" />
+          </button>
+          <div class="pline-switch" role="group" aria-label="Visualização da timeline">
+            <button class="ghost" class:active={plantaLine} onclick={() => (plantaLine = true)}>Linha</button>
+            <button class="ghost" class:active={!plantaLine} onclick={() => (plantaLine = false)}>Lista</button>
+          </div>
+          {#if plantaLine}
+            <button
+              class="ghost"
+              title="Ir para hoje"
+              aria-label="Ir para hoje"
+              onclick={() => scrollPlantLineToToday()}
+            >
+              Hoje
+            </button>
+          {/if}
+        </div>
+      </header>
+
+      {#if plantaLine}
+        {@render plantLineView()}
+      {:else}
+      <div class="planta-feed">
+        <section class="group">
+          <header class="day-header">
+            <button
+              class="add"
+              aria-label="Adicionar card sem data"
+              onclick={() => openGeralComposer('undated')}
+            >
+              <Icon name="plus" size="1em" />
+            </button>
+            <h2 class="day-label muted"><span>Sem data</span></h2>
+          </header>
+
+          {#if addingGeralDay === 'undated'}
+            <form class="composer" onsubmit={(e) => submitGeralCard(e, 'undated')}>
+              <Select
+                compact
+                bind:value={newGeralPlantId}
+                ariaLabel="Planta do card"
+                options={[
+                  { value: null, label: 'Sem planta' },
+                  ...store.activePlantas
+                    .filter((p) => !p.archived)
+                    .map((p) => ({ value: p.id, label: p.name })),
+                ]}
+              />
+              <input
+                bind:value={newGeralCard}
+                placeholder="Título do card"
+                aria-label="Título do card"
+              />
+              <div class="composer-actions">
+                <button type="submit" class="primary">Adicionar</button>
+                <button type="button" class="ghost" onclick={cancelGeralCard}>Cancelar</button>
+              </div>
+            </form>
+          {/if}
+
+          {#if geralUndated.length > 0}
+            <ul class="cards">
+              {#each geralUndated as task (task.id)}
+                {@render cardRow(task, false, true)}
+              {/each}
+            </ul>
+          {:else if addingGeralDay !== 'undated'}
+            <p class="empty">Nenhum card sem data.</p>
+          {/if}
+        </section>
+
+        <section class="group">
+          <header class="day-header">
+            <button
+              class="add"
+              aria-label="Adicionar card para hoje"
+              onclick={() => openGeralComposer('today')}
+            >
+              <Icon name="plus" size="1em" />
+            </button>
+            <h2 class="day-label">
+              <span>{dayLabel(today)}</span>
+              <span class="badge-today">hoje</span>
+            </h2>
+          </header>
+
+          {#if addingGeralDay === 'today'}
+            <form class="composer" onsubmit={(e) => submitGeralCard(e, today)}>
+              <Select
+                compact
+                bind:value={newGeralPlantId}
+                ariaLabel="Planta do card"
+                options={[
+                  { value: null, label: 'Sem planta' },
+                  ...store.activePlantas
+                    .filter((p) => !p.archived)
+                    .map((p) => ({ value: p.id, label: p.name })),
+                ]}
+              />
+              <input
+                bind:value={newGeralCard}
+                placeholder="Título do card"
+                aria-label="Título do card"
+              />
+              <div class="composer-actions">
+                <button type="submit" class="primary">Adicionar</button>
+                <button type="button" class="ghost" onclick={cancelGeralCard}>Cancelar</button>
+              </div>
+            </form>
+          {/if}
+
+          {#if geralToday.length > 0}
+            <ul class="cards">
+              {#each geralToday as task (task.id)}
+                {@render cardRow(task, false, true)}
+              {/each}
+            </ul>
+          {:else if addingGeralDay !== 'today'}
+            <p class="empty">Nada para hoje.</p>
+          {/if}
+        </section>
+
+        {#if geralVisible.length === 0}
+          <p class="empty plantas-empty">Nenhum card ainda. Use os botões “+” para começar.</p>
+        {/if}
+      </div>
+      {/if}
     {/if}
   </main>
   {/if}
@@ -1487,7 +1978,12 @@
     padding: 3px 2px 4px;
     border: none;
     border-radius: 10px;
-    background: transparent;
+    background: var(--panel);
+  }
+
+  /* Dias de meses vizinhos esmaecidos — como na versão web (.day.out). */
+  .cell.out {
+    opacity: 0.45;
   }
 
   .cell.dragover {
@@ -1766,6 +2262,20 @@
     color: var(--c, var(--muted));
   }
 
+  /* Nome da planta nos cards da visão Geral. */
+  .card-top .plant-tag {
+    flex: none;
+    max-width: 45%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 11px;
+  }
+
   /* Linha de chips/balões: categorias, repetição, checklist, filhos. */
   .card-meta {
     display: flex;
@@ -1773,6 +2283,230 @@
     align-items: center;
     gap: 6px;
     min-width: 0;
+  }
+
+  /* Nota do card na timeline das plantas (linha horizontal). */
+  .card-notes {
+    display: block;
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.4;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    text-align: left;
+  }
+
+  /* --- Linha do tempo horizontal das plantas --- */
+
+  .pline-switch {
+    display: flex;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--panel-2);
+  }
+
+  .pline-switch button.active {
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+    border-radius: 6px;
+  }
+
+  .pline-undated {
+    border-bottom: 1px solid var(--border);
+    padding: 8px 12px;
+  }
+
+  .pline-undated-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+
+  .pline-undated-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 0;
+  }
+
+  .pline {
+    flex: 1;
+    min-height: 0;
+    overflow-x: auto;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .pline-canvas {
+    position: relative;
+    min-width: 100%;
+    min-height: 100%;
+  }
+
+  .pline-svg {
+    position: sticky;
+    top: 0;
+    display: block;
+    background: linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--accent) 7%, transparent),
+      transparent 60%
+    );
+  }
+
+  .pline-svg .track {
+    stroke: var(--border);
+    stroke-width: 2;
+  }
+
+  .pline-svg .tick {
+    stroke: var(--border);
+    stroke-width: 1.5;
+  }
+
+  .pline-svg .tick.today {
+    stroke: var(--accent);
+    stroke-width: 2;
+  }
+
+  .pline-svg .gap-track {
+    stroke: var(--border);
+    stroke-width: 1.5;
+    stroke-dasharray: 5 6;
+    opacity: 0.7;
+  }
+
+  .pline-svg .dot {
+    fill: var(--accent);
+  }
+
+  .pline-svg .halo {
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 1.5;
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: hline-halo 2.2s ease-out infinite;
+  }
+
+  @keyframes hline-halo {
+    from {
+      transform: scale(0.6);
+      opacity: 0.8;
+    }
+    to {
+      transform: scale(1.9);
+      opacity: 0;
+    }
+  }
+
+  .pline-days {
+    display: flex;
+    align-items: stretch;
+    width: max-content;
+    min-width: 100%;
+  }
+
+  .pline-gap {
+    flex: none;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding-top: 8px;
+    color: var(--muted);
+    font-size: 10.5px;
+  }
+
+  .pline-gap span {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+  }
+
+  .pline-gap span::before,
+  .pline-gap span::after {
+    content: '';
+    width: 18px;
+    border-top: 1px dashed var(--border);
+  }
+
+  .pline-day {
+    flex: none;
+    min-height: 120px;
+    padding: 6px 6px 10px;
+    border-left: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .pline-day.empty {
+    opacity: 0.55;
+  }
+
+  .pline-day.today {
+    background: color-mix(in srgb, var(--accent) 5%, transparent);
+    border-left: 2px solid var(--accent);
+    padding-left: 5px;
+  }
+
+  .pline-head {
+    display: flex;
+    align-items: baseline;
+    gap: 4px;
+  }
+
+  .pline-head .num {
+    font-size: 14px;
+    font-weight: 700;
+  }
+
+  .pline-day.today .num {
+    color: var(--accent);
+  }
+
+  .pline-head .week {
+    color: var(--muted);
+    font-size: 9.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  .pline-head .day-offset {
+    color: var(--muted);
+    font-size: 9.5px;
+    margin-right: auto;
+  }
+
+  .pline-head .add {
+    margin-left: auto;
+    width: 22px;
+    height: 22px;
+    opacity: 0.75;
+  }
+
+  .pline-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 0;
+    margin: 0;
+    list-style: none;
+  }
+
+  .pline-cards .card-row {
+    width: 100%;
+  }
+
+  .pline-cards .handle {
+    display: none;
   }
 
   /* Alça de arrastar (touch-action: none para não conflitar com o scroll). */
