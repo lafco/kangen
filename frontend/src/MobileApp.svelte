@@ -9,6 +9,7 @@
   import Select from './lib/components/Select.svelte';
   import TaskModal from './lib/components/TaskModal.svelte';
   import PlantaContextMenu from './lib/components/PlantaContextMenu.svelte';
+  import DateField from './lib/components/DateField.svelte';
   import type { Planta, Task } from './lib/types';
   import { buildTimeline, LINE_DAY_W, LINE_GAP_W, lineDayLabel } from './lib/timeline';
 
@@ -1436,7 +1437,11 @@
         {#if editingPlant}
           <form class="composer planta-edit" onsubmit={submitPlantEdit}>
             <input bind:value={editPlantName} aria-label="Nome da planta" />
-            <input type="date" bind:value={editPlantStart} aria-label="Data de início" />
+            <DateField
+              value={editPlantStart || null}
+              ariaLabel="Data de início"
+              onchange={(iso) => (editPlantStart = iso ?? '')}
+            />
             <div class="composer-actions">
               <button type="submit" class="primary">Salvar</button>
               <button type="button" class="ghost" onclick={cancelPlantEdit}>Cancelar</button>

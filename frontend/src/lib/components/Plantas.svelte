@@ -7,6 +7,7 @@
   import Select from './Select.svelte';
   import Icon from './Icon.svelte';
   import PlantaContextMenu from './PlantaContextMenu.svelte';
+  import DateField from './DateField.svelte';
   import type { Planta, PlantaCultivo, PlantaFase, Task, UpdatePlantaCultivo } from '../types';
   import { buildTimeline, LINE_DAY_W, LINE_GAP_W, lineDayLabel } from '../timeline';
 
@@ -1000,15 +1001,11 @@
           />
           <label class="meta">
             Início
-            <input
-              type="date"
-              class="date-input"
-              value={planta.start_date ?? ''}
-              aria-label="Data de início"
-              onchange={(event) =>
-                void store.updatePlanta(planta.id, {
-                  start_date: (event.currentTarget as HTMLInputElement).value || null,
-                })}
+            <DateField
+              compact
+              value={planta.start_date}
+              ariaLabel="Data de início"
+              onchange={(iso) => void store.updatePlanta(planta.id, { start_date: iso })}
             />
           </label>
           {#if planta.archived}<span class="chip">Arquivada</span>{/if}
@@ -1562,12 +1559,6 @@
     align-items: center;
     gap: 6px;
     color: var(--muted);
-    font-size: 12px;
-  }
-
-  .date-input {
-    width: auto;
-    padding: 2px 4px;
     font-size: 12px;
   }
 
