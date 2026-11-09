@@ -310,18 +310,24 @@
   }
 
   /**
-   * Adia o cultivo inteiro: início e cards não concluídos andam `days` dias
-   * para frente (ex.: os nós esperados atrasaram e tudo anda junto).
+   * Desloca o cultivo inteiro: início e cards não concluídos andam `days`
+   * dias (positivo = adiar porque atrasou; negativo = adiantar porque
+   * adiantou).
    */
   async function submitShift(event: SubmitEvent) {
     event.preventDefault();
     const id = planta?.id;
-    const n = Math.min(3650, Math.max(1, Math.floor(shiftDays)));
     if (!id || !planta.start_date) return;
-    const plural = n === 1 ? '' : 's';
+    const raw = Number(shiftDays);
+    if (!Number.isFinite(raw) || raw === 0) return;
+    const n = Math.max(-3650, Math.min(3650, Math.round(raw)));
+    const verb = n > 0 ? 'Adiar' : 'Adiantar';
+    const direction = n > 0 ? 'para frente' : 'para trás';
+    const abs = Math.abs(n);
+    const plural = abs === 1 ? '' : 's';
     if (
       !confirm(
-        `Adiar o cultivo em ${n} dia${plural}? O início e todos os cards não concluídos andam para frente.`,
+        `${verb} o cultivo em ${abs} dia${plural}? O início e todos os cards não concluídos andam ${direction}.`,
       )
     ) {
       return;
@@ -1036,19 +1042,19 @@
             </p>
             {#if planta.start_date}
               <form class="shift-form" onsubmit={submitShift}>
-                <label title="O desenvolvimento atrasou? Anda o início e todos os cards não concluídos para frente.">
-                  Atrasou?
+                <label title="Desloca o início e todos os cards não concluídos: positivo adia (atrasou), negativo adianta (adiantou).">
+                  Deslocar
                   <input
                     type="number"
-                    min="1"
+                    min="-3650"
                     max="3650"
                     bind:value={shiftDays}
-                    aria-label="Dias para adiar"
+                    aria-label="Dias para deslocar"
                   />
                   dias
                 </label>
-                <button type="submit" class="primary" disabled={shiftDays < 1}>
-                  Adiar tudo
+                <button type="submit" class="primary" disabled={!shiftDays}>
+                  {shiftDays > 0 ? 'Adiar tudo' : 'Adiantar tudo'}
                 </button>
               </form>
             {/if}
