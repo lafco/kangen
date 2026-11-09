@@ -197,7 +197,7 @@ export const api = {
     request<PlantaCultivo>('PATCH', `/plantas/${plantaId}/cultivos/${itemId}`, body),
   deleteCultivo: (plantaId: string, itemId: string) =>
     request<void>('DELETE', `/plantas/${plantaId}/cultivos/${itemId}`),
-  shiftPlanta: (plantaId: string, body: { days: number }) =>
+  shiftPlanta: (plantaId: string, body: { days: number; fase_id?: string }) =>
     request<Planta>('POST', `/plantas/${plantaId}/shift`, body),
 };
 

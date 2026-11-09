@@ -681,11 +681,12 @@ class Store {
   }
 
   /**
-   * Adia (ou antecipa) o cultivo inteiro: o início da planta e todos os
-   * cards não concluídos andam `days` dias para frente (atrasou).
+   * Desloca o cultivo em `days` dias (positivo = adiar, negativo = adiantar).
+   * Com `faseId`, desloca só da fase escolhida em diante; sem, desloca tudo
+   * (início e todos os cards não concluídos).
    */
-  async shiftPlanta(id: string, days: number): Promise<void> {
-    const updated = await this.run(() => api.shiftPlanta(id, { days }));
+  async shiftPlanta(id: string, days: number, faseId?: string): Promise<void> {
+    const updated = await this.run(() => api.shiftPlanta(id, { days, fase_id: faseId }));
     if (!updated) return;
     this.plantas = this.plantas.map((p) => (p.id === updated.id ? updated : p));
     await this.refresh();

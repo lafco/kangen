@@ -438,11 +438,13 @@ pub(crate) async fn regenerate_planta(state: &AppState, planta_id: Uuid) -> AppR
     Ok(())
 }
 
-/// Adia (ou antecipa) todo o cultivo de uma planta em `days` dias: desloca a
-/// data de início e todos os cards não concluídos (cultivo e manuais); os
-/// cards futuros do cultivo são então regenerados a partir da nova data.
-/// Útil quando o desenvolvimento atrasa (ex.: os nós esperados demoraram a
-/// aparecer) e tudo precisa andar para frente.
+/// Desloca o cultivo em `days` dias (positivo = adiar, negativo = adiantar).
+///
+/// - Com `fase_id`: desloca apenas os itens da fase e das fases seguintes —
+///   os offsets do template são ajustados para a mudança persistir e os cards
+///   não concluídos dos itens afetados andam junto.
+/// - Sem `fase_id`: desloca tudo — a data de início e todos os cards não
+///   concluídos da planta (cultivo e manuais).
 pub async fn shift_planta(
     State(state): State<AppState>,
     Path(planta_id): Path<Uuid>,
@@ -454,19 +456,106 @@ pub async fn shift_planta(
             "dias deve ser diferente de zero".into(),
         ));
     }
+    if !(-3660..=3660).contains(&days) {
+        return Err(AppError::BadRequest(
+            "dias deve estar entre -3660 e 3660".into(),
+        ));
+    }
 
-    let start =
-        sqlx::query_scalar::<_, Option<NaiveDate>>("SELECT start_date FROM plantas WHERE id = $1")
-            .bind(planta_id)
-            .fetch_optional(&state.pool)
-            .await?
-            .ok_or(AppError::NotFound)?;
-    let Some(start) = start else {
+    let planta = sqlx::query_as::<_, Planta>("SELECT * FROM plantas WHERE id = $1")
+        .bind(planta_id)
+        .fetch_optional(&state.pool)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let Some(start) = planta.start_date else {
         return Err(AppError::BadRequest(
             "a planta não tem data de início".into(),
         ));
     };
 
+    // --- Deslocamento por fase (da fase escolhida em diante) -------------------
+    if let Some(fase_id) = payload.fase_id {
+        ensure_fase_in_planta(&state.pool, fase_id, planta_id).await?;
+        let target_pos =
+            sqlx::query_scalar::<_, i32>("SELECT position FROM planta_fases WHERE id = $1")
+                .bind(fase_id)
+                .fetch_one(&state.pool)
+                .await?;
+
+        // Nenhum item afetado: nada a fazer.
+        let min_offset = sqlx::query_scalar::<_, Option<i32>>(
+            "SELECT MIN(c.offset_days) \
+             FROM planta_cultivos c \
+             JOIN planta_fases f ON f.id = c.fase_id \
+             WHERE c.planta_id = $1 AND f.position >= $2",
+        )
+        .bind(planta_id)
+        .bind(target_pos)
+        .fetch_one(&state.pool)
+        .await?;
+        let Some(min_offset) = min_offset else {
+            return Ok(Json(planta));
+        };
+        if min_offset + days < 0 {
+            return Err(AppError::BadRequest(
+                "adiantamento demais: os itens da fase ficariam antes do início da planta".into(),
+            ));
+        }
+
+        // Desloca os cards não concluídos dos itens afetados (inclusive os
+        // atrasados no passado, que a regeneração não toca).
+        let shifted = sqlx::query_as::<_, (Uuid, Uuid)>(
+            "UPDATE tasks SET due_date = due_date + $3::int \
+             WHERE NOT completed AND due_date IS NOT NULL \
+               AND cultivo_item_id IN ( \
+                   SELECT c.id FROM planta_cultivos c \
+                   JOIN planta_fases f ON f.id = c.fase_id \
+                   WHERE c.planta_id = $1 AND f.position >= $2 \
+               ) \
+             RETURNING id, project_id",
+        )
+        .bind(planta_id)
+        .bind(target_pos)
+        .bind(days)
+        .fetch_all(&state.pool)
+        .await?;
+        for (id, project_id) in &shifted {
+            state.publish(ChangeEvent::new(
+                Entity::Task,
+                Action::Updated,
+                Some(*project_id),
+                *id,
+            ));
+        }
+
+        // Ajusta os offsets do template para a mudança persistir (o job diário
+        // regeneraria os cards na data antiga se não ajustássemos).
+        sqlx::query(
+            "UPDATE planta_cultivos c \
+             SET offset_days = offset_days + $3, updated_at = now() \
+             FROM planta_fases f \
+             WHERE f.id = c.fase_id AND c.planta_id = $1 AND f.position >= $2",
+        )
+        .bind(planta_id)
+        .bind(target_pos)
+        .bind(days)
+        .execute(&state.pool)
+        .await?;
+
+        // Recalcula os cards futuros a partir dos novos offsets.
+        regenerate_planta(&state, planta_id).await?;
+
+        state.publish(ChangeEvent::new(
+            Entity::Planta,
+            Action::Updated,
+            None,
+            planta_id,
+        ));
+
+        return Ok(Json(planta));
+    }
+
+    // --- Deslocamento total ----------------------------------------------------
     let days_abs = Days::new(u64::from(days.unsigned_abs()));
     let new_start = if days > 0 {
         start.checked_add_days(days_abs)

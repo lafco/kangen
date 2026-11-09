@@ -188,10 +188,16 @@
   let newCultivoInterval = $state(1);
   let newCultivoCount = $state(1);
   let newCultivoNotes = $state('');
-  /** Quantos dias adiar tudo (atrasou o desenvolvimento). */
+  /** Quantos dias deslocar (positivo adia, negativo adianta). */
   let shiftDays = $state(1);
+  /** Fase inicial do deslocamento ('' = tudo). */
+  let shiftFaseId = $state('');
 
   const faseOptions = $derived(store.plantaFases.map((f) => ({ value: f.id, label: f.name })));
+  /** Escopo do deslocamento: tudo ou a partir de uma fase. */
+  const shiftFaseOptions = $derived([{ value: '', label: 'tudo' }, ...faseOptions]);
+  const shiftVerb = $derived(shiftDays > 0 ? 'Adiar' : 'Adiantar');
+  const shiftScope = $derived(shiftFaseId ? 'fase' : 'tudo');
 
   // Carrega fases e template ao trocar de planta.
   $effect(() => {
@@ -202,6 +208,13 @@
   $effect(() => {
     if (!faseOptions.some((o) => o.value === newCultivoFaseId)) {
       newCultivoFaseId = faseOptions[0]?.value ?? '';
+    }
+  });
+
+  // Se a fase escolhida no deslocamento sumiu, volta para "tudo".
+  $effect(() => {
+    if (shiftFaseId && !shiftFaseOptions.some((o) => o.value === shiftFaseId)) {
+      shiftFaseId = '';
     }
   });
 
@@ -310,9 +323,9 @@
   }
 
   /**
-   * Desloca o cultivo inteiro: início e cards não concluídos andam `days`
-   * dias (positivo = adiar porque atrasou; negativo = adiantar porque
-   * adiantou).
+   * Desloca o cultivo em `days` dias: tudo ou a partir da fase escolhida
+   * (fases seguintes andam junto). Positivo = adiar (atrasou); negativo =
+   * adiantar (adiantou).
    */
   async function submitShift(event: SubmitEvent) {
     event.preventDefault();
@@ -325,14 +338,18 @@
     const direction = n > 0 ? 'para frente' : 'para trás';
     const abs = Math.abs(n);
     const plural = abs === 1 ? '' : 's';
+    const fase = store.plantaFases.find((f) => f.id === shiftFaseId);
+    const what = fase
+      ? `a fase "${fase.name}" e as seguintes`
+      : 'o cultivo (início e todos os cards)';
     if (
       !confirm(
-        `${verb} o cultivo em ${abs} dia${plural}? O início e todos os cards não concluídos andam ${direction}.`,
+        `${verb} ${what} em ${abs} dia${plural}? Os cards não concluídos andam ${direction}.`,
       )
     ) {
       return;
     }
-    await store.shiftPlanta(id, n);
+    await store.shiftPlanta(id, n, shiftFaseId || undefined);
     shiftDays = 1;
   }
 
@@ -1042,7 +1059,7 @@
             </p>
             {#if planta.start_date}
               <form class="shift-form" onsubmit={submitShift}>
-                <label title="Desloca o início e todos os cards não concluídos: positivo adia (atrasou), negativo adianta (adiantou).">
+                <label title="Desloca o início e todos os cards não concluídos (ou a partir da fase escolhida): positivo adia (atrasou), negativo adianta (adiantou).">
                   Deslocar
                   <input
                     type="number"
@@ -1053,8 +1070,14 @@
                   />
                   dias
                 </label>
+                <Select
+                  class="auto"
+                  bind:value={shiftFaseId}
+                  ariaLabel="A partir de qual fase"
+                  options={shiftFaseOptions}
+                />
                 <button type="submit" class="primary" disabled={!shiftDays}>
-                  {shiftDays > 0 ? 'Adiar tudo' : 'Adiantar tudo'}
+                  {shiftVerb} {shiftScope}
                 </button>
               </form>
             {/if}

@@ -703,8 +703,12 @@ pub struct UpdatePlantaCultivo {
     pub position: Option<i32>,
 }
 
-/// Desloca todo o cultivo de uma planta em `days` dias (positivo = adiar).
+/// Desloca o cultivo de uma planta em `days` dias (positivo = adiar).
+/// Com `fase_id`, desloca apenas os itens da fase e das fases seguintes;
+/// sem `fase_id`, desloca tudo (início e todos os cards não concluídos).
 #[derive(Debug, Clone, Deserialize)]
 pub struct ShiftPlanta {
     pub days: i32,
+    #[serde(default)]
+    pub fase_id: Option<Uuid>,
 }
