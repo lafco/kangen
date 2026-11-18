@@ -9,6 +9,7 @@
   import type { Character } from '../types';
 
   let adding = $state(false);
+  let saving = $state(false);
   let name = $state('');
   let className = $state('');
 
@@ -23,12 +24,14 @@
   async function submit(event: SubmitEvent) {
     event.preventDefault();
     const value = name.trim();
-    if (!value) return;
+    if (!value || saving) return;
+    saving = true;
     const created = await store.createCharacter(value, className);
+    saving = false;
     name = '';
     className = '';
     adding = false;
-    if (created) store.openCharacter(created.id);
+    if (created) void store.openCharacter(created.id);
   }
 
   function cancel() {
@@ -92,7 +95,7 @@
           placeholder="Classe (opcional)"
           use:composerKeys={cancel}
         />
-        <button type="submit" class="primary">Criar</button>
+        <button type="submit" class="primary" disabled={!name.trim() || saving}>Criar</button>
         <button type="button" class="ghost" onclick={cancel}>Cancelar</button>
       </form>
     {/if}
@@ -108,7 +111,7 @@
           <button
             class="sheet"
             class:archived={character.archived}
-            onclick={() => store.openCharacter(character.id)}
+            onclick={() => void store.openCharacter(character.id)}
           >
             <span class="top">
               <span class="portrait">

@@ -278,6 +278,7 @@ pub enum Entity {
     PlantaFase,
     PlantaCultivo,
     Character,
+    CharacterEntry,
 }
 
 /// Tipo de mudança.
@@ -778,6 +779,16 @@ pub fn is_valid_armor_training(key: &str) -> bool {
     ARMOR_TRAINING_KEYS.contains(&key)
 }
 
+/// Moedas da ficha, na ordem da ficha.
+pub const COIN_KEYS: [&str; 5] = ["cp", "sp", "ep", "gp", "pp"];
+
+/// Níveis de espaço de magia (1 a 9).
+pub const SPELL_LEVELS: i32 = 9;
+
+pub fn is_valid_coin(key: &str) -> bool {
+    COIN_KEYS.contains(&key)
+}
+
 /// Ficha de personagem: página 1 da ficha oficial de DnD 2024.
 ///
 /// Listas repetíveis (armas, magias, características de classe, traços,
@@ -931,6 +942,15 @@ pub struct UpdateCharacter {
     pub alignment: Option<String>,
     #[serde(default)]
     pub equipment: Option<String>,
+    /// `{cp, sp, ep, gp, pp}`.
+    #[serde(default)]
+    pub coins: Option<serde_json::Value>,
+    /// Atributo de conjuração (vazio = não conjura).
+    #[serde(default)]
+    pub spellcasting_ability: Option<String>,
+    /// `{level: {total, expended}}` para os níveis 1 a 9.
+    #[serde(default)]
+    pub spell_slots: Option<serde_json::Value>,
     #[serde(default)]
     pub notes: Option<String>,
     #[serde(default)]
@@ -941,6 +961,66 @@ pub struct UpdateCharacter {
     pub position: Option<f64>,
     #[serde(default)]
     pub archived: Option<bool>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct CreateCharacterEntry {
+    /// `feature`, `trait`, `feat`, `weapon`, `spell`, `equipment` ou `attunement`.
+    pub kind: String,
+    pub name: String,
+    #[serde(default)]
+    pub level: Option<i32>,
+    #[serde(default)]
+    pub casting_time: Option<String>,
+    #[serde(default)]
+    pub range: Option<String>,
+    #[serde(default)]
+    pub concentration: Option<bool>,
+    #[serde(default)]
+    pub ritual: Option<bool>,
+    #[serde(default)]
+    pub material: Option<bool>,
+    #[serde(default)]
+    pub atk_bonus: Option<String>,
+    #[serde(default)]
+    pub damage: Option<String>,
+    #[serde(default)]
+    pub quantity: Option<i32>,
+    #[serde(default)]
+    pub notes: Option<String>,
+    #[serde(default)]
+    pub position: Option<i32>,
+}
+
+/// Campos ausentes são mantidos; `null` limpa os nuláveis.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct UpdateCharacterEntry {
+    #[serde(default)]
+    pub kind: Option<String>,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default, deserialize_with = "double_option")]
+    pub level: Option<Option<i32>>,
+    #[serde(default, deserialize_with = "double_option")]
+    pub casting_time: Option<Option<String>>,
+    #[serde(default, deserialize_with = "double_option")]
+    pub range: Option<Option<String>>,
+    #[serde(default)]
+    pub concentration: Option<bool>,
+    #[serde(default)]
+    pub ritual: Option<bool>,
+    #[serde(default)]
+    pub material: Option<bool>,
+    #[serde(default, deserialize_with = "double_option")]
+    pub atk_bonus: Option<Option<String>>,
+    #[serde(default, deserialize_with = "double_option")]
+    pub damage: Option<Option<String>>,
+    #[serde(default, deserialize_with = "double_option")]
+    pub quantity: Option<Option<i32>>,
+    #[serde(default)]
+    pub notes: Option<String>,
+    #[serde(default)]
+    pub position: Option<i32>,
 }
 
 /// Bloco repetível da ficha (`character_entries`).

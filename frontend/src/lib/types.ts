@@ -142,7 +142,8 @@ export type Entity =
   | 'planta'
   | 'planta_fase'
   | 'planta_cultivo'
-  | 'character';
+  | 'character'
+  | 'character_entry';
 export type Action = 'created' | 'updated' | 'deleted';
 
 /** Evento enviado pelo servidor via WebSocket. */
@@ -470,6 +471,25 @@ export type SkillKey =
 /** Categoria de treinamento de armadura da ficha. */
 export type ArmorTraining = 'light' | 'medium' | 'heavy' | 'shield';
 
+/** Moedas da ficha, na ordem em que aparecem nela. */
+export type CoinKey = 'cp' | 'sp' | 'ep' | 'gp' | 'pp';
+
+/** Espaço de magia de um nível: total e quantos foram gastos. */
+export interface SpellSlot {
+  total: number;
+  expended: number;
+}
+
+/** Tipos de bloco repetível da ficha. */
+export type EntryKind =
+  | 'feature'
+  | 'trait'
+  | 'feat'
+  | 'weapon'
+  | 'spell'
+  | 'equipment'
+  | 'attunement';
+
 /**
  * Ficha de personagem: página 1 da ficha oficial de DnD 2024.
  * Listas repetíveis (armas, magias, características) ficam em `CharacterEntry`.
@@ -522,10 +542,11 @@ export interface Character {
   alignment: string;
   equipment: string;
   /** `{cp, sp, ep, gp, pp}`. */
-  coins: Partial<Record<'cp' | 'sp' | 'ep' | 'gp' | 'pp', number>>;
+  coins: Partial<Record<CoinKey, number>>;
+  /** Atributo de conjuração (vazio = não conjura). */
   spellcasting_ability: string;
   /** `{nivel: {total, expended}}` para os níveis 1 a 9. */
-  spell_slots: Record<string, { total: number; expended: number }>;
+  spell_slots: Record<string, SpellSlot>;
   notes: string;
   portrait_url: string;
   color: string;
@@ -581,9 +602,69 @@ export interface UpdateCharacter {
   backstory?: string;
   alignment?: string;
   equipment?: string;
+  coins?: Partial<Record<CoinKey, number>>;
+  spellcasting_ability?: string;
+  spell_slots?: Record<string, SpellSlot>;
   notes?: string;
   portrait_url?: string;
   color?: string;
   position?: number;
   archived?: boolean;
+}
+
+/** Bloco repetível da ficha (`character_entries`). */
+export interface CharacterEntry {
+  id: string;
+  character_id: string;
+  kind: EntryKind;
+  name: string;
+  /** Magias: 0 = truque; `null` nos outros tipos. */
+  level: number | null;
+  casting_time: string | null;
+  range: string | null;
+  concentration: boolean;
+  ritual: boolean;
+  material: boolean;
+  /** Armas: bônus de ataque ou DC. */
+  atk_bonus: string | null;
+  damage: string | null;
+  /** Equipamento: quantidade. */
+  quantity: number | null;
+  notes: string;
+  position: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreateCharacterEntry {
+  kind: EntryKind;
+  name: string;
+  level?: number | null;
+  casting_time?: string | null;
+  range?: string | null;
+  concentration?: boolean;
+  ritual?: boolean;
+  material?: boolean;
+  atk_bonus?: string | null;
+  damage?: string | null;
+  quantity?: number | null;
+  notes?: string;
+  position?: number;
+}
+
+/** Campos ausentes são mantidos; `null` limpa os nuláveis. */
+export interface UpdateCharacterEntry {
+  kind?: EntryKind;
+  name?: string;
+  level?: number | null;
+  casting_time?: string | null;
+  range?: string | null;
+  concentration?: boolean;
+  ritual?: boolean;
+  material?: boolean;
+  atk_bonus?: string | null;
+  damage?: string | null;
+  quantity?: number | null;
+  notes?: string;
+  position?: number;
 }

@@ -2,8 +2,40 @@
   import { store } from '../store.svelte.js';
   import { autofocus } from '../actions';
   import Icon from './Icon.svelte';
-  import { ABILITIES, abilityModifier, armorClass, initiative, passivePerception, proficiencyBonus, savingThrowMod, signed } from '../dnd';
-  import type { Ability, Character, UpdateCharacter } from '../types';
+  import Select from './Select.svelte';
+  import CharacterEntryGroup from './CharacterEntryGroup.svelte';
+  import {
+    ABILITIES,
+    ARMOR_TRAINING_OPTIONS,
+    COINS,
+    ENTRY_GROUPS,
+    SKILL_GROUPS,
+    SPELL_LEVELS,
+    abilityModifier,
+    armorClass,
+    initiative,
+    nextProficiency,
+    passivePerception,
+    proficiencyBonus,
+    proficiencyLabel,
+    savingThrowMod,
+    signed,
+    skillMod,
+    spellAttackBonus,
+    spellSaveDc,
+    spellSlot,
+    spellcastingModifier,
+  } from '../dnd';
+  import type {
+    Ability,
+    ArmorTraining,
+    Character,
+    CoinKey,
+    SkillKey,
+    SkillProficiency,
+    SpellSlot,
+    UpdateCharacter,
+  } from '../types';
 
   /** Valores editáveis do modal; numéricos já convertidos para número. */
   interface Draft {
@@ -32,11 +64,39 @@
     wisdom: number;
     charisma: number;
     saving_throws: Partial<Record<Ability, boolean>>;
+    skills: Partial<Record<SkillKey, SkillProficiency>>;
+    armor_training: Partial<Record<ArmorTraining, boolean>>;
+    weapon_profs: string;
+    tool_profs: string;
+    languages: string;
+    coins: Record<CoinKey, number>;
+    spellcasting_ability: string;
+    spell_slots: Record<string, SpellSlot>;
     appearance: string;
     backstory: string;
     alignment: string;
     equipment: string;
     notes: string;
+  }
+
+  function coinsOf(character: Character): Record<CoinKey, number> {
+    const coins = {} as Record<CoinKey, number>;
+    for (const { key } of COINS) coins[key] = character.coins[key] ?? 0;
+    return coins;
+  }
+
+  function slotsOf(character: Character): Record<string, SpellSlot> {
+    const slots: Record<string, SpellSlot> = {};
+    for (const level of SPELL_LEVELS) {
+      slots[String(level)] = { ...spellSlot(character, level) };
+    }
+    return slots;
+  }
+
+  function emptySlots(): Record<string, SpellSlot> {
+    const slots: Record<string, SpellSlot> = {};
+    for (const level of SPELL_LEVELS) slots[String(level)] = { total: 0, expended: 0 };
+    return slots;
   }
 
   function draftOf(character: Character): Draft {
@@ -66,6 +126,14 @@
       wisdom: character.wisdom,
       charisma: character.charisma,
       saving_throws: { ...character.saving_throws },
+      skills: { ...character.skills },
+      armor_training: { ...character.armor_training },
+      weapon_profs: character.weapon_profs,
+      tool_profs: character.tool_profs,
+      languages: character.languages,
+      coins: coinsOf(character),
+      spellcasting_ability: character.spellcasting_ability,
+      spell_slots: slotsOf(character),
       appearance: character.appearance,
       backstory: character.backstory,
       alignment: character.alignment,
@@ -75,7 +143,7 @@
   }
 
   const character = $derived(store.editingCharacter);
-  const profile = $derived(store.mesaCampaign);
+  const campaign = $derived(store.mesaCampaign);
 
   let draft = $state<Draft>(emptyDraft());
   let syncedId = $state<string | null>(null);
@@ -108,6 +176,15 @@
       wisdom: 10,
       charisma: 10,
       saving_throws: {},
+      skills: {},
+      armor_training: {},
+      weapon_profs: '',
+      tool_profs: '',
+      languages: '',
+      coins: { cp: 0, sp: 0, ep: 0, gp: 0, pp: 0 },
+      spellcasting_ability: '',
+      // A ficha sempre tem os nove níveis: o template acessa cada um.
+      spell_slots: emptySlots(),
       appearance: '',
       backstory: '',
       alignment: '',
@@ -131,17 +208,39 @@
   });
 
   /** Ficha com os valores do rascunho, para os cálculos derivados da exibição. */
-  const preview = $derived(character ? { ...character, ...draft } : null);
+  const preview = $derived(
+    character
+      ? {
+          ...character,
+          ...draft,
+          coins: { ...draft.coins },
+          spell_slots: { ...draft.spell_slots },
+        }
+      : null,
+  );
 
-  const dirty = $derived.by(() => {
-    if (!character) return false;
-    const current = draftOf(character);
-    return Object.keys(current).some(
-      (key) =>
-        JSON.stringify(current[key as keyof Draft]) !==
-        JSON.stringify(draft[key as keyof Draft]),
+  const spellcastingOptions = $derived([
+    { value: '', label: 'Não conjura' },
+    ...ABILITIES.map((ability) => ({ value: ability.key as string, label: ability.label })),
+  ]);
+
+  /** Comparação estável de objetos, para saber se o rascunho divergiu da ficha. */
+  function stable(value: unknown): string {
+    return JSON.stringify(value, (_key, item) =>
+      item && typeof item === 'object' && !Array.isArray(item)
+        ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b)))
+        : item,
     );
-  });
+  }
+
+  const dirty = $derived(
+    character ? stable(draftOf(character)) !== stable(draft) : false,
+  );
+
+  /** Inteiro seguro para um campo de número vazio. */
+  function int(value: number, fallback = 0): number {
+    return Number.isFinite(value) ? Math.trunc(value) : fallback;
+  }
 
   /** Campos numéricos vazios viram `undefined` no rascunho: não são enviados. */
   function payload(): UpdateCharacter {
@@ -149,6 +248,17 @@
     for (const [key, value] of Object.entries(out)) {
       if (value === undefined) delete out[key];
     }
+    const coins = {} as Record<CoinKey, number>;
+    for (const { key } of COINS) coins[key] = int(draft.coins[key]);
+    out.coins = coins;
+    const slots: Record<string, SpellSlot> = {};
+    for (const level of SPELL_LEVELS) {
+      const slot = draft.spell_slots[String(level)];
+      const total = int(slot?.total ?? 0);
+      const expended = int(slot?.expended ?? 0);
+      if (total > 0 || expended > 0) slots[String(level)] = { total, expended };
+    }
+    out.spell_slots = slots;
     return out as UpdateCharacter;
   }
 
@@ -183,6 +293,14 @@
     };
   }
 
+  function cycleSkill(key: SkillKey) {
+    draft.skills = { ...draft.skills, [key]: nextProficiency(draft.skills[key]) };
+  }
+
+  function toggleArmor(key: ArmorTraining) {
+    draft.armor_training = { ...draft.armor_training, [key]: !draft.armor_training[key] };
+  }
+
   $effect(() => {
     if (!character) return;
     const onEscape = (event: KeyboardEvent) => {
@@ -203,7 +321,7 @@
       <header>
         <div class="heading">
           <h2>{draft.name || 'Nova ficha'}</h2>
-          <span class="campaign">{profile?.name ?? ''}</span>
+          <span class="campaign">{campaign?.name ?? ''}</span>
         </div>
         <button class="ghost" onclick={() => store.closeCharacter()}>×</button>
       </header>
@@ -329,6 +447,121 @@
         </section>
 
         <section>
+          <h3>Perícias</h3>
+          <p class="legend">Clique para alternar entre sem proficiência, proficiente e especialista.</p>
+          <div class="skill-groups">
+            {#each SKILL_GROUPS as group (group.ability)}
+              <div class="skill-group">
+                <span class="group-name">{group.label}</span>
+                {#each group.skills as skill (skill.key)}
+                  {@const degree = draft.skills[skill.key]}
+                  <button
+                    type="button"
+                    class="skill"
+                    class:trained={degree === 'prof'}
+                    class:expert={degree === 'expert'}
+                    aria-label="{skill.label}: {proficiencyLabel(degree)}"
+                    title="{skill.label}: {proficiencyLabel(degree)}"
+                    onclick={() => cycleSkill(skill.key)}
+                  >
+                    <span class="marker">{degree === 'expert' ? 'E' : degree === 'prof' ? 'P' : ''}</span>
+                    <span class="skill-name">{skill.label}</span>
+                    <span class="skill-mod">{signed(skillMod(preview, skill.key))}</span>
+                  </button>
+                {/each}
+              </div>
+            {/each}
+          </div>
+        </section>
+
+        <section>
+          <h3>Treinamento e proficiências</h3>
+          <div class="armor-training">
+            <span class="group-name">Armaduras</span>
+            {#each ARMOR_TRAINING_OPTIONS as option (option.key)}
+              <label class="inline">
+                <input
+                  type="checkbox"
+                  checked={!!draft.armor_training[option.key]}
+                  onchange={() => toggleArmor(option.key)}
+                />
+                {option.label}
+              </label>
+            {/each}
+          </div>
+          <div class="grid">
+            <label class="wide">
+              Armas
+              <input bind:value={draft.weapon_profs} placeholder="Armas simples, marciais" />
+            </label>
+            <label class="wide">
+              Ferramentas
+              <input bind:value={draft.tool_profs} placeholder="Ferramentas de ladrão" />
+            </label>
+            <label class="wide">
+              Idiomas
+              <input bind:value={draft.languages} placeholder="Comum, élfico" />
+            </label>
+          </div>
+        </section>
+
+        <section>
+          <h3>Conjuração</h3>
+          <div class="spellcasting">
+            <label>
+              Habilidade
+              <Select
+                value={draft.spellcasting_ability}
+                options={spellcastingOptions}
+                ariaLabel="Habilidade de conjuração"
+                onchange={(value) => (draft.spellcasting_ability = value)}
+              />
+            </label>
+            <dl class="derived">
+              <div><dt>Modificador</dt><dd>{spellcastingModifier(preview) === null ? '—' : signed(spellcastingModifier(preview) as number)}</dd></div>
+              <div><dt>DC</dt><dd>{spellSaveDc(preview) ?? '—'}</dd></div>
+              <div><dt>Ataque</dt><dd>{spellAttackBonus(preview) === null ? '—' : signed(spellAttackBonus(preview) as number)}</dd></div>
+            </dl>
+          </div>
+          <div class="slots">
+            <span class="group-name">Espaços de magia</span>
+            <div class="slot-grid">
+              {#each SPELL_LEVELS as level (level)}
+                <div class="slot">
+                  <span class="slot-level">{level}º</span>
+                  <label>
+                    total
+                    <input
+                      type="number"
+                      min="0"
+                      aria-label="Espaços totais de nível {level}"
+                      bind:value={draft.spell_slots[String(level)].total}
+                    />
+                  </label>
+                  <label>
+                    gastos
+                    <input
+                      type="number"
+                      min="0"
+                      aria-label="Espaços gastos de nível {level}"
+                      bind:value={draft.spell_slots[String(level)].expended}
+                    />
+                  </label>
+                </div>
+              {/each}
+            </div>
+          </div>
+        </section>
+
+        {#each ENTRY_GROUPS as group (group.kind)}
+          <CharacterEntryGroup
+            kind={group.kind}
+            title={group.title}
+            placeholder={group.placeholder}
+          />
+        {/each}
+
+        <section>
           <h3>Aparência, história e notas</h3>
           <label>
             Tendência
@@ -350,6 +583,18 @@
             Notas
             <textarea rows="2" bind:value={draft.notes}></textarea>
           </label>
+        </section>
+
+        <section>
+          <h3>Moedas</h3>
+          <div class="coins">
+            {#each COINS as coin (coin.key)}
+              <label>
+                {coin.label}
+                <input type="number" min="0" bind:value={draft.coins[coin.key]} />
+              </label>
+            {/each}
+          </div>
         </section>
       </div>
 
@@ -407,7 +652,7 @@
     position: relative;
     z-index: 1;
     width: 100%;
-    max-width: 640px;
+    max-width: 780px;
     display: flex;
     flex-direction: column;
     max-height: calc(100vh - 64px);
@@ -464,6 +709,13 @@
     text-transform: uppercase;
   }
 
+  .legend {
+    margin: -4px 0 0;
+    color: var(--muted);
+    font-size: 11px;
+    opacity: 0.8;
+  }
+
   .grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
@@ -488,8 +740,6 @@
     gap: 6px;
     color: var(--text);
     font-size: 12px;
-    align-self: end;
-    padding-bottom: 6px;
   }
 
   label.inline input {
@@ -575,6 +825,138 @@
     --btn-bg: var(--accent-soft);
     --btn-border: color-mix(in srgb, var(--accent) 45%, transparent);
     --btn-fg: var(--text);
+  }
+
+  .skill-groups {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 10px;
+  }
+
+  .skill-group {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 8px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--panel-2);
+  }
+
+  .group-name {
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .skill {
+    --btn-bg: transparent;
+    --btn-bg-hover: color-mix(in srgb, var(--text) 8%, transparent);
+    --btn-border: transparent;
+    --btn-fg: var(--text);
+    display: grid;
+    grid-template-columns: 14px 1fr auto;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 5px;
+    font-size: 12px;
+    font-weight: 400;
+    text-align: left;
+  }
+
+  .skill.expert {
+    --btn-bg: color-mix(in srgb, var(--accent) 22%, transparent);
+  }
+
+  .skill.trained {
+    --btn-bg: var(--accent-soft);
+  }
+
+  .marker {
+    color: var(--accent);
+    font-size: 10px;
+    font-weight: 700;
+    text-align: center;
+  }
+
+  .skill-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .skill-mod {
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .armor-training {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .spellcasting {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 12px;
+  }
+
+  .spellcasting label {
+    min-width: 170px;
+  }
+
+  .spellcasting .derived {
+    flex: 1;
+  }
+
+  .slots {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .slot-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+    gap: 6px;
+  }
+
+  .slot {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 8px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--panel-2);
+  }
+
+  .slot-level {
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 600;
+    min-width: 22px;
+  }
+
+  .slot label {
+    flex: 1;
+    font-size: 10px;
+  }
+
+  .slot input {
+    padding: 4px 6px;
+    font-size: 12px;
+  }
+
+  .coins {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(80px, 1fr));
+    gap: 8px;
   }
 
   footer {

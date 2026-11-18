@@ -1,0 +1,291 @@
+<script lang="ts">
+  import { tick } from 'svelte';
+  import { store } from '../store.svelte.js';
+  import Icon from './Icon.svelte';
+  import { entriesOf, spellLevelLabel } from '../dnd';
+  import type { CharacterEntry, EntryKind } from '../types';
+
+  /** Um grupo de blocos repetíveis: título, lista e composer de novo item. */
+  let {
+    kind,
+    title,
+    placeholder,
+  }: { kind: EntryKind; title: string; placeholder: string } = $props();
+
+  let adding = $state(false);
+  let saving = $state(false);
+  let draftName = $state('');
+  let inputEl = $state<HTMLInputElement | null>(null);
+
+  const entries = $derived(entriesOf(store.characterEntries, kind));
+
+  async function startAdd() {
+    adding = true;
+    draftName = '';
+    await tick();
+    inputEl?.focus();
+  }
+
+  async function submit(event: SubmitEvent) {
+    event.preventDefault();
+    const name = draftName.trim();
+    if (!name || saving) return;
+    saving = true;
+    const created = await store.createCharacterEntry(kind, name);
+    saving = false;
+    draftName = '';
+    adding = false;
+    if (created) await tick();
+    inputEl?.blur();
+  }
+
+  function onKeydown(event: KeyboardEvent) {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    adding = false;
+    draftName = '';
+  }
+
+  function patchText(entry: CharacterEntry, field: 'name' | 'notes', event: Event) {
+    const value = (event.currentTarget as HTMLInputElement).value;
+    if (value !== entry[field]) void store.updateCharacterEntry(entry.id, { [field]: value });
+  }
+
+  function patchOptionalText(
+    entry: CharacterEntry,
+    field: 'casting_time' | 'range' | 'atk_bonus' | 'damage',
+    event: Event,
+  ) {
+    const value = (event.currentTarget as HTMLInputElement).value;
+    if (value !== (entry[field] ?? '')) {
+      void store.updateCharacterEntry(entry.id, { [field]: value });
+    }
+  }
+
+  function patchLevel(entry: CharacterEntry, event: Event) {
+    const value = Number((event.currentTarget as HTMLSelectElement).value);
+    if (value !== entry.level) void store.updateCharacterEntry(entry.id, { level: value });
+  }
+
+  function patchFlag(entry: CharacterEntry, field: 'concentration' | 'ritual' | 'material') {
+    void store.updateCharacterEntry(entry.id, { [field]: !entry[field] });
+  }
+</script>
+
+<section>
+  <h3>{title}</h3>
+
+  {#if entries.length > 0}
+    <ul class="entries">
+      {#each entries as entry (entry.id)}
+        <li class="entry {kind}">
+          {#if kind === 'spell'}
+            <select
+              class="level"
+              value={entry.level ?? 0}
+              aria-label="Nível da magia {entry.name}"
+              onchange={(event) => patchLevel(entry, event)}
+            >
+              {#each [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as level (level)}
+                <option value={level}>{spellLevelLabel(level)}</option>
+              {/each}
+            </select>
+          {/if}
+
+          <input
+            class="name"
+            value={entry.name}
+            aria-label="Nome de {title.toLowerCase()}"
+            onchange={(event) => patchText(entry, 'name', event)}
+          />
+
+          {#if kind === 'weapon'}
+            <input
+              class="short"
+              value={entry.atk_bonus ?? ''}
+              placeholder="Ataque/DC"
+              aria-label="Bônus de ataque de {entry.name}"
+              onchange={(event) => patchOptionalText(entry, 'atk_bonus', event)}
+            />
+            <input
+              class="short"
+              value={entry.damage ?? ''}
+              placeholder="Dano e tipo"
+              aria-label="Dano de {entry.name}"
+              onchange={(event) => patchOptionalText(entry, 'damage', event)}
+            />
+          {/if}
+
+          {#if kind === 'spell'}
+            <input
+              class="short"
+              value={entry.casting_time ?? ''}
+              placeholder="Tempo"
+              aria-label="Tempo de conjuração de {entry.name}"
+              onchange={(event) => patchOptionalText(entry, 'casting_time', event)}
+            />
+            <input
+              class="short"
+              value={entry.range ?? ''}
+              placeholder="Alcance"
+              aria-label="Alcance de {entry.name}"
+              onchange={(event) => patchOptionalText(entry, 'range', event)}
+            />
+            <div class="flags" role="group" aria-label="Marcadores de {entry.name}">
+              {#each [{ key: 'concentration', label: 'C' }, { key: 'ritual', label: 'R' }, { key: 'material', label: 'M' }] as flag (flag.key)}
+                <button
+                  type="button"
+                  class="flag"
+                  class:on={entry[flag.key as 'concentration' | 'ritual' | 'material']}
+                  title={flag.key === 'concentration'
+                    ? 'Concentração'
+                    : flag.key === 'ritual'
+                      ? 'Ritual'
+                      : 'Material'}
+                  aria-pressed={entry[flag.key as 'concentration' | 'ritual' | 'material']}
+                  onclick={() => patchFlag(entry, flag.key as 'concentration' | 'ritual' | 'material')}
+                >
+                  {flag.label}
+                </button>
+              {/each}
+            </div>
+          {/if}
+
+          <input
+            class="notes"
+            value={entry.notes}
+            placeholder="Notas"
+            aria-label="Notas de {entry.name}"
+            onchange={(event) => patchText(entry, 'notes', event)}
+          />
+
+          <button
+            type="button"
+            class="ghost remove"
+            title="Remover"
+            aria-label="Remover {entry.name}"
+            onclick={() => void store.deleteCharacterEntry(entry.id)}
+          >
+            <Icon name="trash" size="0.85em" />
+          </button>
+        </li>
+      {/each}
+    </ul>
+  {/if}
+
+  {#if adding}
+    <form class="add-row" onsubmit={submit}>
+      <input
+        bind:this={inputEl}
+        bind:value={draftName}
+        {placeholder}
+        aria-label={placeholder}
+        onkeydown={onKeydown}
+      />
+      <button type="submit" class="primary" disabled={!draftName.trim() || saving}>
+        Adicionar
+      </button>
+      <button
+        type="button"
+        class="ghost"
+        onclick={() => {
+          adding = false;
+          draftName = '';
+        }}>Cancelar</button
+      >
+    </form>
+  {:else}
+    <button type="button" class="ghost add" onclick={startAdd}>
+      <Icon name="plus" size="0.85em" />
+      {placeholder}
+    </button>
+  {/if}
+</section>
+
+<style>
+  section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  h3 {
+    margin: 0;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .entries {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .entry {
+    display: grid;
+    grid-template-columns: 2fr 1fr 1fr 1fr auto;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .entry.spell {
+    grid-template-columns: 96px 2fr 1fr 1fr auto auto;
+  }
+
+  .entry.feature,
+  .entry.trait,
+  .entry.feat,
+  .entry.attunement {
+    grid-template-columns: 2fr 3fr auto;
+  }
+
+  .entry input,
+  .entry select {
+    padding: 5px 7px;
+    font-size: 12px;
+  }
+
+  .flags {
+    display: flex;
+    gap: 4px;
+  }
+
+  .flag {
+    --btn-bg: transparent;
+    --btn-bg-hover: color-mix(in srgb, var(--text) 8%, transparent);
+    --btn-border: var(--border);
+    --btn-fg: var(--muted);
+    width: 26px;
+    justify-content: center;
+    padding: 4px 0;
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  .flag.on {
+    --btn-bg: var(--accent-soft);
+    --btn-border: color-mix(in srgb, var(--accent) 45%, transparent);
+    --btn-fg: var(--text);
+  }
+
+  .remove {
+    padding: 4px;
+  }
+
+  .add-row {
+    display: flex;
+    gap: 6px;
+  }
+
+  .add {
+    align-self: flex-start;
+    padding: 3px 6px;
+    font-size: 12px;
+  }
+</style>

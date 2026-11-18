@@ -2,8 +2,10 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::Json;
 use kangen_shared::{
-    is_valid_armor_training, is_valid_skill, is_valid_skill_proficiency, Action, ChangeEvent,
-    Character, CreateCharacter, Entity, UpdateCharacter, ABILITIES,
+    is_valid_ability, is_valid_armor_training, is_valid_character_entry_kind, is_valid_coin,
+    is_valid_skill, is_valid_skill_proficiency, Action, ChangeEvent, Character, CharacterEntry,
+    CreateCharacter, CreateCharacterEntry, Entity, UpdateCharacter, UpdateCharacterEntry,
+    ABILITIES, SPELL_LEVELS,
 };
 use serde_json::{Map, Value};
 use sqlx::{Postgres, QueryBuilder};
@@ -194,6 +196,19 @@ pub async fn update_character(
     if let Some(value) = payload.equipment {
         qb.push(", equipment = ").push_bind(value);
     }
+    if let Some(value) = payload.coins {
+        validate_coins(&value)?;
+        qb.push(", coins = ").push_bind(value);
+    }
+    if let Some(value) = payload.spellcasting_ability {
+        validate_spellcasting_ability(&value)?;
+        qb.push(", spellcasting_ability = ")
+            .push_bind(value.trim().to_lowercase());
+    }
+    if let Some(value) = payload.spell_slots {
+        validate_spell_slots(&value)?;
+        qb.push(", spell_slots = ").push_bind(value);
+    }
     if let Some(value) = payload.notes {
         qb.push(", notes = ").push_bind(value);
     }
@@ -321,6 +336,293 @@ fn validate_armor_training(value: &Value) -> AppResult<()> {
             return Err(AppError::BadRequest(format!(
                 "treinamento de {key} deve ser booleano"
             )));
+        }
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Blocos repetíveis da ficha (características, armas, magias, ...)
+// ---------------------------------------------------------------------------
+
+/// Lista os blocos de uma ficha na ordem da ficha (tipo, depois posição).
+pub async fn list_entries(
+    State(state): State<AppState>,
+    Path(character_id): Path<Uuid>,
+) -> AppResult<Json<Vec<CharacterEntry>>> {
+    ensure_character(&state, character_id).await?;
+
+    let entries = sqlx::query_as::<_, CharacterEntry>(
+        "SELECT * FROM character_entries WHERE character_id = $1 \
+         ORDER BY kind, position, created_at",
+    )
+    .bind(character_id)
+    .fetch_all(&state.pool)
+    .await?;
+
+    Ok(Json(entries))
+}
+
+/// Adiciona um bloco ao fim do grupo do seu tipo.
+pub async fn create_entry(
+    State(state): State<AppState>,
+    Path(character_id): Path<Uuid>,
+    Json(payload): Json<CreateCharacterEntry>,
+) -> AppResult<(StatusCode, Json<CharacterEntry>)> {
+    ensure_character(&state, character_id).await?;
+
+    let kind = payload.kind.trim();
+    if !is_valid_character_entry_kind(kind) {
+        return Err(AppError::BadRequest(format!("tipo desconhecido: {kind}")));
+    }
+    let name = payload.name.trim();
+    if name.is_empty() {
+        return Err(AppError::BadRequest("nome é obrigatório".into()));
+    }
+    if let Some(level) = payload.level {
+        validate_spell_level(level)?;
+    }
+
+    let position = match payload.position {
+        Some(position) => position,
+        None => {
+            sqlx::query_scalar::<_, i32>(
+                "SELECT COALESCE(MAX(position), 0) + 1 FROM character_entries \
+                 WHERE character_id = $1 AND kind = $2",
+            )
+            .bind(character_id)
+            .bind(kind)
+            .fetch_one(&state.pool)
+            .await?
+        }
+    };
+
+    let entry = sqlx::query_as::<_, CharacterEntry>(
+        "INSERT INTO character_entries \
+            (id, character_id, kind, name, level, casting_time, range, concentration, \
+             ritual, material, atk_bonus, damage, quantity, notes, position) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, COALESCE($8, false), COALESCE($9, false), \
+                 COALESCE($10, false), $11, $12, $13, COALESCE($14, ''), $15) \
+         RETURNING *",
+    )
+    .bind(Uuid::new_v4())
+    .bind(character_id)
+    .bind(kind)
+    .bind(name)
+    .bind(payload.level)
+    .bind(normalize_opt(payload.casting_time))
+    .bind(normalize_opt(payload.range))
+    .bind(payload.concentration)
+    .bind(payload.ritual)
+    .bind(payload.material)
+    .bind(normalize_opt(payload.atk_bonus))
+    .bind(normalize_opt(payload.damage))
+    .bind(payload.quantity)
+    .bind(payload.notes)
+    .bind(position)
+    .fetch_one(&state.pool)
+    .await?;
+
+    publish_entry(&state, &entry, Action::Created).await;
+
+    Ok((StatusCode::CREATED, Json(entry)))
+}
+
+/// Atualiza parcialmente um bloco. Campos ausentes são mantidos.
+pub async fn update_entry(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+    Json(payload): Json<UpdateCharacterEntry>,
+) -> AppResult<Json<CharacterEntry>> {
+    let mut qb = QueryBuilder::<Postgres>::new("UPDATE character_entries SET updated_at = now()");
+
+    if let Some(kind) = payload.kind {
+        let kind = kind.trim().to_string();
+        if !is_valid_character_entry_kind(&kind) {
+            return Err(AppError::BadRequest(format!("tipo desconhecido: {kind}")));
+        }
+        qb.push(", kind = ").push_bind(kind);
+    }
+    if let Some(name) = payload.name {
+        let name = name.trim().to_string();
+        if name.is_empty() {
+            return Err(AppError::BadRequest("nome é obrigatório".into()));
+        }
+        qb.push(", name = ").push_bind(name);
+    }
+    if let Some(level) = payload.level {
+        if let Some(level) = level {
+            validate_spell_level(level)?;
+        }
+        qb.push(", level = ").push_bind(level);
+    }
+    if let Some(value) = payload.casting_time {
+        qb.push(", casting_time = ").push_bind(normalize_opt(value));
+    }
+    if let Some(value) = payload.range {
+        qb.push(", range = ").push_bind(normalize_opt(value));
+    }
+    if let Some(value) = payload.concentration {
+        qb.push(", concentration = ").push_bind(value);
+    }
+    if let Some(value) = payload.ritual {
+        qb.push(", ritual = ").push_bind(value);
+    }
+    if let Some(value) = payload.material {
+        qb.push(", material = ").push_bind(value);
+    }
+    if let Some(value) = payload.atk_bonus {
+        qb.push(", atk_bonus = ").push_bind(normalize_opt(value));
+    }
+    if let Some(value) = payload.damage {
+        qb.push(", damage = ").push_bind(normalize_opt(value));
+    }
+    if let Some(value) = payload.quantity {
+        qb.push(", quantity = ").push_bind(value);
+    }
+    if let Some(value) = payload.notes {
+        qb.push(", notes = ").push_bind(value);
+    }
+    if let Some(value) = payload.position {
+        qb.push(", position = ").push_bind(value);
+    }
+
+    qb.push(" WHERE id = ").push_bind(id);
+    qb.push(" RETURNING *");
+
+    let entry = qb
+        .build_query_as::<CharacterEntry>()
+        .fetch_optional(&state.pool)
+        .await?
+        .ok_or(AppError::NotFound)?;
+
+    publish_entry(&state, &entry, Action::Updated).await;
+
+    Ok(Json(entry))
+}
+
+pub async fn delete_entry(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+) -> AppResult<StatusCode> {
+    let character_id = sqlx::query_scalar::<_, Uuid>(
+        "DELETE FROM character_entries WHERE id = $1 RETURNING character_id",
+    )
+    .bind(id)
+    .fetch_optional(&state.pool)
+    .await?
+    .ok_or(AppError::NotFound)?;
+
+    let project_id = character_project(&state, character_id).await?;
+    state.publish(ChangeEvent::new(
+        Entity::CharacterEntry,
+        Action::Deleted,
+        Some(project_id),
+        id,
+    ));
+
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Publica a mudança do bloco com o projeto da ficha, para a Mesa recarregar.
+async fn publish_entry(state: &AppState, entry: &CharacterEntry, action: Action) {
+    if let Ok(project_id) = character_project(state, entry.character_id).await {
+        state.publish(ChangeEvent::new(
+            Entity::CharacterEntry,
+            action,
+            Some(project_id),
+            entry.id,
+        ));
+    }
+}
+
+async fn character_project(state: &AppState, character_id: Uuid) -> AppResult<Uuid> {
+    sqlx::query_scalar::<_, Uuid>("SELECT project_id FROM characters WHERE id = $1")
+        .bind(character_id)
+        .fetch_optional(&state.pool)
+        .await?
+        .ok_or(AppError::NotFound)
+}
+
+async fn ensure_character(state: &AppState, character_id: Uuid) -> AppResult<()> {
+    character_project(state, character_id).await.map(|_| ())
+}
+
+/// Texto opcional sem espaços nas pontas; vazio vira `NULL`.
+fn normalize_opt(value: Option<String>) -> Option<String> {
+    value
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+}
+
+fn validate_spell_level(level: i32) -> AppResult<()> {
+    if (0..=SPELL_LEVELS).contains(&level) {
+        Ok(())
+    } else {
+        Err(AppError::BadRequest(
+            "nível de magia vai de 0 (truque) a 9".into(),
+        ))
+    }
+}
+
+/// `{cp, sp, ep, gp, pp}` com inteiros não negativos.
+fn validate_coins(value: &Value) -> AppResult<()> {
+    for (key, amount) in object_of(value)? {
+        if !is_valid_coin(key) {
+            return Err(AppError::BadRequest(format!("moeda desconhecida: {key}")));
+        }
+        if !amount.as_i64().is_some_and(|amount| amount >= 0) {
+            return Err(AppError::BadRequest(format!(
+                "quantidade de {key} deve ser um inteiro não negativo"
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// Vazio (não conjura) ou um dos seis atributos.
+fn validate_spellcasting_ability(value: &str) -> AppResult<()> {
+    let value = value.trim().to_lowercase();
+    if value.is_empty() || is_valid_ability(&value) {
+        Ok(())
+    } else {
+        Err(AppError::BadRequest(format!(
+            "atributo de conjuração desconhecido: {value}"
+        )))
+    }
+}
+
+/// `{"1": {total, expended}, ...}` para os níveis 1 a 9.
+fn validate_spell_slots(value: &Value) -> AppResult<()> {
+    for (level, slot) in object_of(value)? {
+        let Ok(level) = level.parse::<i32>() else {
+            return Err(AppError::BadRequest(format!(
+                "nível de espaço inválido: {level}"
+            )));
+        };
+        validate_spell_level(level)?;
+        if level == 0 {
+            return Err(AppError::BadRequest(
+                "truques não têm espaço de magia".into(),
+            ));
+        }
+        let slot = slot
+            .as_object()
+            .ok_or_else(|| AppError::BadRequest(format!("espaço do nível {level} inválido")))?;
+        if slot.is_empty() {
+            continue;
+        }
+        for (field, value) in slot {
+            if field != "total" && field != "expended" {
+                return Err(AppError::BadRequest(format!(
+                    "campo desconhecido no espaço do nível {level}: {field}"
+                )));
+            }
+            if !value.as_i64().is_some_and(|value| value >= 0) {
+                return Err(AppError::BadRequest(format!(
+                    "{field} do nível {level} deve ser um inteiro não negativo"
+                )));
+            }
         }
     }
     Ok(())

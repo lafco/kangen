@@ -147,6 +147,14 @@ pub fn router(state: AppState) -> Router {
             patch(characters::update_character).delete(characters::delete_character),
         )
         .route(
+            "/characters/{character_id}/entries",
+            get(characters::list_entries).post(characters::create_entry),
+        )
+        .route(
+            "/character-entries/{entry_id}",
+            patch(characters::update_entry).delete(characters::delete_entry),
+        )
+        .route(
             "/plantas",
             get(plantas::list_plantas).post(plantas::create_planta),
         )        .route(

@@ -6,7 +6,17 @@
  * Não é um motor de regras: só o que a ficha oficial imprime a partir dos
  * valores preenchidos.
  */
-import type { Ability, Character, SkillKey, SkillProficiency } from './types';
+import type {
+  Ability,
+  ArmorTraining,
+  Character,
+  CharacterEntry,
+  CoinKey,
+  EntryKind,
+  SkillKey,
+  SkillProficiency,
+  SpellSlot,
+} from './types';
 
 export interface AbilityOption {
   key: Ability;
@@ -125,4 +135,103 @@ export function classLabel(character: Character): string {
   const level = num(character.level, 1);
   if (!className) return `Nível ${level}`;
   return `${className} ${level}`;
+}
+
+/** Perícias agrupadas por atributo, na ordem da ficha. */
+export const SKILL_GROUPS: { ability: Ability; label: string; skills: SkillOption[] }[] =
+  ABILITIES.map((ability) => ({
+    ability: ability.key,
+    label: ability.label,
+    skills: SKILLS.filter((skill) => skill.ability === ability.key),
+  }));
+
+/** Rótulo de um grau de proficiência. */
+export function proficiencyLabel(degree: SkillProficiency | undefined): string {
+  if (degree === 'expert') return 'especialista';
+  if (degree === 'prof') return 'proficiente';
+  return 'sem proficiência';
+}
+
+/** Próximo grau ao clicar: nenhum -> proficiente -> especialista -> nenhum. */
+export function nextProficiency(degree: SkillProficiency | undefined): SkillProficiency {
+  if (degree === 'prof') return 'expert';
+  if (degree === 'expert') return 'none';
+  return 'prof';
+}
+
+/** Categoria de treinamento de armadura, com rótulo. */
+export const ARMOR_TRAINING_OPTIONS: { key: ArmorTraining; label: string }[] = [
+  { key: 'light', label: 'Leves' },
+  { key: 'medium', label: 'Médias' },
+  { key: 'heavy', label: 'Pesadas' },
+  { key: 'shield', label: 'Escudos' },
+];
+
+/** Moedas na ordem da ficha. */
+export const COINS: { key: CoinKey; label: string }[] = [
+  { key: 'cp', label: 'PC' },
+  { key: 'sp', label: 'PP' },
+  { key: 'ep', label: 'PE' },
+  { key: 'gp', label: 'PO' },
+  { key: 'pp', label: 'PL' },
+];
+
+/** Níveis de espaço de magia, de 1 a 9. */
+export const SPELL_LEVELS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+
+/** Nome da habilidade de conjuração, vazio quando a ficha não conjura. */
+export function spellcastingLabel(character: Character): string {
+  return ABILITIES.find((ability) => ability.key === character.spellcasting_ability)?.label ?? '';
+}
+
+/** Modificador de conjuração (`null` quando a ficha não conjura). */
+export function spellcastingModifier(character: Character): number | null {
+  const ability = ABILITIES.find((a) => a.key === character.spellcasting_ability);
+  return ability ? abilityMod(character, ability.key) : null;
+}
+
+/** DC para resistir às magias: 8 + proficiência + modificador. */
+export function spellSaveDc(character: Character): number | null {
+  const mod = spellcastingModifier(character);
+  return mod === null ? null : 8 + proficiencyBonus(character) + mod;
+}
+
+/** Bônus de ataque de magia: proficiência + modificador. */
+export function spellAttackBonus(character: Character): number | null {
+  const mod = spellcastingModifier(character);
+  return mod === null ? null : proficiencyBonus(character) + mod;
+}
+
+/** Espaço de um nível; ausente conta como zero. */
+export function spellSlot(character: Character, level: number): SpellSlot {
+  return character.spell_slots[String(level)] ?? { total: 0, expended: 0 };
+}
+
+/** Rótulo do nível de magia: "Truque", "Nível 3". */
+export function spellLevelLabel(level: number | null): string {
+  if (level === null || level === 0) return 'Truque';
+  return `Nível ${level}`;
+}
+
+/** Grupos de blocos repetíveis, na ordem em que aparecem na ficha. */
+export interface EntryGroup {
+  kind: EntryKind;
+  title: string;
+  placeholder: string;
+}
+
+export const ENTRY_GROUPS: EntryGroup[] = [
+  { kind: 'feature', title: 'Características de classe', placeholder: 'Nova característica' },
+  { kind: 'trait', title: 'Traços de espécie', placeholder: 'Novo traço' },
+  { kind: 'feat', title: 'Talentos', placeholder: 'Novo talento' },
+  { kind: 'weapon', title: 'Armas e dano', placeholder: 'Nova arma' },
+  { kind: 'spell', title: 'Truques e magias preparadas', placeholder: 'Nova magia' },
+  { kind: 'attunement', title: 'Sintonia de itens mágicos', placeholder: 'Novo item sintonizado' },
+];
+
+/** Blocos de um tipo, na ordem da ficha. */
+export function entriesOf(entries: CharacterEntry[], kind: EntryKind): CharacterEntry[] {
+  return entries
+    .filter((entry) => entry.kind === kind)
+    .sort((a, b) => a.position - b.position || a.name.localeCompare(b.name, 'pt-BR'));
 }

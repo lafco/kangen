@@ -10,9 +10,11 @@ import type {
   Category,
   ChangeEvent,
   Character,
+  CharacterEntry,
   ChecklistItem,
   CreatePlantaCultivo,
   UpdateCharacter,
+  UpdateCharacterEntry,
   JournalEntry,
   Planta,
   PlantaCultivo,
@@ -133,6 +135,8 @@ class Store {
   selectedCampaignId = $state<string | null>(null);
   /** Ficha aberta no modal de edição. */
   editingCharacterId = $state<string | null>(null);
+  /** Blocos repetíveis (características, armas, magias) da ficha aberta. */
+  characterEntries = $state<CharacterEntry[]>([]);
 
   // --- Perfil ativo ---
   /**
@@ -692,7 +696,7 @@ class Store {
       }),
     );
     if (!character) return undefined;
-    this.characters = [...this.characters, character];
+    this.characters = [...this.characters.filter((c) => c.id !== character.id), character];
     return character;
   }
 
@@ -709,7 +713,7 @@ class Store {
     });
     if (!done) return;
     this.characters = this.characters.filter((c) => c.id !== id);
-    if (this.editingCharacterId === id) this.editingCharacterId = null;
+    if (this.editingCharacterId === id) this.closeCharacter();
   }
 
   /** Alterna arquivada/ativa; fichas arquivadas ficam no fim da lista. */
@@ -719,12 +723,61 @@ class Store {
     await this.updateCharacter(id, { archived: !character.archived });
   }
 
-  openCharacter(id: string): void {
+  async openCharacter(id: string): Promise<void> {
+    // Troca de ficha: limpa os blocos da anterior antes de buscar os novos.
+    if (this.editingCharacterId !== id) this.characterEntries = [];
     this.editingCharacterId = id;
+    await this.loadCharacterEntries(id);
   }
 
   closeCharacter(): void {
     this.editingCharacterId = null;
+    this.characterEntries = [];
+  }
+
+  /** Carrega os blocos repetíveis de uma ficha (padrão: a aberta). */
+  async loadCharacterEntries(characterId?: string): Promise<void> {
+    const id = characterId ?? this.editingCharacterId;
+    if (!id) {
+      this.characterEntries = [];
+      return;
+    }
+    const list = await this.run(() => api.listCharacterEntries(id));
+    if (list && id === this.editingCharacterId) this.characterEntries = list;
+  }
+
+  async createCharacterEntry(
+    kind: CharacterEntry['kind'],
+    name: string,
+    extra: Partial<Omit<CharacterEntry, 'id' | 'character_id' | 'kind' | 'name'>> = {},
+  ): Promise<CharacterEntry | undefined> {
+    const characterId = this.editingCharacterId;
+    const value = name.trim();
+    if (!characterId || !value) return undefined;
+    const entry = await this.run(() =>
+      api.createCharacterEntry(characterId, { kind, name: value, ...extra }),
+    );
+    if (!entry) return undefined;
+    this.characterEntries = [
+      ...this.characterEntries.filter((e) => e.id !== entry.id),
+      entry,
+    ];
+    return entry;
+  }
+
+  async updateCharacterEntry(id: string, patch: UpdateCharacterEntry): Promise<void> {
+    const updated = await this.run(() => api.updateCharacterEntry(id, patch));
+    if (!updated) return;
+    this.characterEntries = this.characterEntries.map((e) => (e.id === id ? updated : e));
+  }
+
+  async deleteCharacterEntry(id: string): Promise<void> {
+    const done = await this.run(async () => {
+      await api.deleteCharacterEntry(id);
+      return true;
+    });
+    if (!done) return;
+    this.characterEntries = this.characterEntries.filter((e) => e.id !== id);
   }
 
   // --- Aba Plantas (linha do tempo) ------------------------------------------
@@ -1482,6 +1535,7 @@ class Store {
       event.entity === 'planta_fase' ||
       event.entity === 'planta_cultivo' ||
       event.entity === 'character' ||
+      event.entity === 'character_entry' ||
       event.project_id !== null
     ) {
       this.scheduleRefresh();
@@ -1537,7 +1591,9 @@ class Store {
       const campaign = this.mesaCampaign;
       this.selectedCampaignId = campaign?.id ?? null;
       if (this.editingCharacterId && !this.characters.some((c) => c.id === this.editingCharacterId)) {
-        this.editingCharacterId = null;
+        this.closeCharacter();
+      } else if (this.editingCharacterId) {
+        await this.loadCharacterEntries();
       }
     }
     if (this.showCanvas) {
