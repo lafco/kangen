@@ -255,8 +255,8 @@ export interface Canvas {
   updated_at: string;
 }
 
-/** Tipo de nó do canvas: um card (tarefa) ou uma nota (texto livre). */
-export type CanvasNodeKind = 'card' | 'note';
+/** Tipo de nó do canvas: card (tarefa), nota (texto livre) ou imagem. */
+export type CanvasNodeKind = 'card' | 'note' | 'image';
 
 /** Um nó posicionado no canvas. */
 export interface CanvasNode {
@@ -268,6 +268,13 @@ export interface CanvasNode {
   /** Texto da nota (apenas para `kind = 'note'`). */
   text: string;
   color: string;
+  /** Arquivo enviado (`/media/...`), apenas em imagens. */
+  image_url: string;
+  /** Tamanho no mundo, apenas em imagens (0 nos outros tipos). */
+  width: number;
+  height: number;
+  /** Ordem de sobreposição no mapa; menor fica atrás. */
+  z: number;
   x: number;
   y: number;
   created_at: string;
@@ -319,6 +326,10 @@ export interface CreateCanvasNode {
   task_id?: string | null;
   text?: string;
   color?: string;
+  image_url?: string;
+  width?: number;
+  height?: number;
+  z?: number;
   x?: number;
   y?: number;
 }
@@ -329,6 +340,9 @@ export interface UpdateCanvasNode {
   y?: number;
   text?: string;
   color?: string;
+  width?: number;
+  height?: number;
+  z?: number;
 }
 
 export interface CreateCanvasEdge {

@@ -473,7 +473,7 @@ pub struct Canvas {
 pub struct CanvasNode {
     pub id: Uuid,
     pub canvas_id: Uuid,
-    /// `card` ou `note`.
+    /// `card`, `note` ou `image`.
     pub kind: String,
     /// Tarefa referenciada (apenas para `kind = "card"`).
     pub task_id: Option<Uuid>,
@@ -481,6 +481,13 @@ pub struct CanvasNode {
     pub text: String,
     /// Cor em formato CSS (opcional).
     pub color: String,
+    /// Arquivo enviado da imagem (`/media/...`); vazio fora de `kind = "image"`.
+    pub image_url: String,
+    /// Tamanho no mundo do canvas (0 fora de imagens, que se medem sozinhas).
+    pub width: f64,
+    pub height: f64,
+    /// Ordem de sobreposição no mapa (menor = mais atrás).
+    pub z: f64,
     pub x: f64,
     pub y: f64,
     pub created_at: DateTime<Utc>,
@@ -542,7 +549,7 @@ pub struct UpdateCanvas {
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct CreateCanvasNode {
-    /// `card` ou `note`.
+    /// `card`, `note` ou `image`.
     pub kind: String,
     /// Tarefa referenciada; obrigatória quando `kind = "card"`.
     #[serde(default)]
@@ -551,6 +558,15 @@ pub struct CreateCanvasNode {
     pub text: Option<String>,
     #[serde(default)]
     pub color: Option<String>,
+    #[serde(default)]
+    pub image_url: Option<String>,
+    /// Tamanho da imagem; obrigatório quando `kind = "image"`.
+    #[serde(default)]
+    pub width: Option<f64>,
+    #[serde(default)]
+    pub height: Option<f64>,
+    #[serde(default)]
+    pub z: Option<f64>,
     #[serde(default)]
     pub x: f64,
     #[serde(default)]
@@ -567,6 +583,12 @@ pub struct UpdateCanvasNode {
     pub text: Option<String>,
     #[serde(default)]
     pub color: Option<String>,
+    #[serde(default)]
+    pub width: Option<f64>,
+    #[serde(default)]
+    pub height: Option<f64>,
+    #[serde(default)]
+    pub z: Option<f64>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

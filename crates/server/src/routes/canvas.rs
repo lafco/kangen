@@ -149,8 +149,9 @@ pub async fn get_graph(
     fetch_canvas(&state, id).await?;
 
     let nodes = sqlx::query_as::<_, CanvasNode>(
-        "SELECT id, canvas_id, kind, task_id, text, color, x, y, created_at, updated_at \
-         FROM canvas_nodes WHERE canvas_id = $1 ORDER BY created_at",
+        "SELECT id, canvas_id, kind, task_id, text, color, image_url, width, height, z, x, y, \
+                created_at, updated_at \
+         FROM canvas_nodes WHERE canvas_id = $1 ORDER BY z, created_at",
     )
     .bind(id)
     .fetch_all(&state.pool)
@@ -179,7 +180,7 @@ pub async fn get_graph(
     }))
 }
 
-/// Adiciona um nó (card ou nota) ao canvas.
+/// Adiciona um nó (card, nota ou imagem) ao canvas.
 pub async fn create_node(
     State(state): State<AppState>,
     Path(canvas_id): Path<Uuid>,
@@ -192,17 +193,45 @@ pub async fn create_node(
         "card" if payload.task_id.is_none() => {
             return Err(AppError::BadRequest("card exige `task_id`".into()));
         }
-        "note" if payload.task_id.is_some() => {
-            return Err(AppError::BadRequest("nota não aceita `task_id`".into()));
+        "note" | "image" if payload.task_id.is_some() => {
+            return Err(AppError::BadRequest(format!("{kind} não aceita `task_id`")));
         }
+        "image" => {}
         "card" | "note" => {}
-        _ => return Err(AppError::BadRequest("`kind` deve ser `card` ou `note`".into())),
+        _ => {
+            return Err(AppError::BadRequest(
+                "`kind` deve ser `card`, `note` ou `image`".into(),
+            ))
+        }
     }
 
+    // Imagem exige arquivo enviado e tamanho próprio.
+    let (image_url, width, height) = if kind == "image" {
+        let url = payload
+            .image_url
+            .map(|url| url.trim().to_string())
+            .filter(|url| url.starts_with("/media/"))
+            .ok_or_else(|| {
+                AppError::BadRequest("imagem exige `image_url` de um arquivo enviado".into())
+            })?;
+        let width = payload.width.unwrap_or_default();
+        let height = payload.height.unwrap_or_default();
+        if width <= 0.0 || height <= 0.0 {
+            return Err(AppError::BadRequest(
+                "imagem exige `width` e `height` positivos".into(),
+            ));
+        }
+        (url, width, height)
+    } else {
+        (String::new(), 0.0, 0.0)
+    };
+
     let node = sqlx::query_as::<_, CanvasNode>(
-        "INSERT INTO canvas_nodes (id, canvas_id, kind, task_id, text, color, x, y) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) \
-         RETURNING id, canvas_id, kind, task_id, text, color, x, y, created_at, updated_at",
+        "INSERT INTO canvas_nodes \
+            (id, canvas_id, kind, task_id, text, color, image_url, width, height, z, x, y) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) \
+         RETURNING id, canvas_id, kind, task_id, text, color, image_url, width, height, z, x, y, \
+                   created_at, updated_at",
     )
     .bind(Uuid::new_v4())
     .bind(canvas_id)
@@ -210,6 +239,10 @@ pub async fn create_node(
     .bind(payload.task_id)
     .bind(payload.text.unwrap_or_default())
     .bind(payload.color.unwrap_or_default())
+    .bind(image_url)
+    .bind(width)
+    .bind(height)
+    .bind(payload.z.unwrap_or_default())
     .bind(payload.x)
     .bind(payload.y)
     .fetch_one(&state.pool)
@@ -245,9 +278,27 @@ pub async fn update_node(
     if let Some(color) = payload.color {
         qb.push(", color = ").push_bind(color);
     }
+    if let Some(width) = payload.width {
+        if width <= 0.0 {
+            return Err(AppError::BadRequest("largura deve ser positiva".into()));
+        }
+        qb.push(", width = ").push_bind(width);
+    }
+    if let Some(height) = payload.height {
+        if height <= 0.0 {
+            return Err(AppError::BadRequest("altura deve ser positiva".into()));
+        }
+        qb.push(", height = ").push_bind(height);
+    }
+    if let Some(z) = payload.z {
+        qb.push(", z = ").push_bind(z);
+    }
 
     qb.push(" WHERE id = ").push_bind(id);
-    qb.push(" RETURNING id, canvas_id, kind, task_id, text, color, x, y, created_at, updated_at");
+    qb.push(
+        " RETURNING id, canvas_id, kind, task_id, text, color, image_url, width, height, z, x, y, \
+         created_at, updated_at",
+    );
 
     let node = qb
         .build_query_as::<CanvasNode>()

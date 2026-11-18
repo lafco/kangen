@@ -15,7 +15,7 @@ authors = ["lafco"]
 kangen-shared = { path = "crates/shared" }
 
 # web / async
-axum = { version = "0.8", features = ["ws"] }
+axum = { version = "0.8", features = ["ws", "multipart"] }
 tokio = { version = "1", features = ["full"] }
 tower-http = { version = "0.6", features = ["trace", "fs"] }
 

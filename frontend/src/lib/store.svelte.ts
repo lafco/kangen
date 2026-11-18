@@ -1324,6 +1324,56 @@ class Store {
     return node;
   }
 
+  /** Envia uma imagem e devolve o caminho público (`/media/...`). */
+  async uploadCanvasImage(file: File): Promise<string | undefined> {
+    const uploaded = await this.run(() => api.uploadImage(file));
+    return uploaded?.url;
+  }
+
+  /** Z da próxima imagem: sempre na frente das existentes. */
+  private nextImageZ(): number {
+    const zs = this.canvasNodes.filter((n) => n.kind === 'image').map((n) => n.z);
+    return zs.length > 0 ? Math.max(...zs) + 1 : 0;
+  }
+
+  /** Adiciona uma imagem ao canvas em exibição, na frente das outras. */
+  async addCanvasImageNode(
+    x: number,
+    y: number,
+    imageUrl: string,
+    width: number,
+    height: number,
+  ): Promise<CanvasNode | undefined> {
+    const canvasId = this.selectedCanvasId;
+    if (!canvasId) return undefined;
+    const node = await this.run(() =>
+      api.createCanvasNode(canvasId, {
+        kind: 'image',
+        image_url: imageUrl,
+        width,
+        height,
+        z: this.nextImageZ(),
+        x,
+        y,
+      }),
+    );
+    if (!node) return undefined;
+    this.canvasNodes = [...this.canvasNodes, node];
+    return node;
+  }
+
+  /** Traz a imagem para a frente das outras. */
+  async bringCanvasImageToFront(id: string): Promise<void> {
+    await this.updateCanvasNode(id, { z: this.nextImageZ() });
+  }
+
+  /** Manda a imagem para trás das outras. */
+  async sendCanvasImageToBack(id: string): Promise<void> {
+    const zs = this.canvasNodes.filter((n) => n.kind === 'image').map((n) => n.z);
+    const z = zs.length > 0 ? Math.min(...zs) - 1 : 0;
+    await this.updateCanvasNode(id, { z });
+  }
+
   async updateCanvasNode(id: string, patch: UpdateCanvasNode): Promise<void> {
     const updated = await this.run(() => api.updateCanvasNode(id, patch));
     if (!updated) return;

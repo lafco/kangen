@@ -102,6 +102,30 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   return (await res.json()) as T;
 }
 
+/**
+ * Envia uma imagem para o servidor e devolve o caminho servido em `/media`.
+ * Upload usa multipart, então não passa pelo `request` (que serializa JSON).
+ */
+async function uploadImage(file: File): Promise<{ url: string }> {
+  const form = new FormData();
+  form.append('file', file, file.name);
+  const h: Record<string, string> = {};
+  if (TOKEN) h['authorization'] = `Bearer ${TOKEN}`;
+
+  const res = await fetch(`${BASE}/uploads`, { method: 'POST', headers: h, body: form });
+  if (!res.ok) {
+    let message = `${res.status} ${res.statusText}`;
+    try {
+      const data = await res.json();
+      if (data && typeof data.error === 'string') message = data.error;
+    } catch {
+      // corpo não-JSON: mantém a mensagem padrão
+    }
+    throw new Error(message);
+  }
+  return (await res.json()) as { url: string };
+}
+
 export const api = {
   listProjects: () => request<Project[]>('GET', '/projects'),
   createProject: (body: CreateProject) => request<Project>('POST', '/projects', body),
@@ -159,6 +183,7 @@ export const api = {
   deleteJournal: (id: string) => request<void>('DELETE', `/journal/${id}`),
 
   // Canvas (mapa mental)
+  uploadImage,
   listCanvases: () => request<Canvas[]>('GET', '/canvases'),
   createCanvas: (body: CreateCanvas) => request<Canvas>('POST', '/canvases', body),
   updateCanvas: (id: string, body: UpdateCanvas) =>

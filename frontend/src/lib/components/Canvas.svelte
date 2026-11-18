@@ -57,6 +57,14 @@
   let addQuery = $state('');
   let addActive = $state(0);
 
+  // --- Imagens (arrastar, redimensionar, ordem) ------------------------------
+  let resize = $state<{ id: string; startX: number; startY: number; w: number; h: number } | null>(
+    null,
+  );
+  let resizeDraft = $state<Record<string, { w: number; h: number }>>({});
+  let uploading = $state(false);
+  let fileInput = $state<HTMLInputElement | null>(null);
+
   // --- Ferramentas (mão, lápis, borracha) ------------------------------------
   let tool = $state<Tool>('hand');
   let pencilColor = $state('#4f8cff');
@@ -79,6 +87,14 @@
 
   const canvas = $derived(store.selectedCanvas);
   const nodes = $derived(store.canvasNodes);
+  /** Imagens do mapa, na ordem de sobreposição (menor z atrás). */
+  const imageNodes = $derived(
+    nodes
+      .filter((n) => n.kind === 'image')
+      .sort((a, b) => a.z - b.z || a.created_at.localeCompare(b.created_at)),
+  );
+  /** Cards e notas: sempre acima das imagens. */
+  const otherNodes = $derived(nodes.filter((n) => n.kind !== 'image'));
   const edges = $derived(store.canvasEdges);
   const strokes = $derived(store.canvasStrokes);
   const selectedEdge = $derived(edges.find((e) => e.id === selectedEdgeId) ?? null);
@@ -100,7 +116,13 @@
   }
 
   function sizeOf(node: CanvasNode): { w: number; h: number } {
+    if (node.kind === 'image') return imageSizeOf(node);
     return sizes[node.id] ?? { w: node.kind === 'note' ? 190 : 220, h: node.kind === 'note' ? 110 : 56 };
+  }
+
+  /** Tamanho da imagem: o rascunho enquanto a alça é arrastada. */
+  function imageSizeOf(node: CanvasNode): { w: number; h: number } {
+    return resizeDraft[node.id] ?? { w: node.width, h: node.height };
   }
 
   function centerOf(node: CanvasNode): { x: number; y: number } {
@@ -175,6 +197,23 @@
     const c = viewportCenter();
     const n = placeCount++;
     return { x: c.x - 110 + (n % 6) * 34, y: c.y - 28 + (n % 6) * 30 };
+  }
+
+  /** Captura de ponteiro tolerante: perder o ponteiro não interrompe o arrasto. */
+  function capturePointer(el: HTMLElement, pointerId: number) {
+    try {
+      el.setPointerCapture(pointerId);
+    } catch {
+      // sem captura o arrasto continua enquanto o ponteiro estiver no elemento
+    }
+  }
+
+  function releasePointer(el: HTMLElement, pointerId: number) {
+    try {
+      el.releasePointerCapture(pointerId);
+    } catch {
+      // já liberado
+    }
   }
 
   function omit<T>(record: Record<string, T>, key: string): Record<string, T> {
@@ -315,7 +354,7 @@
     drawing = true;
     const w = toWorld(event.clientX, event.clientY);
     currentPoints = [w.x, w.y];
-    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    capturePointer(event.currentTarget as HTMLElement, event.pointerId);
   }
 
   function finalizeStroke() {
@@ -353,7 +392,7 @@
       dismissMenu();
       erasing = true;
       eraseAt(event.clientX, event.clientY);
-      (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+      capturePointer(event.currentTarget as HTMLElement, event.pointerId);
       return;
     }
 
@@ -363,7 +402,7 @@
     selectedNodeId = null;
     linkingFrom = null;
     pan = { x: event.clientX, y: event.clientY, panX, panY };
-    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    capturePointer(event.currentTarget as HTMLElement, event.pointerId);
   }
 
   function onViewportPointerMove(event: PointerEvent) {
@@ -390,7 +429,7 @@
     if (drawing) finalizeStroke();
     erasing = false;
     pan = null;
-    (event.currentTarget as HTMLElement).releasePointerCapture?.(event.pointerId);
+    releasePointer(event.currentTarget as HTMLElement, event.pointerId);
   }
 
   // --- Menu de contexto (botão direito) ---------------------------------------
@@ -428,6 +467,18 @@
     openAddModal('note');
   }
 
+  function menuImageToFront() {
+    const id = menu?.nodeId;
+    menu = null;
+    if (id) void store.bringCanvasImageToFront(id);
+  }
+
+  function menuImageToBack() {
+    const id = menu?.nodeId;
+    menu = null;
+    if (id) void store.sendCanvasImageToBack(id);
+  }
+
   function menuConnect() {
     if (menu?.nodeId) {
       tool = 'hand';
@@ -463,6 +514,85 @@
     panY = 0;
   }
 
+  // --- Imagens ----------------------------------------------------------------
+
+  /** Alça do canto: cresce/diminui a imagem no mundo do canvas. */
+  function startResize(event: PointerEvent, node: CanvasNode) {
+    event.stopPropagation();
+    if (event.button !== 0) return;
+    const w = toWorld(event.clientX, event.clientY);
+    resize = { id: node.id, startX: w.x, startY: w.y, w: node.width, h: node.height };
+    capturePointer(event.currentTarget as HTMLElement, event.pointerId);
+  }
+
+  function onResizeMove(event: PointerEvent) {
+    if (!resize) return;
+    const w = toWorld(event.clientX, event.clientY);
+    resizeDraft = {
+      ...resizeDraft,
+      [resize.id]: {
+        w: Math.max(24, resize.w + (w.x - resize.startX)),
+        h: Math.max(24, resize.h + (w.y - resize.startY)),
+      },
+    };
+  }
+
+  async function endResize(event: PointerEvent) {
+    if (!resize) return;
+    const done = resize;
+    const draft = resizeDraft[done.id];
+    resize = null;
+    resizeDraft = omit(resizeDraft, done.id);
+    releasePointer(event.currentTarget as HTMLElement, event.pointerId);
+    if (draft) {
+      await store.updateCanvasNode(done.id, {
+        width: Math.round(draft.w),
+        height: Math.round(draft.h),
+      });
+    }
+  }
+
+  function chooseImage() {
+    fileInput?.click();
+  }
+
+  /** Sobe o arquivo, mede a imagem e insere no centro da tela. */
+  async function onImageChosen(event: Event) {
+    const input = event.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file || uploading) return;
+
+    uploading = true;
+    const url = await store.uploadCanvasImage(file);
+    uploading = false;
+    if (!url) return;
+
+    const natural = await imageNaturalSize(url);
+    const maxSide = 700;
+    const factor = Math.min(1, maxSide / Math.max(natural.w, natural.h));
+    const width = Math.round(natural.w * factor);
+    const height = Math.round(natural.h * factor);
+    const center = viewportCenter();
+    await store.addCanvasImageNode(
+      Math.round(center.x - width / 2),
+      Math.round(center.y - height / 2),
+      url,
+      width,
+      height,
+    );
+  }
+
+  /** Tamanho natural da imagem já enviada (300×300 se não carregar). */
+  function imageNaturalSize(url: string): Promise<{ w: number; h: number }> {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => resolve({ w: img.naturalWidth || 300, h: img.naturalHeight || 300 });
+      img.onerror = () => resolve({ w: 300, h: 300 });
+      img.src = url;
+    });
+  }
+
   // --- Nós --------------------------------------------------------------------
 
   function onNodePointerDown(event: PointerEvent, node: CanvasNode) {
@@ -489,7 +619,7 @@
     drag = { id: node.id, startX: w.x, startY: w.y, nodeX: p.x, nodeY: p.y, moved: false };
     selectedNodeId = node.id;
     selectedEdgeId = null;
-    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    capturePointer(event.currentTarget as HTMLElement, event.pointerId);
   }
 
   function onNodePointerMove(event: PointerEvent) {
@@ -505,7 +635,7 @@
     if (!drag) return;
     const d = drag;
     drag = null;
-    (event.currentTarget as HTMLElement).releasePointerCapture?.(event.pointerId);
+    releasePointer(event.currentTarget as HTMLElement, event.pointerId);
 
     if (!d.moved) {
       dragPos = omit(dragPos, node.id);
@@ -895,6 +1025,22 @@
         <Icon name="notes" size="1em" />
         Nota
       </button>
+      <button
+        class="ghost"
+        title="Adicionar imagem (PNG, JPG, WebP, GIF)"
+        disabled={uploading}
+        onclick={chooseImage}
+      >
+        <Icon name="plus" size="1em" />
+        {uploading ? 'Enviando…' : 'Imagem'}
+      </button>
+      <input
+        bind:this={fileInput}
+        class="hidden-file"
+        type="file"
+        accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
+        onchange={onImageChosen}
+      />
 
       <div class="zoom">
         <button class="ghost mini" title="Diminuir zoom" onclick={() => zoomBy(1 / 1.2)}>−</button>
@@ -928,6 +1074,58 @@
       <div class="grid" style="--gs:{24 * scale}px; --gx:{panX}px; --gy:{panY}px"></div>
 
       <div class="world" style="transform: translate({panX}px, {panY}px) scale({scale})">
+        <div class="images">
+          {#each imageNodes as node (node.id)}
+            <article
+              class="node image"
+              class:sel={selectedNodeId === node.id}
+              style:left="{posOf(node).x}px"
+              style:top="{posOf(node).y}px"
+              style:width="{imageSizeOf(node).w}px"
+              style:height="{imageSizeOf(node).h}px"
+              data-node-id={node.id}
+              onpointerdown={(e) => onNodePointerDown(e, node)}
+              onpointermove={onNodePointerMove}
+              onpointerup={(e) => onNodePointerUp(e, node)}
+              onpointercancel={(e) => onNodePointerUp(e, node)}
+            >
+              <img src={node.image_url} alt="" draggable="false" />
+              <div class="node-actions no-drag">
+                <button
+                  class="ghost mini"
+                  title="Trazer para frente"
+                  aria-label="Trazer imagem para frente"
+                  onclick={() => void store.bringCanvasImageToFront(node.id)}
+                >↑</button>
+                <button
+                  class="ghost mini"
+                  title="Enviar para trás"
+                  aria-label="Enviar imagem para trás"
+                  onclick={() => void store.sendCanvasImageToBack(node.id)}
+                >↓</button>
+                <button
+                  class="ghost mini danger"
+                  title="Remover do mapa"
+                  aria-label="Remover imagem do mapa"
+                  onclick={() => removeNode(node)}
+                >
+                  <Icon name="trash" size="0.9em" />
+                </button>
+              </div>
+              <span
+                class="resize no-drag"
+                role="separator"
+                aria-label="Redimensionar imagem"
+                title="Redimensionar"
+                onpointerdown={(e) => startResize(e, node)}
+                onpointermove={onResizeMove}
+                onpointerup={endResize}
+                onpointercancel={endResize}
+              ></span>
+            </article>
+          {/each}
+        </div>
+
         <svg class="edges">
           <defs>
             <marker
@@ -990,7 +1188,7 @@
           {/if}
         </svg>
 
-        {#each nodes as node (node.id)}
+        {#each otherNodes as node (node.id)}
           <article
             class="node {node.kind}"
             class:completed={node.kind === 'card' && taskOf(node)?.completed}
@@ -1104,6 +1302,15 @@
             <Icon name="notes" size="1em" /> Adicionar nota
           </button>
           {#if menu.nodeId}
+            {#if nodeById(menu.nodeId)?.kind === 'image'}
+              <div class="ctx-sep"></div>
+              <button role="menuitem" class="ctx-item" onclick={menuImageToFront}>
+                ↑ Trazer para frente
+              </button>
+              <button role="menuitem" class="ctx-item" onclick={menuImageToBack}>
+                ↓ Enviar para trás
+              </button>
+            {/if}
             <div class="ctx-sep"></div>
             <button role="menuitem" class="ctx-item" onclick={menuConnect}>
               <Icon name="link" size="1em" /> Criar seta para conectar
@@ -1539,6 +1746,74 @@
 
   .node.sel {
     box-shadow: 0 0 0 2px var(--accent), 0 4px 14px rgba(0, 0, 0, 0.35);
+  }
+
+  /* Imagens ficam numa camada abaixo dos cards, notas e traços. */
+  .images {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  .node.image {
+    width: auto;
+    height: auto;
+    padding: 0;
+    border: none;
+    border-radius: 2px;
+    background: transparent;
+    box-shadow: none;
+    cursor: grab;
+    /* Só a imagem recebe ponteiro: o resto da camada deixa passar o arrasto. */
+    pointer-events: auto;
+  }
+
+  .node.image.sel {
+    box-shadow: 0 0 0 2px var(--accent);
+  }
+
+  .node.image img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-drag: none;
+  }
+
+  .node.image .node-actions {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    margin: 0;
+    padding: 2px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--panel) 88%, transparent);
+  }
+
+  .resize {
+    position: absolute;
+    right: -5px;
+    bottom: -5px;
+    width: 12px;
+    height: 12px;
+    border: 1px solid var(--accent);
+    border-radius: 3px;
+    background: var(--panel);
+    cursor: nwse-resize;
+    opacity: 0;
+    transition: opacity 0.12s;
+  }
+
+  .node.image:hover .resize,
+  .node.image.sel .resize {
+    opacity: 1;
+  }
+
+  .hidden-file {
+    display: none;
   }
 
   .node-head {

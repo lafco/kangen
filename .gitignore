@@ -13,6 +13,9 @@ frontend/dist
 # logs / temporários
 *.log
 
+# imagens enviadas (canvas)
+data/
+
 # editor / obsidian
 .obsidian/
 

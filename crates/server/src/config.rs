@@ -12,6 +12,8 @@ pub struct Config {
     pub app_token: Option<String>,
     /// Diretório do SPA compilado (`frontend/dist`). `None` = não servir estáticos.
     pub static_dir: Option<PathBuf>,
+    /// Diretório das imagens enviadas, servido em `/media`. Criado se faltar.
+    pub media_dir: PathBuf,
     /// Caminho do APK Android servido em `/kangen-android.apk` (para o QR code
     /// de instalação). `None` = a rota responde 404.
     pub apk_file: Option<PathBuf>,
@@ -37,6 +39,14 @@ impl Config {
 
         let static_dir = resolve_static_dir()?;
 
+        let media_dir = env::var("MEDIA_DIR")
+            .ok()
+            .filter(|dir| !dir.trim().is_empty())
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("data/uploads"));
+        std::fs::create_dir_all(&media_dir)
+            .with_context(|| format!("não consegui criar {}", media_dir.display()))?;
+
         // APK do app Android servido pelo QR code de instalação. Opcional: sem
         // ele, a rota /kangen-android.apk responde 404.
         let apk_file = env::var("APK_FILE")
@@ -54,6 +64,7 @@ impl Config {
             bind_addr,
             app_token,
             static_dir,
+            media_dir,
             apk_file,
             public_url,
         })

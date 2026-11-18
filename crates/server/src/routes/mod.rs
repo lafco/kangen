@@ -11,6 +11,7 @@ mod plantas;
 mod projects;
 mod sections;
 mod tasks;
+mod uploads;
 
 use axum::http::header;
 use axum::http::StatusCode;
@@ -138,6 +139,10 @@ pub fn router(state: AppState) -> Router {
             "/canvas-strokes/{stroke_id}",
             axum::routing::delete(canvas::delete_stroke),
         )
+        .route("/uploads", axum::routing::post(uploads::upload_image))
+        .layer(axum::extract::DefaultBodyLimit::max(
+            uploads::MAX_UPLOAD_BYTES,
+        ))
         .route(
             "/characters",
             get(characters::list_characters).post(characters::create_character),
@@ -193,7 +198,10 @@ pub fn router(state: AppState) -> Router {
 
     let mut app = Router::new()
         .route("/health", get(health::health))
-        .nest("/api/v1", api);
+        .nest("/api/v1", api)
+        // Imagens enviadas (canvas). Sem auth: são arquivos estáticos, e o
+        // SPA já os referencia direto por `<img src>`.
+        .nest_service("/media", ServeDir::new(state.config.media_dir.clone()));
 
     // APK do app Android servido sem auth: é o destino do QR code de
     // instalação (o celular baixa direto pelo link, antes de ter o app).
