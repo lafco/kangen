@@ -9,6 +9,7 @@
   import Journal from './lib/components/Journal.svelte';
   import Canvas from './lib/components/Canvas.svelte';
   import Plantas from './lib/components/Plantas.svelte';
+  import Mesa from './lib/components/Mesa.svelte';
   import TaskModal from './lib/components/TaskModal.svelte';
   import CategoryManager from './lib/components/CategoryManager.svelte';
   import Settings from './lib/components/Settings.svelte';
@@ -47,6 +48,9 @@
 
   /** O módulo Plantas também ocupa a altura toda (lista + timeline internas). */
   const plantasView = $derived(store.showPlantas);
+
+  /** A Mesa usa a altura toda (grade de fichas com rolagem própria). */
+  const mesaView = $derived(store.showMesa);
 
   onMount(() => {
     store.initialize();
@@ -120,6 +124,7 @@
     class:calendar-view={calendarView}
     class:board-view={boardView}
     class:plantas-view={plantasView}
+    class:mesa-view={mesaView}
   >
     {#if store.error}
       <div class="banner">
@@ -138,6 +143,8 @@
       <Canvas />
     {:else if store.showPlantas}
       <Plantas />
+    {:else if store.showMesa}
+      <Mesa />
     {:else if store.selectedProject}
       {#if store.view === 'board'}
         <Board />
@@ -223,6 +230,18 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
+  }
+
+  /* A Mesa ocupa a altura toda; a grade de fichas rola internamente. */
+  .main.mesa-view {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .main.mesa-view :global(.mesa) {
+    flex: 1;
+    overflow-y: auto;
   }
 
   .banner {

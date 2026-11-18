@@ -1,5 +1,5 @@
 <script lang="ts">
-  type IconName = 'calendar' | 'flag' | 'repeat' | 'checklist' | 'check' | 'gear' | 'notes' | 'card' | 'plus' | 'children' | 'pencil' | 'trash' | 'map' | 'link' | 'hand' | 'eraser' | 'keyboard' | 'tag' | 'eye-off' | 'chevron-left' | 'chevron-right' | 'arrow-left' | 'grip-vertical' | 'plant' | 'archive' | 'restore';
+  type IconName = 'calendar' | 'flag' | 'repeat' | 'checklist' | 'check' | 'gear' | 'notes' | 'card' | 'plus' | 'children' | 'pencil' | 'trash' | 'map' | 'link' | 'hand' | 'eraser' | 'keyboard' | 'tag' | 'eye-off' | 'chevron-left' | 'chevron-right' | 'arrow-left' | 'grip-vertical' | 'plant' | 'archive' | 'restore' | 'shield';
 
   let { name, size = '1em' }: { name: IconName; size?: string } = $props();
 </script>
@@ -117,6 +117,9 @@
     <rect width="20" height="5" x="2" y="3" rx="1" />
     <path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8" />
     <path d="M10 12h4" />
+  {:else if name === 'shield'}
+    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+    <path d="M12 7v6" />
   {:else if name === 'restore'}
     <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
     <path d="M3 3v5h5" />

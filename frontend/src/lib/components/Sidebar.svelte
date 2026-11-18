@@ -99,6 +99,17 @@
         <span>Notas</span>
       </button>
 
+      {#if store.profile === 'dnd'}
+        <button
+          class="item agenda"
+          class:active={store.showMesa}
+          onclick={() => void store.openMesa()}
+        >
+          <Icon name="shield" size="1.05em" />
+          <span>Mesa</span>
+        </button>
+      {/if}
+
       <button
         class="item agenda"
         class:active={store.showCanvas}
@@ -135,6 +146,7 @@
               store.showGlobalCalendar = false;
               store.showJournal = false;
               store.showCanvas = false;
+              store.showMesa = false;
               store.selectProject(project.id);
             }}
           >
@@ -222,6 +234,15 @@
         onclick={() => void store.setProfile('her')}
       >
         <ProfileAvatar icon={store.herAvatar} size="1.65em" />
+      </button>
+      <button
+        class:active={store.profile === 'dnd'}
+        title="Mesa — campanhas de DnD"
+        aria-label="Ver campanhas do perfil Mesa"
+        aria-pressed={store.profile === 'dnd'}
+        onclick={() => void store.setProfile('dnd')}
+      >
+        <Icon name="shield" size="1.1em" />
       </button>
     </div>
     <div class="footer-actions">

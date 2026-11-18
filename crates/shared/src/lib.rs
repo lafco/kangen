@@ -12,8 +12,10 @@ pub const RECURRENCE_FREQS: [&str; 4] = ["daily", "weekly", "monthly", "yearly"]
 
 /// Perfis de projeto aceitos.
 ///
-/// `shared` é visível nos dois perfis; `me` e `her` são exclusivos.
-pub const PROJECT_PROFILES: [&str; 3] = ["me", "her", "shared"];
+/// `shared` é visível nos dois perfis pessoais; `me`, `her` e `dnd` são
+/// exclusivos. `dnd` é um espaço de trabalho (campanhas de RPG), não uma
+/// pessoa: seus projetos são campanhas.
+pub const PROJECT_PROFILES: [&str; 4] = ["me", "her", "shared", "dnd"];
 
 /// Perfil atribuído a novos projetos quando nenhum é informado.
 pub const DEFAULT_PROJECT_PROFILE: &str = "me";
@@ -275,6 +277,7 @@ pub enum Entity {
     Planta,
     PlantaFase,
     PlantaCultivo,
+    Character,
 }
 
 /// Tipo de mudança.
@@ -715,4 +718,268 @@ pub struct ShiftPlanta {
     pub days: i32,
     #[serde(default)]
     pub fase_id: Option<Uuid>,
+}
+
+// ---------------------------------------------------------------------------
+// Character (módulo Mesa / DnD)
+// ---------------------------------------------------------------------------
+
+/// Os seis atributos, na ordem em que aparecem na ficha.
+pub const ABILITIES: [&str; 6] = [
+    "strength",
+    "dexterity",
+    "constitution",
+    "intelligence",
+    "wisdom",
+    "charisma",
+];
+
+/// As 18 perícias da ficha de 2024, agrupadas por atributo.
+pub const SKILLS: [&str; 18] = [
+    "athletics",
+    "acrobatics",
+    "sleight_of_hand",
+    "stealth",
+    "arcana",
+    "history",
+    "investigation",
+    "nature",
+    "religion",
+    "animal_handling",
+    "insight",
+    "medicine",
+    "perception",
+    "survival",
+    "deception",
+    "intimidation",
+    "performance",
+    "persuasion",
+];
+
+/// Graus de proficiência de uma perícia.
+pub const SKILL_PROFICIENCIES: [&str; 3] = ["none", "prof", "expert"];
+
+/// Categorias de treinamento de armadura ("Equipment training").
+pub const ARMOR_TRAINING_KEYS: [&str; 4] = ["light", "medium", "heavy", "shield"];
+
+pub fn is_valid_ability(key: &str) -> bool {
+    ABILITIES.contains(&key)
+}
+
+pub fn is_valid_skill(key: &str) -> bool {
+    SKILLS.contains(&key)
+}
+
+pub fn is_valid_skill_proficiency(value: &str) -> bool {
+    SKILL_PROFICIENCIES.contains(&value)
+}
+
+pub fn is_valid_armor_training(key: &str) -> bool {
+    ARMOR_TRAINING_KEYS.contains(&key)
+}
+
+/// Ficha de personagem: página 1 da ficha oficial de DnD 2024.
+///
+/// Listas repetíveis (armas, magias, características de classe, traços,
+/// talentos, equipamento, sintonia) vivem em `character_entries`.
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+pub struct Character {
+    pub id: Uuid,
+    /// Campanha (projeto do perfil `dnd`).
+    pub project_id: Uuid,
+    pub name: String,
+    pub class: String,
+    pub level: i32,
+    pub subclass: String,
+    pub species: String,
+    pub background: String,
+    pub xp: i32,
+    pub size: String,
+    /// Texto livre ("9 m", "9 m, voo 18 m").
+    pub speed: String,
+    /// CA informada na ficha; `shield_bonus` é somado na exibição.
+    pub ac: i32,
+    pub shield_bonus: i32,
+    pub hp_current: i32,
+    pub hp_max: i32,
+    pub hp_temp: i32,
+    pub hit_dice_spent: i32,
+    pub hit_dice_max: i32,
+    pub death_saves_successes: i32,
+    pub death_saves_failures: i32,
+    pub heroic_inspiration: bool,
+    /// Bônus de proficiência manual; `None` usa o cálculo por nível.
+    pub proficiency_bonus: Option<i32>,
+    pub initiative_bonus: i32,
+    pub strength: i32,
+    pub dexterity: i32,
+    pub constitution: i32,
+    pub intelligence: i32,
+    pub wisdom: i32,
+    pub charisma: i32,
+    /// `{ability: bool}` com as resistências proficientes.
+    pub saving_throws: serde_json::Value,
+    /// `{skill: "none"|"prof"|"expert"}`.
+    pub skills: serde_json::Value,
+    /// `{light|medium|heavy|shield: bool}`.
+    pub armor_training: serde_json::Value,
+    pub weapon_profs: String,
+    pub tool_profs: String,
+    pub languages: String,
+    pub appearance: String,
+    pub backstory: String,
+    pub alignment: String,
+    pub equipment: String,
+    /// `{cp, sp, ep, gp, pp}`.
+    pub coins: serde_json::Value,
+    pub spellcasting_ability: String,
+    /// `{level: {total, expended}}` para os níveis 1 a 9.
+    pub spell_slots: serde_json::Value,
+    pub notes: String,
+    pub portrait_url: String,
+    pub color: String,
+    pub position: f64,
+    pub archived: bool,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct CreateCharacter {
+    pub project_id: Uuid,
+    pub name: String,
+    #[serde(default)]
+    pub class: Option<String>,
+    #[serde(default)]
+    pub level: Option<i32>,
+}
+
+/// Campos ausentes são mantidos; `null` limpa os nuláveis.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct UpdateCharacter {
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub class: Option<String>,
+    #[serde(default)]
+    pub level: Option<i32>,
+    #[serde(default)]
+    pub subclass: Option<String>,
+    #[serde(default)]
+    pub species: Option<String>,
+    #[serde(default)]
+    pub background: Option<String>,
+    #[serde(default)]
+    pub xp: Option<i32>,
+    #[serde(default)]
+    pub size: Option<String>,
+    #[serde(default)]
+    pub speed: Option<String>,
+    #[serde(default)]
+    pub ac: Option<i32>,
+    #[serde(default)]
+    pub shield_bonus: Option<i32>,
+    #[serde(default)]
+    pub hp_current: Option<i32>,
+    #[serde(default)]
+    pub hp_max: Option<i32>,
+    #[serde(default)]
+    pub hp_temp: Option<i32>,
+    #[serde(default)]
+    pub hit_dice_spent: Option<i32>,
+    #[serde(default)]
+    pub hit_dice_max: Option<i32>,
+    #[serde(default)]
+    pub death_saves_successes: Option<i32>,
+    #[serde(default)]
+    pub death_saves_failures: Option<i32>,
+    #[serde(default)]
+    pub heroic_inspiration: Option<bool>,
+    #[serde(default, deserialize_with = "double_option")]
+    pub proficiency_bonus: Option<Option<i32>>,
+    #[serde(default)]
+    pub initiative_bonus: Option<i32>,
+    #[serde(default)]
+    pub strength: Option<i32>,
+    #[serde(default)]
+    pub dexterity: Option<i32>,
+    #[serde(default)]
+    pub constitution: Option<i32>,
+    #[serde(default)]
+    pub intelligence: Option<i32>,
+    #[serde(default)]
+    pub wisdom: Option<i32>,
+    #[serde(default)]
+    pub charisma: Option<i32>,
+    #[serde(default)]
+    pub saving_throws: Option<serde_json::Value>,
+    #[serde(default)]
+    pub skills: Option<serde_json::Value>,
+    #[serde(default)]
+    pub armor_training: Option<serde_json::Value>,
+    #[serde(default)]
+    pub weapon_profs: Option<String>,
+    #[serde(default)]
+    pub tool_profs: Option<String>,
+    #[serde(default)]
+    pub languages: Option<String>,
+    #[serde(default)]
+    pub appearance: Option<String>,
+    #[serde(default)]
+    pub backstory: Option<String>,
+    #[serde(default)]
+    pub alignment: Option<String>,
+    #[serde(default)]
+    pub equipment: Option<String>,
+    #[serde(default)]
+    pub notes: Option<String>,
+    #[serde(default)]
+    pub portrait_url: Option<String>,
+    #[serde(default)]
+    pub color: Option<String>,
+    #[serde(default)]
+    pub position: Option<f64>,
+    #[serde(default)]
+    pub archived: Option<bool>,
+}
+
+/// Bloco repetível da ficha (`character_entries`).
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+pub struct CharacterEntry {
+    pub id: Uuid,
+    pub character_id: Uuid,
+    /// `feature`, `trait`, `feat`, `weapon`, `spell`, `equipment` ou `attunement`.
+    pub kind: String,
+    pub name: String,
+    /// Magias: 0 = truque.
+    pub level: Option<i32>,
+    pub casting_time: Option<String>,
+    pub range: Option<String>,
+    pub concentration: bool,
+    pub ritual: bool,
+    pub material: bool,
+    /// Armas: bônus de ataque ou DC.
+    pub atk_bonus: Option<String>,
+    pub damage: Option<String>,
+    /// Equipamento: quantidade.
+    pub quantity: Option<i32>,
+    pub notes: String,
+    pub position: i32,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+/// Tipos de bloco aceitos em `character_entries`.
+pub const CHARACTER_ENTRY_KINDS: [&str; 7] = [
+    "feature",
+    "trait",
+    "feat",
+    "weapon",
+    "spell",
+    "equipment",
+    "attunement",
+];
+
+pub fn is_valid_character_entry_kind(kind: &str) -> bool {
+    CHARACTER_ENTRY_KINDS.contains(&kind)
 }

@@ -1,7 +1,7 @@
 // Espelha os DTOs de `crates/shared/src/lib.rs`.
 
-/** Perfil dono do projeto; `shared` aparece nos dois perfis. */
-export type ProjectProfile = 'me' | 'her' | 'shared';
+/** Perfil dono do projeto; `shared` aparece nos perfis pessoais. */
+export type ProjectProfile = 'me' | 'her' | 'shared' | 'dnd';
 
 export interface Project {
   id: string;
@@ -13,7 +13,10 @@ export interface Project {
   archived: boolean;
   /** Projeto especial que guarda os cards das anotações ("Notas"). */
   is_journal: boolean;
-  /** Perfil dono do projeto; `shared` aparece nos dois perfis. */
+  /**
+   * Perfil dono do projeto; `shared` aparece nos perfis pessoais e `dnd` é o
+   * espaço de trabalho das campanhas de RPG.
+   */
   profile: ProjectProfile;
   created_at: string;
   updated_at: string;
@@ -138,7 +141,8 @@ export type Entity =
   | 'canvas_stroke'
   | 'planta'
   | 'planta_fase'
-  | 'planta_cultivo';
+  | 'planta_cultivo'
+  | 'character';
 export type Action = 'created' | 'updated' | 'deleted';
 
 /** Evento enviado pelo servidor via WebSocket. */
@@ -424,4 +428,162 @@ export interface UpdatePlantaCultivo {
   recurrence_interval?: number;
   recurrence_count?: number;
   position?: number;
+}
+
+// ---------------------------------------------------------------------------
+// Ficha de personagem (módulo Mesa / DnD 2024)
+// ---------------------------------------------------------------------------
+
+/** Atributo da ficha. */
+export type Ability =
+  | 'strength'
+  | 'dexterity'
+  | 'constitution'
+  | 'intelligence'
+  | 'wisdom'
+  | 'charisma';
+
+/** Grau de proficiência de uma perícia. */
+export type SkillProficiency = 'none' | 'prof' | 'expert';
+
+/** As 18 perícias da ficha, na ordem em que aparecem nela. */
+export type SkillKey =
+  | 'athletics'
+  | 'acrobatics'
+  | 'sleight_of_hand'
+  | 'stealth'
+  | 'arcana'
+  | 'history'
+  | 'investigation'
+  | 'nature'
+  | 'religion'
+  | 'animal_handling'
+  | 'insight'
+  | 'medicine'
+  | 'perception'
+  | 'survival'
+  | 'deception'
+  | 'intimidation'
+  | 'performance'
+  | 'persuasion';
+
+/** Categoria de treinamento de armadura da ficha. */
+export type ArmorTraining = 'light' | 'medium' | 'heavy' | 'shield';
+
+/**
+ * Ficha de personagem: página 1 da ficha oficial de DnD 2024.
+ * Listas repetíveis (armas, magias, características) ficam em `CharacterEntry`.
+ */
+export interface Character {
+  id: string;
+  /** Campanha: projeto do perfil `dnd`. */
+  project_id: string;
+  name: string;
+  class: string;
+  level: number;
+  subclass: string;
+  species: string;
+  background: string;
+  xp: number;
+  size: string;
+  /** Texto livre ("9 m", "9 m, voo 18 m"). */
+  speed: string;
+  /** CA informada na ficha; o escudo é somado na exibição. */
+  ac: number;
+  shield_bonus: number;
+  hp_current: number;
+  hp_max: number;
+  hp_temp: number;
+  hit_dice_spent: number;
+  hit_dice_max: number;
+  death_saves_successes: number;
+  death_saves_failures: number;
+  heroic_inspiration: boolean;
+  /** Bônus de proficiência manual; `null` usa o cálculo por nível. */
+  proficiency_bonus: number | null;
+  initiative_bonus: number;
+  strength: number;
+  dexterity: number;
+  constitution: number;
+  intelligence: number;
+  wisdom: number;
+  charisma: number;
+  /** `{ability: boolean}` com as resistências proficientes. */
+  saving_throws: Partial<Record<Ability, boolean>>;
+  /** `{skill: grau}`. Perícia ausente conta como `none`. */
+  skills: Partial<Record<SkillKey, SkillProficiency>>;
+  /** `{armor: boolean}`. */
+  armor_training: Partial<Record<ArmorTraining, boolean>>;
+  weapon_profs: string;
+  tool_profs: string;
+  languages: string;
+  appearance: string;
+  backstory: string;
+  alignment: string;
+  equipment: string;
+  /** `{cp, sp, ep, gp, pp}`. */
+  coins: Partial<Record<'cp' | 'sp' | 'ep' | 'gp' | 'pp', number>>;
+  spellcasting_ability: string;
+  /** `{nivel: {total, expended}}` para os níveis 1 a 9. */
+  spell_slots: Record<string, { total: number; expended: number }>;
+  notes: string;
+  portrait_url: string;
+  color: string;
+  position: number;
+  archived: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreateCharacter {
+  project_id: string;
+  name: string;
+  class?: string;
+  level?: number;
+}
+
+/** Campos ausentes são mantidos; `null` limpa os nuláveis. */
+export interface UpdateCharacter {
+  name?: string;
+  class?: string;
+  level?: number;
+  subclass?: string;
+  species?: string;
+  background?: string;
+  xp?: number;
+  size?: string;
+  speed?: string;
+  ac?: number;
+  shield_bonus?: number;
+  hp_current?: number;
+  hp_max?: number;
+  hp_temp?: number;
+  hit_dice_spent?: number;
+  hit_dice_max?: number;
+  death_saves_successes?: number;
+  death_saves_failures?: number;
+  heroic_inspiration?: boolean;
+  proficiency_bonus?: number | null;
+  initiative_bonus?: number;
+  strength?: number;
+  dexterity?: number;
+  constitution?: number;
+  intelligence?: number;
+  wisdom?: number;
+  charisma?: number;
+  saving_throws?: Partial<Record<Ability, boolean>>;
+  skills?: Partial<Record<SkillKey, SkillProficiency>>;
+  armor_training?: Partial<Record<ArmorTraining, boolean>>;
+  weapon_profs?: string;
+  tool_profs?: string;
+  languages?: string;
+  appearance?: string;
+  backstory?: string;
+  alignment?: string;
+  equipment?: string;
+  notes?: string;
+  portrait_url?: string;
+  color?: string;
+  position?: number;
+  archived?: boolean;
 }

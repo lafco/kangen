@@ -1,5 +1,6 @@
 mod canvas;
 mod categories;
+mod characters;
 mod checklist;
 mod comments;
 pub(crate) mod cultivos;
@@ -138,10 +139,17 @@ pub fn router(state: AppState) -> Router {
             axum::routing::delete(canvas::delete_stroke),
         )
         .route(
-            "/plantas",
-            get(plantas::list_plantas).post(plantas::create_planta),
+            "/characters",
+            get(characters::list_characters).post(characters::create_character),
         )
         .route(
+            "/characters/{character_id}",
+            patch(characters::update_character).delete(characters::delete_character),
+        )
+        .route(
+            "/plantas",
+            get(plantas::list_plantas).post(plantas::create_planta),
+        )        .route(
             "/plantas/{planta_id}",
             patch(plantas::update_planta).delete(plantas::delete_planta),
         )

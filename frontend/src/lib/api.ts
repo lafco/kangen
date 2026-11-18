@@ -5,12 +5,14 @@ import type {
   CanvasNode,
   CanvasStroke,
   Category,
+  Character,
   ChecklistItem,
   CreateCanvas,
   CreateCanvasEdge,
   CreateCanvasNode,
   CreateCanvasStroke,
   CreateCategory,
+  CreateCharacter,
   CreateJournalEntry,
   CreatePlanta,
   CreatePlantaCultivo,
@@ -28,6 +30,7 @@ import type {
   TaskCategory,
   UpdateCanvas,
   UpdateCanvasEdge,
+  UpdateCharacter,
   UpdateCanvasNode,
   UpdateCategory,
   UpdateChecklistItem,
@@ -172,6 +175,14 @@ export const api = {
   createCanvasStroke: (canvasId: string, body: CreateCanvasStroke) =>
     request<CanvasStroke>('POST', `/canvases/${canvasId}/strokes`, body),
   deleteCanvasStroke: (id: string) => request<void>('DELETE', `/canvas-strokes/${id}`),
+
+  // Fichas de personagem (módulo Mesa)
+  listCharacters: () => request<Character[]>('GET', '/characters'),
+  createCharacter: (body: CreateCharacter) =>
+    request<Character>('POST', '/characters', body),
+  updateCharacter: (id: string, body: UpdateCharacter) =>
+    request<Character>('PATCH', `/characters/${id}`, body),
+  deleteCharacter: (id: string) => request<void>('DELETE', `/characters/${id}`),
 
   // Plantas (linha do tempo)
   listPlantas: () => request<Planta[]>('GET', '/plantas'),

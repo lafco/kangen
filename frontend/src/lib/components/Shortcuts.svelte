@@ -300,6 +300,8 @@
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     // O modal de edição tem os próprios atalhos.
     if (store.editingTaskId) return;
+    // A ficha aberta na Mesa também.
+    if (store.editingCharacterId) return;
     // O balão de checklist aberto tem os próprios atalhos (j/k, `a`, ...).
     if (store.checklistTaskId) return;
     if (isTyping(event.target)) return;

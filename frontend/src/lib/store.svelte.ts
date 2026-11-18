@@ -9,8 +9,10 @@ import type {
   CanvasStroke,
   Category,
   ChangeEvent,
+  Character,
   ChecklistItem,
   CreatePlantaCultivo,
+  UpdateCharacter,
   JournalEntry,
   Planta,
   PlantaCultivo,
@@ -121,6 +123,16 @@ class Store {
   plantaFases = $state<PlantaFase[]>([]);
   /** Itens do template de cultivo da planta em exibição. */
   plantaCultivos = $state<PlantaCultivo[]>([]);
+
+  // --- Módulo Mesa (fichas de DnD, perfil `dnd`) ---
+  /** Se a aba Mesa está ativa. */
+  showMesa = $state(false);
+  /** Fichas de todas as campanhas. */
+  characters = $state<Character[]>([]);
+  /** Campanha em exibição na Mesa (projeto do perfil dnd). */
+  selectedCampaignId = $state<string | null>(null);
+  /** Ficha aberta no modal de edição. */
+  editingCharacterId = $state<string | null>(null);
 
   // --- Perfil ativo ---
   /**
@@ -253,7 +265,7 @@ class Store {
     const hexColor = (v: unknown): string | null =>
       typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v : null;
     const profile = (v: unknown): ProjectProfile | null =>
-      v === 'me' || v === 'her' ? v : null;
+      v === 'me' || v === 'her' || v === 'dnd' ? v : null;
 
     const savedProfile = profile(saved.profile);
     if (savedProfile) this.profile = savedProfile;
@@ -523,6 +535,7 @@ class Store {
     this.projects = projects;
     void this.loadCanvases();
     void this.loadPlantas();
+    void this.loadCharacters();
     await this.loadCategories();
     const first = projects.find(
       (p) => !p.is_journal && this.isProjectVisible(p) && p.id !== this.plantasProject?.id,
@@ -537,6 +550,34 @@ class Store {
     }
   }
 
+  /** Campanhas: projetos comuns do perfil ativo (Notas e Plantas ficam de fora). */
+  get campaigns(): Project[] {
+    return this.visibleProjects.filter(
+      (p) => !p.is_journal && p.id !== this.plantasProject?.id,
+    );
+  }
+
+  /** Campanha em exibição na Mesa. */
+  get mesaCampaign(): Project | null {
+    const campaigns = this.campaigns;
+    return campaigns.find((p) => p.id === this.selectedCampaignId) ?? campaigns[0] ?? null;
+  }
+
+  /** Fichas da campanha em exibição: ativas por posição, arquivadas no fim. */
+  get campaignCharacters(): Character[] {
+    const campaign = this.mesaCampaign;
+    if (!campaign) return [];
+    return this.characters
+      .filter((c) => c.project_id === campaign.id)
+      .sort((a, b) => Number(a.archived) - Number(b.archived) || a.position - b.position);
+  }
+
+  /** Ficha aberta no modal de edição. */
+  get editingCharacter(): Character | null {
+    if (!this.editingCharacterId) return null;
+    return this.characters.find((c) => c.id === this.editingCharacterId) ?? null;
+  }
+
   /**
    * Troca o perfil ativo. Se o projeto selecionado não pertence ao novo perfil,
    * seleciona o primeiro projeto visível (ou limpa a seleção).
@@ -546,6 +587,10 @@ class Store {
     this.profile = profile;
     this.savePreferences();
     this.selectedTaskId = null;
+    if (profile !== 'dnd') {
+      this.showMesa = false;
+      this.editingCharacterId = null;
+    }
     await this.ensureVisibleSelection();
   }
 
@@ -570,6 +615,7 @@ class Store {
     this.selectedProjectId = id;
     this.selectedTaskId = null;
     this.showPlantas = false;
+    this.showMesa = false;
     await this.refresh();
   }
 
@@ -584,6 +630,7 @@ class Store {
     this.showJournal = false;
     this.showCanvas = false;
     this.showPlantas = false;
+    this.showMesa = false;
     void this.loadCalendarTasks();
   }
 
@@ -597,6 +644,89 @@ class Store {
     this.checklistItems = this.hidePendingChecklist(result[1]);
   }
 
+  // --- Módulo Mesa (fichas de DnD) -------------------------------------------
+
+  /**
+   * Abre a aba Mesa: fichas da campanha em exibição. A campanha é o projeto
+   * comum selecionado, ou a primeira visível no perfil.
+   */
+  async openMesa(): Promise<void> {
+    this.showMesa = true;
+    this.showGlobalCalendar = false;
+    this.showJournal = false;
+    this.showCanvas = false;
+    this.showPlantas = false;
+    this.editingCharacterId = null;
+    await this.loadCharacters();
+    const selected = this.selectedProject;
+    const campaign =
+      this.campaigns.find((p) => p.id === this.selectedCampaignId) ??
+      this.campaigns.find((p) => p.id === selected?.id) ??
+      this.campaigns[0] ??
+      null;
+    this.selectedCampaignId = campaign?.id ?? null;
+  }
+
+  async loadCharacters(): Promise<void> {
+    const list = await this.run(() => api.listCharacters());
+    if (list) this.characters = list;
+  }
+
+  /** Campanha em exibição na Mesa. */
+  selectCampaign(id: string): void {
+    this.selectedCampaignId = id;
+    this.editingCharacterId = null;
+  }
+
+  async createCharacter(name: string, className = ''): Promise<Character | undefined> {
+    const campaign = this.mesaCampaign;
+    if (!campaign) {
+      this.error = 'Crie uma campanha antes de criar uma ficha.';
+      return undefined;
+    }
+    const character = await this.run(() =>
+      api.createCharacter({
+        project_id: campaign.id,
+        name,
+        class: className.trim() || undefined,
+      }),
+    );
+    if (!character) return undefined;
+    this.characters = [...this.characters, character];
+    return character;
+  }
+
+  async updateCharacter(id: string, patch: UpdateCharacter): Promise<void> {
+    const updated = await this.run(() => api.updateCharacter(id, patch));
+    if (!updated) return;
+    this.characters = this.characters.map((c) => (c.id === updated.id ? updated : c));
+  }
+
+  async deleteCharacter(id: string): Promise<void> {
+    const done = await this.run(async () => {
+      await api.deleteCharacter(id);
+      return true;
+    });
+    if (!done) return;
+    this.characters = this.characters.filter((c) => c.id !== id);
+    if (this.editingCharacterId === id) this.editingCharacterId = null;
+  }
+
+  /** Alterna arquivada/ativa; fichas arquivadas ficam no fim da lista. */
+  async toggleCharacterArchived(id: string): Promise<void> {
+    const character = this.characters.find((c) => c.id === id);
+    if (!character) return;
+    await this.updateCharacter(id, { archived: !character.archived });
+  }
+
+  openCharacter(id: string): void {
+    this.editingCharacterId = id;
+  }
+
+  closeCharacter(): void {
+    this.editingCharacterId = null;
+  }
+
   // --- Aba Plantas (linha do tempo) ------------------------------------------
 
   /** Abre o módulo Plantas: lista + timeline da planta selecionada. */
@@ -605,6 +735,7 @@ class Store {
     this.showGlobalCalendar = false;
     this.showJournal = false;
     this.showCanvas = false;
+    this.showMesa = false;
     this.view = 'board';
     // Limpa filtros do board: a timeline precisa ver todos os cards do projeto.
     this.filters = { q: '', status: 'all' };
@@ -794,6 +925,7 @@ class Store {
     this.showGlobalCalendar = false;
     this.showCanvas = false;
     this.showPlantas = false;
+    this.showMesa = false;
     if (date) this.journalDate = date;
     const project = this.journalProject;
     if (project && this.selectedProjectId !== project.id) {
@@ -854,6 +986,7 @@ class Store {
     this.showJournal = false;
     this.showCanvas = false;
     this.showPlantas = false;
+    this.showMesa = false;
     this.view = 'board';
     if (this.selectedProject?.is_journal || this.selectedProject?.id === this.plantasProject?.id) {
       const target = this.visibleProjects.find(
@@ -916,6 +1049,7 @@ class Store {
     this.showGlobalCalendar = false;
     this.showJournal = false;
     this.showPlantas = false;
+    this.showMesa = false;
     await Promise.all([this.loadCanvases(), this.loadCalendarTasks()]);
     const target = id ?? this.selectedCanvasId ?? this.canvases[0]?.id ?? null;
     if (target && this.canvases.some((c) => c.id === target)) {
@@ -1347,6 +1481,7 @@ class Store {
       event.entity === 'planta' ||
       event.entity === 'planta_fase' ||
       event.entity === 'planta_cultivo' ||
+      event.entity === 'character' ||
       event.project_id !== null
     ) {
       this.scheduleRefresh();
@@ -1395,6 +1530,14 @@ class Store {
       }
       if (this.selectedPlantaId) {
         await this.loadPlantaCultivo(this.selectedPlantaId);
+      }
+    }
+    if (this.showMesa) {
+      await this.loadCharacters();
+      const campaign = this.mesaCampaign;
+      this.selectedCampaignId = campaign?.id ?? null;
+      if (this.editingCharacterId && !this.characters.some((c) => c.id === this.editingCharacterId)) {
+        this.editingCharacterId = null;
       }
     }
     if (this.showCanvas) {
