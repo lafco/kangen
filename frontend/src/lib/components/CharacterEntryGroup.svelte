@@ -10,14 +10,22 @@
     kind,
     title,
     placeholder,
-  }: { kind: EntryKind; title: string; placeholder: string } = $props();
+    editable = false,
+  }: { kind: EntryKind; title: string; placeholder: string; editable?: boolean } = $props();
 
   let adding = $state(false);
   let saving = $state(false);
   let draftName = $state('');
   let inputEl = $state<HTMLInputElement | null>(null);
+  /** Linha liberada por duplo clique, fora do modo de edição da ficha. */
+  let editingRowId = $state<string | null>(null);
 
   const entries = $derived(entriesOf(store.characterEntries, kind));
+
+  /** Se a linha aceita edição agora. */
+  function rowEditable(id: string): boolean {
+    return editable || editingRowId === id;
+  }
 
   async function startAdd() {
     adding = true;
@@ -73,17 +81,32 @@
 </script>
 
 <section>
-  <h3>{title}</h3>
+  {#if entries.length > 0 || editable}
+    <h3>{title}</h3>
+  {/if}
 
   {#if entries.length > 0}
     <ul class="entries">
       {#each entries as entry (entry.id)}
-        <li class="entry {kind}">
+        {@const canEditRow = rowEditable(entry.id)}
+        <li
+          class="entry {kind}"
+          class:readonly={!canEditRow}
+          ondblclick={() => {
+            if (!editable) editingRowId = entry.id;
+          }}
+          onfocusout={(event) => {
+            if (!(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node)) {
+              if (editingRowId === entry.id) editingRowId = null;
+            }
+          }}
+        >
           {#if kind === 'spell'}
             <select
               class="level"
               value={entry.level ?? 0}
               aria-label="Nível da magia {entry.name}"
+              disabled={!canEditRow}
               onchange={(event) => patchLevel(entry, event)}
             >
               {#each [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as level (level)}
@@ -95,6 +118,7 @@
           <input
             class="name"
             value={entry.name}
+            readonly={!canEditRow}
             aria-label="Nome de {title.toLowerCase()}"
             onchange={(event) => patchText(entry, 'name', event)}
           />
@@ -103,6 +127,7 @@
             <input
               class="short"
               value={entry.atk_bonus ?? ''}
+            readonly={!canEditRow}
               placeholder="Ataque/DC"
               aria-label="Bônus de ataque de {entry.name}"
               onchange={(event) => patchOptionalText(entry, 'atk_bonus', event)}
@@ -110,6 +135,7 @@
             <input
               class="short"
               value={entry.damage ?? ''}
+            readonly={!canEditRow}
               placeholder="Dano e tipo"
               aria-label="Dano de {entry.name}"
               onchange={(event) => patchOptionalText(entry, 'damage', event)}
@@ -120,6 +146,7 @@
             <input
               class="short"
               value={entry.casting_time ?? ''}
+            readonly={!canEditRow}
               placeholder="Tempo"
               aria-label="Tempo de conjuração de {entry.name}"
               onchange={(event) => patchOptionalText(entry, 'casting_time', event)}
@@ -127,6 +154,7 @@
             <input
               class="short"
               value={entry.range ?? ''}
+            readonly={!canEditRow}
               placeholder="Alcance"
               aria-label="Alcance de {entry.name}"
               onchange={(event) => patchOptionalText(entry, 'range', event)}
@@ -143,6 +171,7 @@
                       ? 'Ritual'
                       : 'Material'}
                   aria-pressed={entry[flag.key as 'concentration' | 'ritual' | 'material']}
+                  disabled={!canEditRow}
                   onclick={() => patchFlag(entry, flag.key as 'concentration' | 'ritual' | 'material')}
                 >
                   {flag.label}
@@ -154,20 +183,25 @@
           <input
             class="notes"
             value={entry.notes}
+            readonly={!canEditRow}
             placeholder="Notas"
             aria-label="Notas de {entry.name}"
             onchange={(event) => patchText(entry, 'notes', event)}
           />
 
-          <button
-            type="button"
-            class="ghost remove"
-            title="Remover"
-            aria-label="Remover {entry.name}"
-            onclick={() => void store.deleteCharacterEntry(entry.id)}
-          >
-            <Icon name="trash" size="0.85em" />
-          </button>
+          {#if canEditRow}
+            <button
+              type="button"
+              class="ghost remove"
+              title="Remover"
+              aria-label="Remover {entry.name}"
+              onclick={() => void store.deleteCharacterEntry(entry.id)}
+            >
+              <Icon name="trash" size="0.85em" />
+            </button>
+          {:else}
+            <span></span>
+          {/if}
         </li>
       {/each}
     </ul>
@@ -194,7 +228,7 @@
         }}>Cancelar</button
       >
     </form>
-  {:else}
+  {:else if editable}
     <button type="button" class="ghost add" onclick={startAdd}>
       <Icon name="plus" size="0.85em" />
       {placeholder}
@@ -249,6 +283,22 @@
   .entry select {
     padding: 5px 7px;
     font-size: 12px;
+  }
+
+  /* Linha em leitura: some a moldura e o texto ganha destaque. */
+  .entry.readonly input:read-only,
+  .entry.readonly select:disabled {
+    border-color: transparent;
+    background: transparent;
+    padding-left: 0;
+    cursor: default;
+    color: var(--text);
+  }
+
+  .entry.readonly .flag {
+    --btn-bg: transparent;
+    --btn-border: transparent;
+    --btn-fg: var(--muted);
   }
 
   .flags {

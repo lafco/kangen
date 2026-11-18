@@ -38,7 +38,10 @@
     name = '';
     className = '';
     adding = false;
-    if (created) void store.openCharacter(created.id);
+    if (created) {
+      store.startEditingCharacter = true;
+      void store.openCharacter(created.id);
+    }
   }
 
   function cancel() {

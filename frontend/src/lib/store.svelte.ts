@@ -138,6 +138,8 @@ class Store {
   editingCharacterId = $state<string | null>(null);
   /** Blocos repetíveis (características, armas, magias) da ficha aberta. */
   characterEntries = $state<CharacterEntry[]>([]);
+  /** Ficha recém-criada: abre direto no modo de edição. */
+  startEditingCharacter = $state(false);
   /** Visão da Mesa: fichas ou notas de sessão. */
   mesaView = $state<'fichas' | 'sessoes'>('fichas');
   /** Sessões (notas) da campanha em exibição. */
