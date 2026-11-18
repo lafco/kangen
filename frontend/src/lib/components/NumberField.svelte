@@ -2,9 +2,10 @@
   import { sheetField } from '../actions';
 
   /**
-   * Campo numérico da ficha com botões − e + em volta, no lugar das setinhas
-   * nativas. Em leitura os botões aparecem só ao passar o mouse; cada clique
-   * avisa o pai (`onStep`) para ele decidir se grava.
+   * Campo numérico da ficha com os botões − e + no lado direito, no lugar das
+   * setinhas nativas. Eles aparecem ao passar o mouse em leitura e só funcionam
+   * com o campo liberado (modo edição ou duplo clique). Com o campo liberado
+   * por duplo clique, clicar no número soma 1 e o botão direito subtrai 1.
    */
   let {
     label,
@@ -13,11 +14,12 @@
     max,
     step = 1,
     editable = false,
+    /** `true` quando o campo foi liberado pelo duplo clique (não pelo modo). */
+    clickStep = false,
     fieldKey,
     ariaLabel,
     onStart,
     onEnd,
-    onStep,
     bare = false,
     /** `lg` para o número do atributo; `compact` para espaços de magia. */
     variant = 'default',
@@ -28,12 +30,11 @@
     max?: number;
     step?: number;
     editable?: boolean;
+    clickStep?: boolean;
     fieldKey: string;
     ariaLabel: string;
     onStart?: () => void;
     onEnd?: () => void;
-    onStep?: (value: number) => void;
-    /** Sem rótulo: só o campo e os botões (células de atributo, espaços). */
     bare?: boolean;
     variant?: 'default' | 'lg' | 'compact';
   } = $props();
@@ -45,11 +46,26 @@
   }
 
   function bump(delta: number) {
+    if (!editable) return;
     const base = Number.isFinite(value) ? value : (min ?? 0);
     const next = clamp(base + delta * step);
     if (next === value) return;
     value = next;
-    onStep?.(next);
+  }
+
+  function onStepClick(delta: number) {
+    bump(delta);
+  }
+
+  /** Clicar no número soma 1; botão direito no número subtrai 1. */
+  function onNumberClick() {
+    if (clickStep) bump(1);
+  }
+
+  function onNumberContextMenu(event: MouseEvent) {
+    if (!clickStep) return;
+    event.preventDefault();
+    bump(-1);
   }
 </script>
 
@@ -62,14 +78,6 @@
 >
   {#if label}<span class="label">{label}</span>{/if}
   <div class="stepper">
-    <button
-      type="button"
-      class="step"
-      tabindex="-1"
-      title="Diminuir"
-      aria-label="Diminuir {ariaLabel}"
-      onclick={() => bump(-1)}>−</button
-    >
     <input
       type="number"
       bind:value
@@ -78,14 +86,28 @@
       {step}
       aria-label={ariaLabel}
       use:sheetField={{ key: fieldKey, editable, onStart, onEnd }}
+      onclick={onNumberClick}
+      oncontextmenu={onNumberContextMenu}
     />
     <button
       type="button"
       class="step"
       tabindex="-1"
+      disabled={!editable}
+      title="Diminuir"
+      aria-label="Diminuir {ariaLabel}"
+      onmousedown={(event) => event.preventDefault()}
+      onclick={() => onStepClick(-1)}>−</button
+    >
+    <button
+      type="button"
+      class="step"
+      tabindex="-1"
+      disabled={!editable}
       title="Aumentar"
       aria-label="Aumentar {ariaLabel}"
-      onclick={() => bump(1)}>+</button
+      onmousedown={(event) => event.preventDefault()}
+      onclick={() => onStepClick(1)}>+</button
     >
   </div>
 </div>
@@ -136,6 +158,8 @@
     padding: 1px 0;
     color: var(--text);
     cursor: default;
+    /* Em leitura o número alinha com o rótulo, como os campos de texto. */
+    text-align: left;
   }
 
   .step {
@@ -157,9 +181,14 @@
     transition: opacity 0.1s ease;
   }
 
-  /* Aparecem só quando o campo está sob o mouse (ou em edição). */
-  .number-field:hover .step,
-  .number-field:focus-within .step,
+  .step:disabled {
+    cursor: default;
+    opacity: 0;
+  }
+
+  /* Aparecem só quando o campo está sob o mouse (ou liberado para edição). */
+  .number-field:hover .step:not(:disabled),
+  .number-field:focus-within .step:not(:disabled),
   .number-field:not(.readonly) .step {
     opacity: 1;
   }
@@ -174,6 +203,7 @@
   .variant-lg.readonly .stepper input {
     font-size: 15px;
     padding: 0;
+    text-align: center;
   }
 
   /* Espaços de magia: linha apertada. */
@@ -188,6 +218,7 @@
 
   .variant-compact.readonly .stepper input {
     padding: 1px 0;
+    text-align: center;
   }
 
   .variant-compact .step {
