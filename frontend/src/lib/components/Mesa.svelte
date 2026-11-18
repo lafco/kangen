@@ -79,7 +79,7 @@
   {#if !campaign}
     <div class="empty">
       <p>Nenhuma campanha neste perfil.</p>
-      <p class="hint">Crie um projeto na barra lateral: no perfil Mesa todo projeto é uma campanha.</p>
+      <p class="hint">Crie uma campanha na barra lateral: no perfil Mesa todo projeto novo é uma campanha.</p>
     </div>
   {:else}
     {#if adding}

@@ -554,10 +554,13 @@ class Store {
     }
   }
 
-  /** Campanhas: projetos comuns do perfil ativo (Notas e Plantas ficam de fora). */
+  /**
+   * Campanhas da Mesa: projetos do perfil `dnd`. Projetos compartilhados
+   * aparecem na sidebar de qualquer perfil, mas não são campanhas.
+   */
   get campaigns(): Project[] {
     return this.visibleProjects.filter(
-      (p) => !p.is_journal && p.id !== this.plantasProject?.id,
+      (p) => !p.is_journal && p.id !== this.plantasProject?.id && p.profile === 'dnd',
     );
   }
 
