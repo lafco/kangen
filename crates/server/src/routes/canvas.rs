@@ -15,7 +15,7 @@ use crate::state::AppState;
 /// Lista os canvas, ordenados por `position`.
 pub async fn list_canvases(State(state): State<AppState>) -> AppResult<Json<Vec<Canvas>>> {
     let canvases = sqlx::query_as::<_, Canvas>(
-        "SELECT id, name, position, created_at, updated_at \
+        "SELECT id, name, profile, position, created_at, updated_at \
          FROM canvases ORDER BY position, created_at",
     )
     .fetch_all(&state.pool)
@@ -24,7 +24,8 @@ pub async fn list_canvases(State(state): State<AppState>) -> AppResult<Json<Vec<
     Ok(Json(canvases))
 }
 
-/// Cria um canvas. Sem `position`, vai para o fim da lista.
+/// Cria um canvas no perfil informado (`me` quando omitido). Sem `position`,
+/// vai para o fim da lista.
 pub async fn create_canvas(
     State(state): State<AppState>,
     Json(payload): Json<CreateCanvas>,
@@ -32,6 +33,17 @@ pub async fn create_canvas(
     let name = payload.name.trim();
     if name.is_empty() {
         return Err(AppError::BadRequest("nome é obrigatório".into()));
+    }
+
+    let profile = payload
+        .profile
+        .unwrap_or_else(|| "me".to_string())
+        .trim()
+        .to_lowercase();
+    if !kangen_shared::is_valid_project_profile(&profile) {
+        return Err(AppError::BadRequest(format!(
+            "perfil desconhecido: {profile}"
+        )));
     }
 
     let position = match payload.position {
@@ -44,11 +56,12 @@ pub async fn create_canvas(
     };
 
     let canvas = sqlx::query_as::<_, Canvas>(
-        "INSERT INTO canvases (id, name, position) VALUES ($1, $2, $3) \
-         RETURNING id, name, position, created_at, updated_at",
+        "INSERT INTO canvases (id, name, profile, position) VALUES ($1, $2, $3, $4) \
+         RETURNING id, name, profile, position, created_at, updated_at",
     )
     .bind(Uuid::new_v4())
     .bind(name)
+    .bind(profile)
     .bind(position)
     .fetch_one(&state.pool)
     .await?;
@@ -91,7 +104,7 @@ pub async fn update_canvas(
     }
 
     qb.push(" WHERE id = ").push_bind(id);
-    qb.push(" RETURNING id, name, position, created_at, updated_at");
+    qb.push(" RETURNING id, name, profile, position, created_at, updated_at");
 
     let canvas = qb
         .build_query_as::<Canvas>()
@@ -433,7 +446,7 @@ pub async fn delete_stroke(
 
 async fn fetch_canvas(state: &AppState, id: Uuid) -> AppResult<Canvas> {
     sqlx::query_as::<_, Canvas>(
-        "SELECT id, name, position, created_at, updated_at FROM canvases WHERE id = $1",
+        "SELECT id, name, profile, position, created_at, updated_at FROM canvases WHERE id = $1",
     )
     .bind(id)
     .fetch_optional(&state.pool)

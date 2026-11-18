@@ -12,66 +12,109 @@ use uuid::Uuid;
 use crate::error::{AppError, AppResult};
 use crate::state::AppState;
 
-/// Filtro por intervalo de datas (ambos opcionais).
+/// Filtro por intervalo de datas e/ou por campanha (sessões).
 #[derive(Debug, Default, Deserialize)]
 pub struct JournalFilter {
     #[serde(default)]
     pub from: Option<NaiveDate>,
     #[serde(default)]
     pub to: Option<NaiveDate>,
+    #[serde(default)]
+    pub project_id: Option<Uuid>,
 }
 
-/// Lista anotações, opcionalmente filtrando por intervalo de datas.
+/// Lista anotações. Com `project_id`, lista as sessões da campanha; sem ele,
+/// lista as anotações diárias (sessões nunca aparecem no diário).
 pub async fn list_entries(
     State(state): State<AppState>,
     Query(filter): Query<JournalFilter>,
 ) -> AppResult<Json<Vec<JournalEntry>>> {
     let mut qb = QueryBuilder::<Postgres>::new(
-        "SELECT id, entry_date, position, content, created_at, updated_at \
+        "SELECT id, entry_date, project_id, title, position, content, created_at, updated_at \
          FROM journal_entries WHERE 1 = 1",
     );
+    match filter.project_id {
+        Some(project_id) => {
+            qb.push(" AND project_id = ").push_bind(project_id);
+        }
+        None => {
+            qb.push(" AND project_id IS NULL");
+        }
+    }
     if let Some(from) = filter.from {
         qb.push(" AND entry_date >= ").push_bind(from);
     }
     if let Some(to) = filter.to {
         qb.push(" AND entry_date <= ").push_bind(to);
     }
-    qb.push(" ORDER BY entry_date, position, created_at");
+    qb.push(" ORDER BY entry_date NULLS LAST, position, created_at");
 
-    let entries = qb.build_query_as::<JournalEntry>().fetch_all(&state.pool).await?;
+    let entries = qb
+        .build_query_as::<JournalEntry>()
+        .fetch_all(&state.pool)
+        .await?;
     Ok(Json(entries))
 }
 
-/// Cria uma anotação. Sem `position`, vai para o fim do dia.
+/// Cria uma anotação diária ou uma sessão de campanha.
+///
+/// Sessão (`project_id` presente) não tem data e vive no fim da lista da
+/// campanha; anotação diária exige `entry_date` e vai para o fim do dia.
 pub async fn create_entry(
     State(state): State<AppState>,
     Json(payload): Json<CreateJournalEntry>,
 ) -> AppResult<(StatusCode, Json<JournalEntry>)> {
+    if payload.project_id.is_none() && payload.entry_date.is_none() {
+        return Err(AppError::BadRequest(
+            "anotação diária precisa de data".into(),
+        ));
+    }
+
     let position = match payload.position {
         Some(position) => position,
-        None => {
-            sqlx::query_scalar::<_, f64>(
-                "SELECT COALESCE(MAX(position), 0) + 1 FROM journal_entries WHERE entry_date = $1",
-            )
-            .bind(payload.entry_date)
-            .fetch_one(&state.pool)
-            .await?
-        }
+        None => match (payload.project_id, payload.entry_date) {
+            (Some(project_id), _) => {
+                sqlx::query_scalar::<_, f64>(
+                    "SELECT COALESCE(MAX(position), 0) + 1 FROM journal_entries \
+                     WHERE project_id = $1",
+                )
+                .bind(project_id)
+                .fetch_one(&state.pool)
+                .await?
+            }
+            (None, Some(entry_date)) => {
+                sqlx::query_scalar::<_, f64>(
+                    "SELECT COALESCE(MAX(position), 0) + 1 FROM journal_entries \
+                     WHERE entry_date = $1 AND project_id IS NULL",
+                )
+                .bind(entry_date)
+                .fetch_one(&state.pool)
+                .await?
+            }
+            (None, None) => unreachable!("validado acima"),
+        },
     };
 
     let entry = sqlx::query_as::<_, JournalEntry>(
-        "INSERT INTO journal_entries (id, entry_date, position, content) \
-         VALUES ($1, $2, $3, $4) \
-         RETURNING id, entry_date, position, content, created_at, updated_at",
+        "INSERT INTO journal_entries (id, entry_date, project_id, title, position, content) \
+         VALUES ($1, $2, $3, $4, $5, $6) \
+         RETURNING id, entry_date, project_id, title, position, content, created_at, updated_at",
     )
     .bind(Uuid::new_v4())
     .bind(payload.entry_date)
+    .bind(payload.project_id)
+    .bind(payload.title.unwrap_or_default().trim())
     .bind(position)
     .bind(payload.content.unwrap_or_default())
     .fetch_one(&state.pool)
     .await?;
 
-    state.publish(ChangeEvent::new(Entity::Journal, Action::Created, None, entry.id));
+    state.publish(ChangeEvent::new(
+        Entity::Journal,
+        Action::Created,
+        entry.project_id,
+        entry.id,
+    ));
 
     Ok((StatusCode::CREATED, Json(entry)))
 }
@@ -84,6 +127,9 @@ pub async fn update_entry(
 ) -> AppResult<Json<JournalEntry>> {
     let mut qb = QueryBuilder::<Postgres>::new("UPDATE journal_entries SET updated_at = now()");
 
+    if let Some(title) = payload.title {
+        qb.push(", title = ").push_bind(title.trim().to_string());
+    }
     if let Some(content) = payload.content {
         qb.push(", content = ").push_bind(content);
     }
@@ -92,7 +138,9 @@ pub async fn update_entry(
     }
 
     qb.push(" WHERE id = ").push_bind(id);
-    qb.push(" RETURNING id, entry_date, position, content, created_at, updated_at");
+    qb.push(
+        " RETURNING id, entry_date, project_id, title, position, content, created_at, updated_at",
+    );
 
     let entry = qb
         .build_query_as::<JournalEntry>()
@@ -100,7 +148,12 @@ pub async fn update_entry(
         .await?
         .ok_or(AppError::NotFound)?;
 
-    state.publish(ChangeEvent::new(Entity::Journal, Action::Updated, None, entry.id));
+    state.publish(ChangeEvent::new(
+        Entity::Journal,
+        Action::Updated,
+        entry.project_id,
+        entry.id,
+    ));
 
     Ok(Json(entry))
 }

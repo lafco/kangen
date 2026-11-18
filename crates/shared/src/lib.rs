@@ -413,7 +413,12 @@ pub struct UpdateChecklistItem {
 #[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
 pub struct JournalEntry {
     pub id: Uuid,
-    pub entry_date: NaiveDate,
+    /// Data da anotação diária. Nula nas sessões de campanha.
+    pub entry_date: Option<NaiveDate>,
+    /// Campanha da sessão (`None` = anotação diária pessoal).
+    pub project_id: Option<Uuid>,
+    /// Título da sessão; vazio nas anotações diárias.
+    pub title: String,
     pub position: f64,
     pub content: String,
     pub created_at: DateTime<Utc>,
@@ -422,7 +427,14 @@ pub struct JournalEntry {
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct CreateJournalEntry {
-    pub entry_date: NaiveDate,
+    /// Data da anotação diária; ausente nas sessões de campanha.
+    #[serde(default)]
+    pub entry_date: Option<NaiveDate>,
+    /// Quando presente, a nota é uma sessão da campanha.
+    #[serde(default)]
+    pub project_id: Option<Uuid>,
+    #[serde(default)]
+    pub title: Option<String>,
     #[serde(default)]
     pub content: Option<String>,
     #[serde(default)]
@@ -431,6 +443,8 @@ pub struct CreateJournalEntry {
 
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct UpdateJournalEntry {
+    #[serde(default)]
+    pub title: Option<String>,
     #[serde(default)]
     pub content: Option<String>,
     #[serde(default)]
@@ -446,6 +460,8 @@ pub struct UpdateJournalEntry {
 pub struct Canvas {
     pub id: Uuid,
     pub name: String,
+    /// Perfil dono do mapa (`me`, `her`, `shared` ou `dnd`).
+    pub profile: String,
     /// Posição de ordenação entre canvas (fractional index).
     pub position: f64,
     pub created_at: DateTime<Utc>,
@@ -508,6 +524,9 @@ pub struct CanvasGraph {
 #[derive(Debug, Clone, Deserialize)]
 pub struct CreateCanvas {
     pub name: String,
+    /// Perfil dono; padrão `me`.
+    #[serde(default)]
+    pub profile: Option<String>,
     /// Quando omitida, vai para o fim da lista.
     #[serde(default)]
     pub position: Option<f64>,

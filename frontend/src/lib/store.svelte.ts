@@ -15,6 +15,7 @@ import type {
   CreatePlantaCultivo,
   UpdateCharacter,
   UpdateCharacterEntry,
+  UpdateJournalEntry,
   JournalEntry,
   Planta,
   PlantaCultivo,
@@ -137,6 +138,10 @@ class Store {
   editingCharacterId = $state<string | null>(null);
   /** Blocos repetíveis (características, armas, magias) da ficha aberta. */
   characterEntries = $state<CharacterEntry[]>([]);
+  /** Visão da Mesa: fichas ou notas de sessão. */
+  mesaView = $state<'fichas' | 'sessoes'>('fichas');
+  /** Sessões (notas) da campanha em exibição. */
+  sessions = $state<JournalEntry[]>([]);
 
   // --- Perfil ativo ---
   /**
@@ -418,14 +423,23 @@ class Store {
   }
 
   /**
-   * Se um projeto aparece no perfil ativo. Compartilhado vale entre os dois
-   * perfis pessoais (`me`/`her`); no perfil `dnd` só aparecem campanhas, que
-   * são projetos do próprio perfil. O container de Notas aparece em todos.
+   * Se algo com dono aparece no perfil ativo. Compartilhado vale entre os dois
+   * perfis pessoais (`me`/`her`); no perfil `dnd` só aparece o que é do próprio
+   * perfil. O container de Notas é a exceção e vale em todos.
    */
+  private isVisibleInProfile(owner: ProjectProfile, isJournal = false): boolean {
+    if (isJournal) return true;
+    if (this.profile === 'dnd') return owner === 'dnd';
+    return owner === this.profile || owner === 'shared';
+  }
+
   private isProjectVisible(project: Project): boolean {
-    if (project.is_journal) return true;
-    if (this.profile === 'dnd') return project.profile === 'dnd';
-    return project.profile === this.profile || project.profile === 'shared';
+    return this.isVisibleInProfile(project.profile, project.is_journal);
+  }
+
+  /** Canvas visíveis no perfil ativo. */
+  get visibleCanvases(): Canvas[] {
+    return this.canvases.filter((canvas) => this.isVisibleInProfile(canvas.profile));
   }
 
   /** Tarefas do calendário global restritas aos projetos visíveis no perfil. */
@@ -553,8 +567,13 @@ class Store {
     }
     if (projects.length > 0) {
       await this.loadCalendarTasks();
-      // O calendário global é o ponto de entrada ao abrir o app.
-      this.showGlobalCalendar = true;
+      if (this.profile === 'dnd') {
+        // O módulo Mesa é o ponto de entrada do perfil dnd.
+        await this.openMesa();
+      } else {
+        // O calendário global é o ponto de entrada ao abrir o app.
+        this.showGlobalCalendar = true;
+      }
     }
   }
 
@@ -616,6 +635,11 @@ class Store {
       this.editingCharacterId = null;
     }
     await this.ensureVisibleSelection();
+    // O canvas em exibição pode não ser do novo perfil: sai dele.
+    if (this.selectedCanvasId && !this.visibleCanvases.some((c) => c.id === this.selectedCanvasId)) {
+      this.selectedCanvasId = null;
+      this.showCanvas = false;
+    }
     // Entrar no perfil dnd cai direto na Mesa.
     if (profile === 'dnd') await this.openMesa();
   }
@@ -672,6 +696,15 @@ class Store {
 
   // --- Módulo Mesa (fichas de DnD) -------------------------------------------
 
+  /** Entra no módulo Mesa: troca para o perfil `dnd` e abre a aba. */
+  async enterMesa(): Promise<void> {
+    if (this.profile !== 'dnd') {
+      await this.setProfile('dnd');
+      return;
+    }
+    await this.openMesa();
+  }
+
   /**
    * Abre a aba Mesa: fichas da campanha em exibição. A campanha é o projeto
    * comum selecionado, ou a primeira visível no perfil.
@@ -684,6 +717,7 @@ class Store {
     this.showPlantas = false;
     this.editingCharacterId = null;
     await this.loadCharacters();
+    if (this.mesaView === 'sessoes') await this.loadSessions();
     const selected = this.selectedProject;
     const campaign =
       this.campaigns.find((p) => p.id === this.selectedCampaignId) ??
@@ -691,6 +725,52 @@ class Store {
       this.campaigns[0] ??
       null;
     this.selectedCampaignId = campaign?.id ?? null;
+  }
+
+  /** Sessões da campanha em exibição, na ordem da lista. */
+  async loadSessions(): Promise<void> {
+    const campaign = this.mesaCampaign;
+    if (!campaign) {
+      this.sessions = [];
+      return;
+    }
+    const list = await this.run(() => api.listJournal(`?project_id=${campaign.id}`));
+    if (list && campaign.id === this.mesaCampaign?.id) this.sessions = list;
+  }
+
+  async createSession(title: string): Promise<JournalEntry | undefined> {
+    const campaign = this.mesaCampaign;
+    if (!campaign) {
+      this.error = 'Crie uma campanha antes de criar uma sessão.';
+      return undefined;
+    }
+    const entry = await this.run(() =>
+      api.createJournal({ project_id: campaign.id, title: title.trim() }),
+    );
+    if (!entry) return undefined;
+    this.sessions = [...this.sessions.filter((e) => e.id !== entry.id), entry];
+    return entry;
+  }
+
+  async updateSession(id: string, patch: UpdateJournalEntry): Promise<void> {
+    const updated = await this.run(() => api.updateJournal(id, patch));
+    if (!updated) return;
+    this.sessions = this.sessions.map((e) => (e.id === id ? updated : e));
+  }
+
+  async deleteSession(id: string): Promise<void> {
+    const done = await this.run(async () => {
+      await api.deleteJournal(id);
+      return true;
+    });
+    if (!done) return;
+    this.sessions = this.sessions.filter((e) => e.id !== id);
+  }
+
+  /** Troca entre fichas e sessões na Mesa; sessões carregam ao abrir. */
+  setMesaView(view: 'fichas' | 'sessoes'): void {
+    this.mesaView = view;
+    if (view === 'sessoes') void this.loadSessions();
   }
 
   async loadCharacters(): Promise<void> {
@@ -702,6 +782,7 @@ class Store {
   selectCampaign(id: string): void {
     this.selectedCampaignId = id;
     this.editingCharacterId = null;
+    if (this.mesaView === 'sessoes') void this.loadSessions();
   }
 
   async createCharacter(name: string, className = ''): Promise<Character | undefined> {
@@ -1087,7 +1168,9 @@ class Store {
   async loadJournalDates(from: string, to: string): Promise<void> {
     const entries = await this.run(() => api.listJournal(`?from=${from}&to=${to}`));
     if (!entries) return;
-    this.journalDates = [...new Set(entries.map((e) => e.entry_date))];
+    this.journalDates = [
+      ...new Set(entries.map((e) => e.entry_date).filter((d): d is string => d !== null)),
+    ];
   }
 
   async createJournalEntry(content = ''): Promise<JournalEntry | undefined> {
@@ -1130,8 +1213,9 @@ class Store {
     this.showPlantas = false;
     this.showMesa = false;
     await Promise.all([this.loadCanvases(), this.loadCalendarTasks()]);
-    const target = id ?? this.selectedCanvasId ?? this.canvases[0]?.id ?? null;
-    if (target && this.canvases.some((c) => c.id === target)) {
+    const visible = this.visibleCanvases;
+    const target = id ?? this.selectedCanvasId ?? visible[0]?.id ?? null;
+    if (target && visible.some((c) => c.id === target)) {
       await this.selectCanvas(target);
     } else {
       this.selectedCanvasId = null;
@@ -1167,7 +1251,8 @@ class Store {
   }
 
   async createCanvas(name: string): Promise<Canvas | undefined> {
-    const canvas = await this.run(() => api.createCanvas({ name }));
+    const profile = this.profile === 'shared' ? 'me' : this.profile;
+    const canvas = await this.run(() => api.createCanvas({ name, profile }));
     if (!canvas) return undefined;
     this.canvases = [...this.canvases, canvas];
     await this.openCanvas(canvas.id);
@@ -1621,14 +1706,15 @@ class Store {
       } else if (this.editingCharacterId) {
         await this.loadCharacterEntries();
       }
+      if (this.mesaView === 'sessoes') await this.loadSessions();
     }
     if (this.showCanvas) {
       await this.loadCanvases();
       if (
         this.selectedCanvasId &&
-        !this.canvases.some((c) => c.id === this.selectedCanvasId)
+        !this.visibleCanvases.some((c) => c.id === this.selectedCanvasId)
       ) {
-        this.selectedCanvasId = this.canvases[0]?.id ?? null;
+        this.selectedCanvasId = this.visibleCanvases[0]?.id ?? null;
       }
       await this.loadCanvasGraph();
     }

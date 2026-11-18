@@ -1260,14 +1260,6 @@
         >
           <ProfileAvatar icon={store.herAvatar} size="1.5em" />
         </button>
-        <button
-          class:active={store.profile === 'dnd'}
-          aria-label="Ver projetos do perfil Mesa"
-          aria-pressed={store.profile === 'dnd'}
-          onclick={() => void store.setProfile('dnd')}
-        >
-          <Icon name="shield" size="1.1em" />
-        </button>
       </div>
     </div>
   </header>

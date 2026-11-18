@@ -180,7 +180,7 @@
     <div class="sep"></div>
 
     <div class="head">Canvas</div>
-    {#each store.canvases as canvas (canvas.id)}
+    {#each store.visibleCanvases as canvas (canvas.id)}
       <div
         class="project-row"
         class:active={store.showCanvas && canvas.id === store.selectedCanvasId}
@@ -221,12 +221,22 @@
     <div class="profiles" role="group" aria-label="Perfil ativo">
       <button
         class:active={store.profile === 'me'}
-        title="Lindo — {meAvatarLabel}"
-        aria-label="Ver projetos do perfil Lindo (avatar {meAvatarLabel})"
+        class:mesa-active={store.profile === 'dnd'}
+        title="Lindo — {meAvatarLabel} · botão direito abre a Mesa"
+        aria-label="Ver projetos do perfil Lindo (botão direito abre a Mesa)"
         aria-pressed={store.profile === 'me'}
         onclick={() => void store.setProfile('me')}
+        oncontextmenu={(event) => {
+          event.preventDefault();
+          void store.enterMesa();
+        }}
       >
         <ProfileAvatar icon={store.meAvatar} size="1.65em" />
+        {#if store.profile === 'dnd'}
+          <span class="mesa-badge" aria-hidden="true">
+            <Icon name="shield" size="0.7em" />
+          </span>
+        {/if}
       </button>
       <button
         class:active={store.profile === 'her'}
@@ -236,15 +246,6 @@
         onclick={() => void store.setProfile('her')}
       >
         <ProfileAvatar icon={store.herAvatar} size="1.65em" />
-      </button>
-      <button
-        class:active={store.profile === 'dnd'}
-        title="Mesa — campanhas de DnD"
-        aria-label="Ver campanhas do perfil Mesa"
-        aria-pressed={store.profile === 'dnd'}
-        onclick={() => void store.setProfile('dnd')}
-      >
-        <Icon name="shield" size="1.1em" />
       </button>
     </div>
     <div class="footer-actions">
@@ -480,6 +481,29 @@
     background: var(--panel);
     border-color: var(--accent);
     box-shadow: 0 0 0 2px var(--accent-soft);
+  }
+
+  /* Mesa ativa: o perfil do Lindo hospeda o módulo, então marca o avatar. */
+  .profiles button {
+    position: relative;
+  }
+
+  .profiles button.mesa-active {
+    border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  }
+
+  .mesa-badge {
+    position: absolute;
+    right: -2px;
+    bottom: -2px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: #fff;
   }
 
 </style>

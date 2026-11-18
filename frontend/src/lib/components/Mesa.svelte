@@ -6,16 +6,23 @@
   import Select from './Select.svelte';
   import CharacterModal from './CharacterModal.svelte';
   import { armorClass, classLabel, initiative, passivePerception, signed } from '../dnd';
-  import type { Character } from '../types';
+  import type { Character, JournalEntry } from '../types';
 
   let adding = $state(false);
   let saving = $state(false);
   let name = $state('');
   let className = $state('');
 
+  let addingSession = $state(false);
+  let sessionTitle = $state('');
+  /** Sessão com a remoção em confirmação (evita perder texto por engano). */
+  let confirmingDeleteId = $state<string | null>(null);
+
   const campaign = $derived(store.mesaCampaign);
   const campaigns = $derived(store.campaigns);
   const characters = $derived(store.campaignCharacters);
+  const sessions = $derived(store.sessions);
+  const view = $derived(store.mesaView);
 
   const campaignOptions = $derived(
     campaigns.map((project) => ({ value: project.id, label: project.name })),
@@ -41,8 +48,76 @@
   }
 
   async function openComposer() {
+    if (view === 'sessoes') {
+      addingSession = true;
+      sessionTitle = '';
+      await tick();
+      return;
+    }
     adding = true;
     await tick();
+  }
+
+  async function submitSession(event: SubmitEvent) {
+    event.preventDefault();
+    const title = sessionTitle.trim();
+    if (!title || saving) return;
+    saving = true;
+    const created = await store.createSession(title);
+    saving = false;
+    sessionTitle = '';
+    addingSession = false;
+    if (created) await tick();
+  }
+
+  function cancelSession() {
+    addingSession = false;
+    sessionTitle = '';
+  }
+
+  // --- Notas de sessão: salvamento com respiro ------------------------------
+
+  const timers = new Map<string, ReturnType<typeof setTimeout>>();
+
+  function saveContent(session: JournalEntry, content: string) {
+    if (content === session.content) return;
+    void store.updateSession(session.id, { content });
+  }
+
+  function scheduleContent(session: JournalEntry, event: Event) {
+    const content = (event.currentTarget as HTMLTextAreaElement).value;
+    const pending = timers.get(session.id);
+    if (pending) clearTimeout(pending);
+    timers.set(
+      session.id,
+      setTimeout(() => {
+        timers.delete(session.id);
+        saveContent(session, content);
+      }, 600),
+    );
+  }
+
+  /** Ao sair do campo, grava na hora em vez de esperar o respiro. */
+  function flushContent(session: JournalEntry, event: Event) {
+    const pending = timers.get(session.id);
+    if (!pending) return;
+    clearTimeout(pending);
+    timers.delete(session.id);
+    saveContent(session, (event.currentTarget as HTMLTextAreaElement).value);
+  }
+
+  function saveTitle(session: JournalEntry, event: Event) {
+    const title = (event.currentTarget as HTMLInputElement).value.trim();
+    if (title && title !== session.title) void store.updateSession(session.id, { title });
+  }
+
+  async function removeSession(session: JournalEntry) {
+    if (confirmingDeleteId !== session.id) {
+      confirmingDeleteId = session.id;
+      return;
+    }
+    confirmingDeleteId = null;
+    await store.deleteSession(session.id);
   }
 
   /** Iniciais do nome, usadas como retrato enquanto não há imagem. */
@@ -69,10 +144,24 @@
     {:else if campaign}
       <span class="campaign">{campaign.name}</span>
     {/if}
+
+    <div class="view-switch" role="group" aria-label="Visão da mesa">
+      <button
+        class:active={view === 'fichas'}
+        aria-pressed={view === 'fichas'}
+        onclick={() => store.setMesaView('fichas')}>Fichas</button
+      >
+      <button
+        class:active={view === 'sessoes'}
+        aria-pressed={view === 'sessoes'}
+        onclick={() => store.setMesaView('sessoes')}>Sessões</button
+      >
+    </div>
+
     <div class="spacer"></div>
-    <button class="primary" onclick={openComposer} disabled={!campaign}>
+    <button class="primary" onclick={openComposer} disabled={!campaign || saving}>
       <Icon name="plus" size="1em" />
-      <span>Nova ficha</span>
+      <span>{view === 'sessoes' ? 'Nova sessão' : 'Nova ficha'}</span>
     </button>
   </header>
 
@@ -81,6 +170,62 @@
       <p>Nenhuma campanha neste perfil.</p>
       <p class="hint">Crie uma campanha na barra lateral: no perfil Mesa todo projeto novo é uma campanha.</p>
     </div>
+  {:else if view === 'sessoes'}
+    {#if addingSession}
+      <form class="composer" onsubmit={submitSession}>
+        <input
+          bind:value={sessionTitle}
+          placeholder="Título da sessão (ex.: Sessão 3, a taverna)"
+          use:autofocus
+          use:composerKeys={cancelSession}
+        />
+        <button type="submit" class="primary" disabled={!sessionTitle.trim() || saving}>Criar</button>
+        <button type="button" class="ghost" onclick={cancelSession}>Cancelar</button>
+      </form>
+    {/if}
+    {#if sessions.length === 0}
+      <div class="empty">
+        <p>Nenhuma sessão em {campaign.name}.</p>
+        <p class="hint">Cada sessão é uma nota da campanha, com título e o texto que você quiser.</p>
+      </div>
+    {:else}
+      <div class="sessions">
+        {#each sessions as session (session.id)}
+          <article class="session">
+            <div class="session-head">
+              <input
+                class="session-title"
+                value={session.title}
+                placeholder="Título da sessão"
+                aria-label="Título da sessão"
+                onchange={(event) => saveTitle(session, event)}
+              />
+              {#if confirmingDeleteId === session.id}
+                <button class="ghost danger" onclick={() => removeSession(session)}>Remover mesmo</button>
+                <button class="ghost" onclick={() => (confirmingDeleteId = null)}>Cancelar</button>
+              {:else}
+                <button
+                  class="ghost remove"
+                  title="Remover sessão"
+                  aria-label="Remover sessão {session.title || 'sem título'}"
+                  onclick={() => removeSession(session)}
+                >
+                  <Icon name="trash" size="0.9em" />
+                </button>
+              {/if}
+            </div>
+            <textarea
+              rows="7"
+              value={session.content}
+              placeholder="O que aconteceu, o que preparar para a próxima..."
+              aria-label="Notas da sessão {session.title || 'sem título'}"
+              oninput={(event) => scheduleContent(session, event)}
+              onblur={(event) => flushContent(session, event)}
+            ></textarea>
+          </article>
+        {/each}
+      </div>
+    {/if}
   {:else}
     {#if adding}
       <form class="composer" onsubmit={submit}>
@@ -175,6 +320,7 @@
     display: flex;
     align-items: center;
     gap: 10px;
+    flex-wrap: wrap;
   }
 
   header h1 {
@@ -193,6 +339,32 @@
 
   .spacer {
     flex: 1;
+  }
+
+  /* Alternador fichas/sessões. */
+  .view-switch {
+    display: flex;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--panel-2);
+  }
+
+  .view-switch button {
+    --btn-bg: transparent;
+    --btn-bg-hover: color-mix(in srgb, var(--text) 8%, transparent);
+    --btn-border: transparent;
+    --btn-fg: var(--muted);
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+  }
+
+  .view-switch button.active {
+    --btn-bg: var(--panel);
+    --btn-fg: var(--text);
+    --btn-border: var(--border);
   }
 
   .composer {
@@ -338,5 +510,54 @@
     font-size: 10px;
     line-height: 1.1;
     text-align: center;
+  }
+
+  /* Notas de sessão. */
+  .sessions {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .session {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--panel);
+  }
+
+  .session-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .session-title {
+    flex: 1;
+    border-color: transparent;
+    background: transparent;
+    padding: 4px 6px;
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  .session-title:hover,
+  .session-title:focus {
+    background: var(--panel-2);
+    border-color: var(--border);
+  }
+
+  .session textarea {
+    resize: vertical;
+    min-height: 120px;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+
+  .remove {
+    padding: 4px;
   }
 </style>

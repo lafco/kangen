@@ -214,7 +214,12 @@ export interface UpdateChecklistItem {
 /** Uma anotação markdown de um dia (várias por data). */
 export interface JournalEntry {
   id: string;
-  entry_date: string;
+  /** Data da anotação diária; `null` nas sessões de campanha. */
+  entry_date: string | null;
+  /** Campanha da sessão; `null` na anotação diária. */
+  project_id: string | null;
+  /** Título da sessão (vazio na anotação diária). */
+  title: string;
   position: number;
   content: string;
   created_at: string;
@@ -222,12 +227,17 @@ export interface JournalEntry {
 }
 
 export interface CreateJournalEntry {
-  entry_date: string;
+  /** Data da anotação diária; ausente nas sessões de campanha. */
+  entry_date?: string;
+  /** Quando presente, a nota é uma sessão da campanha. */
+  project_id?: string;
+  title?: string;
   content?: string;
   position?: number;
 }
 
 export interface UpdateJournalEntry {
+  title?: string;
   content?: string;
   position?: number;
 }
@@ -238,6 +248,8 @@ export interface UpdateJournalEntry {
 export interface Canvas {
   id: string;
   name: string;
+  /** Perfil dono do mapa. */
+  profile: ProjectProfile;
   position: number;
   created_at: string;
   updated_at: string;
@@ -293,6 +305,7 @@ export interface CanvasGraph {
 
 export interface CreateCanvas {
   name: string;
+  profile?: ProjectProfile;
   position?: number;
 }
 
