@@ -1262,7 +1262,7 @@
 
 <div class="mobile">
   <header class="topbar">
-    {#if store.plantasProject}
+    {#if store.plantasProject && store.personalModules}
       <div class="tabs" role="tablist" aria-label="Seções do app">
         <button
           role="tab"

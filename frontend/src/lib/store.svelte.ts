@@ -559,6 +559,14 @@ class Store {
   }
 
   /**
+   * Notas e Plantas são módulos pessoais: no perfil `dnd` a Mesa é o módulo,
+   * sem nada dos outros dois perfis.
+   */
+  get personalModules(): boolean {
+    return this.profile !== 'dnd';
+  }
+
+  /**
    * Campanhas da Mesa: projetos do perfil `dnd`. Projetos compartilhados
    * aparecem na sidebar de qualquer perfil, mas não são campanhas.
    */
@@ -598,11 +606,18 @@ class Store {
     this.profile = profile;
     this.savePreferences();
     this.selectedTaskId = null;
-    if (profile !== 'dnd') {
+    if (profile === 'dnd') {
+      // A Mesa é o módulo do perfil: Notas e Plantas saem de cena.
+      this.showJournal = false;
+      this.showPlantas = false;
+      this.showGlobalCalendar = false;
+    } else {
       this.showMesa = false;
       this.editingCharacterId = null;
     }
     await this.ensureVisibleSelection();
+    // Entrar no perfil dnd cai direto na Mesa.
+    if (profile === 'dnd') await this.openMesa();
   }
 
   /** Garante que o projeto selecionado continua visível no perfil ativo. */
@@ -791,6 +806,7 @@ class Store {
 
   /** Abre o módulo Plantas: lista + timeline da planta selecionada. */
   async openPlantas(): Promise<void> {
+    if (!this.personalModules) return;
     this.showPlantas = true;
     this.showGlobalCalendar = false;
     this.showJournal = false;
@@ -980,7 +996,9 @@ class Store {
   // --- Aba Notas (diário) ---------------------------------------------------
 
   /** Prepara a aba "Notas": mostra, seleciona o container e ajusta o dia. */
-  private activateJournal(date?: string): void {
+  /** Abre a aba Notas; devolve `false` quando o perfil não tem módulos pessoais. */
+  private activateJournal(date?: string): boolean {
+    if (!this.personalModules) return false;
     this.showJournal = true;
     this.showGlobalCalendar = false;
     this.showCanvas = false;
@@ -991,6 +1009,7 @@ class Store {
     if (project && this.selectedProjectId !== project.id) {
       void this.selectProject(project.id);
     }
+    return true;
   }
 
   /** Pede ao Journal para focar uma anotação (`null` = a diária, a primeira do dia). */
@@ -1001,7 +1020,7 @@ class Store {
 
   /** Abre a aba "Notas": carrega o dia e foca a anotação diária (a primeira). */
   openJournal(date?: string): void {
-    this.activateJournal(date);
+    if (!this.activateJournal(date)) return;
     void this.loadJournalDay();
     // Pede ao Journal que foque a anotação diária, mesmo que já esteja aberto.
     this.requestJournalFocus();
@@ -1012,7 +1031,7 @@ class Store {
    * cria uma — assim o atalho `f` já deixa o cursor pronto para escrever.
    */
   async openDailyNote(date?: string): Promise<void> {
-    this.activateJournal(date);
+    if (!this.activateJournal(date)) return;
     await this.loadJournalDay();
     if (this.journalEntries.length === 0) {
       await this.createJournalEntry();

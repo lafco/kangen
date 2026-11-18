@@ -79,25 +79,27 @@
         <span>Agenda</span>
       </button>
 
-      {#if store.plantasProject}
+      {#if store.personalModules}
+        {#if store.plantasProject}
+          <button
+            class="item agenda"
+            class:active={store.showPlantas}
+            onclick={() => void store.openPlantas()}
+          >
+            <Icon name="plant" size="1.05em" />
+            <span>Plantas</span>
+          </button>
+        {/if}
+
         <button
           class="item agenda"
-          class:active={store.showPlantas}
-          onclick={() => void store.openPlantas()}
+          class:active={store.showJournal}
+          onclick={() => void store.openDailyNote()}
         >
-          <Icon name="plant" size="1.05em" />
-          <span>Plantas</span>
+          <Icon name="notes" size="1.05em" />
+          <span>Notas</span>
         </button>
       {/if}
-
-      <button
-        class="item agenda"
-        class:active={store.showJournal}
-        onclick={() => void store.openDailyNote()}
-      >
-        <Icon name="notes" size="1.05em" />
-        <span>Notas</span>
-      </button>
 
       {#if store.profile === 'dnd'}
         <button
