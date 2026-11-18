@@ -9,7 +9,6 @@
   import Select from './lib/components/Select.svelte';
   import TaskModal from './lib/components/TaskModal.svelte';
   import PlantaContextMenu from './lib/components/PlantaContextMenu.svelte';
-  import DateField from './lib/components/DateField.svelte';
   import type { Planta, Task } from './lib/types';
   import { buildTimeline, LINE_DAY_W, LINE_GAP_W, lineDayLabel } from './lib/timeline';
 
@@ -501,10 +500,6 @@
       closeCardMenu();
       return;
     }
-    if (editingPlant) {
-      cancelPlantEdit();
-      return;
-    }
     if (addingPlant) {
       addingPlant = false;
       return;
@@ -655,15 +650,7 @@
   let newGeralCard = $state('');
   /** Planta destino do card criado na visão Geral (`null` = sem planta). */
   let newGeralPlantId = $state<string | null>(null);
-  /** Edição inline da planta (nome e início). */
-  let editingPlant = $state(false);
-  let editPlantName = $state('');
-  let editPlantStart = $state('');
-  /** Linha do tempo horizontal (novo) ou lista vertical (antigo). */
-  let plantaLine = $state(true);
   let plantLineEl = $state<HTMLDivElement | null>(null);
-  /** Container rolável da aba Plantas (para o scroll vertical da lista). */
-  let plantasEl = $state<HTMLElement | null>(null);
 
   const planta = $derived(store.selectedPlanta);
   const plantaTasks = $derived(planta ? store.tasksOfPlanta(planta.id) : []);
@@ -682,11 +669,6 @@
   );
   const geralUndated = $derived(
     geralVisible.filter((t) => !t.due_date).sort((a, b) => a.position - b.position),
-  );
-  const geralToday = $derived(
-    geralVisible
-      .filter((t) => t.due_date === today)
-      .sort((a, b) => a.due_position - b.due_position),
   );
 
   // ── Linha do tempo horizontal (compartilhada com o desktop) ───────────────
@@ -710,7 +692,7 @@
 
   // Centraliza hoje ao abrir a visão de linha (sem animação).
   $effect(() => {
-    if (plantaLine && (geral || planta)) {
+    if (geral || planta) {
       void tick().then(() => scrollPlantLineToToday(false));
     }
   });
@@ -719,18 +701,17 @@
   async function openPlantasTab(): Promise<void> {
     await store.openPlantas();
     await tick();
-    if (plantaLine) {
-      scrollPlantLineToToday(false);
-    } else {
-      // Visão em lista: rola até a seção de hoje. A Geral sempre a tem; na
-      // timeline de uma planta ela só existe se hoje tiver cards.
-      const el = plantasEl?.querySelector<HTMLElement>(`[data-day="${today}"]`);
-      if (el) el.scrollIntoView({ block: 'start', behavior: 'instant' });
-    }
+    scrollPlantLineToToday(false);
   }
 
   function plantaNameOf(task: Task): string {
     return store.plantas.find((p) => p.id === task.plant_id)?.name ?? 'Sem planta';
+  }
+
+  /** Rótulo do "projeto" no card: nome da planta, quando o card tem planta. */
+  function cardProjectLabel(task: Task): string {
+    if (task.plant_id) return plantaNameOf(task);
+    return projectOf(task)?.name ?? '';
   }
 
   // ── Menu da planta (toque longo no título = botão direito do desktop) ─────
@@ -775,22 +756,6 @@
   /** Cards sem data da visão atual (linha horizontal). */
   const lineUndated = $derived(geral ? geralUndated : plantaUndated);
 
-  /** Cards agrupados por dia (ordem cronológica), ordenados por `due_position`. */
-  const plantaDays = $derived.by(() => {
-    const map = new Map<string, Task[]>();
-    for (const t of plantaVisible) {
-      if (!t.due_date) continue;
-      const list = map.get(t.due_date);
-      if (list) list.push(t);
-      else map.set(t.due_date, [t]);
-    }
-    return [...map.entries()]
-      .sort((a, b) => a[0].localeCompare(b[0]))
-      .map(
-        ([key, tasks]) =>
-          [key, tasks.sort((a, b) => a.due_position - b.due_position)] as const,
-      );
-  });
 
   /** Dias desde a data de início (`null` se a planta não tem início). */
   function plantDayOffset(key: string): number | null {
@@ -822,28 +787,6 @@
     addingPlant = false;
   }
 
-  function startPlantEdit(): void {
-    if (!planta) return;
-    editPlantName = planta.name;
-    editPlantStart = planta.start_date ?? '';
-    editingPlant = true;
-  }
-
-  function cancelPlantEdit(): void {
-    editingPlant = false;
-  }
-
-  async function submitPlantEdit(event: SubmitEvent): Promise<void> {
-    event.preventDefault();
-    const id = planta?.id;
-    const name = editPlantName.trim();
-    if (!id || !name) return;
-    await store.updatePlanta(id, {
-      name,
-      start_date: editPlantStart || null,
-    });
-    editingPlant = false;
-  }
 
   function openPlantComposer(key: string | 'undated'): void {
     addingPlantDay = key;
@@ -956,7 +899,7 @@
         <span class="dot" style="--c: {projectColor(task)}"></span>
         <span class="card-title">{task.title}</span>
         {#if showProject && projectOf(task)}
-          <span class="project-name" style="--c: {projectColor(task)}">{projectOf(task)!.name}</span>
+          <span class="project-name" style="--c: {projectColor(task)}">{cardProjectLabel(task)}</span>
         {/if}
         {#if showPlant}
           <span class="plant-tag">{plantaNameOf(task)}</span>
@@ -1416,7 +1359,7 @@
     </div>
   </main>
   {:else}
-  <main class="plantas" bind:this={plantasEl}>
+  <main class="plantas">
     <div class="plantas-chips" aria-label="Plantas">
       <button
         class="chip"
@@ -1431,10 +1374,14 @@
           class="chip"
           class:selected={!geral && p.id === store.selectedPlantaId}
           class:archived={p.archived}
+          class:with-cultivo={p.has_cultivo}
           onclick={() => selectPlanta(p.id)}
         >
           <Icon name="plant" size="1em" />
           <span>{p.name}</span>
+          {#if p.has_cultivo}
+            <span class="cultivo-dot" title="Tem cultivo"></span>
+          {/if}
         </button>
       {/each}
       <button
@@ -1463,155 +1410,45 @@
 
     {#if !geral && planta}
       <header class="planta-head">
-        {#if editingPlant}
-          <form class="composer planta-edit" onsubmit={submitPlantEdit}>
-            <input bind:value={editPlantName} aria-label="Nome da planta" />
-            <DateField
-              value={editPlantStart || null}
-              ariaLabel="Data de início"
-              onchange={(iso) => (editPlantStart = iso ?? '')}
-            />
-            <div class="composer-actions">
-              <button type="submit" class="primary">Salvar</button>
-              <button type="button" class="ghost" onclick={cancelPlantEdit}>Cancelar</button>
-            </div>
-          </form>
-        {:else}
-          <div class="planta-titles">
-            <h2
-              onpointerdown={startPlantPress}
-              onpointermove={movePlantPress}
-              onpointerup={cancelPlantPress}
-              onpointercancel={cancelPlantPress}
-              onpointerleave={cancelPlantPress}
-              oncontextmenu={(event) => event.preventDefault()}
-            >
-              {planta.name}
-              {#if planta.archived}<span class="planta-archived">Arquivada</span>{/if}
-            </h2>
-            {#if planta.start_date}
-              <span class="planta-start">início {dayLabel(planta.start_date)}</span>
-            {/if}
-          </div>
-          <div class="planta-actions">
-            <button
-              class="ghost"
-              class:active={hidePlantDone}
-              title="Ocultar concluídos"
-              aria-label="Ocultar concluídos"
-              aria-pressed={hidePlantDone}
-              onclick={() => (hidePlantDone = !hidePlantDone)}
-            >
-              <Icon name="eye-off" size="1.05em" />
-            </button>
-            <button class="ghost" title="Editar planta" aria-label="Editar planta" onclick={startPlantEdit}>
-              <Icon name="pencil" size="1.05em" />
-            </button>
-            <div class="pline-switch" role="group" aria-label="Visualização da timeline">
-              <button class="ghost" class:active={plantaLine} onclick={() => (plantaLine = true)}>Linha</button>
-              <button class="ghost" class:active={!plantaLine} onclick={() => (plantaLine = false)}>Lista</button>
-            </div>
-            {#if plantaLine}
-              <button
-                class="ghost"
-                title="Ir para hoje"
-                aria-label="Ir para hoje"
-                onclick={() => scrollPlantLineToToday()}
-              >
-                Hoje
-              </button>
-            {/if}
-          </div>
-        {/if}
+        <div class="planta-titles">
+          <h2
+            onpointerdown={startPlantPress}
+            onpointermove={movePlantPress}
+            onpointerup={cancelPlantPress}
+            onpointercancel={cancelPlantPress}
+            onpointerleave={cancelPlantPress}
+            oncontextmenu={(event) => event.preventDefault()}
+          >
+            {planta.name}
+            {#if planta.archived}<span class="planta-archived">Arquivada</span>{/if}
+          </h2>
+          {#if planta.start_date}
+            <span class="planta-start">início {dayLabel(planta.start_date)}</span>
+          {/if}
+        </div>
+        <div class="planta-actions">
+          <button
+            class="ghost"
+            class:active={hidePlantDone}
+            title="Ocultar concluídos"
+            aria-label="Ocultar concluídos"
+            aria-pressed={hidePlantDone}
+            onclick={() => (hidePlantDone = !hidePlantDone)}
+          >
+            <Icon name="eye-off" size="1.05em" />
+          </button>
+          <button
+            class="ghost"
+            title="Ir para hoje"
+            aria-label="Ir para hoje"
+            onclick={() => scrollPlantLineToToday()}
+          >
+            Hoje
+          </button>
+        </div>
       </header>
 
-      {#if plantaLine}
-        {@render plantLineView()}
-      {:else}
-      <div class="planta-feed">
-        <section class="group">
-          <header class="day-header">
-            <button
-              class="add"
-              aria-label="Adicionar card sem data"
-              onclick={() => openPlantComposer('undated')}
-            >
-              <Icon name="plus" size="1em" />
-            </button>
-            <h2 class="day-label muted"><span>Sem data</span></h2>
-          </header>
-
-          {#if addingPlantDay === 'undated'}
-            <form class="composer" onsubmit={(e) => submitPlantCard(e, 'undated')}>
-              <input
-                bind:value={newPlantCard}
-                placeholder="Título do card"
-                aria-label="Título do card"
-              />
-              <div class="composer-actions">
-                <button type="submit" class="primary">Adicionar</button>
-                <button type="button" class="ghost" onclick={cancelPlantCard}>Cancelar</button>
-              </div>
-            </form>
-          {/if}
-
-          {#if plantaUndated.length > 0}
-            <ul class="cards">
-              {#each plantaUndated as task (task.id)}
-                {@render cardRow(task, false)}
-              {/each}
-            </ul>
-          {:else if addingPlantDay !== 'undated'}
-            <p class="empty">Nenhum card sem data.</p>
-          {/if}
-        </section>
-
-        {#each plantaDays as [key, tasks] (key)}
-          {@const offset = planta.start_date ? plantDayOffset(key) : null}
-          <section
-            class="group"
-            class:today={key === today}
-            class:dragover={dragOverDay === key}
-            data-day={key}
-          >
-            <header class="day-header">
-              <button
-                class="add"
-                aria-label="Adicionar card neste dia"
-                onclick={() => openPlantComposer(key)}
-              >
-                <Icon name="plus" size="1em" />
-              </button>
-              <h2 class="day-label">
-                <span>{dayLabel(key)}</span>
-                {#if offset !== null}<span class="day-offset">{plantOffsetLabel(offset)}</span>{/if}
-                {#if key === today}<span class="badge-today">hoje</span>{/if}
-              </h2>
-            </header>
-
-            {#if addingPlantDay === key}
-              <form class="composer" onsubmit={(e) => submitPlantCard(e, key)}>
-                <input
-                  bind:value={newPlantCard}
-                  placeholder="Título do card"
-                  aria-label="Título do card"
-                />
-                <div class="composer-actions">
-                  <button type="submit" class="primary">Adicionar</button>
-                  <button type="button" class="ghost" onclick={cancelPlantCard}>Cancelar</button>
-                </div>
-              </form>
-            {/if}
-
-            <ul class="cards">
-              {#each tasks as task (task.id)}
-                {@render cardRow(task, false)}
-              {/each}
-            </ul>
-          </section>
-        {/each}
-      </div>
-      {/if}
+      {@render plantLineView()}
     {:else}
       <!-- Visão Geral: tudo de todas as plantas. -->
       <header class="planta-head">
@@ -1629,131 +1466,18 @@
           >
             <Icon name="eye-off" size="1.05em" />
           </button>
-          <div class="pline-switch" role="group" aria-label="Visualização da timeline">
-            <button class="ghost" class:active={plantaLine} onclick={() => (plantaLine = true)}>Linha</button>
-            <button class="ghost" class:active={!plantaLine} onclick={() => (plantaLine = false)}>Lista</button>
-          </div>
-          {#if plantaLine}
-            <button
-              class="ghost"
-              title="Ir para hoje"
-              aria-label="Ir para hoje"
-              onclick={() => scrollPlantLineToToday()}
-            >
-              Hoje
-            </button>
-          {/if}
+          <button
+            class="ghost"
+            title="Ir para hoje"
+            aria-label="Ir para hoje"
+            onclick={() => scrollPlantLineToToday()}
+          >
+            Hoje
+          </button>
         </div>
       </header>
 
-      {#if plantaLine}
-        {@render plantLineView()}
-      {:else}
-      <div class="planta-feed">
-        <section class="group">
-          <header class="day-header">
-            <button
-              class="add"
-              aria-label="Adicionar card sem data"
-              onclick={() => openGeralComposer('undated')}
-            >
-              <Icon name="plus" size="1em" />
-            </button>
-            <h2 class="day-label muted"><span>Sem data</span></h2>
-          </header>
-
-          {#if addingGeralDay === 'undated'}
-            <form class="composer" onsubmit={(e) => submitGeralCard(e, 'undated')}>
-              <Select
-                compact
-                bind:value={newGeralPlantId}
-                ariaLabel="Planta do card"
-                options={[
-                  { value: null, label: 'Sem planta' },
-                  ...store.activePlantas
-                    .filter((p) => !p.archived)
-                    .map((p) => ({ value: p.id, label: p.name })),
-                ]}
-              />
-              <input
-                bind:value={newGeralCard}
-                placeholder="Título do card"
-                aria-label="Título do card"
-              />
-              <div class="composer-actions">
-                <button type="submit" class="primary">Adicionar</button>
-                <button type="button" class="ghost" onclick={cancelGeralCard}>Cancelar</button>
-              </div>
-            </form>
-          {/if}
-
-          {#if geralUndated.length > 0}
-            <ul class="cards">
-              {#each geralUndated as task (task.id)}
-                {@render cardRow(task, false, true)}
-              {/each}
-            </ul>
-          {:else if addingGeralDay !== 'undated'}
-            <p class="empty">Nenhum card sem data.</p>
-          {/if}
-        </section>
-
-        <section class="group" data-day={today}>
-          <header class="day-header">
-            <button
-              class="add"
-              aria-label="Adicionar card para hoje"
-              onclick={() => openGeralComposer('today')}
-            >
-              <Icon name="plus" size="1em" />
-            </button>
-            <h2 class="day-label">
-              <span>{dayLabel(today)}</span>
-              <span class="badge-today">hoje</span>
-            </h2>
-          </header>
-
-          {#if addingGeralDay === 'today'}
-            <form class="composer" onsubmit={(e) => submitGeralCard(e, today)}>
-              <Select
-                compact
-                bind:value={newGeralPlantId}
-                ariaLabel="Planta do card"
-                options={[
-                  { value: null, label: 'Sem planta' },
-                  ...store.activePlantas
-                    .filter((p) => !p.archived)
-                    .map((p) => ({ value: p.id, label: p.name })),
-                ]}
-              />
-              <input
-                bind:value={newGeralCard}
-                placeholder="Título do card"
-                aria-label="Título do card"
-              />
-              <div class="composer-actions">
-                <button type="submit" class="primary">Adicionar</button>
-                <button type="button" class="ghost" onclick={cancelGeralCard}>Cancelar</button>
-              </div>
-            </form>
-          {/if}
-
-          {#if geralToday.length > 0}
-            <ul class="cards">
-              {#each geralToday as task (task.id)}
-                {@render cardRow(task, false, true)}
-              {/each}
-            </ul>
-          {:else if addingGeralDay !== 'today'}
-            <p class="empty">Nada para hoje.</p>
-          {/if}
-        </section>
-
-        {#if geralVisible.length === 0}
-          <p class="empty plantas-empty">Nenhum card ainda. Use os botões “+” para começar.</p>
-        {/if}
-      </div>
-      {/if}
+      {@render plantLineView()}
     {/if}
   </main>
   {/if}
@@ -2388,21 +2112,6 @@
 
   /* --- Linha do tempo horizontal das plantas --- */
 
-  .pline-switch {
-    display: flex;
-    gap: 2px;
-    padding: 2px;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    background: var(--panel-2);
-  }
-
-  .pline-switch button.active {
-    color: var(--accent);
-    background: color-mix(in srgb, var(--accent) 12%, transparent);
-    border-radius: 6px;
-  }
-
   .pline-undated {
     border-bottom: 1px solid var(--border);
     padding: 8px 12px;
@@ -2836,6 +2545,19 @@
     color: var(--accent);
   }
 
+  /* Plantas com cultivo: destaque igual à lista do web (fundo + ponto). */
+  .plantas-chips .chip.with-cultivo:not(.selected) {
+    background: var(--accent-soft);
+  }
+
+  .plantas-chips .chip .cultivo-dot {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+
   .plantas-chips .chip.archived:not(.selected) {
     opacity: 0.55;
   }
@@ -2913,31 +2635,7 @@
     --btn-fg: var(--accent);
   }
 
-  .planta-edit {
-    flex: 1;
-    min-width: 0;
-    margin-bottom: 10px;
-  }
-
-  .planta-feed .group.dragover .day-label {
-    color: var(--accent);
-  }
-
   .day-label.muted {
     color: var(--muted);
-  }
-
-  .day-label.muted span {
-    text-transform: none;
-  }
-
-  .day-label .day-offset {
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--muted);
-  }
-
-  .plantas-empty {
-    padding-top: 48px;
   }
 </style>

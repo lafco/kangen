@@ -52,6 +52,12 @@
 
   /** Cor do projeto (definida pelo usuário), usada para diferenciar os cards. */
   const projectColor = $derived(project?.color ?? 'var(--accent)');
+  /** Rótulo do projeto no card: o nome da planta, quando o card tem planta. */
+  const projectLabel = $derived(
+    task.plant_id
+      ? (store.plantas.find((p) => p.id === task.plant_id)?.name ?? 'Sem planta')
+      : (project?.name ?? ''),
+  );
   const checklist = $derived(store.checklistOfTask(task.id));
   const doneChecklist = $derived(checklist.filter((i) => i.done).length);
   const children = $derived(store.childrenOfTask(task.id));
@@ -519,7 +525,7 @@
   </div>
 
   {#if showProject && project}
-    <span class="project" style="--c: {projectColor}">{project.name}</span>
+    <span class="project" style="--c: {projectColor}">{projectLabel}</span>
   {/if}
 
   {#if showNotes && task.notes.trim()}
