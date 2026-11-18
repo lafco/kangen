@@ -417,17 +417,21 @@ class Store {
     return this.projects.filter((project) => this.isProjectVisible(project));
   }
 
+  /**
+   * Se um projeto aparece no perfil ativo. Compartilhado vale entre os dois
+   * perfis pessoais (`me`/`her`); no perfil `dnd` só aparecem campanhas, que
+   * são projetos do próprio perfil. O container de Notas aparece em todos.
+   */
+  private isProjectVisible(project: Project): boolean {
+    if (project.is_journal) return true;
+    if (this.profile === 'dnd') return project.profile === 'dnd';
+    return project.profile === this.profile || project.profile === 'shared';
+  }
+
   /** Tarefas do calendário global restritas aos projetos visíveis no perfil. */
   get visibleCalendarTasks(): Task[] {
     const ids = new Set(this.visibleProjects.map((project) => project.id));
     return this.calendarTasks.filter((task) => ids.has(task.project_id));
-  }
-
-  /** Se um projeto aparece no perfil ativo. */
-  private isProjectVisible(project: Project): boolean {
-    return (
-      project.is_journal || project.profile === 'shared' || project.profile === this.profile
-    );
   }
 
   /** Canvas (mapa) em exibição. */
