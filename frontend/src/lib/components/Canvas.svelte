@@ -885,13 +885,14 @@
         if (node) beginLink(node);
         break;
       }
+      case 'g':
+      case 'G':
+        pendingSpot = null;
+        openAddModal('card');
+        break;
       case 'n':
         pendingSpot = null;
         openAddModal('note');
-        break;
-      case 'N':
-        pendingSpot = null;
-        openAddModal('card');
         break;
       case '+':
       case '=':
@@ -1005,7 +1006,7 @@
     {#if canvas}
       <button
         class="ghost"
-        title="Adicionar card"
+        title="Adicionar card (G)"
         onclick={() => {
           pendingSpot = null;
           openAddModal('card');
@@ -1016,7 +1017,7 @@
       </button>
       <button
         class="ghost"
-        title="Adicionar nota"
+        title="Adicionar nota (N)"
         onclick={() => {
           pendingSpot = null;
           openAddModal('note');
