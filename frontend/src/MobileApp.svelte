@@ -8,6 +8,7 @@
   import ProfileAvatar from './lib/components/ProfileAvatar.svelte';
   import Select from './lib/components/Select.svelte';
   import TaskModal from './lib/components/TaskModal.svelte';
+  import NpcSheet from './lib/components/NpcSheet.svelte';
   import PlantaContextMenu from './lib/components/PlantaContextMenu.svelte';
   import type { Planta, Task } from './lib/types';
   import { buildTimeline, LINE_DAY_W, LINE_GAP_W, lineDayLabel } from './lib/timeline';
@@ -1525,6 +1526,7 @@
 {/if}
 
 <TaskModal focusTitle={false} />
+<NpcSheet />
 
 <style>
   .mobile {

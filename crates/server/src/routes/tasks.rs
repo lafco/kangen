@@ -304,10 +304,14 @@ pub async fn update_task(
         qb.push(", parent_id = ").push_bind(parent_id);
     }
     if let Some(place_id) = payload.place_id {
-        if let Some(pid) = place_id {
-            ensure_place_valid(&state, pid, current.project_id, Some(id)).await?;
+        // Na migração de campanha quem decide o local é o bloco abaixo: o
+        // payload traz o local da campanha de origem, que não vale no destino.
+        if moving_project.is_none() {
+            if let Some(pid) = place_id {
+                ensure_place_valid(&state, pid, current.project_id, Some(id)).await?;
+            }
+            qb.push(", place_id = ").push_bind(place_id);
         }
-        qb.push(", place_id = ").push_bind(place_id);
     }
     if let Some(plant_id) = payload.plant_id {
         if let Some(pid) = plant_id {
@@ -328,7 +332,8 @@ pub async fn update_task(
     // coluna com o mesmo nome (Encontros -> Encontros, NPCs -> NPCs), o card
     // entra nela; sem equivalente, cai na Inbox. É o que mantém um encontro
     // migrado entre campanhas na aba Encontros da Mesa, em vez de virar um card
-    // solto na Inbox. Planta e local pertencem ao projeto de origem: saem.
+    // solto na Inbox. A planta pertence ao projeto de origem e sai; o local é
+    // reaproveitado quando o destino tem um card de locais com o mesmo título.
     if let Some(project_id) = moving_project {
         super::ensure_project(&state.pool, project_id).await?;
         let section_id = match current.section_id {
@@ -356,7 +361,27 @@ pub async fn update_task(
         qb.push(", project_id = ").push_bind(project_id);
         qb.push(", section_id = ").push_bind(section_id);
         qb.push(", plant_id = ").push_bind(Option::<Uuid>::None);
-        qb.push(", place_id = ").push_bind(Option::<Uuid>::None);
+        // Local: o card de origem não existe no destino. Vale o card de mesmo
+        // título nas colunas de locais (migrar entre campanhas do mesmo acervo);
+        // sem equivalente, o encontro fica sem local.
+        let place_id = match current.place_id {
+            Some(place) => sqlx::query_scalar::<_, Uuid>(
+                "SELECT destino.id FROM tasks origem \
+                 JOIN tasks destino \
+                   ON lower(btrim(destino.title)) = lower(btrim(origem.title)) \
+                 JOIN sections secao ON secao.id = destino.section_id \
+                 WHERE origem.id = $1 AND destino.project_id = $2 \
+                   AND lower(secao.name) LIKE 'locais%' \
+                 ORDER BY destino.position \
+                 LIMIT 1",
+            )
+            .bind(place)
+            .bind(project_id)
+            .fetch_optional(&state.pool)
+            .await?,
+            None => None,
+        };
+        qb.push(", place_id = ").push_bind(place_id);
         qb.push(", position = ").push_bind(position);
     }
 

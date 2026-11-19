@@ -623,8 +623,16 @@ pub struct NpcSheet {
     pub portrait_url: String,
     pub color: String,
     pub occupation: String,
-    pub faction: String,
-    pub location: String,
+    /// Card de facção do acervo (hoje, a coluna Misc guarda as facções).
+    pub faction_id: Option<Uuid>,
+    /// Título da facção (só leitura: vem do `JOIN`, como os títulos abaixo).
+    #[serde(default)]
+    pub faction_title: Option<String>,
+    /// Card de local (coluna "Locais e regiões"), como o local do encontro.
+    pub place_id: Option<Uuid>,
+    /// Título do local (só leitura).
+    #[serde(default)]
+    pub place_title: Option<String>,
     /// `ally`, `friendly`, `neutral`, `hostile` ou `unknown`.
     pub attitude: String,
     /// `alive`, `dead` ou `missing`.
@@ -638,6 +646,13 @@ pub struct NpcSheet {
     /// Ganchos, vínculos e notas do mestre.
     pub hooks: String,
     pub monster_id: Option<Uuid>,
+    /// Nome do stat block do bestiário (só leitura: vem do `JOIN` na consulta,
+    /// para o card mostrar o combatente sem carregar o bestiário inteiro).
+    #[serde(default)]
+    pub monster_name: Option<String>,
+    /// ND do stat block (só leitura, como `monster_name`).
+    #[serde(default)]
+    pub monster_cr: Option<String>,
     /// Espécie do catálogo do PHB 2024; `None` = não definida.
     pub species_id: Option<Uuid>,
     /// Classe do catálogo do PHB 2024 (uma só, sem multiclasse).
@@ -682,10 +697,10 @@ pub struct UpdateNpcSheet {
     pub color: Option<String>,
     #[serde(default)]
     pub occupation: Option<String>,
-    #[serde(default)]
-    pub faction: Option<String>,
-    #[serde(default)]
-    pub location: Option<String>,
+    #[serde(default, deserialize_with = "double_option")]
+    pub faction_id: Option<Option<Uuid>>,
+    #[serde(default, deserialize_with = "double_option")]
+    pub place_id: Option<Option<Uuid>>,
     #[serde(default)]
     pub attitude: Option<String>,
     #[serde(default)]
@@ -1158,7 +1173,7 @@ pub struct Planta {
     pub current_fase_id: Option<Uuid>,
     /// `true` quando a planta tem itens no template de cultivo (usado para
     /// destacar essas plantas na lista).
-    #[sqlx(default)]
+    #[sqlx(skip)]
     pub has_cultivo: bool,
     pub archived: bool,
     pub position: f64,

@@ -25,8 +25,10 @@
       portrait_url: '',
       color: '',
       occupation: '',
-      faction: '',
-      location: '',
+      faction_id: null,
+      faction_title: null,
+      place_id: null,
+      place_title: null,
       attitude: 'unknown',
       status: 'alive',
       summary: '',
@@ -36,6 +38,8 @@
       history: '',
       hooks: '',
       monster_id: null,
+      monster_name: null,
+      monster_cr: null,
       species_id: null,
       class_id: null,
       class_level: null,
@@ -49,8 +53,12 @@
 
   let draft = $state<NpcSheet>(emptySheet(''));
   let title = $state('');
+  /** Coluna do card: o NPC continua sendo um card do board. */
+  let sectionId = $state<string | null>(null);
   /** Card da última sincronização: trocar de NPC recarrega o rascunho. */
   let syncedTaskId: string | null = null;
+  /** Ficha da última sincronização: a lista pode chegar depois da ficha abrir. */
+  let syncedSheetId: string | null = null;
 
   /** Seletor de arquivo do retrato e a imagem em recorte (URL local). */
   let portraitInput = $state<HTMLInputElement | null>(null);
@@ -61,15 +69,33 @@
 
   $effect(() => {
     const current = task;
+    const currentSheet = sheet;
     if (!current) {
       syncedTaskId = null;
+      syncedSheetId = null;
       return;
     }
-    if (current.id === syncedTaskId) return;
-    syncedTaskId = current.id;
-    title = current.title;
-    draft = sheet ? { ...sheet } : emptySheet(current.id);
+    const sheetId = currentSheet?.id ?? null;
+    if (current.id !== syncedTaskId) {
+      syncedTaskId = current.id;
+      syncedSheetId = sheetId;
+      title = current.title;
+      sectionId = current.section_id;
+      draft = currentSheet ? { ...currentSheet } : emptySheet(current.id);
+      return;
+    }
+    // A ficha chega do servidor depois de a ficha abrir (lista carregando):
+    // adota o que veio, sem tocar no que já está em edição.
+    if (sheetId !== syncedSheetId) {
+      syncedSheetId = sheetId;
+      if (currentSheet) draft = { ...currentSheet };
+    }
   });
+
+  const sectionOptions = $derived([
+    { value: null, label: 'Inbox' },
+    ...store.sections.map((section) => ({ value: section.id as string, label: section.name })),
+  ]);
 
   // A lista de monstros só é carregada quando a ficha abre (o bestiário é
   // grande e nem toda campanha tem NPC). Os catálogos de espécies e classes
@@ -95,6 +121,46 @@
   const linkedClass = $derived(
     draft.class_id ? (store.classes.find((item) => item.id === draft.class_id) ?? null) : null,
   );
+
+  /**
+   * Local e facção são vínculos a cards do acervo da campanha: o local sai da
+   * coluna "Locais e regiões" e a facção, da coluna Misc (onde elas moram).
+   */
+  const projectId = $derived(task?.project_id ?? '');
+  const placeOptions = $derived(
+    store
+      .cardsOfSectionNamed(projectId, 'Locais e regiões')
+      .map((card) => ({ id: card.id, label: card.title })),
+  );
+  const factionOptions = $derived(
+    store.cardsOfSectionNamed(projectId, 'Misc').map((card) => ({ id: card.id, label: card.title })),
+  );
+  const linkedPlace = $derived(
+    draft.place_id ? (store.tasks.find((item) => item.id === draft.place_id) ?? null) : null,
+  );
+  const linkedFaction = $derived(
+    draft.faction_id ? (store.tasks.find((item) => item.id === draft.faction_id) ?? null) : null,
+  );
+
+  function setPlace(id: string) {
+    draft.place_id = id;
+    save('place_id', id);
+  }
+
+  function clearPlace() {
+    draft.place_id = null;
+    save('place_id', null);
+  }
+
+  function setFaction(id: string) {
+    draft.faction_id = id;
+    save('faction_id', id);
+  }
+
+  function clearFaction() {
+    draft.faction_id = null;
+    save('faction_id', null);
+  }
 
   function setSpecies(id: string) {
     draft.species_id = id;
@@ -155,6 +221,26 @@
 
   function close() {
     store.closeNpcSheet();
+  }
+
+  /**
+   * Move o card de coluna. Fora da coluna NPCs o card deixa de ter ficha, então
+   * a ficha fecha para não continuar editando um card comum.
+   */
+  async function saveSection(value: string | null) {
+    if (!task || value === task.section_id) return;
+    const id = task.id;
+    await store.updateTask(id, { section_id: value });
+    const moved = store.tasks.find((item) => item.id === id);
+    if (moved && !store.isNpcCard(moved)) close();
+  }
+
+  /** Remove o card do NPC (a remoção pode ser desfeita pelo aviso do rodapé). */
+  async function removeCard() {
+    if (!task) return;
+    const id = task.id;
+    close();
+    await store.deleteTask(id);
   }
 
   function setMonster(id: string) {
@@ -297,22 +383,6 @@
               />
             </label>
             <label>
-              Facção
-              <input
-                bind:value={draft.faction}
-                placeholder="Guilda, reino, culto…"
-                onblur={() => save('faction', draft.faction)}
-              />
-            </label>
-            <label>
-              Onde é encontrado
-              <input
-                bind:value={draft.location}
-                placeholder="Taverna, porto, floresta…"
-                onblur={() => save('location', draft.location)}
-              />
-            </label>
-            <label>
               Atitude
               <Select
                 bind:value={draft.attitude}
@@ -330,6 +400,15 @@
                 onchange={(value) => save('status', value)}
               />
             </label>
+            <label>
+              Coluna
+              <Select
+                bind:value={sectionId}
+                ariaLabel="Coluna do card"
+                options={sectionOptions}
+                onchange={(value) => void saveSection(value)}
+              />
+            </label>
             <label class="color-field">
               Cor
               <input
@@ -344,6 +423,71 @@
               />
             </label>
           </div>
+        </section>
+
+        <section>
+          <h3>Onde e com quem</h3>
+          <div class="origin">
+            {#if linkedPlace}
+              <div class="origin-item">
+                <button
+                  type="button"
+                  class="origin-name"
+                  title="Abrir o local"
+                  onclick={() => void store.openTask(linkedPlace.id)}
+                >
+                  {linkedPlace.title}
+                </button>
+                <button
+                  type="button"
+                  class="ghost danger"
+                  title="Desfazer o vínculo com o local"
+                  onclick={clearPlace}
+                >
+                  ×
+                </button>
+              </div>
+            {:else}
+              <FuzzySelect
+                options={placeOptions}
+                placeholder="Onde é encontrado (Local 19: Casa Oweland…)"
+                emptyText="Nenhum local na campanha"
+                onSelect={setPlace}
+              />
+            {/if}
+
+            {#if linkedFaction}
+              <div class="origin-item">
+                <button
+                  type="button"
+                  class="origin-name"
+                  title="Abrir a facção"
+                  onclick={() => void store.openTask(linkedFaction.id)}
+                >
+                  {linkedFaction.title}
+                </button>
+                <button
+                  type="button"
+                  class="ghost danger"
+                  title="Desfazer o vínculo com a facção"
+                  onclick={clearFaction}
+                >
+                  ×
+                </button>
+              </div>
+            {:else}
+              <FuzzySelect
+                options={factionOptions}
+                placeholder="Facção (cards da coluna Misc)"
+                emptyText="Nenhuma facção na coluna Misc"
+                onSelect={setFaction}
+              />
+            {/if}
+          </div>
+          <small class="hint">
+            O local é um card da coluna "Locais e regiões" (a região vem do card pai); a facção
+            é um card da coluna Misc.
+          </small>
         </section>
 
         <section>
@@ -552,6 +696,10 @@
       <footer>
         <Icon name="card" size="0.95em" />
         <span>Mesmo card do board · salvo ao sair do campo</span>
+        <span class="spacer"></span>
+        <button type="button" class="ghost mini danger" onclick={() => void removeCard()}>
+          Remover
+        </button>
       </footer>
     </div>
   </div>
@@ -798,5 +946,9 @@
     border-top: 1px solid var(--border);
     color: var(--muted);
     font-size: 11px;
+  }
+
+  .spacer {
+    flex: 1;
   }
 </style>

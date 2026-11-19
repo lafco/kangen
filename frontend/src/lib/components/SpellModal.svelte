@@ -3,16 +3,49 @@
   import { store } from '../store.svelte.js';
   import { richText } from '../bestiary.js';
   import {
+    attackText,
     castingTimeText,
+    castingTimeTrigger,
+    conditionsText,
+    damageText,
     durationText,
     levelText,
     rangeText,
+    savingThrowText,
     schoolText,
     spellName,
   } from '../spells.js';
   import type { SpellTranslation } from '../types';
 
   const spell = $derived(store.spellInView);
+
+  /**
+   * O livro imprime a condição de conjuração colada no tempo ("1 reação, que
+   * você usa quando…"); a ficha mostra o tempo no campo e a condição à parte,
+   * senão o campo vira uma frase inteira.
+   */
+  const trigger = $derived(spell ? castingTimeTrigger(spell.casting_time) : null);
+
+  /** Palavras-chave da ficha, na ordem em que o DM as procura. */
+  const keywords = $derived.by(() => {
+    if (!spell) return [];
+    const items: { label: string; value: string }[] = [];
+    if (spell.concentration) items.push({ label: 'Concentração', value: '' });
+    if (spell.ritual) items.push({ label: 'Ritual', value: '' });
+    if (spell.attack.length > 0) {
+      items.push({ label: 'Ataque', value: attackText(spell.attack) });
+    }
+    if (spell.saving_throw.length > 0) {
+      items.push({ label: 'Resistência', value: savingThrowText(spell.saving_throw) });
+    }
+    if (spell.damage_types.length > 0) {
+      items.push({ label: 'Dano', value: damageText(spell.damage_types) });
+    }
+    if (spell.conditions.length > 0) {
+      items.push({ label: 'Condições', value: conditionsText(spell.conditions) });
+    }
+    return items;
+  });
 
   /** HTML mínimo do livro (negrito, itálico, listas), já escapado. */
   const html = richText;
@@ -186,24 +219,14 @@
         {/if}
       </dl>
 
-      {#if spell.concentration || spell.ritual || spell.attack.length > 0 || spell.saving_throw.length > 0}
-        <p class="line">
-          {#if spell.concentration}<b>Concentração</b>{/if}
-          {#if spell.ritual}{#if spell.concentration} · {/if}<b>Ritual</b>{/if}
-          {#if spell.attack.length > 0}
-            {#if spell.concentration || spell.ritual} · {/if}
-            <b>Ataque</b>
-            {spell.attack.join(', ')}
-          {/if}
-          {#if spell.saving_throw.length > 0}
-            {#if spell.concentration || spell.ritual || spell.attack.length > 0} · {/if}
-            <b>Resistência</b>
-            {spell.saving_throw.join(', ')}
-          {/if}
-        </p>
+      {#if trigger}
+        <p class="line"><b>Gatilho</b> {trigger.text}</p>
       {/if}
-      {#if spell.damage_types.length > 0}
-        <p class="line"><b>Dano</b> {spell.damage_types.join(', ')}</p>
+      {#if keywords.length > 0}
+        <p class="line">
+          {#each keywords as item, index}{#if index > 0} · {/if}<b>{item.label}</b>{#if item.value}
+              {item.value}{/if}{/each}
+        </p>
       {/if}
 
       {#if reviewing}

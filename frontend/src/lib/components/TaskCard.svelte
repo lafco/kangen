@@ -606,8 +606,21 @@
         >
       {/if}
     </div>
-    {#if npcSpecies || npcClass}
+    {#if npcSpecies || npcClass || npc.faction_id}
       <div class="npc-origin">
+        {#if npc.faction_id}
+          <button
+            type="button"
+            class="npc-link faction"
+            title="Abrir a facção {npc.faction_title ?? ''}"
+            onclick={(event) => {
+              event.stopPropagation();
+              void store.openTask(npc.faction_id!);
+            }}
+          >
+            {npc.faction_title ?? 'Facção'}
+          </button>
+        {/if}
         {#if npcSpecies}
           <button
             type="button"
@@ -638,6 +651,37 @@
     {/if}
     {#if npc.summary.trim()}
       <p class="npc-summary" title={npc.summary}>{npc.summary}</p>
+    {/if}
+    {#if npc.place_id || npc.monster_id}
+      <div class="npc-meta">
+        {#if npc.place_id}
+          <button
+            type="button"
+            class="npc-place"
+            title="Abrir o local {npc.place_title ?? ''}"
+            onclick={(event) => {
+              event.stopPropagation();
+              void store.openTask(npc.place_id!);
+            }}
+          >
+            <Icon name="map" size="0.95em" />{npc.place_title ?? 'Local'}
+          </button>
+        {/if}
+        {#if npc.monster_id}
+          <button
+            type="button"
+            class="npc-link"
+            title="Abrir o stat block {npc.monster_name ?? ''}"
+            onclick={(event) => {
+              event.stopPropagation();
+              void store.openMonster(npc.monster_id!);
+            }}
+          >
+            {npc.monster_name ?? 'Combatente'}{#if npc.monster_cr}
+              · CR {npc.monster_cr}{/if}
+          </button>
+        {/if}
+      </div>
     {/if}
   {/if}
 
@@ -978,6 +1022,41 @@
     -webkit-box-orient: vertical;
     overflow: hidden;
     white-space: normal;
+  }
+
+  /* Local e combatente: o que o mestre precisa ter à mão sem abrir a ficha. */
+  .npc-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 4px;
+    color: var(--muted);
+    font-size: 10px;
+  }
+
+  .npc-place {
+    --btn-bg: transparent;
+    --btn-bg-hover: color-mix(in srgb, var(--muted) 16%, transparent);
+    --btn-fg: var(--muted);
+    --btn-border: transparent;
+    --btn-border-hover: transparent;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    min-width: 0;
+    padding: 0 4px 0 0;
+    border-radius: 4px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  /* Chip da facção: mesma pílula da espécie e da classe, em cor de destaque. */
+  .npc-link.faction {
+    --btn-bg: color-mix(in srgb, var(--warning, var(--accent)) 14%, transparent);
+    --btn-bg-hover: color-mix(in srgb, var(--warning, var(--accent)) 24%, transparent);
+    --btn-fg: var(--warning, var(--accent));
   }
 
   /* NPC morto: mesmo traço do card concluído, sem mexer no `completed`. */

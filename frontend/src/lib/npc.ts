@@ -25,10 +25,14 @@ export function statusLabel(status: NpcStatus): string {
 }
 
 /**
- * Linha de identificação do NPC no card: ocupação e facção, com o local como
- * reserva. Vazio quando a ficha só tem o resumo.
+ * Linha de identificação do NPC no card: ocupação, com a facção e o local como
+ * reserva (os dois são vínculos a cards e aparecem como chip à parte).
  */
 export function npcIdentityLine(sheet: NpcSheet): string {
-  const role = [sheet.occupation.trim(), sheet.faction.trim()].filter(Boolean).join(' · ');
-  return role || sheet.location.trim();
+  return (
+    sheet.occupation.trim() ||
+    sheet.faction_title?.trim() ||
+    sheet.place_title?.trim() ||
+    ''
+  );
 }

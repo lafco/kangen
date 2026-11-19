@@ -78,6 +78,13 @@
         ],
       },
       {
+        title: 'Mesa (RPG)',
+        items: [
+          ['/', 'Buscar na aba atual'],
+          ['Ctrl+K', 'Busca global da campanha'],
+        ],
+      },
+      {
         title: 'Modal e compositores',
         items: [
           ['Enter', 'Próximo campo / confirmar'],
@@ -242,6 +249,17 @@
   }
 
   function focusSearch(): void {
+    // Na Mesa a busca é a da aba em exibição (Magias e Bestiário têm a própria).
+    if (store.showMesa) {
+      const id =
+        store.mesaView === 'bestiario'
+          ? 'bestiary-search'
+          : store.mesaView === 'magias'
+            ? 'spell-search'
+            : 'mesa-search';
+      document.getElementById(id)?.focus();
+      return;
+    }
     if (
       store.showGlobalCalendar ||
       store.showJournal ||

@@ -141,7 +141,7 @@
   }
 </script>
 
-<article class="session" class:played>
+<article class="session" class:played data-session-id={session.id}>
   <div class="session-head">
     <input
       class="session-title"

@@ -10,6 +10,7 @@
   import Portrait from './Portrait.svelte';
   import Spells from './Spells.svelte';
   import TaskCard from './TaskCard.svelte';
+  import { fold, fuzzyScore, rankFuzzy } from '../fuzzy';
   import { armorClass, classLabel, initiative, passivePerception, signed } from '../dnd';
   import { NPC_ATTITUDES, NPC_STATUSES } from '../npc.js';
   import type { MesaView } from '../types';
@@ -22,6 +23,16 @@
     { id: 'magias', label: 'Magias' },
     { id: 'bestiario', label: 'Bestiário' },
   ];
+
+  /** Texto do campo de busca de cada aba (Magias e Bestiário têm o próprio). */
+  const SEARCH_PLACEHOLDER: Record<MesaView, string> = {
+    npcs: 'Buscar NPC por nome…',
+    encontros: 'Buscar encontro por nome…',
+    sessoes: 'Buscar sessão por título ou notas…',
+    pcs: 'Buscar ficha por nome, classe ou espécie…',
+    magias: 'Buscar magia por nome…',
+    bestiario: 'Buscar monstro por nome…',
+  };
 
   /** Rótulo do botão principal de cada aba. */
   const NEW_LABEL: Record<MesaView, string> = {
@@ -49,6 +60,20 @@
   const characters = $derived(store.campaignCharacters);
   const sessions = $derived(store.mesaSessions);
   const view = $derived(store.mesaView);
+
+  /**
+   * Busca da aba em exibição. Magias e Bestiário têm o próprio campo dentro da
+   * aba; nas demais abas o termo vive aqui e zera ao trocar de aba.
+   */
+  let query = $state('');
+  /** Aba da última execução do efeito: trocar de aba zera a busca. */
+  let lastView = $state<MesaView | null>(null);
+  $effect(() => {
+    if (lastView !== view) {
+      lastView = view;
+      query = '';
+    }
+  });
 
   /** Filtros da aba NPCs: atitude e situação vindas da ficha. */
   let npcAttitude = $state('all');
@@ -78,6 +103,54 @@
         }),
   );
   const npcFiltered = $derived(npcAttitude !== 'all' || npcStatus !== 'all');
+
+  /** Busca livre nas abas que não têm campo próprio. */
+  const searchable = $derived(
+    view === 'npcs' || view === 'encontros' || view === 'sessoes' || view === 'pcs',
+  );
+
+  /** Cards da aba (já filtrados por atitude/situação) que casam com a busca. */
+  const cardsShown = $derived(rankFuzzy(query, cards, (card) => card.title, 0).map((m) => m.item));
+
+  /** Fichas por nome, classe (com nível), espécie e subclasse. */
+  const charactersShown = $derived(
+    rankFuzzy(
+      query,
+      characters,
+      (character) =>
+        [character.name, classLabel(character), character.species, character.subclass]
+          .filter(Boolean)
+          .join(' '),
+      0,
+    ).map((m) => m.item),
+  );
+
+  /**
+   * Sessões: o título casa por fuzzy (o mesmo destaque do resto do app) e as
+   * notas por trecho, para achar a noite em que algo aconteceu.
+   */
+  const sessionsShown = $derived.by(() => {
+    const term = query.trim();
+    if (!term) return sessions;
+    const needle = fold(term);
+    return sessions.filter(
+      (session) =>
+        fuzzyScore(term, session.title) !== null ||
+        fold(session.content ?? '').includes(needle),
+    );
+  });
+
+  /** Contador do campo de busca: quantos sobraram do que a aba tem. */
+  const searchTotal = $derived(
+    view === 'sessoes' ? sessions.length : view === 'pcs' ? characters.length : cards.length,
+  );
+  const searchFound = $derived(
+    view === 'sessoes'
+      ? sessionsShown.length
+      : view === 'pcs'
+        ? charactersShown.length
+        : cardsShown.length,
+  );
 
   const campaignOptions = $derived(
     campaigns.map((project) => ({ value: project.id, label: project.name })),
@@ -192,6 +265,29 @@
     {/if}
   </header>
 
+  {#if campaign && searchable}
+    <div class="tab-search">
+      <input
+        id="mesa-search"
+        class="search"
+        bind:value={query}
+        placeholder={SEARCH_PLACEHOLDER[view]}
+        aria-label={SEARCH_PLACEHOLDER[view]}
+        onkeydown={(event) => {
+          if (event.key === 'Escape' && query !== '') {
+            event.preventDefault();
+            event.stopPropagation();
+            query = '';
+          }
+        }}
+      />
+      {#if query.trim() !== ''}
+        <span class="count">{searchFound} de {searchTotal}</span>
+        <button class="ghost" onclick={() => (query = '')}>Limpar</button>
+      {/if}
+    </div>
+  {/if}
+
   {#if !campaign}
     <div class="empty">
       <p>Nenhuma campanha neste perfil.</p>
@@ -225,9 +321,14 @@
           A história corrida da campanha fica nas notas de mundo.
         </p>
       </div>
+    {:else if sessionsShown.length === 0}
+      <div class="empty">
+        <p>Nenhuma sessão com "{query.trim()}".</p>
+        <p class="hint">A busca olha o título e as notas da sessão.</p>
+      </div>
     {:else}
       <div class="sessions">
-        {#each sessions as session (session.id)}
+        {#each sessionsShown as session (session.id)}
           <SessionBlock {session} />
         {/each}
       </div>
@@ -275,7 +376,7 @@
                 npcStatus = 'all';
               }}>Limpar</button
             >
-            <span class="count">{cards.length} de {allCards.length}</span>
+            <span class="count">{cardsShown.length} de {allCards.length}</span>
           {/if}
         </div>
       {/if}
@@ -284,14 +385,19 @@
           <p>Nada em {section.name} ainda.</p>
           <p class="hint">Os cards criados aqui são os mesmos do board, na coluna {section.name}.</p>
         </div>
-      {:else if cards.length === 0}
+      {:else if cardsShown.length === 0}
         <div class="empty">
-          <p>Nenhum NPC com esses filtros.</p>
-          <p class="hint">Atitude e situação vêm da ficha do NPC.</p>
+          {#if query.trim() !== ''}
+            <p>Nenhum card com "{query.trim()}".</p>
+            <p class="hint">A busca olha o nome do card.</p>
+          {:else}
+            <p>Nenhum NPC com esses filtros.</p>
+            <p class="hint">Atitude e situação vêm da ficha do NPC.</p>
+          {/if}
         </div>
       {:else}
         <div class="cards-grid">
-          {#each cards as card (card.id)}
+          {#each cardsShown as card (card.id)}
             <TaskCard task={card} draggable={false} />
           {/each}
         </div>
@@ -321,9 +427,14 @@
         <p>Nenhuma ficha em {campaign.name}.</p>
         <p class="hint">Cada ficha guarda a página 1 da ficha de DnD 2024.</p>
       </div>
+    {:else if charactersShown.length === 0}
+      <div class="empty">
+        <p>Nenhuma ficha com "{query.trim()}".</p>
+        <p class="hint">A busca olha o nome, a classe, a espécie e a subclasse.</p>
+      </div>
     {:else}
       <div class="grid">
-        {#each characters as character (character.id)}
+        {#each charactersShown as character (character.id)}
           <button
             class="sheet"
             class:archived={character.archived}
@@ -435,6 +546,24 @@
     --btn-bg: var(--panel);
     --btn-fg: var(--text);
     --btn-border: var(--border);
+  }
+
+  /* Busca da aba: mesma barra de filtros do board, só com o campo e o contador. */
+  .tab-search {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .tab-search .search {
+    flex: 1 1 180px;
+    max-width: 320px;
+  }
+
+  .tab-search .count {
+    color: var(--muted);
+    font-size: 12px;
   }
 
   .composer {

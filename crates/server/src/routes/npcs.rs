@@ -30,8 +30,13 @@ pub async fn list_sheets(
     super::ensure_project(&state.pool, project_id).await?;
 
     let rows = sqlx::query_as::<_, NpcSheet>(
-        "SELECT n.* FROM npc_sheets n \
+        "SELECT n.*, m.name AS monster_name, m.cr AS monster_cr, \
+                local.title AS place_title, faccao.title AS faction_title \
+         FROM npc_sheets n \
          JOIN tasks t ON t.id = n.task_id \
+         LEFT JOIN monsters m ON m.id = n.monster_id \
+         LEFT JOIN tasks local ON local.id = n.place_id \
+         LEFT JOIN tasks faccao ON faccao.id = n.faction_id \
          WHERE t.project_id = $1 \
          ORDER BY t.completed, t.position, t.created_at",
     )
@@ -89,11 +94,17 @@ pub async fn upsert_sheet(
         qb.push(", occupation = ")
             .push_bind(value.trim().to_string());
     }
-    if let Some(value) = payload.faction {
-        qb.push(", faction = ").push_bind(value.trim().to_string());
+    if let Some(value) = payload.faction_id {
+        if let Some(card_id) = value {
+            ensure_card_in_project(&state, project_id, card_id).await?;
+        }
+        qb.push(", faction_id = ").push_bind(value);
     }
-    if let Some(value) = payload.location {
-        qb.push(", location = ").push_bind(value.trim().to_string());
+    if let Some(value) = payload.place_id {
+        if let Some(card_id) = value {
+            ensure_card_in_project(&state, project_id, card_id).await?;
+        }
+        qb.push(", place_id = ").push_bind(value);
     }
     if let Some(value) = payload.attitude {
         let value = value.trim().to_lowercase();
@@ -196,8 +207,35 @@ async fn ensure_exists(state: &AppState, table: &str, id: Uuid) -> AppResult<()>
     Ok(())
 }
 
+/// `404` se o card do vínculo não existe; `400` se é de outra campanha.
+async fn ensure_card_in_project(
+    state: &AppState,
+    project_id: Uuid,
+    task_id: Uuid,
+) -> AppResult<()> {
+    let found: Option<Uuid> = sqlx::query_scalar("SELECT project_id FROM tasks WHERE id = $1")
+        .bind(task_id)
+        .fetch_optional(&state.pool)
+        .await?;
+    match found {
+        None => Err(AppError::NotFound),
+        Some(owner) if owner != project_id => Err(AppError::BadRequest(
+            "o card do vínculo é de outra campanha".into(),
+        )),
+        Some(_) => Ok(()),
+    }
+}
+
 async fn fetch_sheet(state: &AppState, task_id: Uuid) -> AppResult<NpcSheet> {
-    sqlx::query_as::<_, NpcSheet>("SELECT * FROM npc_sheets WHERE task_id = $1")
+    sqlx::query_as::<_, NpcSheet>(
+        "SELECT n.*, m.name AS monster_name, m.cr AS monster_cr, \
+                local.title AS place_title, faccao.title AS faction_title \
+         FROM npc_sheets n \
+         LEFT JOIN monsters m ON m.id = n.monster_id \
+         LEFT JOIN tasks local ON local.id = n.place_id \
+         LEFT JOIN tasks faccao ON faccao.id = n.faction_id \
+         WHERE n.task_id = $1",
+    )
         .bind(task_id)
         .fetch_optional(&state.pool)
         .await?

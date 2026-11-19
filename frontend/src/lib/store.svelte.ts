@@ -206,6 +206,8 @@ class Store {
   editingNpcTaskId = $state<string | null>(null);
   /** Fichas de NPC da campanha em exibição. */
   npcSheets = $state<NpcSheet[]>([]);
+  /** Campanha cujas fichas estão em `npcSheets` (evita recarregar a cada ficha aberta). */
+  npcSheetsProject = $state<string | null>(null);
   /** Visão da Mesa: NPCs, encontros, sessões ou fichas dos PCs. */
   mesaView = $state<MesaView>('pcs');
   /** Sessões (notas) da campanha em exibição. */
@@ -954,8 +956,14 @@ class Store {
   get placeCards(): Task[] {
     const campaign = this.mesaCampaign;
     if (!campaign) return [];
-    const section = this.sectionsFor(campaign.id).find(
-      (item) => normalizeName(item.name) === 'locais e regioes',
+    return this.cardsOfSectionNamed(campaign.id, 'locais e regioes');
+  }
+
+  /** Cards abertos de uma coluna do projeto, pelo nome (sem acento e caixa). */
+  cardsOfSectionNamed(projectId: string, sectionName: string): Task[] {
+    const wanted = normalizeName(sectionName);
+    const section = this.sectionsFor(projectId).find(
+      (item) => normalizeName(item.name) === wanted,
     );
     if (!section) return [];
     return this.tasks
@@ -1793,20 +1801,28 @@ class Store {
     if (list) this.characters = list;
   }
 
-  /** Fichas de NPC da campanha em exibição (vazio fora da Mesa). */
-  async loadNpcSheets(): Promise<void> {
-    const campaign = this.mesaCampaign;
-    if (!campaign) {
+  /**
+   * Fichas de NPC de uma campanha (por padrão, a campanha da Mesa).
+   *
+   * O board de uma campanha também mostra dados da ficha no card, então a
+   * lista é carregada quando o projeto selecionado é uma campanha.
+   */
+  async loadNpcSheets(projectId: string | null = this.mesaCampaign?.id ?? null): Promise<void> {
+    if (!projectId) {
       this.npcSheets = [];
+      this.npcSheetsProject = null;
       return;
     }
-    const list = await this.run(() => api.listNpcSheets(campaign.id));
+    this.npcSheetsProject = projectId;
+    const list = await this.run(() => api.listNpcSheets(projectId));
     if (list) this.npcSheets = list;
   }
 
   /** Abre a ficha do card de NPC; a ficha nasce no primeiro campo editado. */
   openNpcSheet(taskId: string): void {
     this.editingNpcTaskId = taskId;
+    const projectId = this.tasks.find((task) => task.id === taskId)?.project_id;
+    if (projectId && this.npcSheetsProject !== projectId) void this.loadNpcSheets(projectId);
   }
 
   closeNpcSheet(): void {
@@ -2724,6 +2740,8 @@ class Store {
     this.checklistItems = this.hidePendingChecklist(result[2]);
     this.categories = result[3];
     this.taskCategories = result[4];
+    // Os cards de campanha mostram dados da ficha de NPC (local, combatente).
+    if (this.profile === 'dnd') void this.loadNpcSheets(pid);
     if (this.selectedTaskId && !this.tasks.some((t) => t.id === this.selectedTaskId)) {
       this.selectedTaskId = null;
     }
@@ -3407,6 +3425,14 @@ class Store {
   }
 
   openTask(id: string): void {
+    // Card de NPC abre a ficha direto: ela é o editor completo do card.
+    const task =
+      this.tasks.find((item) => item.id === id) ??
+      this.calendarTasks.find((item) => item.id === id);
+    if (task && this.isNpcCard(task)) {
+      this.openNpcSheet(id);
+      return;
+    }
     this.editingTaskId = id;
   }
 

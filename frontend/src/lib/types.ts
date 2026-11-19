@@ -280,8 +280,14 @@ export interface NpcSheet {
   portrait_url: string;
   color: string;
   occupation: string;
-  faction: string;
-  location: string;
+  /** Card de facção do acervo (hoje, a coluna Misc guarda as facções). */
+  faction_id: string | null;
+  /** Título da facção (só leitura, vem do servidor). */
+  faction_title: string | null;
+  /** Card de local, no mesmo formato do local do encontro. */
+  place_id: string | null;
+  /** Título do local (só leitura, vem do servidor). */
+  place_title: string | null;
   attitude: NpcAttitude;
   status: NpcStatus;
   /** Resumo de uma linha, exibido no card. */
@@ -293,6 +299,10 @@ export interface NpcSheet {
   /** Ganchos, vínculos e notas do mestre. */
   hooks: string;
   monster_id: string | null;
+  /** Nome do stat block do bestiário (só leitura, vem do servidor). */
+  monster_name: string | null;
+  /** ND do stat block (só leitura, como `monster_name`). */
+  monster_cr: string | null;
   /** Espécie do catálogo do PHB 2024; `null` = não definida. */
   species_id: string | null;
   /** Classe do catálogo do PHB 2024 (uma só). */
@@ -327,8 +337,8 @@ export interface UpdateNpcSheet {
   portrait_url?: string;
   color?: string;
   occupation?: string;
-  faction?: string;
-  location?: string;
+  faction_id?: string | null;
+  place_id?: string | null;
   attitude?: NpcAttitude;
   status?: NpcStatus;
   summary?: string;

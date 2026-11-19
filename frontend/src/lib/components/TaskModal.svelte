@@ -606,8 +606,8 @@
               </label>
               {#if movingCampaign}
                 <small class="hint">
-                  Ao salvar, o encontro vai para a coluna Encontros da campanha escolhida e
-                  perde o local (o card de local é da campanha antiga).
+                  Ao salvar, o encontro vai para a coluna Encontros da campanha escolhida. O
+                  local acompanha quando a campanha de destino tem um local com o mesmo nome.
                 </small>
               {/if}
             </section>
@@ -625,7 +625,10 @@
               />
             </label>
             {#if movingCampaign}
-              <small class="hint">O local sai na migração de campanha.</small>
+              <small class="hint">
+                Na migração, o local é reaproveitado pelo título: sem um local com o mesmo
+                nome na campanha de destino, o encontro fica sem local.
+              </small>
             {:else if selectedRegion}
               <small class="hint">Região: {selectedRegion.title}</small>
             {:else if selectedPlace}
@@ -886,41 +889,41 @@
         {/if}
         {/if}
 
-        <label>
-          Notas
-          <textarea
-            bind:value={notes}
-            rows="3"
-            use:autoGrow={notes}
-          ></textarea>
-        </label>
-
         {#if store.profile !== 'dnd'}
-        <div class="categories-field">
-          <span class="field-label">Categorias</span>
-          {#if categories.length > 0 && task}
-            <div class="category-chips">
-              {#each categories as category (category.id)}
-                <button
-                  type="button"
-                  class="cat-chip"
-                  class:active={store.hasCategory(task.id, category.id)}
-                  style="--c: {category.color}"
-                  onclick={() => store.toggleTaskCategory(task.id, category.id)}
-                >
-                  <span class="cat-dot"></span>{category.name}
-                </button>
-              {/each}
-            </div>
-          {:else}
-            <small class="hint">
-              Crie categorias no menu do projeto (botão direito na barra lateral).
-            </small>
-          {/if}
-        </div>
+          <label>
+            Notas
+            <textarea
+              bind:value={notes}
+              rows="3"
+              use:autoGrow={notes}
+            ></textarea>
+          </label>
+
+          <div class="categories-field">
+            <span class="field-label">Categorias</span>
+            {#if categories.length > 0 && task}
+              <div class="category-chips">
+                {#each categories as category (category.id)}
+                  <button
+                    type="button"
+                    class="cat-chip"
+                    class:active={store.hasCategory(task.id, category.id)}
+                    style="--c: {category.color}"
+                    onclick={() => store.toggleTaskCategory(task.id, category.id)}
+                  >
+                    <span class="cat-dot"></span>{category.name}
+                  </button>
+                {/each}
+              </div>
+            {:else}
+              <small class="hint">
+                Crie categorias no menu do projeto (botão direito na barra lateral).
+              </small>
+            {/if}
+          </div>
         {/if}
 
-        {#if !isPlantasTask && !encounter}
+        {#if !isPlantasTask && !encounter && store.profile !== 'dnd'}
           <section>
             <h3>Checklist</h3>
             <ul>

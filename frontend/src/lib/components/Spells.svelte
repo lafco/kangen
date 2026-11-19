@@ -4,6 +4,7 @@
   import {
     SCHOOL_ORDER,
     castingTimeText,
+    castingTimeTrigger,
     levelShort,
     rangeText,
     schoolText,
@@ -94,6 +95,7 @@
 <div class="spells">
   <div class="toolbar">
     <input
+      id="spell-search"
       class="search"
       bind:value={q}
       placeholder="Buscar por nome…"
@@ -135,6 +137,7 @@
   {:else}
     <ul class="list">
       {#each rows as match (match.item.id)}
+        {@const cast = castingTimeTrigger(match.item.casting_time)}
         <li>
           <button
             class="spell"
@@ -159,6 +162,9 @@
               <span>{detail(match.item)}</span>
             </div>
             <div class="stats">
+              {#if cast && cast.tag}
+                <span class="when" title={cast.text}>{cast.tag}</span>
+              {/if}
               {#if match.item.range}
                 <span title="Alcance">{rangeText(match.item.range)}</span>
               {/if}
@@ -294,9 +300,21 @@
 
   .stats {
     display: flex;
+    flex-wrap: wrap;
     gap: 10px;
     color: var(--muted);
     font-size: 11px;
+  }
+
+  /* Quando a magia pode ser conjurada ("ao acertar", "ao cair"): é a
+     condição que o livro imprime junto do tempo, em duas palavras. */
+  .when {
+    margin: -1px 0;
+    padding: 0 4px;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--accent) 14%, transparent);
+    color: var(--accent);
+    white-space: nowrap;
   }
 
   .load-more {

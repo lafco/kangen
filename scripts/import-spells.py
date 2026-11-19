@@ -93,9 +93,12 @@ def time_text(entries) -> str:
         text = plural(entry.get("number"), unit)
         if entry.get("note"):
             # "1 action (Overgrowth)" — Plant Growth tem dois modos.
-            text += f" ({entry['note']})"
+            text += f" ({render(entry['note'])})"
         if entry.get("condition"):
-            text += f", {entry['condition']}"
+            # "which you take immediately after hitting … an {@variantrule
+            # Unarmed Strike|XPHB}": a condição vem com a marcação do livro,
+            # que sem `render` vaza crua para o card da magia.
+            text += f", {render(entry['condition'])}"
         parts.append(text.strip())
     return " or ".join(part for part in parts if part)
 

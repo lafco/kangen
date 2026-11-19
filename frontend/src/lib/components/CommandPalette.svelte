@@ -1,11 +1,23 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import { store } from '../store.svelte.js';
-  import { rankFuzzy } from '../fuzzy.js';
+  import { fold, rankFuzzy } from '../fuzzy.js';
   import { autofocus } from '../actions';
 
   let { onclose }: { onclose: () => void } = $props();
 
-  type Scope = 'card' | 'project';
+  type Scope =
+    | 'card'
+    | 'project'
+    | 'npc'
+    | 'encounter'
+    | 'session'
+    | 'character'
+    | 'spell'
+    | 'monster';
+
+  /** Na Mesa a palette vira a busca global do RPG (acervo + catálogos). */
+  const rpg = $derived(store.showMesa);
 
   /**
    * Entradas da fase inicial, mantidas curtas: escopos (pedem um termo)
@@ -20,6 +32,22 @@
     { kind: 'scope', id: 'project', label: 'Projeto:', hint: 'buscar um projeto', prefix: 'Projeto:' },
   ];
 
+  /** Escopos do RPG: cada um abre a aba certa com o item escolhido. */
+  const RPG_SCOPES: Entry[] = [
+    { kind: 'scope', id: 'npc', label: 'NPC:', hint: 'buscar um NPC', prefix: 'NPC:' },
+    {
+      kind: 'scope',
+      id: 'encounter',
+      label: 'Encontro:',
+      hint: 'buscar um encontro',
+      prefix: 'Encontro:',
+    },
+    { kind: 'scope', id: 'session', label: 'Sessão:', hint: 'buscar uma sessão', prefix: 'Sessão:' },
+    { kind: 'scope', id: 'character', label: 'Ficha:', hint: 'buscar uma ficha', prefix: 'Ficha:' },
+    { kind: 'scope', id: 'spell', label: 'Magia:', hint: 'buscar uma magia', prefix: 'Magia:' },
+    { kind: 'scope', id: 'monster', label: 'Monstro:', hint: 'buscar um monstro', prefix: 'Monstro:' },
+  ];
+
   const COMMANDS: Entry[] = [
     {
       kind: 'command',
@@ -29,8 +57,10 @@
     },
   ];
 
-  /** Escopos primeiro, depois os comandos. */
-  const ENTRIES: Entry[] = [...SCOPES, ...COMMANDS];
+  /** Entradas da fase inicial do modo em exibição. */
+  const ENTRIES: Entry[] = $derived(
+    rpg ? [...RPG_SCOPES, ...SCOPES] : [...SCOPES, ...COMMANDS],
+  );
 
   /** Máximo de itens exibidos por escopo. */
   const MAX = 30;
@@ -39,10 +69,18 @@
   let active = $state(0);
   let inputEl = $state<HTMLInputElement | null>(null);
 
+  // A busca global cruza sessões, bestiário e magias: carrega o que falta.
+  $effect(() => {
+    if (!rpg) return;
+    void store.loadSessions();
+    void store.loadBestiary();
+    void store.loadSpells();
+  });
+
   type Item = {
     id: string;
     label: string;
-    /** Texto secundário (ex.: nome do projeto de um card). */
+    /** Texto secundário (ex.: o tipo do item na busca global). */
     meta?: string;
     /** Índices casados em `label`, para realçar. */
     indices: number[];
@@ -51,12 +89,39 @@
     run: () => void;
   };
 
-  /** Interpreta `<escopo>: <termo>`; sem escopo reconhecido, é a fase inicial. */
+  /** Palavras aceitas antes dos dois-pontos (sem acento e sem caixa). */
+  const SCOPE_ALIASES: Record<string, Scope> = {
+    card: 'card',
+    cards: 'card',
+    projeto: 'project',
+    projetos: 'project',
+    npc: 'npc',
+    npcs: 'npc',
+    encontro: 'encounter',
+    encontros: 'encounter',
+    sessao: 'session',
+    sessoes: 'session',
+    ficha: 'character',
+    fichas: 'character',
+    pc: 'character',
+    pcs: 'character',
+    magia: 'spell',
+    magias: 'spell',
+    monstro: 'monster',
+    monstros: 'monster',
+  };
+
+  /** Escopo digitado (se for válido no modo em exibição) e o termo restante. */
   const parsed = $derived.by(() => {
-    const match = /^\s*(card|projeto)s?\s*:\s*(.*)$/i.exec(q);
-    if (!match) return { scope: null as Scope | null, term: q };
-    const scope: Scope = match[1].toLowerCase().startsWith('card') ? 'card' : 'project';
-    return { scope, term: match[2] ?? '' };
+    const sep = q.indexOf(':');
+    if (sep > 0) {
+      const head = fold(q.slice(0, sep)).replace(/\s+/g, '');
+      const scope = SCOPE_ALIASES[head] ?? null;
+      if (scope && (rpg || scope === 'card' || scope === 'project')) {
+        return { scope, term: q.slice(sep + 1) };
+      }
+    }
+    return { scope: null as Scope | null, term: q };
   });
 
   const projectList = $derived(store.visibleProjects.filter((p) => !p.is_journal));
@@ -80,36 +145,126 @@
     store.setView('board');
   }
 
-  const rows = $derived.by<Item[]>(() => {
-    const { scope, term } = parsed;
+  /** Card da Mesa: abre a aba do tipo e o card (o modal cobre a aba). */
+  function openMesaCard(view: 'npcs' | 'encontros', id: string) {
+    store.setMesaView(view);
+    void store.openTask(id);
+  }
 
-    // Fase 1: escopos (abrem a fase 2) ou comandos (executam direto).
-    if (!scope) {
-      return rankFuzzy(term, ENTRIES, (e) => e.label).map((m) => {
-        const entry = m.item;
-        if (entry.kind === 'scope') {
-          return {
-            id: `scope-${entry.id}`,
-            label: entry.label,
-            meta: entry.hint,
-            indices: m.indices,
-            keepOpen: true,
-            run: () => enterScope(entry.prefix),
-          };
-        }
-        return {
-          id: `cmd-${entry.id}`,
-          label: entry.label,
-          meta: entry.hint,
-          indices: m.indices,
-          run: entry.run,
-        };
+  /** Sessão: a aba de sessões abre e o bloco escolhido vai para o centro. */
+  async function openMesaSession(id: string) {
+    store.setMesaView('sessoes');
+    await tick();
+    document
+      .querySelector(`[data-session-id="${id}"]`)
+      ?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+
+  /**
+   * Busca livre da Mesa: o acervo da campanha (cards, sessões, fichas) mais os
+   * catálogos (magias e monstros). O `meta` diz de que tipo é cada resultado.
+   */
+  type Candidate = { id: string; label: string; meta: string; run: () => void };
+
+  const rpgCandidates = $derived.by<Candidate[]>(() => {
+    const campaign = store.mesaCampaign;
+    const out: Candidate[] = [];
+
+    for (const task of store.tasks) {
+      if (campaign && task.project_id !== campaign.id) continue;
+      const npc = store.isNpcCard(task);
+      const encounter = store.isEncounter(task);
+      out.push({
+        id: `task-${task.id}`,
+        label: task.title,
+        meta: npc ? 'NPC' : encounter ? 'Encontro' : 'Card',
+        run: () =>
+          npc
+            ? openMesaCard('npcs', task.id)
+            : encounter
+              ? openMesaCard('encontros', task.id)
+              : void store.openTaskInProject(task.project_id, task.id),
       });
     }
 
-    // Fase 2a: cards de todos os projetos (abre em qualquer projeto).
+    for (const session of store.sessions) {
+      out.push({
+        id: `session-${session.id}`,
+        label: session.title || 'Sessão sem título',
+        meta: 'Sessão',
+        run: () => void openMesaSession(session.id),
+      });
+    }
+
+    for (const character of store.characters) {
+      out.push({
+        id: `character-${character.id}`,
+        label: character.name,
+        meta: projectName(character.project_id) || 'Ficha',
+        run: () => void store.openCharacter(character.id),
+      });
+    }
+
+    for (const spell of store.spells) {
+      out.push({
+        id: `spell-${spell.id}`,
+        label: spell.name,
+        meta: 'Magia',
+        run: () => void store.openSpell(spell.id),
+      });
+    }
+
+    for (const monster of store.bestiary) {
+      out.push({
+        id: `monster-${monster.id}`,
+        label: monster.name,
+        meta: 'Monstro',
+        run: () => void store.openMonster(monster.id),
+      });
+    }
+
+    return out;
+  });
+
+  /** Fase inicial: escopos, comandos e (na Mesa) todo o conteúdo da campanha. */
+  const initialRows = $derived.by(() => {
+    const rows = ENTRIES.map((entry) =>
+      entry.kind === 'scope'
+        ? {
+            id: `scope-${entry.id}`,
+            label: entry.label,
+            meta: entry.hint,
+            keepOpen: true,
+            run: () => enterScope(entry.prefix),
+            indices: [] as number[],
+          }
+        : {
+            id: `cmd-${entry.id}`,
+            label: entry.label,
+            meta: entry.hint,
+            run: entry.run,
+            indices: [] as number[],
+          },
+    );
+    return rpg ? [...rows, ...rpgCandidates.map((c) => ({ ...c, indices: [] as number[] }))] : rows;
+  });
+
+  const rows = $derived.by<Item[]>(() => {
+    const { scope, term } = parsed;
+
+    // Fase 1: escopos (abrem a fase 2), comandos e a busca global da Mesa.
+    if (!scope) {
+      return rankFuzzy(term, initialRows, (row) => row.label, rpg ? MAX + ENTRIES.length : 0).map(
+        (m) => ({ ...m.item, indices: m.indices }),
+      );
+    }
+
+    // Escopo de card: todos os projetos fora da Mesa; o acervo da campanha nela.
     if (scope === 'card') {
-      return rankFuzzy(term, store.visibleCalendarTasks, (t) => t.title, MAX).map((m) => ({
+      const list = rpg
+        ? store.tasks.filter((t) => !store.mesaCampaign || t.project_id === store.mesaCampaign.id)
+        : store.visibleCalendarTasks;
+      return rankFuzzy(term, list, (t) => t.title, MAX).map((m) => ({
         id: `card-${m.item.id}`,
         label: m.item.title,
         meta: projectName(m.item.project_id),
@@ -119,11 +274,62 @@
     }
 
     // Fase 2b: projetos.
-    return rankFuzzy(term, projectList, (p) => p.name, MAX).map((m) => ({
-      id: `project-${m.item.id}`,
+    if (scope === 'project') {
+      return rankFuzzy(term, projectList, (p) => p.name, MAX).map((m) => ({
+        id: `project-${m.item.id}`,
+        label: m.item.name,
+        indices: m.indices,
+        run: () => openProject(m.item.id),
+      }));
+    }
+
+    // Escopos do RPG: cards de NPC/encontro, sessões, fichas e os catálogos.
+    if (scope === 'npc' || scope === 'encounter') {
+      const view = scope === 'npc' ? 'npcs' : 'encontros';
+      return rankFuzzy(term, store.mesaCards(view), (t) => t.title, MAX).map((m) => ({
+        id: `${scope}-${m.item.id}`,
+        label: m.item.title,
+        indices: m.indices,
+        run: () => openMesaCard(view, m.item.id),
+      }));
+    }
+
+    if (scope === 'session') {
+      return rankFuzzy(term, store.sessions, (s) => s.title || 'Sessão sem título', MAX).map(
+        (m) => ({
+          id: `session-${m.item.id}`,
+          label: m.item.title || 'Sessão sem título',
+          indices: m.indices,
+          run: () => void openMesaSession(m.item.id),
+        }),
+      );
+    }
+
+    if (scope === 'character') {
+      return rankFuzzy(term, store.characters, (c) => c.name, MAX).map((m) => ({
+        id: `character-${m.item.id}`,
+        label: m.item.name,
+        meta: projectName(m.item.project_id),
+        indices: m.indices,
+        run: () => void store.openCharacter(m.item.id),
+      }));
+    }
+
+    if (scope === 'spell') {
+      return rankFuzzy(term, store.spells, (s) => s.name, MAX).map((m) => ({
+        id: `spell-${m.item.id}`,
+        label: m.item.name,
+        indices: m.indices,
+        run: () => void store.openSpell(m.item.id),
+      }));
+    }
+
+    // Monstros.
+    return rankFuzzy(term, store.bestiary, (m) => m.name, MAX).map((m) => ({
+      id: `monster-${m.item.id}`,
       label: m.item.name,
       indices: m.indices,
-      run: () => openProject(m.item.id),
+      run: () => void store.openMonster(m.item.id),
     }));
   });
 
@@ -139,6 +345,11 @@
     });
     return parts;
   }
+
+  /** O número de linhas muda (catálogos carregam, termo muda): mantém o índice válido. */
+  $effect(() => {
+    if (active > rows.length - 1) active = 0;
+  });
 
   function move(delta: number) {
     const size = rows.length;
@@ -190,8 +401,10 @@
       bind:this={inputEl}
       bind:value={q}
       oninput={() => (active = 0)}
-      placeholder="Card: ou Projeto:…"
-      aria-label="Command palette"
+      placeholder={rpg
+        ? 'Buscar NPC, encontro, sessão, ficha, magia…'
+        : 'Card: ou Projeto:…'}
+      aria-label={rpg ? 'Busca global da campanha' : 'Command palette'}
       use:autofocus
     />
     <ul class="list">
