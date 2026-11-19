@@ -87,8 +87,10 @@
    * referência, não uma tarefa com prazo, repetição ou categoria.
    */
   const lean = $derived(store.profile === 'dnd');
-  /** Encontro de combate: mostra monstros e loot na própria lista. */
+  /** Encontro de combate: mostra o resumo dos monstros e o local na lista. */
   const encounter = $derived(store.isEncounter(task));
+  /** Local e região do encontro (o local é um card da coluna "Locais e regiões"). */
+  const place = $derived(encounter ? store.encounterPlace(task) : null);
   /** Ficha de NPC do card (vazia enquanto o card não tiver ficha). */
   const npc = $derived(store.npcSheetOf(task.id));
   /** Espécie e classe vinculadas à ficha do NPC (catálogos do PHB 2024). */
@@ -548,21 +550,39 @@
     {/if}
   </div>
 
-  {#if encounter && (task.monster_count > 0 || task.loot_count > 0 || task.loot_gold > 0)}
+  {#if encounter && (task.encounter_summary || place)}
     <div class="encounter">
-      {#if task.monster_count > 0}
-        <span class="stat" title="Monstros no combate"
-          >{task.monster_count}
-          {task.monster_count === 1 ? 'monstro' : 'monstros'}</span
-        >
+      {#if task.encounter_summary}
+        <p class="monsters" title={task.encounter_summary}>{task.encounter_summary}</p>
       {/if}
-      {#if task.loot_count > 0}
-        <span class="loot" title="Itens no loot"
-          >{task.loot_count} {task.loot_count === 1 ? 'item' : 'itens'}</span
-        >
-      {/if}
-      {#if task.loot_gold > 0}
-        <span class="loot" title="Ouro disponível no encontro">{task.loot_gold} PO</span>
+      {#if place}
+        {@const region = place.region}
+        <div class="places">
+          <button
+            type="button"
+            class="place"
+            title="Abrir o local {place.place.title}"
+            onclick={(event) => {
+              event.stopPropagation();
+              void store.openTask(place.place.id);
+            }}
+          >
+            {place.place.title}
+          </button>
+          {#if region}
+            <button
+              type="button"
+              class="place region"
+              title="Abrir a região {region.title}"
+              onclick={(event) => {
+                event.stopPropagation();
+                void store.openTask(region.id);
+              }}
+            >
+              {region.title}
+            </button>
+          {/if}
+        </div>
       {/if}
     </div>
   {/if}
@@ -982,29 +1002,55 @@
     gap: 8px;
   }
 
-  /* Encontro: monstros e loot à vista, sem abrir o card. */
+  /* Encontro: resumo dos monstros e o local à vista, sem abrir o card. */
   .encounter {
     display: flex;
-    align-items: center;
-    gap: 6px;
+    flex-direction: column;
+    gap: 3px;
     margin-top: 4px;
     color: var(--muted);
     font-size: 11px;
   }
 
-  .encounter .stat {
-    flex: none;
-    padding: 1px 7px;
-    border: 1px solid var(--border);
-    border-radius: 999px;
+  /* Resumo dos monstros ("3x Goblin, 1x Ogre"): no máximo duas linhas. */
+  .encounter .monsters {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    margin: 0;
     color: var(--text);
+    overflow: hidden;
   }
 
-  .encounter .loot {
-    min-width: 0;
+  .encounter .places {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .encounter .place {
+    max-width: 100%;
+    padding: 0 7px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 10px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .encounter .place:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  /* A região fica depois do local, com peso menor: é o contexto dele. */
+  .encounter .place.region {
+    border-style: dashed;
+    font-style: italic;
   }
 
   .title {

@@ -53,6 +53,13 @@ export interface Task {
   cultivo_item_id: string | null;
   /** Monstros no combate (encontros da campanha); 0 nos demais cards. */
   monster_count: number;
+  /** Resumo cacheado dos monstros ("3x Goblin, 1x Ogre"); vazio nos demais cards. */
+  encounter_summary: string;
+  /**
+   * Local onde o encontro acontece: card da coluna "Locais e regiões". A
+   * região sai do pai desse card (`parent_id`).
+   */
+  place_id: string | null;
   /** Ouro disponível no encontro (peças de ouro); 0 nos demais cards. */
   loot_gold: number;
   /** Itens de loot no encontro (soma das quantidades). */
@@ -111,8 +118,8 @@ export interface CreateTask {
   due_position?: number;
   /** Monstros no combate (encontros da campanha). */
   monster_count?: number;
-  /** Loot do encontro. */
-  loot?: string;
+  /** Local onde o encontro acontece (card da coluna "Locais e regiões"). */
+  place_id?: string | null;
 }
 
 /** Campos ausentes são mantidos; `null` limpa um campo nulável. */
@@ -127,8 +134,8 @@ export interface UpdateTask {
   done_position?: number;
   /** Monstros no combate (encontros da campanha). */
   monster_count?: number;
-  /** Loot do encontro. */
-  loot?: string;
+  /** Local do encontro; `null` remove o vínculo. */
+  place_id?: string | null;
   /** Ouro disponível no encontro (peças de ouro). */
   loot_gold?: number;
   due_date?: string | null;

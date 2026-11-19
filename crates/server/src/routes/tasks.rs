@@ -105,6 +105,10 @@ pub async fn create_task(
         ensure_plant_exists(&state, plant_id).await?;
     }
 
+    if let Some(place_id) = payload.place_id {
+        ensure_place_valid(&state, place_id, project_id, None).await?;
+    }
+
     if let Some(freq) = payload.recurrence_freq.as_deref() {
         if !is_valid_recurrence_freq(freq) {
             return Err(AppError::BadRequest(
@@ -152,8 +156,8 @@ pub async fn create_task(
         "INSERT INTO tasks \
             (id, project_id, section_id, title, notes, due_date, position, \
              due_position, recurrence_freq, recurrence_interval, parent_id, plant_id, \
-             monster_count, loot_gold) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) \
+             monster_count, place_id, loot_gold) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) \
          RETURNING *",
     )
     .bind(Uuid::new_v4())
@@ -169,6 +173,7 @@ pub async fn create_task(
     .bind(payload.parent_id)
     .bind(payload.plant_id)
     .bind(payload.monster_count.unwrap_or(0))
+    .bind(payload.place_id)
     .bind(payload.loot_gold.unwrap_or(0).max(0))
     .fetch_one(&state.pool)
     .await?;
@@ -298,6 +303,12 @@ pub async fn update_task(
     if let Some(parent_id) = payload.parent_id {
         qb.push(", parent_id = ").push_bind(parent_id);
     }
+    if let Some(place_id) = payload.place_id {
+        if let Some(pid) = place_id {
+            ensure_place_valid(&state, pid, current.project_id, Some(id)).await?;
+        }
+        qb.push(", place_id = ").push_bind(place_id);
+    }
     if let Some(plant_id) = payload.plant_id {
         if let Some(pid) = plant_id {
             ensure_plant_exists(&state, pid).await?;
@@ -326,6 +337,7 @@ pub async fn update_task(
         qb.push(", project_id = ").push_bind(project_id);
         qb.push(", section_id = ").push_bind(Option::<Uuid>::None);
         qb.push(", plant_id = ").push_bind(Option::<Uuid>::None);
+        qb.push(", place_id = ").push_bind(Option::<Uuid>::None);
         qb.push(", position = ").push_bind(position);
     }
 
@@ -468,6 +480,34 @@ async fn ensure_plant_exists(state: &AppState, plant_id: Uuid) -> AppResult<()> 
 
     if !exists {
         return Err(AppError::BadRequest("planta não existe".into()));
+    }
+    Ok(())
+}
+
+/// O local do encontro é um card do mesmo projeto; o card não pode ser local
+/// de si mesmo. `task_id` é `None` na criação (o card ainda não existe).
+async fn ensure_place_valid(
+    state: &AppState,
+    place_id: Uuid,
+    project_id: Uuid,
+    task_id: Option<Uuid>,
+) -> AppResult<()> {
+    if task_id == Some(place_id) {
+        return Err(AppError::BadRequest(
+            "o encontro não pode acontecer nele mesmo".into(),
+        ));
+    }
+
+    let exists = sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS(SELECT 1 FROM tasks WHERE id = $1 AND project_id = $2)",
+    )
+    .bind(place_id)
+    .bind(project_id)
+    .fetch_one(&state.pool)
+    .await?;
+
+    if !exists {
+        return Err(AppError::BadRequest("local não pertence ao projeto".into()));
     }
     Ok(())
 }

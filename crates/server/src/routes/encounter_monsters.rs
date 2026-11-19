@@ -144,11 +144,19 @@ async fn fetch_row(state: &AppState, id: Uuid) -> AppResult<EncounterMonster> {
         .ok_or(AppError::NotFound)
 }
 
-/// Recalcula o total cacheado no card do encontro e avisa os clientes.
+/// Recalcula o total cacheado no card do encontro, o resumo dos monstros e
+/// avisa os clientes.
 async fn refresh_total(state: &AppState, task_id: Uuid, project_id: Uuid) -> AppResult<()> {
     sqlx::query(
         "UPDATE tasks SET monster_count = COALESCE( \
              (SELECT SUM(quantity) FROM encounter_monsters WHERE task_id = $1), 0), \
+         encounter_summary = COALESCE( \
+             (SELECT string_agg( \
+                      CASE WHEN em.quantity > 1 THEN em.quantity || 'x ' ELSE '' END || m.name, \
+                      ', ' ORDER BY em.position, lower(m.name)) \
+              FROM encounter_monsters em \
+              JOIN monsters m ON m.id = em.monster_id \
+              WHERE em.task_id = $1), ''), \
          updated_at = now() \
          WHERE id = $1",
     )

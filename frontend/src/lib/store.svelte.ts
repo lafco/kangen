@@ -948,6 +948,36 @@ class Store {
   }
 
   /**
+   * Cards da coluna "Locais e regiões" da campanha: locais e regiões, na
+   * ordem alfabética (é uma lista longa de consulta, não uma fila).
+   */
+  get placeCards(): Task[] {
+    const campaign = this.mesaCampaign;
+    if (!campaign) return [];
+    const section = this.sectionsFor(campaign.id).find(
+      (item) => normalizeName(item.name) === 'locais e regioes',
+    );
+    if (!section) return [];
+    return this.tasks
+      .filter((task) => task.section_id === section.id && !task.completed)
+      .sort((a, b) => a.title.localeCompare(b.title, 'pt-BR'));
+  }
+
+  /**
+   * Local de um encontro e a região dele. A região é o card pai do local (o
+   * mesmo vínculo pai/filho do board), `null` quando o local está solto.
+   */
+  encounterPlace(task: Task): { place: Task; region: Task | null } | null {
+    if (!task.place_id) return null;
+    const place = this.tasks.find((item) => item.id === task.place_id);
+    if (!place) return null;
+    const region = place.parent_id
+      ? (this.tasks.find((item) => item.id === place.parent_id) ?? null)
+      : null;
+    return { place, region };
+  }
+
+  /**
    * Card de encontro: o que mora na coluna Encontros da campanha. É o único
    * card com os campos de combate (monstros e loot) no modal.
    */

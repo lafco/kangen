@@ -20,6 +20,8 @@
   let dueYear = $state(String(currentYear));
   let sectionId = $state<string | null>(null);
   let plantId = $state<string | null>(null);
+  /** Local do encontro (`place_id`); `null` = encontro sem local. */
+  let placeId = $state<string | null>(null);
   let completed = $state(false);
   let recurrenceFreq = $state('');
   let recurrenceInterval = $state(1);
@@ -68,6 +70,27 @@
 
   /** Opções do seletor de vínculo, no formato esperado pelo `FuzzySelect`. */
   const childOptions = $derived(linkableTasks.map((t) => ({ id: t.id, label: t.title })));
+
+  /**
+   * Local do encontro: os cards da coluna "Locais e regiões" da campanha, mais
+   * a opção de ficar sem local.
+   */
+  const placeOptions = $derived([
+    { value: null, label: 'Sem local' },
+    ...store.placeCards.map((place) => ({ value: place.id, label: place.title })),
+  ]);
+
+  /** Card do local escolhido no modal. */
+  const selectedPlace = $derived(
+    placeId ? (store.tasks.find((item) => item.id === placeId) ?? null) : null,
+  );
+
+  /** Região do local escolhido: o card pai dele, quando houver. */
+  const selectedRegion = $derived(
+    selectedPlace?.parent_id
+      ? (store.tasks.find((item) => item.id === selectedPlace.parent_id) ?? null)
+      : null,
+  );
 
   /**
    * Bestiário no formato do `FuzzySelect`, com CR para diferenciar nomes iguais
@@ -187,6 +210,7 @@
         dueDateIso !== task.due_date ||
         sectionId !== task.section_id ||
         plantId !== task.plant_id ||
+        placeId !== task.place_id ||
         completed !== task.completed ||
         (recurrenceFreq === '' ? null : recurrenceFreq) !== task.recurrence_freq ||
         recurrenceInterval !== task.recurrence_interval),
@@ -219,6 +243,7 @@
     }
     sectionId = current.section_id;
     plantId = current.plant_id;
+    placeId = current.place_id;
     completed = current.completed;
     recurrenceFreq = current.recurrence_freq ?? '';
     recurrenceInterval = current.recurrence_interval;
@@ -234,6 +259,7 @@
       // Cards do projeto Plantas não usam colunas: nem envia section_id.
       ...(isPlantasTask ? {} : { section_id: sectionId }),
       plant_id: plantId,
+      ...(encounter ? { place_id: placeId } : {}),
       completed,
       recurrence_freq: recurrenceFreq === '' ? null : recurrenceFreq,
       recurrence_interval: recurrenceInterval,
@@ -546,6 +572,25 @@
         {/if}
 
         {#if encounter}
+          <section class="encounter-place">
+            <h3>Local</h3>
+            <label>
+              Onde acontece
+              <Select
+                bind:value={placeId}
+                ariaLabel="Local do encontro"
+                options={placeOptions}
+              />
+            </label>
+            {#if selectedRegion}
+              <small class="hint">Região: {selectedRegion.title}</small>
+            {:else if selectedPlace}
+              <small class="hint">
+                Sem região: abra o local e vincule a região como card pai.
+              </small>
+            {/if}
+          </section>
+
           <section class="encounter-monsters">
             <h3>
               Monstros ({monsterTotal})
@@ -1098,6 +1143,13 @@
 
   label.inline input {
     width: auto;
+  }
+
+  /* Local do encontro: um select só, acima dos monstros. */
+  .encounter-place {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
   }
 
   /* Encontro: lista dos monstros que entram no combate. */

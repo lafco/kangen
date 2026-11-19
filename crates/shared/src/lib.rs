@@ -195,6 +195,11 @@ pub struct Task {
     pub position: f64,
     /// Monstros no combate (encontros da campanha); 0 nos demais cards.
     pub monster_count: i32,
+    /// Resumo cacheado dos monstros ("3x Goblin, 1x Ogre"); vazio nos demais cards.
+    pub encounter_summary: String,
+    /// Local onde o encontro acontece: card da coluna "Locais e regiões".
+    /// A região sai do pai desse card (`parent_id`).
+    pub place_id: Option<Uuid>,
     /// Ouro disponível no encontro (peças de ouro); 0 nos demais cards.
     pub loot_gold: i32,
     /// Itens de loot no encontro (soma das quantidades); 0 nos demais cards.
@@ -237,6 +242,9 @@ pub struct CreateTask {
     /// Monstros no combate (encontros da campanha).
     #[serde(default)]
     pub monster_count: Option<i32>,
+    /// Local onde o encontro acontece (card da coluna "Locais e regiões").
+    #[serde(default)]
+    pub place_id: Option<Uuid>,
     /// Ouro disponível no encontro (peças de ouro).
     #[serde(default)]
     pub loot_gold: Option<i32>,
@@ -265,6 +273,9 @@ pub struct UpdateTask {
     /// Monstros no combate (encontros da campanha).
     #[serde(default)]
     pub monster_count: Option<i32>,
+    /// Local do encontro; `null` remove o vínculo.
+    #[serde(default, deserialize_with = "double_option")]
+    pub place_id: Option<Option<Uuid>>,
     /// Ouro disponível no encontro (peças de ouro).
     #[serde(default)]
     pub loot_gold: Option<i32>,
