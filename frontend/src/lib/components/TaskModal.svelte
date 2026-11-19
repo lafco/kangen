@@ -889,7 +889,7 @@
         {/if}
         {/if}
 
-        {#if store.profile !== 'dnd'}
+        {#if store.profile !== 'dnd' || (!npcCard && !encounter)}
           <label>
             Notas
             <textarea
@@ -898,7 +898,9 @@
               use:autoGrow={notes}
             ></textarea>
           </label>
+        {/if}
 
+        {#if store.profile !== 'dnd'}
           <div class="categories-field">
             <span class="field-label">Categorias</span>
             {#if categories.length > 0 && task}

@@ -93,6 +93,8 @@
   const place = $derived(encounter ? store.encounterPlace(task) : null);
   /** Ficha de NPC do card (vazia enquanto o card não tiver ficha). */
   const npc = $derived(store.npcSheetOf(task.id));
+  /** Card da coluna NPCs: tem ficha própria, então a nota não aparece. */
+  const npcCard = $derived(store.isNpcCard(task));
   /** Espécie e classe vinculadas à ficha do NPC (catálogos do PHB 2024). */
   const npcSpecies = $derived(
     npc?.species_id ? (store.species.find((item) => item.id === npc.species_id) ?? null) : null,
@@ -100,6 +102,15 @@
   const npcClass = $derived(
     npc?.class_id ? (store.classes.find((item) => item.id === npc.class_id) ?? null) : null,
   );
+
+  /**
+   * Texto do card no preview do board. As notas do acervo começam pela
+   * referência do livro (`Livro: Ghosts of Saltmarsh, p. 13`), que não descreve
+   * o card: ela sai do preview (o texto completo fica no `title` do parágrafo).
+   */
+  function notesPreview(text: string): string {
+    return text.replace(/^\s*Livro:[^\n]*\n+/, '').trim();
+  }
 
   /** Se há algum balão (data, repetição, checklist, filhos) a exibir. */
   const hasMeta = $derived(
@@ -691,6 +702,9 @@
 
   {#if showNotes && task.notes.trim()}
     <p class="notes" title={task.notes}>{task.notes}</p>
+  {:else if lean && !npcCard && !encounter && task.notes.trim()}
+    <!-- Acervo da campanha: a nota é a descrição do card (facção, local…). -->
+    <p class="notes" title={task.notes}>{notesPreview(task.notes)}</p>
   {/if}
 
   {#if hasMeta && store.badgePlacement === 'below'}
