@@ -254,6 +254,14 @@ pub fn router(state: AppState) -> Router {
             get(npcs::get_sheet).put(npcs::upsert_sheet),
         )
         .route(
+            "/npcs/{task_id}/spells",
+            get(npcs::list_npc_spells).post(npcs::add_npc_spell),
+        )
+        .route(
+            "/npc-spells/{link_id}",
+            patch(npcs::update_npc_spell).delete(npcs::delete_npc_spell),
+        )
+        .route(
             "/spells",
             get(spells::list_spells).post(spells::create_spell),
         )

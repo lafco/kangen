@@ -2364,3 +2364,42 @@ pub struct UpdateMonsterSpell {
     #[serde(default)]
     pub position: Option<f64>,
 }
+
+/// Magia que uma ficha de NPC conhece, com o que é do NPC.
+///
+/// A magia em si fica no catálogo (`spells`); aqui mora a frequência com que
+/// aquele NPC a usa.
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+pub struct NpcSpell {
+    pub id: Uuid,
+    pub npc_sheet_id: Uuid,
+    pub spell_id: Uuid,
+    /// "At Will", "1/Day", "2/Day Each", "Prepared"…
+    pub usage: String,
+    pub position: f64,
+    /// Do catálogo, para o chip da ficha.
+    pub name: String,
+    pub level: i32,
+    pub school: String,
+    pub concentration: bool,
+    pub ritual: bool,
+    /// Nome em pt-BR, quando a magia já foi traduzida.
+    pub translated_name: Option<String>,
+}
+
+/// Vínculo novo entre ficha de NPC e magia.
+#[derive(Debug, Clone, Deserialize)]
+pub struct AddNpcSpell {
+    pub spell_id: Uuid,
+    #[serde(default)]
+    pub usage: Option<String>,
+}
+
+/// Alteração da frequência de um vínculo da ficha.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct UpdateNpcSpell {
+    #[serde(default)]
+    pub usage: Option<String>,
+    #[serde(default)]
+    pub position: Option<f64>,
+}

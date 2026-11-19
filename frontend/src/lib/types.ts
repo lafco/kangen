@@ -693,6 +693,23 @@ export interface MonsterSpell {
   translated_name: string | null;
 }
 
+/** Magia que uma ficha de NPC conhece, com o que é do NPC. */
+export interface NpcSpell {
+  id: string;
+  npc_sheet_id: string;
+  spell_id: string;
+  /** "At Will", "1/Day", "2/Day Each", "Prepared"… */
+  usage: string;
+  position: number;
+  name: string;
+  level: number;
+  school: string;
+  concentration: boolean;
+  ritual: boolean;
+  /** Nome em pt-BR, quando a magia já foi traduzida. */
+  translated_name: string | null;
+}
+
 /** Aba da Mesa: NPCs, Encontros, Sessões e PCs da campanha. */
 export type MesaView = 'pcs' | 'npcs' | 'encontros' | 'sessoes' | 'magias' | 'bestiario';
 

@@ -40,6 +40,7 @@ import type {
   SpellTranslation,
   MesaView,
   NpcSheet,
+  NpcSpell,
   UpdateNpcSheet,
   Planta,
   PlantaCultivo,
@@ -764,6 +765,9 @@ class Store {
   npcSheetOf(taskId: string): NpcSheet | null {
     return this.npcSheets.find((sheet) => sheet.task_id === taskId) ?? null;
   }
+
+  /** Magias da ficha de NPC aberta. */
+  npcSpells = $state<NpcSpell[]>([]);
 
   /** Ficha de NPC aberta no modal (o card em edição). */
   get editingNpcSheet(): NpcSheet | null {
@@ -1777,10 +1781,33 @@ class Store {
   /** Abre a ficha do card de NPC; a ficha nasce no primeiro campo editado. */
   openNpcSheet(taskId: string): void {
     this.editingNpcTaskId = taskId;
+    void this.loadNpcSpells(taskId);
   }
 
   closeNpcSheet(): void {
     this.editingNpcTaskId = null;
+    this.npcSpells = [];
+  }
+
+  /** Magias que o NPC conhece (vazio enquanto a ficha não existir). */
+  async loadNpcSpells(taskId: string): Promise<void> {
+    const list = await this.run(() => api.listNpcSpells(taskId));
+    if (list) this.npcSpells = list;
+  }
+
+  /** Vincula uma magia do catálogo à ficha do NPC. */
+  async addNpcSpell(taskId: string, spellId: string, usage = 'Prepared'): Promise<void> {
+    const created = await this.run(() => api.addNpcSpell(taskId, { spell_id: spellId, usage }));
+    if (!created) return;
+    await this.loadNpcSpells(taskId);
+    // A ficha nasce no primeiro vínculo: recarrega para o modal ter o id.
+    await this.loadNpcSheets();
+  }
+
+  /** Tira a magia da ficha (o catálogo não é tocado). */
+  async removeNpcSpell(taskId: string, linkId: string): Promise<void> {
+    await this.run(() => api.deleteNpcSpell(linkId));
+    await this.loadNpcSpells(taskId);
   }
 
   /** Salva a ficha de NPC (parcial) e avisa os clientes pelo WebSocket. */
