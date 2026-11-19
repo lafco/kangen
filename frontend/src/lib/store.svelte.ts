@@ -786,6 +786,7 @@ class Store {
     await this.refresh();
     await this.loadCharacters();
     if (this.mesaView === 'sessoes') await this.loadSessions();
+    if (this.mesaView === 'bestiario') await this.loadBestiary();
   }
 
   /** Seção usada por uma aba de cards da Mesa (`NPCs`/`Encontros`), pelo nome. */
@@ -978,10 +979,11 @@ class Store {
     this.sessions = this.sessions.filter((e) => e.id !== id);
   }
 
-  /** Troca de aba na Mesa; sessões carregam ao abrir. */
+  /** Troca de aba na Mesa; sessões e bestiário carregam ao abrir. */
   setMesaView(view: MesaView): void {
     this.mesaView = view;
     if (view === 'sessoes') void this.loadSessions();
+    if (view === 'bestiario') void this.loadBestiary();
   }
 
   async loadCharacters(): Promise<void> {

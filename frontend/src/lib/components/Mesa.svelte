@@ -6,6 +6,7 @@
   import Select from './Select.svelte';
   import CharacterModal from './CharacterModal.svelte';
   import SessionBlock from './SessionBlock.svelte';
+  import Bestiary from './Bestiary.svelte';
   import TaskCard from './TaskCard.svelte';
   import { armorClass, classLabel, initiative, passivePerception, signed } from '../dnd';
   import type { Character, MesaView } from '../types';
@@ -15,6 +16,7 @@
     { id: 'encontros', label: 'Encontros' },
     { id: 'sessoes', label: 'Sessões' },
     { id: 'pcs', label: 'PCs' },
+    { id: 'bestiario', label: 'Bestiário' },
   ];
 
   /** Rótulo do botão principal de cada aba. */
@@ -23,6 +25,7 @@
     encontros: 'Novo encontro',
     sessoes: 'Nova sessão',
     pcs: 'Nova ficha',
+    bestiario: 'Novo monstro',
   };
 
   let adding = $state(false);
@@ -162,10 +165,12 @@
     </div>
 
     <div class="spacer"></div>
-    <button class="primary" onclick={openComposer} disabled={!campaign || saving}>
-      <Icon name="plus" size="1em" />
-      <span>{NEW_LABEL[view]}</span>
-    </button>
+    {#if view !== 'bestiario'}
+      <button class="primary" onclick={openComposer} disabled={!campaign || saving}>
+        <Icon name="plus" size="1em" />
+        <span>{NEW_LABEL[view]}</span>
+      </button>
+    {/if}
   </header>
 
   {#if !campaign}
@@ -176,6 +181,8 @@
         e ela já nasce com as colunas do acervo.
       </p>
     </div>
+  {:else if view === 'bestiario'}
+    <Bestiary />
   {:else if view === 'sessoes'}
     {#if addingSession}
       <form class="composer" onsubmit={submitSession}>

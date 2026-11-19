@@ -240,16 +240,28 @@ export interface EncounterMonster {
   updated_at: string;
 }
 
-/** Resumo do bestiário, o suficiente para escolher um monstro no encontro. */
+/** Resumo do bestiário (lista e escolha no encontro). */
 export interface MonsterSummary {
   id: string;
+  /** `null` = bestiário global; preenchido = homebrew da campanha. */
+  project_id: string | null;
   name: string;
+  /** Tamanho abreviado do livro: T, S, M, L, H, G (ou "S/M"). */
+  size: string;
+  /** Tipo de criatura: undead, dragon, fiend… */
+  kind: string;
+  family: string;
+  source: string;
   cr: string;
+  cr_value: number;
+  xp: number;
+  ac: number;
   hp_average: number;
+  archived: boolean;
 }
 
 /** Aba da Mesa: NPCs, Encontros, Sessões e PCs da campanha. */
-export type MesaView = 'pcs' | 'npcs' | 'encontros' | 'sessoes';
+export type MesaView = 'pcs' | 'npcs' | 'encontros' | 'sessoes' | 'bestiario';
 
 /** Tipo de anotação: sessão de campanha ou nota de mundo. */
 export type JournalKind = 'session' | 'note';
