@@ -928,9 +928,12 @@
   }
 
   /* Nome do ataque pode ser longo ("Pancada Psíquica (Apenas Devorador de
-     Mentes)"): corta com reticências e deixa o bônus e os dados visíveis. */
+     Mentes)"): o chip cresce até o fim da linha e o nome usa todo o espaço
+     que sobra do bônus e dos dados, cortando o mínimo possível. Só corta com
+     reticências quando não cabe nem assim. */
   .attack b {
-    max-width: 22ch;
+    flex: 1 1 auto;
+    min-width: 0;
     overflow: hidden;
     color: var(--text);
     font-weight: 600;
