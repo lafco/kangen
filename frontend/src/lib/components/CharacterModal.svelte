@@ -397,7 +397,14 @@
     >
       <header>
         <div class="heading">
-          <h2>{draft.name || 'Nova ficha'}</h2>
+          <input
+            class="title"
+            bind:value={draft.name}
+            placeholder="Nova ficha"
+            aria-label="Nome do personagem"
+            use:autofocus
+            use:sheetField={{ key: 'name', editable: canEdit('name'), onStart: () => beginField('name'), onEnd: () => endField('name') }}
+          />
           <span class="campaign">{campaign?.name ?? ''}</span>
         </div>
         <div class="mode-switch" role="group" aria-label="Modo da ficha">
@@ -421,10 +428,6 @@
         <section>
           <h3>Identidade</h3>
           <div class="grid">
-            <label class="wide">
-              Nome
-              <input bind:value={draft.name} use:sheetField={{ key: 'name', editable: canEdit('name'), onStart: () => beginField('name'), onEnd: () => endField('name') }} use:autofocus />
-            </label>
             <label>
               Classe
               <input bind:value={draft.class} use:sheetField={{ key: 'class', editable: canEdit('class'), onStart: () => beginField('class'), onEnd: () => endField('class') }} />
@@ -786,7 +789,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 16px 18px 0;
+    padding: 12px 16px 0;
   }
 
   header .heading {
@@ -795,13 +798,37 @@
 
   .heading {
     display: flex;
+    flex: 1 1 auto;
     flex-direction: column;
-    gap: 2px;
+    gap: 1px;
+    min-width: 0;
   }
 
-  h2 {
-    margin: 0;
-    font-size: 16px;
+  /* O nome é o título da ficha: em leitura parece título, editável no duplo
+     clique (ou direto no modo edição). */
+  .modal .heading .title {
+    width: 100%;
+    padding: 1px 0;
+    border-color: transparent;
+    background: transparent;
+    font-size: 17px;
+    font-weight: 600;
+    line-height: 1.25;
+  }
+
+  .modal .heading .title:not(:read-only) {
+    padding: 1px 6px;
+    border-color: var(--border);
+    background: var(--panel-2);
+  }
+
+  .modal .heading .title:read-only {
+    padding: 1px 0;
+    border-color: transparent;
+    background: transparent;
+    font-size: 17px;
+    font-weight: 600;
+    cursor: default;
   }
 
   /* Alternador leitura/edição. */
@@ -874,15 +901,15 @@
   .body {
     display: flex;
     flex-direction: column;
-    gap: 16px;
-    padding: 14px 18px;
+    gap: 12px;
+    padding: 12px 16px;
     overflow-y: auto;
   }
 
   section {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 6px;
   }
 
   h3 {
@@ -903,14 +930,14 @@
 
   .grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
-    gap: 8px 10px;
+    grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
+    gap: 6px 8px;
   }
 
   label {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 2px;
     color: var(--muted);
     font-size: 11px;
   }
@@ -934,9 +961,9 @@
   .derived {
     display: flex;
     flex-wrap: wrap;
-    gap: 16px;
+    gap: 12px;
     margin: 0;
-    padding: 8px 10px;
+    padding: 5px 8px;
     border-radius: 8px;
     background: var(--panel-2);
     font-size: 12px;
@@ -959,18 +986,18 @@
 
   .abilities {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(88px, 1fr));
-    gap: 8px;
+    grid-template-columns: repeat(auto-fit, minmax(86px, 1fr));
+    gap: 6px;
   }
 
   .ability {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 4px;
-    padding: 8px 6px;
+    gap: 2px;
+    padding: 5px 4px;
     border: 1px solid var(--border);
-    border-radius: 10px;
+    border-radius: 9px;
     background: var(--panel-2);
   }
 
@@ -1010,17 +1037,17 @@
 
   .skill-groups {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-    gap: 10px;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 8px;
   }
 
   .skill-group {
     display: flex;
     flex-direction: column;
-    gap: 2px;
-    padding: 8px;
+    gap: 1px;
+    padding: 6px;
     border: 1px solid var(--border);
-    border-radius: 10px;
+    border-radius: 9px;
     background: var(--panel-2);
   }
 
@@ -1038,7 +1065,7 @@
     grid-template-columns: 14px 1fr auto 20px 20px;
     align-items: center;
     gap: 6px;
-    padding: 2px 4px;
+    padding: 1px 4px;
     border-radius: 6px;
     color: var(--text);
     font-size: 12px;
@@ -1128,17 +1155,17 @@
 
   .slot-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-    gap: 6px;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 4px;
   }
 
   .slot {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 6px 8px;
+    gap: 6px;
+    padding: 4px 6px;
     border: 1px solid var(--border);
-    border-radius: 8px;
+    border-radius: 7px;
     background: var(--panel-2);
   }
 
@@ -1156,15 +1183,15 @@
 
   .coins {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(80px, 1fr));
-    gap: 8px;
+    grid-template-columns: repeat(auto-fit, minmax(76px, 1fr));
+    gap: 6px;
   }
 
   footer {
     display: flex;
     align-items: center;
     gap: 6px;
-    padding: 12px 18px;
+    padding: 10px 16px;
     border-top: 1px solid var(--border);
   }
 

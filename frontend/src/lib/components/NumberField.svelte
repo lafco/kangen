@@ -116,7 +116,7 @@
   .number-field {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 3px;
     min-width: 0;
   }
 
@@ -129,19 +129,35 @@
     display: none;
   }
 
+  /* O número e os botões −/+ formam uma caixa só: os botões ficam dentro
+     dela, à direita, em vez de soltos ao lado do campo. */
   .stepper {
+    position: relative;
     display: flex;
     align-items: center;
-    gap: 2px;
+    gap: 1px;
+    min-width: 0;
+    padding: 0 2px 0 0;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: var(--panel-2);
+  }
+
+  .stepper:focus-within {
+    border-color: var(--accent);
   }
 
   .stepper input {
     flex: 1;
     min-width: 0;
+    padding: 4px 2px;
+    border: 0;
+    border-radius: 7px 0 0 7px;
+    background: transparent;
     text-align: center;
     font-size: 13px;
     font-variant-numeric: tabular-nums;
-    /* Sem as setinhas nativas: os botões ao lado fazem esse papel. */
+    /* Sem as setinhas nativas: os botões dentro da caixa fazem esse papel. */
     appearance: textfield;
     -moz-appearance: textfield;
   }
@@ -154,15 +170,15 @@
 
   /*
    * Leitura: o número é o destaque do campo — centralizado, maior e sem
-   * moldura. Os botões flutuam à direita para não tirar o número do centro.
+   * moldura. Os botões ficam dentro da caixa, à direita, sem deslocar o
+   * número do centro.
    */
   .number-field.readonly .stepper {
-    position: relative;
+    border-color: transparent;
+    background: transparent;
   }
 
   .number-field.readonly .stepper input {
-    border-color: transparent;
-    background: transparent;
     padding: 1px 0;
     color: var(--text);
     cursor: default;
@@ -190,12 +206,12 @@
   .step {
     --btn-bg: transparent;
     --btn-bg-hover: color-mix(in srgb, var(--text) 12%, transparent);
-    --btn-border: var(--border);
-    --btn-border-hover: color-mix(in srgb, var(--text) 25%, transparent);
+    --btn-border: transparent;
+    --btn-border-hover: transparent;
     --btn-fg: var(--muted);
     flex: 0 0 auto;
-    width: 20px;
-    height: 20px;
+    width: 18px;
+    height: 18px;
     padding: 0;
     justify-content: center;
     border-radius: 5px;
@@ -225,11 +241,22 @@
     opacity: 0;
   }
 
-  /* Número do atributo: grande e centrado. */
+  /* Número do atributo: grande e centrado. O card do atributo já é a caixa,
+     então o campo não repete a moldura. */
+  .variant-lg .stepper {
+    border-color: transparent;
+    background: transparent;
+  }
+
   .variant-lg .stepper input {
     font-size: 16px;
     font-weight: 600;
     padding: 4px;
+  }
+
+  .variant-lg .step {
+    width: 20px;
+    height: 20px;
   }
 
   .variant-lg.readonly .stepper input {
@@ -241,12 +268,12 @@
 
   /* Espaços de magia: linha apertada. */
   .variant-compact .stepper {
-    gap: 1px;
+    padding: 0 1px 0 0;
   }
 
   .variant-compact .stepper input {
     font-size: 12px;
-    padding: 3px 2px;
+    padding: 2px;
   }
 
   .variant-compact.readonly .stepper input {
