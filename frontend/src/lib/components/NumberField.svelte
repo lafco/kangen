@@ -140,6 +140,7 @@
     min-width: 0;
     text-align: center;
     font-size: 13px;
+    font-variant-numeric: tabular-nums;
     /* Sem as setinhas nativas: os botões ao lado fazem esse papel. */
     appearance: textfield;
     -moz-appearance: textfield;
@@ -151,15 +152,39 @@
     margin: 0;
   }
 
-  /* Leitura: o número vira texto, sem moldura. */
+  /*
+   * Leitura: o número é o destaque do campo — centralizado, maior e sem
+   * moldura. Os botões flutuam à direita para não tirar o número do centro.
+   */
+  .number-field.readonly .stepper {
+    position: relative;
+  }
+
   .number-field.readonly .stepper input {
     border-color: transparent;
     background: transparent;
     padding: 1px 0;
     color: var(--text);
     cursor: default;
-    /* Em leitura o número alinha com o rótulo, como os campos de texto. */
-    text-align: left;
+    text-align: center;
+    font-size: 17px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    line-height: 1.3;
+  }
+
+  .number-field.readonly .step {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+  }
+
+  .number-field.readonly .step:first-of-type {
+    right: 22px;
+  }
+
+  .number-field.readonly .step:last-of-type {
+    right: 0;
   }
 
   .step {
@@ -193,6 +218,13 @@
     opacity: 1;
   }
 
+  /* Espaços de magia são estreitos: em leitura os botões não aparecem por
+     cima do número, só com o campo liberado para edição. */
+  .number-field.variant-compact.readonly:hover .step,
+  .number-field.variant-compact.readonly:focus-within .step {
+    opacity: 0;
+  }
+
   /* Número do atributo: grande e centrado. */
   .variant-lg .stepper input {
     font-size: 16px;
@@ -201,7 +233,8 @@
   }
 
   .variant-lg.readonly .stepper input {
-    font-size: 15px;
+    font-size: 21px;
+    font-weight: 700;
     padding: 0;
     text-align: center;
   }
@@ -219,6 +252,8 @@
   .variant-compact.readonly .stepper input {
     padding: 1px 0;
     text-align: center;
+    font-size: 14px;
+    font-weight: 600;
   }
 
   .variant-compact .step {
