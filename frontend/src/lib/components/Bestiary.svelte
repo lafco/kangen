@@ -13,6 +13,7 @@
     sizeText,
   } from '../bestiary.js';
   import type { MonsterSummary } from '../types';
+  import CombatStrip from './CombatStrip.svelte';
   import Select from './Select.svelte';
 
   /**
@@ -143,6 +144,7 @@
 <div class="bestiary">
   <div class="toolbar">
     <input
+      id="bestiary-search"
       class="search"
       bind:value={q}
       placeholder="Buscar por nome…"
@@ -211,8 +213,14 @@
           <div class="stats">
             <span title="Classe de armadura">CA {match.item.ac}</span>
             <span title="Pontos de vida">{match.item.hp_average} PV</span>
-            {#if match.item.xp > 0}<span>{match.item.xp} XP</span>{/if}
           </div>
+          {#if match.item.combat_head}
+            <CombatStrip
+              stats={[match.item.combat_head]}
+              density="compact"
+              label="Golpe principal de {match.item.name}"
+            />
+          {/if}
           </button>
         </li>
       {/each}

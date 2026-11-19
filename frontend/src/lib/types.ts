@@ -509,6 +509,43 @@ export interface InitiativeRoll {
   initiative: number;
 }
 
+/** Alcance de um golpe: a distância em pés, ou o texto do livro. */
+export interface CombatRange {
+  /** Distância curta em pés ("reach 5 ft." → 5); `null` quando não há número. */
+  feet: number | null;
+  /** Alcance longo das armas ("range 80/320 ft." → 320). */
+  long_feet: number | null;
+  /** `reach`, `range`, `self` ou `special`. */
+  kind: string;
+  /** Texto do livro quando não vira número ("Self (60-foot Cone)"). */
+  note: string;
+}
+
+/**
+ * Um golpe resumido: o que a mesa consulta no meio da rodada.
+ *
+ * O mesmo formato serve para monstro, magia e arma — quem monta é o servidor
+ * (`crates/shared/src/combat.rs`) a partir da prosa do livro ou das colunas.
+ */
+export interface CombatStat {
+  name: string;
+  /** `action`, `bonus_action`, `spell` ou `weapon`. */
+  from: string;
+  /** Bônus de ataque ("+5"); `null` quando o livro não imprime um número. */
+  attack: string | null;
+  /** CD do teste de resistência, quando a ação pede um. */
+  dc: number | null;
+  /** Dados de dano ("1d8 + 3 + 2d10"); convocados trazem variáveis. */
+  damage: string | null;
+  /** Códigos do livro: `fire`, `slashing`… */
+  damage_types: string[];
+  /** Atributos do teste de resistência: `dexterity`… */
+  save: string[];
+  range: CombatRange;
+  /** Ressalva do livro: recarga, forma, condição de uso. */
+  note: string;
+}
+
 /** Resumo do bestiário (lista, filtros e escolha no encontro). */
 export interface MonsterSummary {
   id: string;
@@ -546,6 +583,8 @@ export interface MonsterSummary {
   archived: boolean;
   /** Quando foi traduzido; `null` = ainda em inglês. */
   translated_at: string | null;
+  /** O golpe que representa o monstro no card (o de maior dano médio). */
+  combat_head: CombatStat | null;
 }
 
 /** Uma entrada de stat block (traço, ação): nome e texto em Markdown. */
@@ -639,6 +678,8 @@ export interface Monster {
   portrait_url: string;
   color: string;
   archived: boolean;
+  /** Golpes do stat block, derivados das ações (com a tradução no lugar). */
+  combat: CombatStat[];
 }
 
 /** Magia sem o texto, para a lista do catálogo. */
@@ -670,6 +711,8 @@ export interface SpellSummary {
   /** Quando foi traduzida; `null` = ainda em inglês. */
   translated_at: string | null;
   updated_at: string;
+  /** Resumo de combate do card (o de maior dano médio). */
+  combat_head: CombatStat | null;
 }
 
 /** Campos já traduzidos da magia. */
@@ -693,6 +736,8 @@ export interface Spell extends SpellSummary {
   higher_level: string;
   translation: SpellTranslation;
   notes: string;
+  /** Resumo de combate: dados do corpo, tipo, resistência e alcance. */
+  combat: CombatStat[];
 }
 
 /** Magia que uma ficha do bestiário conjura, com o que é do monstro. */
@@ -1316,6 +1361,8 @@ export interface CharacterEntry {
   position: number;
   created_at: string;
   updated_at: string;
+  /** Resumo de combate da arma (`atk_bonus` + `damage` lidos juntos). */
+  combat: CombatStat[];
 }
 
 export interface CreateCharacterEntry {

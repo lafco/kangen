@@ -20,6 +20,7 @@
   } from '../bestiary.js';
   import { levelShort, schoolText, usageText } from '../spells.js';
   import type { MonsterEntry, MonsterSpell, MonsterTranslation } from '../types';
+  import CombatStrip from './CombatStrip.svelte';
 
   const monster = $derived(store.monsterInView);
 
@@ -354,6 +355,13 @@
           </div>
         {/each}
       </div>
+
+      {#if monster.combat?.length}
+        <section class="combat">
+          <h3>Combate</h3>
+          <CombatStrip stats={monster.combat} label="Golpes de {monster.name}" />
+        </section>
+      {/if}
 
       {#if monster.skills && Object.keys(monster.skills).length > 0}
         <p class="line"><b>Perícias</b> {skillList(monster.skills)}</p>
@@ -713,6 +721,15 @@
     display: flex;
     flex-direction: column;
     gap: 4px;
+  }
+
+  /* O resumo de combate é o atalho: fica entre os números e os traços, com a
+     mesma calha de quem consulta o stat block no meio da rodada. */
+  section.combat {
+    padding: 6px 8px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--m-color, var(--accent)) 6%, transparent);
   }
 
   section h3 {

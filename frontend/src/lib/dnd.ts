@@ -14,7 +14,6 @@ import type {
   CoinKey,
   EntryKind,
   Monster,
-  MonsterEntry,
   SkillKey,
   SkillProficiency,
   SpellSlot,
@@ -284,96 +283,6 @@ export function rollInitiative(bonus: number): number {
   return rollD20() + num(bonus, 0);
 }
 
-/** Blocos do stat block com a tradução no lugar, quando ela existir. */
-export function monsterEntries(
-  monster: Monster,
-  key: 'traits' | 'actions' | 'bonus_actions' | 'reactions' | 'legendary_actions',
-): MonsterEntry[] {
-  const source = monster[key] ?? [];
-  const translated = monster.translation?.[key] ?? [];
-  return source.map((entry, index) => translated[index] ?? entry);
-}
-
-/** Um ataque do monstro, reduzido ao que o mestre lê no meio do turno. */
-export interface AttackSummary {
-  name: string;
-  /** Bônus de ataque ("+5"); vazio quando o livro não imprime um número. */
-  hit: string;
-  /** Dados de dano ("1d8+3 + 2d10"), na ordem em que o livro imprime. */
-  damage: string;
-}
-
-/** Marcas de que a ação rola ataque, em inglês e nas traduções já vistas. */
-const ATTACK_MARKER = /(?:Attack Roll|Rolagem de Ataque|Teste de Ataque|Jogada de Ataque)[^:.!]*:/i;
-
-/** Onde começa o efeito em caso de acerto ("Hit:"/"Acerto:"). */
-const HIT_MARKER = /(?:Hit|Acerto)\s*:/i;
-
-/**
- * Variáveis que o livro escreve no dano dos convocados do PHB.
- *
- * `summonSpellLevel` é o nível do espaço gasto na conjuração ("1d10 + 3 + o
- * nível da magia"). Com o nível informado no combate, o resumo mostra o número;
- * sem ele, mostra o rótulo em vez do identificador em inglês.
- */
-function damageVariables(summonLevel: number): Record<string, string> {
-  return {
-    summonSpellLevel: summonLevel > 0 ? String(summonLevel) : 'nível da magia',
-  };
-}
-
-/**
- * Soma as constantes vizinhas de uma expressão de dano.
- *
- * Com o nível do convocado já substituído, `1d10 + 3 + 6` vira `1d10 + 9`; o
- * mestre não precisa fazer a conta na mesa. Termos que não são número puro
- * (dados, rótulos) ficam como estão, então `2d10 + 2 + 1d8` não muda.
- */
-function foldConstants(damage: string): string {
-  const terms = damage.split(' + ');
-  const folded: string[] = [];
-  for (const term of terms) {
-    const previous = folded[folded.length - 1];
-    const isNumber = /^\d+$/.test(term);
-    if (isNumber && previous !== undefined && /^\d+$/.test(previous)) {
-      folded[folded.length - 1] = String(Number(previous) + Number(term));
-    } else {
-      folded.push(term);
-    }
-  }
-  return folded.join(' + ');
-}
-
-/**
- * Dados de dano de um trecho do stat block.
- *
- * O livro tem dois jeitos de escrever: com média e dados entre parênteses
- * ("7 (1d8 + 3) Slashing damage") e só os dados, direto no texto
- * ("1d10 + 3 + summonSpellLevel Slashing damage"). O primeiro tem prioridade;
- * o segundo cobre os convocados do PHB, que usam variáveis de nível.
- */
-function damageDice(tail: string, summonLevel: number): string {
-  const grouped = [...tail.matchAll(/\(([^)]*?\d*d\d+[^)]*)\)/gi)].map((match) => match[1]);
-  const inline =
-    grouped.length > 0
-      ? []
-      : [...tail.matchAll(/\d+d\d+(?:\s*[+-]\s*[0-9A-Za-z.]+)*/gi)].map((match) => match[0]);
-  return foldConstants(
-    [...grouped, ...inline]
-    .slice(0, 3)
-    .map((value) =>
-      value
-        .replace(/\s+/g, ' ')
-        .trim()
-        .replace(
-          /\b([A-Za-z][A-Za-z0-9]*)\b/g,
-          (name) => damageVariables(summonLevel)[name] ?? name,
-        ),
-    )
-    .join(' + '),
-  );
-}
-
 /** CA e PV de um convocado; `null` quando a fórmula do livro não é simples. */
 export interface SummonStats {
   ac: number | null;
@@ -413,30 +322,5 @@ export function summonStats(monster: Monster, level: number): SummonStats {
   };
 }
 
-/**
- * Resumo dos ataques do monstro (ações e ações bônus que rolam ataque).
- *
- * O livro imprime o texto corrido ("Melee Attack Roll: +5 … Hit: 7 (1d8 + 3)
- * Bludgeoning damage"); aqui só se extrai bônus e dados, que é o que se
- * consulta durante a luta — o texto inteiro fica a um clique, no stat block.
- * Funciona com o original em inglês e com a tradução (Attack Roll/Rolagem de
- * Ataque, Hit/Acerto) e com ataques sem bônus numérico ("Bonus equals your
- * spell attack modifier"), que aparecem só com os dados.
- */
-export function attackSummaries(monster: Monster, summonLevel = 0): AttackSummary[] {
-  const entries = [...monsterEntries(monster, 'actions'), ...monsterEntries(monster, 'bonus_actions')];
-  return entries.flatMap((entry) => {
-    const marker = ATTACK_MARKER.exec(entry.body);
-    const hitAt = entry.body.search(HIT_MARKER);
-    // Sem o marcador de ataque, ainda vale como ataque quem tem "Hit:/Acerto:"
-    // com dados de dano: a tradução muda o vocabulário ("Teste de Ataque") e
-    // a próxima variação não pode fazer a linha desaparecer.
-    const damage = hitAt >= 0 ? damageDice(entry.body.slice(hitAt), summonLevel) : '';
-    if (!marker && !damage) return [];
-    // O bônus, quando existe, vem logo depois do marcador: "+4, reach 5 ft.".
-    const bonus = marker
-      ? /([+-]\d+)/.exec(entry.body.slice(marker.index + marker[0].length))
-      : null;
-    return [{ name: entry.name, hit: bonus?.[1] ?? '', damage }];
-  });
-}
+// O resumo de ataques do monstro virou `combat.rs` no servidor: o mesmo parser
+// serve monstro, magia e arma, e a tela só desenha.

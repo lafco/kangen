@@ -1,16 +1,10 @@
 <script lang="ts">
   import { store } from '../store.svelte.js';
+  import CombatStrip from './CombatStrip.svelte';
   import Icon from './Icon.svelte';
   import Select from './Select.svelte';
   import FuzzySelect from './FuzzySelect.svelte';
-  import {
-    CONDITIONS,
-    attackSummaries,
-    conditionColor,
-    conditionLabel,
-    isSummon,
-    summonStats,
-  } from '../dnd';
+  import { CONDITIONS, conditionColor, conditionLabel, isSummon, summonStats } from '../dnd';
   import type { Combatant } from '../types';
 
   /**
@@ -67,10 +61,9 @@
       })),
   );
 
-  /** Resumo dos ataques do monstro (vazio em PC e NPC). */
+  /** Resumo dos golpes do monstro (vazio em PC e NPC). */
   function attacksOf(unit: Combatant) {
-    const monster = monsterOf(unit);
-    return monster ? attackSummaries(monster, unit.summon_level) : [];
+    return monsterOf(unit)?.combat ?? [];
   }
 
   /** Stat block do monstro da linha (`null` em PC e NPC). */
@@ -454,17 +447,19 @@
 
           {#if attacks.length > 0}
             <div class="attacks" aria-label="Ataques de {unit.name}">
-              {#each attacks as attack (attack.name)}
+              {#each attacks as attack (attack.from + attack.name)}
                 <button
                   class="attack"
                   title="{attack.name} · abrir o stat block de {unit.name}"
                   onclick={() => openUnit(unit)}
                 >
                   <b>{attack.name}</b>
-                  <span class="hit">{attack.hit}</span>
-                  {#if attack.damage}
-                    <span class="dice">{attack.damage}</span>
-                  {/if}
+                  <CombatStrip
+                    stats={[attack]}
+                    density="compact"
+                    showRange={false}
+                    summonLevel={unit.summon_level}
+                  />
                 </button>
               {/each}
             </div>
@@ -1290,23 +1285,27 @@
     text-overflow: ellipsis;
   }
 
-  .attack .hit,
-  .attack .dice {
-    flex: none;
-  }
-
-  .attack .hit {
+  /* No chip do combate o resumo vem sem moldura: a linha já tem a sua. */
+  .attack :global(.check) {
+    padding: 0;
+    background: none;
     color: var(--accent);
     font-weight: 700;
-    font-variant-numeric: tabular-nums;
   }
 
-  .attack .dice {
+  .attack :global(.type) {
+    padding: 0;
+    background: none;
+    color: var(--muted);
+  }
+
+  .attack :global(.dice) {
+    flex: none;
     font-variant-numeric: tabular-nums;
   }
 
   /* Separador entre o bônus de ataque e os dados de dano. */
-  .attack .hit + .dice::before {
+  .attack :global(.check) + :global(.dice)::before {
     content: '· ';
     opacity: 0.55;
   }

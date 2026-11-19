@@ -15,11 +15,15 @@ use crate::error::{AppError, AppResult};
 use crate::state::AppState;
 
 /// Colunas do card compacto: tudo menos os blocos de texto do stat block.
+///
+/// `actions`/`bonus_actions`/`translation` vêm junto porque o card mostra um
+/// golpe resumido, mas não são serializados — o stat block inteiro continua
+/// vindo só no `GET /monsters/{id}`.
 const SUMMARY_COLUMNS: &str = "id, project_id, name, size, kind, type_tags, alignment, family, \
      source, cr, cr_value, xp, xp_lair, proficiency_bonus, ac, ac_note, hp_average, hp_formula, \
      initiative_bonus, speed, passive_perception, immunities, resistances, vulnerabilities, \
      condition_immunities, environment, legendary_uses, archived, color, portrait_url, position, \
-     translated_at, updated_at";
+     translated_at, updated_at, actions, bonus_actions, translation";
 
 /// Filtro do bestiário.
 #[derive(Debug, Default, Deserialize)]
@@ -128,7 +132,9 @@ pub async fn list_monsters(
         .fetch_all(&state.pool)
         .await?;
 
-    Ok(Json(monsters))
+    Ok(Json(
+        monsters.into_iter().map(MonsterSummary::with_combat).collect(),
+    ))
 }
 
 /// Um monstro com o stat block inteiro (traços, ações, covil, tradução).
@@ -142,7 +148,7 @@ pub async fn get_monster(
         .await?
         .ok_or(AppError::NotFound)?;
 
-    Ok(Json(monster))
+    Ok(Json(monster.with_combat()))
 }
 
 /// Cria um monstro de casa (sem `project_id`, entra no bestiário global).
@@ -285,7 +291,7 @@ pub async fn duplicate_monster(
         monster.id,
     ));
 
-    Ok((StatusCode::CREATED, Json(monster)))
+    Ok((StatusCode::CREATED, Json(monster.with_combat())))
 }
 
 /// Traduz o stat block para pt-BR e devolve o rascunho, sem salvar: o modal
@@ -556,6 +562,7 @@ async fn apply_patch(state: &AppState, id: Uuid, mut patch: MonsterPatch) -> App
         .fetch_optional(&state.pool)
         .await?
         .ok_or(AppError::NotFound)
+        .map(Monster::with_combat)
 }
 
 // ---------------------------------------------------------------------------

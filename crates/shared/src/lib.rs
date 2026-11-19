@@ -7,6 +7,13 @@ use chrono::{DateTime, Days, Months, NaiveDate, Utc};
 use serde::{Deserialize, Deserializer, Serialize};
 use uuid::Uuid;
 
+pub mod combat;
+
+pub use combat::{
+    combat_from_blocks, monster_combat, principal_combat, spell_combat, spell_combat_parts,
+    weapon_combat, CombatRange, CombatStat,
+};
+
 /// Frequências de recorrência aceitas.
 pub const RECURRENCE_FREQS: [&str; 4] = ["daily", "weekly", "monthly", "yearly"];
 
@@ -1629,6 +1636,20 @@ pub struct CharacterEntry {
     pub position: i32,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+    /// Resumo de combate da arma (`atk_bonus` + `damage` lidos juntos).
+    ///
+    /// Vazio nos outros tipos de bloco; é o que a ficha mostra como
+    /// "+5 · 1d8 + 3 cortante · 1,5 m".
+    #[sqlx(skip)]
+    pub combat: Vec<CombatStat>,
+}
+
+impl CharacterEntry {
+    /// Preenche `combat` (chamado depois do `SELECT`, já que é derivado).
+    pub fn with_combat(mut self) -> Self {
+        self.combat = weapon_combat(&self);
+        self
+    }
 }
 
 /// Tipos de bloco aceitos em `character_entries`.
@@ -1768,6 +1789,21 @@ pub struct Monster {
     pub archived: bool,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+    /// Golpes do stat block, derivados de `actions`/`bonus_actions` (com a
+    /// tradução no lugar) a cada leitura — não é coluna.
+    ///
+    /// É o resumo que a mesa consulta no meio da rodada: bônus, dados, tipo de
+    /// dano, alcance e resistência, no mesmo formato da magia e da arma.
+    #[sqlx(skip)]
+    pub combat: Vec<CombatStat>,
+}
+
+impl Monster {
+    /// Preenche `combat` (chamado depois do `SELECT`, já que é derivado).
+    pub fn with_combat(mut self) -> Self {
+        self.combat = monster_combat(&self);
+        self
+    }
 }
 
 /// Monstro sem os blocos de texto, para a lista do bestiário.
@@ -1811,6 +1847,25 @@ pub struct MonsterSummary {
     /// Quando foi traduzido; `None` = ainda em inglês.
     pub translated_at: Option<DateTime<Utc>>,
     pub updated_at: DateTime<Utc>,
+    /// O golpe que representa o monstro no card (o de maior dano médio).
+    #[sqlx(skip)]
+    pub combat_head: Option<CombatStat>,
+    /// Blocos de onde `combat_head` sai: lidos do banco, não vão para a tela.
+    #[serde(skip)]
+    pub actions: serde_json::Value,
+    #[serde(skip)]
+    pub bonus_actions: serde_json::Value,
+    #[serde(skip)]
+    pub translation: serde_json::Value,
+}
+
+impl MonsterSummary {
+    /// Preenche `combat_head` a partir dos blocos lidos junto da lista.
+    pub fn with_combat(mut self) -> Self {
+        let stats = combat_from_blocks(&self.actions, &self.bonus_actions, &self.translation);
+        self.combat_head = principal_combat(&stats);
+        self
+    }
 }
 
 /// Campos editáveis de um monstro. Ausentes são mantidos no PATCH e ficam no
@@ -2234,6 +2289,18 @@ pub struct Spell {
     pub archived: bool,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+    /// Resumo de combate (dano, tipo, resistência, alcance), derivado do corpo
+    /// e das colunas a cada leitura — não é coluna.
+    #[sqlx(skip)]
+    pub combat: Vec<CombatStat>,
+}
+
+impl Spell {
+    /// Preenche `combat` (chamado depois do `SELECT`, já que é derivado).
+    pub fn with_combat(mut self) -> Self {
+        self.combat = spell_combat(&self);
+        self
+    }
 }
 
 /// Magia sem o texto, para a lista do catálogo.
@@ -2263,6 +2330,30 @@ pub struct SpellSummary {
     /// Quando foi traduzida; `None` = ainda em inglês.
     pub translated_at: Option<DateTime<Utc>>,
     pub updated_at: DateTime<Utc>,
+    /// Resumo de combate do card (o de maior dano médio).
+    #[sqlx(skip)]
+    pub combat_head: Option<CombatStat>,
+    /// Corpo de onde o resumo sai: lido do banco, não vai para a tela.
+    #[serde(skip)]
+    pub body: String,
+    #[serde(skip)]
+    pub attack: Vec<String>,
+}
+
+impl SpellSummary {
+    /// Preenche `combat_head` a partir do corpo lido junto da lista.
+    pub fn with_combat(mut self) -> Self {
+        let stats = spell_combat_parts(
+            &self.name,
+            &self.body,
+            &self.damage_types,
+            &self.saving_throw,
+            &self.attack,
+            &self.range,
+        );
+        self.combat_head = principal_combat(&stats);
+        self
+    }
 }
 
 /// Campos editáveis de uma magia. Ausentes são mantidos no PATCH e ficam no

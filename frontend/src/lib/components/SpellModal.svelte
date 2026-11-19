@@ -3,19 +3,17 @@
   import { store } from '../store.svelte.js';
   import { richText } from '../bestiary.js';
   import {
-    attackText,
     castingTimeText,
     castingTimeTrigger,
     conditionsText,
-    damageText,
     durationText,
     levelText,
     rangeText,
-    savingThrowText,
     schoolText,
     spellName,
   } from '../spells.js';
   import type { SpellTranslation } from '../types';
+  import CombatStrip from './CombatStrip.svelte';
 
   const spell = $derived(store.spellInView);
 
@@ -26,21 +24,17 @@
    */
   const trigger = $derived(spell ? castingTimeTrigger(spell.casting_time) : null);
 
-  /** Palavras-chave da ficha, na ordem em que o DM as procura. */
+  /**
+   * Palavras-chave da ficha, na ordem em que o DM as procura.
+   *
+   * Ataque, resistência e dano não entram aqui: eles vivem no resumo de
+   * combate, com os dados e o alcance no mesmo lugar.
+   */
   const keywords = $derived.by(() => {
     if (!spell) return [];
     const items: { label: string; value: string }[] = [];
     if (spell.concentration) items.push({ label: 'Concentração', value: '' });
     if (spell.ritual) items.push({ label: 'Ritual', value: '' });
-    if (spell.attack.length > 0) {
-      items.push({ label: 'Ataque', value: attackText(spell.attack) });
-    }
-    if (spell.saving_throw.length > 0) {
-      items.push({ label: 'Resistência', value: savingThrowText(spell.saving_throw) });
-    }
-    if (spell.damage_types.length > 0) {
-      items.push({ label: 'Dano', value: damageText(spell.damage_types) });
-    }
     if (spell.conditions.length > 0) {
       items.push({ label: 'Condições', value: conditionsText(spell.conditions) });
     }
@@ -197,6 +191,16 @@
       </header>
 
       <div class="rule"></div>
+
+      {#if spell.combat?.length}
+        <section class="combat">
+          <CombatStrip
+            stats={spell.combat}
+            showRange={false}
+            label="Combate de {ptName || spell.name}"
+          />
+        </section>
+      {/if}
 
       <dl class="core">
         <div>
@@ -457,6 +461,14 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
+  }
+
+  /* Resumo de combate: o atalho da ficha, com o dano e a resistência juntos. */
+  section.combat {
+    padding: 6px 9px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--m-color, var(--accent)) 6%, transparent);
   }
 
   section p {

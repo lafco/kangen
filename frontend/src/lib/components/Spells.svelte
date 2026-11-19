@@ -10,6 +10,7 @@
     schoolText,
   } from '../spells.js';
   import type { SpellSummary } from '../types';
+  import CombatStrip from './CombatStrip.svelte';
   import Select from './Select.svelte';
 
   /**
@@ -103,14 +104,26 @@
     />
     <Select class="auto" bind:value={level} options={levelOptions} ariaLabel="Nível da magia" />
     <Select class="auto" bind:value={school} options={schoolOptions} ariaLabel="Escola de magia" />
-    <label class="toggle">
-      <input type="checkbox" bind:checked={concentration} />
+    <button
+      type="button"
+      class="chip"
+      class:on={concentration}
+      aria-pressed={concentration}
+      title="Mostrar só magias que exigem concentração"
+      onclick={() => (concentration = !concentration)}
+    >
       Concentração
-    </label>
-    <label class="toggle">
-      <input type="checkbox" bind:checked={ritual} />
+    </button>
+    <button
+      type="button"
+      class="chip"
+      class:on={ritual}
+      aria-pressed={ritual}
+      title="Mostrar só magias que podem ser conjuradas como ritual"
+      onclick={() => (ritual = !ritual)}
+    >
       Ritual
-    </label>
+    </button>
     <span class="count">
       {#if hasFilters}
         {matches.length} de {store.spells.length}
@@ -175,6 +188,15 @@
                 <span title="Ritual">ritual</span>
               {/if}
             </div>
+            {#if match.item.combat_head}
+              <CombatStrip
+                stats={[match.item.combat_head]}
+                density="compact"
+                showRange={false}
+                class="card-combat"
+                label="Combate de {match.item.name}"
+              />
+            {/if}
           </button>
         </li>
       {/each}
@@ -209,13 +231,24 @@
     max-width: 260px;
   }
 
-  .toggle {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    color: var(--muted);
-    font-size: 12px;
-    white-space: nowrap;
+  /* Filtro de sim/não: um botão que acende, no mesmo formato dos selects ao
+     lado. Com checkbox nativo o campo herdava a largura de 100% do app.css e
+     passava por cima do rótulo. */
+  /* Mesma altura e mesmo texto dos selects ao lado: só entram a cor de
+     desligado e o acendimento. */
+  .chip {
+    --btn-fg: var(--muted);
+    padding: 7px 9px;
+    font-weight: 400;
+  }
+
+  .chip.on {
+    --btn-bg: color-mix(in srgb, var(--accent) 16%, transparent);
+    --btn-bg-hover: color-mix(in srgb, var(--accent) 24%, transparent);
+    --btn-border: color-mix(in srgb, var(--accent) 55%, transparent);
+    --btn-border-hover: color-mix(in srgb, var(--accent) 75%, transparent);
+    --btn-fg: var(--accent);
+    font-weight: 600;
   }
 
   .count {
@@ -321,6 +354,11 @@
     align-self: center;
     padding: 6px 14px;
     font-size: 12px;
+  }
+
+  /* O resumo de combate fica abaixo dos números, como terceira linha do card. */
+  :global(.card-combat) {
+    margin-top: 1px;
   }
 
   mark {

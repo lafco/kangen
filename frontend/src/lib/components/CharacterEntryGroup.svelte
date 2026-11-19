@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { store } from '../store.svelte.js';
+  import CombatStrip from './CombatStrip.svelte';
   import Icon from './Icon.svelte';
   import { entriesOf, spellLevelLabel } from '../dnd';
   import type { CharacterEntry, EntryKind } from '../types';
@@ -125,22 +126,32 @@
           />
 
           {#if kind === 'weapon'}
-            <input
-              class="short"
-              value={entry.atk_bonus ?? ''}
-            readonly={!canEditRow}
-              placeholder="Ataque/DC"
-              aria-label="Bônus de ataque de {entry.name}"
-              onchange={(event) => patchOptionalText(entry, 'atk_bonus', event)}
-            />
-            <input
-              class="short"
-              value={entry.damage ?? ''}
-            readonly={!canEditRow}
-              placeholder="Dano e tipo"
-              aria-label="Dano de {entry.name}"
-              onchange={(event) => patchOptionalText(entry, 'damage', event)}
-            />
+            {#if canEditRow}
+              <input
+                class="short"
+                value={entry.atk_bonus ?? ''}
+                placeholder="Ataque/DC"
+                aria-label="Bônus de ataque de {entry.name}"
+                onchange={(event) => patchOptionalText(entry, 'atk_bonus', event)}
+              />
+              <input
+                class="short"
+                value={entry.damage ?? ''}
+                placeholder="Dano e tipo"
+                aria-label="Dano de {entry.name}"
+                onchange={(event) => patchOptionalText(entry, 'damage', event)}
+              />
+            {:else}
+              <!-- Leitura: o mesmo resumo de combate do monstro e da magia,
+                   no lugar dos dois campos de texto. -->
+              <div class="combat-cell">
+                <CombatStrip
+                  stats={entry.combat}
+                  density="compact"
+                  label="Dano de {entry.name}"
+                />
+              </div>
+            {/if}
           {/if}
 
           {#if kind === 'spell'}
@@ -272,6 +283,12 @@
 
   .entry.spell {
     grid-template-columns: 96px 2fr 1fr 1fr auto auto;
+  }
+
+  /* Arma em leitura: o resumo ocupa as duas colunas dos campos de texto. */
+  .combat-cell {
+    grid-column: span 2;
+    min-width: 0;
   }
 
   .entry.feature,

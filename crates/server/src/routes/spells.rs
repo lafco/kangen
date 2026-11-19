@@ -15,9 +15,12 @@ use crate::state::AppState;
 
 /// Colunas do card compacto: tudo menos o texto da magia (`body`,
 /// `higher_level`, componentes e tradução), que é o grosso da ficha.
+/// Colunas do card. `body` e `attack` vêm junto porque o card mostra um
+/// resumo de combate (dados e tipo de dano), mas não são serializados: o texto
+/// inteiro continua vindo só no `GET /spells/{id}`.
 const SUMMARY_COLUMNS: &str = "id, project_id, name, source, source_page, level, school, \
      casting_time, range, duration, concentration, ritual, damage_types, saving_throw, classes, \
-     color, position, archived, translated_at, updated_at";
+     color, position, archived, translated_at, updated_at, body, attack";
 
 /// Filtro do catálogo de magias.
 #[derive(Debug, Default, Deserialize)]
@@ -125,7 +128,9 @@ pub async fn list_spells(
         .fetch_all(&state.pool)
         .await?;
 
-    Ok(Json(spells))
+    Ok(Json(
+        spells.into_iter().map(SpellSummary::with_combat).collect(),
+    ))
 }
 
 /// Uma magia com o texto inteiro.
@@ -139,7 +144,7 @@ pub async fn get_spell(
         .await?
         .ok_or(AppError::NotFound)?;
 
-    Ok(Json(spell))
+    Ok(Json(spell.with_combat()))
 }
 
 /// Cria uma magia de casa (sem `project_id`, entra no catálogo global).
@@ -260,7 +265,7 @@ pub async fn duplicate_spell(
         spell.id,
     ));
 
-    Ok((StatusCode::CREATED, Json(spell)))
+    Ok((StatusCode::CREATED, Json(spell.with_combat())))
 }
 
 /// Traduz a magia para pt-BR e devolve o rascunho, sem salvar: o modal mostra
@@ -398,6 +403,7 @@ async fn apply_patch(state: &AppState, id: Uuid, patch: SpellPatch) -> AppResult
         .fetch_optional(&state.pool)
         .await?
         .ok_or(AppError::NotFound)
+        .map(Spell::with_combat)
 }
 
 // ---------------------------------------------------------------------------

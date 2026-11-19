@@ -360,7 +360,9 @@ pub async fn list_entries(
     .fetch_all(&state.pool)
     .await?;
 
-    Ok(Json(entries))
+    Ok(Json(
+        entries.into_iter().map(CharacterEntry::with_combat).collect(),
+    ))
 }
 
 /// Adiciona um bloco ao fim do grupo do seu tipo.
@@ -425,7 +427,7 @@ pub async fn create_entry(
 
     publish_entry(&state, &entry, Action::Created).await;
 
-    Ok((StatusCode::CREATED, Json(entry)))
+    Ok((StatusCode::CREATED, Json(entry.with_combat())))
 }
 
 /// Atualiza parcialmente um bloco. Campos ausentes são mantidos.
@@ -498,7 +500,7 @@ pub async fn update_entry(
 
     publish_entry(&state, &entry, Action::Updated).await;
 
-    Ok(Json(entry))
+    Ok(Json(entry.with_combat()))
 }
 
 pub async fn delete_entry(
