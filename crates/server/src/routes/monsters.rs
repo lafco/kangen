@@ -265,6 +265,19 @@ pub async fn duplicate_monster(
     .await?
     .ok_or(AppError::NotFound)?;
 
+    // A cópia leva as magias junto: o homebrew edita a própria lista sem
+    // mexer na ficha do bestiário global.
+    sqlx::query(
+        "INSERT INTO monster_spells (id, monster_id, spell_id, usage, slots, position) \
+         SELECT gen_random_uuid(), $2, spell_id, usage, slots, position \
+         FROM monster_spells WHERE monster_id = $1 \
+         ON CONFLICT (monster_id, spell_id, usage) DO NOTHING",
+    )
+    .bind(id)
+    .bind(monster.id)
+    .execute(&state.pool)
+    .await?;
+
     state.publish(ChangeEvent::new(
         Entity::Monster,
         Action::Created,

@@ -12,6 +12,7 @@
   import Mesa from './lib/components/Mesa.svelte';
   import TaskModal from './lib/components/TaskModal.svelte';
   import MonsterModal from './lib/components/MonsterModal.svelte';
+  import SpellModal from './lib/components/SpellModal.svelte';
   import ClassModal from './lib/components/ClassModal.svelte';
   import SpeciesModal from './lib/components/SpeciesModal.svelte';
   import NpcSheet from './lib/components/NpcSheet.svelte';
@@ -173,6 +174,7 @@
 
 <TaskModal />
 <MonsterModal />
+<SpellModal />
 <ClassModal />
 <SpeciesModal />
 <NpcSheet />

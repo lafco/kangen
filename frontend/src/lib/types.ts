@@ -161,6 +161,7 @@ export type Entity =
   | 'character'
   | 'character_entry'
   | 'monster'
+  | 'spell'
   | 'npc_sheet'
   | 'dnd_class'
   | 'dnd_species'
@@ -619,8 +620,81 @@ export interface Monster {
   archived: boolean;
 }
 
-/** Aba da Mesa: NPCs, Encontros, Sessões, PCs e Bestiário. */
-export type MesaView = 'pcs' | 'npcs' | 'encontros' | 'sessoes' | 'bestiario';
+/** Magia sem o texto, para a lista do catálogo. */
+export interface SpellSummary {
+  id: string;
+  /** `null` = catálogo global; preenchido = magia de casa da campanha. */
+  project_id: string | null;
+  name: string;
+  /** Livro de origem: `XPHB` (PHB 2024) ou `PHB` (PHB 2014). */
+  source: string;
+  source_page: number | null;
+  /** 0 = truque. */
+  level: number;
+  /** Código da escola: A, C, D, E, I, N, T, V. */
+  school: string;
+  /** "1 action", "1 reaction, which you take when…" (em inglês, do livro). */
+  casting_time: string;
+  /** Alcance como o livro imprime, em pés: "150 feet", "Self". */
+  range: string;
+  duration: string;
+  concentration: boolean;
+  ritual: boolean;
+  damage_types: string[];
+  saving_throw: string[];
+  classes: string[];
+  color: string;
+  position: number;
+  archived: boolean;
+  /** Quando foi traduzida; `null` = ainda em inglês. */
+  translated_at: string | null;
+  updated_at: string;
+}
+
+/** Campos já traduzidos da magia. */
+export interface SpellTranslation {
+  name?: string;
+  body?: string;
+  higher_level?: string;
+}
+
+/** A magia do catálogo com a ficha inteira. */
+export interface Spell extends SpellSummary {
+  /** Componentes impressos: "V, S, M (a ball of bat guano and sulfur)". */
+  components: string;
+  /** Só o texto do material. */
+  material: string;
+  /** `ranged`/`melee` quando a magia pede teste de ataque. */
+  attack: string[];
+  conditions: string[];
+  body: string;
+  /** "Using a Higher-Level Spell Slot" (nos truques, "Cantrip Upgrade"). */
+  higher_level: string;
+  translation: SpellTranslation;
+  notes: string;
+}
+
+/** Magia que uma ficha do bestiário conjura, com o que é do monstro. */
+export interface MonsterSpell {
+  id: string;
+  monster_id: string;
+  spell_id: string;
+  /** "At Will", "1/Day", "2/Day Each", "Prepared"… */
+  usage: string;
+  /** Espaços do nível, quando a conjuração gasta espaço. */
+  slots: number | null;
+  position: number;
+  name: string;
+  level: number;
+  school: string;
+  concentration: boolean;
+  ritual: boolean;
+  /** Nome em pt-BR, quando a magia já foi traduzida. */
+  translated_name: string | null;
+}
+
+/** Aba da Mesa: NPCs, Encontros, Sessões e PCs da campanha. */
+export type MesaView = 'pcs' | 'npcs' | 'encontros' | 'sessoes' | 'magias' | 'bestiario';
 
 /** Uma característica de classe ou de subclasse, com o texto do livro. */
 export interface DndFeature {

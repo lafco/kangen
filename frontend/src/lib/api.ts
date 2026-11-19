@@ -38,9 +38,13 @@ import type {
   JournalEntry,
   JournalLink,
   Monster,
+  MonsterSpell,
   MonsterSummary,
   MonsterTranslation,
   NpcSheet,
+  Spell,
+  SpellSummary,
+  SpellTranslation,
   Planta,
   PlantaCultivo,
   PlantaFase,
@@ -269,6 +273,27 @@ export const api = {
   translateMonster: (id: string) =>
     request<MonsterTranslation>('POST', `/monsters/${id}/translate`, undefined, 180_000),
 
+  // Magias que a ficha conjura
+  listMonsterSpells: (monsterId: string) =>
+    request<MonsterSpell[]>('GET', `/monsters/${monsterId}/spells`),
+  addMonsterSpell: (monsterId: string, body: { spell_id: string; usage?: string; slots?: number | null }) =>
+    request<MonsterSpell>('POST', `/monsters/${monsterId}/spells`, body),
+  updateMonsterSpell: (id: string, body: Record<string, unknown>) =>
+    request<MonsterSpell>('PATCH', `/monster-spells/${id}`, body),
+  deleteMonsterSpell: (id: string) => request<void>('DELETE', `/monster-spells/${id}`),
+
+  // Catálogo de magias
+  listSpells: (query = '') => request<SpellSummary[]>('GET', `/spells${query}`),
+  getSpell: (id: string) => request<Spell>('GET', `/spells/${id}`),
+  createSpell: (body: Record<string, unknown>) => request<Spell>('POST', '/spells', body),
+  updateSpell: (id: string, body: Record<string, unknown>) =>
+    request<Spell>('PATCH', `/spells/${id}`, body),
+  deleteSpell: (id: string) => request<void>('DELETE', `/spells/${id}`),
+  duplicateSpell: (id: string, projectId: string) =>
+    request<Spell>('POST', `/spells/${id}/duplicate`, { project_id: projectId }),
+  /** Tradução pela IA: não salva, devolve o rascunho para revisão. Demora. */
+  translateSpell: (id: string) =>
+    request<SpellTranslation>('POST', `/spells/${id}/translate`, undefined, 180_000),
   // Classes (catálogo do PHB 2024)
   listClasses: () => request<DndClass[]>('GET', '/classes'),
   getClass: (id: string) => request<DndClass>('GET', `/classes/${id}`),

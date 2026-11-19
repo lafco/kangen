@@ -115,6 +115,14 @@ def render(text: str) -> str:
             return "Bonus equals your spell attack modifier"
         if tag == "damage" or tag == "dice":
             return args
+        if tag in ("scaledamage", "scaledice"):
+            # `{@scaledamage 8d6|3-9|1d6}`: o livro imprime o incremento por
+            # nível de espaço, que é o terceiro segmento ("increases by 1d6").
+            parts = args.split("|")
+            return parts[2] if len(parts) >= 3 and parts[2] else parts[0]
+        if tag == "chance":
+            # `{@chance 25|…}`: o livro imprime "25 percent".
+            return f"{args.split('|')[0]} percent"
         if tag == "dc":
             return f"DC {args}"
         if tag == "filter":

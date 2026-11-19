@@ -8,6 +8,7 @@
   import SessionBlock from './SessionBlock.svelte';
   import Bestiary from './Bestiary.svelte';
   import Portrait from './Portrait.svelte';
+  import Spells from './Spells.svelte';
   import TaskCard from './TaskCard.svelte';
   import { armorClass, classLabel, initiative, passivePerception, signed } from '../dnd';
   import { NPC_ATTITUDES, NPC_STATUSES } from '../npc.js';
@@ -18,6 +19,7 @@
     { id: 'encontros', label: 'Encontros' },
     { id: 'sessoes', label: 'Sessões' },
     { id: 'pcs', label: 'PCs' },
+    { id: 'magias', label: 'Magias' },
     { id: 'bestiario', label: 'Bestiário' },
   ];
 
@@ -27,6 +29,7 @@
     encontros: 'Novo encontro',
     sessoes: 'Nova sessão',
     pcs: 'Nova ficha',
+    magias: 'Nova magia',
     bestiario: 'Novo monstro',
   };
 
@@ -181,7 +184,7 @@
     </div>
 
     <div class="spacer"></div>
-    {#if view !== 'bestiario'}
+    {#if view !== 'bestiario' && view !== 'magias'}
       <button class="primary" onclick={openComposer} disabled={!campaign || saving}>
         <Icon name="plus" size="1em" />
         <span>{NEW_LABEL[view]}</span>
@@ -199,6 +202,8 @@
     </div>
   {:else if view === 'bestiario'}
     <Bestiary />
+  {:else if view === 'magias'}
+    <Spells />
   {:else if view === 'sessoes'}
     {#if addingSession}
       <form class="composer" onsubmit={submitSession}>
