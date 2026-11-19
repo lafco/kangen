@@ -14,8 +14,19 @@
   } from '../bestiary.js';
   import type { MonsterSummary } from '../types';
 
-  /** Teto de cards montados: o bestiário inteiro passa disso. */
-  const MAX = 240;
+  /**
+   * Quantos cards por vez. Montar os 565 de uma vez trava a aba por segundos;
+   * o botão "Mostrar mais" avança de página, e o contador deixa claro que a
+   * lista continua — antes ela cortava em 240 em silêncio e parecia incompleta.
+   */
+  const PAGE = 120;
+  let shown = $state(PAGE);
+
+  /** Filtro novo volta para a primeira página. */
+  $effect(() => {
+    void [q, kind, size, environment, maxCr];
+    shown = PAGE;
+  });
 
   let q = $state('');
   let kind = $state('');
@@ -74,7 +85,7 @@
       );
   });
 
-  const rows = $derived(rankFuzzy(q, filtered, (monster) => monster.name, MAX));
+  const rows = $derived(rankFuzzy(q, filtered, (monster) => monster.name, shown));
 
   function clearFilters() {
     q = '';
@@ -138,11 +149,10 @@
     <span class="count">
       {#if hasFilters}
         {filtered.length} de {store.bestiary.length}
-      {:else if rows.length < store.bestiary.length}
-        mostrando {rows.length} de {store.bestiary.length}
       {:else}
         {store.bestiary.length} no bestiário
       {/if}
+      {#if rows.length < filtered.length}· {rows.length} na tela{/if}
     </span>
     {#if hasFilters}
       <button class="ghost" onclick={clearFilters}>Limpar</button>
@@ -191,6 +201,12 @@
         </li>
       {/each}
     </ul>
+    {#if rows.length < filtered.length}
+      <button class="ghost load-more" onclick={() => (shown += PAGE)}>
+        Mostrar mais {Math.min(PAGE, filtered.length - rows.length)} de {filtered.length -
+          rows.length}
+      </button>
+    {/if}
   {/if}
 </div>
 
@@ -305,6 +321,12 @@
     gap: 10px;
     color: var(--muted);
     font-size: 11px;
+  }
+
+  .load-more {
+    align-self: center;
+    padding: 6px 14px;
+    font-size: 12px;
   }
 
   mark {
