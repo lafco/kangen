@@ -63,16 +63,36 @@
   /** Opções do seletor de vínculo, no formato esperado pelo `FuzzySelect`. */
   const childOptions = $derived(linkableTasks.map((t) => ({ id: t.id, label: t.title })));
 
-  /** Bestiário no formato do `FuzzySelect`, com CR para diferenciar nomes iguais. */
+  /**
+   * Bestiário no formato do `FuzzySelect`, com CR para diferenciar nomes iguais
+   * e a quantidade que já está no encontro à direita (o retorno do Enter).
+   */
   const monsterOptions = $derived(
-    store.bestiary.map((monster) => ({
-      id: monster.id,
-      label: `${monster.name} (CR ${monster.cr})`,
-    })),
+    store.bestiary.map((monster) => {
+      const inEncounter = encounterMonsters.find((item) => item.monster_id === monster.id);
+      return {
+        id: monster.id,
+        label: `${monster.name} (CR ${monster.cr})`,
+        meta: inEncounter ? `${inEncounter.quantity} no encontro` : '',
+      };
+    }),
   );
 
   /** Monstros do encontro e o total que entra no combate. */
   const encounterMonsters = $derived(store.encounterMonsters);
+
+  /**
+   * Shift+Enter na lista: tira um do encontro. Com um só, a linha sai do card.
+   */
+  async function removeOneMonster(monsterId: string) {
+    const current = store.encounterMonsters.find((item) => item.monster_id === monsterId);
+    if (!current) return;
+    if (current.quantity > 1) {
+      await store.updateEncounterMonsterQuantity(current.id, current.quantity - 1);
+    } else {
+      await store.removeEncounterMonster(current.id);
+    }
+  }
 
   /**
    * Abre o combate do encontro. O combate entra na sessão mais próxima a jogar
@@ -519,7 +539,9 @@
               options={monsterOptions}
               placeholder="Adicionar monstro do bestiário"
               emptyText="Nenhum monstro encontrado"
+              keepOpen
               onSelect={(id) => void store.addEncounterMonster(task.id, id)}
+              onRemove={(id) => void removeOneMonster(id)}
             />
           </section>
 

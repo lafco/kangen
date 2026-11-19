@@ -5,6 +5,8 @@
   interface FuzzyOption {
     id: string;
     label: string;
+    /** Texto secundário à direita (ex.: "3 no encontro"). */
+    meta?: string;
   }
 
   let {
@@ -14,6 +16,8 @@
     createLabel,
     onSelect,
     onCreate,
+    keepOpen = false,
+    onRemove,
   }: {
     options: FuzzyOption[];
     placeholder?: string;
@@ -22,7 +26,16 @@
     createLabel?: (query: string) => string;
     onSelect: (id: string) => void;
     onCreate?: (title: string) => void;
+    /**
+     * Continua aberto depois de escolher, com o texto selecionado: Enter de
+     * novo repete a mesma escolha e digitar por cima busca outra coisa.
+     */
+    keepOpen?: boolean;
+    /** Shift+Enter no item destacado (ex.: tirar um do encontro). */
+    onRemove?: (id: string) => void;
   } = $props();
+
+  let inputEl = $state<HTMLInputElement | null>(null);
 
   /** Máximo de resultados exibidos de uma vez. */
   const MAX = 50;
@@ -75,8 +88,26 @@
     if (!row) return;
     if (row.kind === 'match') onSelect(row.item.id);
     else onCreate?.(query.trim());
+    if (keepOpen) {
+      // Fica no mesmo item, com o texto selecionado: Enter repete e digitar
+      // por cima troca a busca, tudo sem tirar a mão do teclado.
+      open = true;
+      inputEl?.focus();
+      inputEl?.select();
+      return;
+    }
     query = '';
     open = false;
+  }
+
+  /** Shift+Enter: tira um do item destacado (só quando o pai sabe remover). */
+  function removeActive() {
+    const row = rows[active];
+    if (!row || row.kind !== 'match' || !onRemove) return;
+    onRemove(row.item.id);
+    open = true;
+    inputEl?.focus();
+    inputEl?.select();
   }
 
   function onkeydown(event: KeyboardEvent) {
@@ -96,10 +127,15 @@
     }
 
     if (event.key === 'Enter') {
-      if (open && rows.length > 0) {
+      // Com busca digitada o Enter é da lista, mesmo que algo (o modal, um
+      // refresh) tenha fechado o menu: o modal usa Enter para pular de campo,
+      // e essa briga não pode engolir a escolha do monstro.
+      const ready = rows.length > 0 && (open || query.trim() !== '');
+      if (ready) {
         event.preventDefault();
         event.stopPropagation();
-        choose(active);
+        if (event.shiftKey && onRemove) removeActive();
+        else choose(active);
       }
       return;
     }
@@ -122,6 +158,7 @@
 
 <div class="fuzzy">
   <input
+    bind:this={inputEl}
     bind:value={query}
     {placeholder}
     role="combobox"
@@ -156,9 +193,12 @@
           {#if row.kind === 'create'}
             {createLabel ? createLabel(query.trim()) : `Criar "${query.trim()}"`}
           {:else}
-            {#each segments(row.item.label, row.indices) as part}{#if part.hit}<mark
-                  >{part.text}</mark
-                >{:else}{part.text}{/if}{/each}
+            <span class="label">
+              {#each segments(row.item.label, row.indices) as part}{#if part.hit}<mark
+                    >{part.text}</mark
+                  >{:else}{part.text}{/if}{/each}
+            </span>
+            {#if row.item.meta}<span class="meta">{row.item.meta}</span>{/if}
           {/if}
         </button>
       {/each}
@@ -198,6 +238,9 @@
   }
 
   .option {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
     width: 100%;
     padding: 6px 8px;
     border-color: transparent;
@@ -205,6 +248,18 @@
     background: transparent;
     text-align: left;
     word-break: break-word;
+  }
+
+  .option .label {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .option .meta {
+    flex: none;
+    color: var(--muted);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
   }
 
   .option.active {
