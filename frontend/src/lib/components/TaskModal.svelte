@@ -22,6 +22,9 @@
   let completed = $state(false);
   let recurrenceFreq = $state('');
   let recurrenceInterval = $state(1);
+  /** Campos do encontro (só cards da coluna Encontros). */
+  let monsterCount = $state(0);
+  let loot = $state('');
 
   let newChecklist = $state('');
 
@@ -48,6 +51,8 @@
     task && task.parent_id ? (store.tasks.find((t) => t.id === task.parent_id) ?? null) : null,
   );
   const sectionBlocked = $derived(task !== null && store.completionBlockedId === task.id);
+  /** Encontro: modal com poucos campos (título, monstros, loot e notas). */
+  const encounter = $derived(task !== null && store.isEncounter(task));
 
   /** Cards abertos que podem virar filhos: raízes, exceto o próprio card. */
   const linkableTasks = $derived(
@@ -87,7 +92,9 @@
         plantId !== task.plant_id ||
         completed !== task.completed ||
         (recurrenceFreq === '' ? null : recurrenceFreq) !== task.recurrence_freq ||
-        recurrenceInterval !== task.recurrence_interval),
+        recurrenceInterval !== task.recurrence_interval ||
+        monsterCount !== task.monster_count ||
+        loot !== task.loot),
   );
 
   // Sincroniza os campos locais só ao abrir outra tarefa. Comparar por `id`
@@ -120,6 +127,8 @@
     completed = current.completed;
     recurrenceFreq = current.recurrence_freq ?? '';
     recurrenceInterval = current.recurrence_interval;
+    monsterCount = current.monster_count;
+    loot = current.loot;
     newChecklist = '';
   });
 
@@ -135,6 +144,7 @@
       completed,
       recurrence_freq: recurrenceFreq === '' ? null : recurrenceFreq,
       recurrence_interval: recurrenceInterval,
+      ...(encounter ? { monster_count: Math.max(0, Number(monsterCount) || 0), loot } : {}),
     });
     store.closeTask();
   }
@@ -343,7 +353,7 @@
 
     <div class="modal" role="dialog" aria-modal="true" aria-label="Editar tarefa" bind:this={modalEl}>
       <header>
-        <h2>Editar tarefa</h2>
+        <h2>{encounter ? 'Editar encontro' : 'Editar tarefa'}</h2>
         <button class="ghost" onclick={() => store.closeTask()}>×</button>
       </header>
 
@@ -360,7 +370,7 @@
           </button>
         {/if}
 
-        {#if !isPlantasTask}
+        {#if !isPlantasTask && !encounter}
           <label>
             Coluna
             <Select
@@ -404,6 +414,19 @@
             </label>
           {/if}
         </div>
+
+        {#if encounter}
+          <div class="encounter-row">
+            <label class="monsters">
+              Monstros
+              <input type="number" min="0" bind:value={monsterCount} />
+            </label>
+            <label>
+              Loot
+              <input bind:value={loot} placeholder="O que o grupo ganha" />
+            </label>
+          </div>
+        {/if}
 
         {#if store.profile !== 'dnd'}
         <label>
@@ -538,7 +561,7 @@
         </div>
         {/if}
 
-        {#if !isPlantasTask}
+        {#if !isPlantasTask && !encounter}
           <section>
             <h3>Checklist</h3>
             <ul>
@@ -727,6 +750,16 @@
 
   label.inline input {
     width: auto;
+  }
+
+  /* Campos do encontro: monstros e loot na mesma linha. */
+  .encounter-row {
+    display: flex;
+    gap: 10px;
+  }
+
+  .encounter-row .monsters {
+    flex: 0 0 110px;
   }
 
   .title-row {

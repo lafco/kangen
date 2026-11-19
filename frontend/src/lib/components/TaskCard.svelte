@@ -85,6 +85,8 @@
    * referência, não uma tarefa com prazo, repetição ou categoria.
    */
   const lean = $derived(store.profile === 'dnd');
+  /** Encontro de combate: mostra monstros e loot na própria lista. */
+  const encounter = $derived(store.isEncounter(task));
 
   /** Se há algum balão (data, repetição, checklist, filhos) a exibir. */
   const hasMeta = $derived(
@@ -534,6 +536,20 @@
     {/if}
   </div>
 
+  {#if encounter && (task.monster_count > 0 || task.loot.trim() !== '')}
+    <div class="encounter">
+      {#if task.monster_count > 0}
+        <span class="stat" title="Monstros no combate"
+          >{task.monster_count}
+          {task.monster_count === 1 ? 'monstro' : 'monstros'}</span
+        >
+      {/if}
+      {#if task.loot.trim() !== ''}
+        <span class="loot" title={task.loot}>{task.loot}</span>
+      {/if}
+    </div>
+  {/if}
+
   {#if showProject && project && !lean}
     <span class="project" style="--c: {projectColor}">{projectLabel}</span>
   {/if}
@@ -811,6 +827,31 @@
     display: flex;
     align-items: flex-start;
     gap: 8px;
+  }
+
+  /* Encontro: monstros e loot à vista, sem abrir o card. */
+  .encounter {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 4px;
+    color: var(--muted);
+    font-size: 11px;
+  }
+
+  .encounter .stat {
+    flex: none;
+    padding: 1px 7px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    color: var(--text);
+  }
+
+  .encounter .loot {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .title {

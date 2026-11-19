@@ -113,10 +113,12 @@
     const title = cardTitle.trim();
     if (!title || saving || !section) return;
     saving = true;
-    await store.createTask({ title, section_id: section.id });
+    const created = await store.createTask({ title, section_id: section.id });
     saving = false;
     cardTitle = '';
     addingCard = false;
+    // Encontro já abre o modal: monstros e loot são o que se preenche nele.
+    if (created && cardTab === 'encontros') void store.openTask(created.id);
   }
 
   function cancelCard() {

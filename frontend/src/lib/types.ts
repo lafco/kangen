@@ -51,6 +51,10 @@ export interface Task {
   plant_origin: string;
   /** Item do template de cultivo que gerou o card (`null` em cards manuais). */
   cultivo_item_id: string | null;
+  /** Monstros no combate (encontros da campanha); 0 nos demais cards. */
+  monster_count: number;
+  /** Loot do encontro; vazio nos demais cards. */
+  loot: string;
   position: number;
   /** Ordem manual entre cards com o mesmo vencimento (calendário/Agenda). */
   due_position: number;
@@ -103,6 +107,10 @@ export interface CreateTask {
   position?: number;
   /** Ordem no dia do calendário; quando omitida, vai para o fim do dia. */
   due_position?: number;
+  /** Monstros no combate (encontros da campanha). */
+  monster_count?: number;
+  /** Loot do encontro. */
+  loot?: string;
 }
 
 /** Campos ausentes são mantidos; `null` limpa um campo nulável. */
@@ -115,6 +123,10 @@ export interface UpdateTask {
   due_position?: number;
   /** Nova ordem dentro da coluna Done. */
   done_position?: number;
+  /** Monstros no combate (encontros da campanha). */
+  monster_count?: number;
+  /** Loot do encontro. */
+  loot?: string;
   due_date?: string | null;
   recurrence_freq?: string | null;
   recurrence_interval?: number;

@@ -790,6 +790,16 @@ class Store {
   }
 
   /**
+   * Card de encontro: o que mora na coluna Encontros da campanha. É o único
+   * card com os campos de combate (monstros e loot) no modal.
+   */
+  isEncounter(task: Task): boolean {
+    if (this.profile !== 'dnd') return false;
+    const section = this.sections.find((item) => item.id === task.section_id);
+    return !!section && normalizeName(section.name) === 'encontros';
+  }
+
+  /**
    * Seções que a Mesa já mostra nas próprias abas (NPCs e Encontros). Elas
    * ficam fora do board da campanha, que é o acervo de referência.
    */

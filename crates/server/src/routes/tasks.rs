@@ -151,8 +151,9 @@ pub async fn create_task(
     let task = sqlx::query_as::<_, Task>(
         "INSERT INTO tasks \
             (id, project_id, section_id, title, notes, due_date, position, \
-             due_position, recurrence_freq, recurrence_interval, parent_id, plant_id) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) \
+             due_position, recurrence_freq, recurrence_interval, parent_id, plant_id, \
+             monster_count, loot) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) \
          RETURNING *",
     )
     .bind(Uuid::new_v4())
@@ -167,6 +168,8 @@ pub async fn create_task(
     .bind(recurrence_interval)
     .bind(payload.parent_id)
     .bind(payload.plant_id)
+    .bind(payload.monster_count.unwrap_or(0))
+    .bind(payload.loot.unwrap_or_default())
     .fetch_one(&state.pool)
     .await?;
 
@@ -222,6 +225,15 @@ pub async fn update_task(
     }
     if let Some(completed) = payload.completed {
         qb.push(", completed = ").push_bind(completed);
+    }
+    if let Some(monster_count) = payload.monster_count {
+        if monster_count < 0 {
+            return Err(AppError::BadRequest("monstros não pode ser negativo".into()));
+        }
+        qb.push(", monster_count = ").push_bind(monster_count);
+    }
+    if let Some(loot) = payload.loot {
+        qb.push(", loot = ").push_bind(loot);
     }
     if let Some(done_position) = payload.done_position {
         qb.push(", done_position = ").push_bind(done_position);

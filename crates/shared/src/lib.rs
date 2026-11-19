@@ -195,6 +195,10 @@ pub struct Task {
     /// Item do template de cultivo que gerou o card (`None` em cards manuais).
     pub cultivo_item_id: Option<Uuid>,
     pub position: f64,
+    /// Monstros no combate (encontros da campanha); 0 nos demais cards.
+    pub monster_count: i32,
+    /// Loot do encontro; vazio nos demais cards.
+    pub loot: String,
     /// Ordem manual entre cards com o mesmo `due_date` (calendário/Agenda).
     pub due_position: f64,
     /// Ordem manual dentro da coluna Done do board.
@@ -230,6 +234,12 @@ pub struct CreateTask {
     /// Ordem no dia do calendário; quando omitida, vai para o fim do dia.
     #[serde(default)]
     pub due_position: Option<f64>,
+    /// Monstros no combate (encontros da campanha).
+    #[serde(default)]
+    pub monster_count: Option<i32>,
+    /// Loot do encontro.
+    #[serde(default)]
+    pub loot: Option<String>,
 }
 
 /// Payload para atualizar uma tarefa. Campos ausentes são mantidos; para os
@@ -252,6 +262,12 @@ pub struct UpdateTask {
     /// Nova ordem dentro da coluna Done.
     #[serde(default)]
     pub done_position: Option<f64>,
+    /// Monstros no combate (encontros da campanha).
+    #[serde(default)]
+    pub monster_count: Option<i32>,
+    /// Loot do encontro.
+    #[serde(default)]
+    pub loot: Option<String>,
     #[serde(default, deserialize_with = "double_option")]
     pub due_date: Option<Option<NaiveDate>>,
     /// Frequência de recorrência; `null` remove a recorrência.
