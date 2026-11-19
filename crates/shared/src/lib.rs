@@ -449,18 +449,19 @@ pub struct UpdateChecklistItem {
 // Journal (anotações)
 // ---------------------------------------------------------------------------
 
-/// Uma anotação markdown: a anotação diária, a sessão de campanha ou a nota
-/// de mundo da campanha.
+/// Uma anotação markdown: a anotação diária, a sessão de campanha, a nota
+/// de mundo da campanha ou a nota solta (sem dia e sem campanha).
 #[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
 pub struct JournalEntry {
     pub id: Uuid,
-    /// Data da anotação diária e da sessão. Nula nas notas de mundo.
+    /// Data da anotação diária e da sessão. Nula nas notas (de mundo e soltas).
     pub entry_date: Option<NaiveDate>,
-    /// Campanha da sessão/nota (`None` = anotação diária pessoal).
+    /// Campanha da sessão/nota (`None` = anotação diária ou nota solta).
     pub project_id: Option<Uuid>,
     /// Título da sessão/nota; vazio nas anotações diárias.
     pub title: String,
-    /// `session` (planejamento e histórico de uma noite) ou `note` (mundo).
+    /// `session` (planejamento e histórico de uma noite) ou `note` (mundo ou
+    /// nota solta).
     pub kind: String,
     pub position: f64,
     pub content: String,
@@ -501,7 +502,7 @@ pub struct CreateJournalLink {
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct CreateJournalEntry {
-    /// Data da anotação diária ou da sessão; ausente nas notas de mundo.
+    /// Data da anotação diária ou da sessão; ausente nas notas.
     #[serde(default)]
     pub entry_date: Option<NaiveDate>,
     /// Quando presente, a nota pertence à campanha.
@@ -510,7 +511,8 @@ pub struct CreateJournalEntry {
     #[serde(default)]
     pub title: Option<String>,
     /// `session` ou `note`; sem ele, a nota da campanha é sessão e a anotação
-    /// diária é nota.
+    /// diária é nota. `note` sem campanha e sem data é a nota solta, que só
+    /// existe com o tipo explícito.
     #[serde(default)]
     pub kind: Option<String>,
     #[serde(default)]
@@ -1959,7 +1961,8 @@ pub fn cr_to_value(cr: &str) -> Option<f64> {
 
 /// XP do CR, pela tabela do livro.
 pub fn xp_for_cr(cr_value: f64) -> Option<i32> {
-    CR_XP.iter()
+    CR_XP
+        .iter()
         .find(|(value, _)| (value - cr_value).abs() < f64::EPSILON)
         .map(|(_, xp)| *xp)
 }

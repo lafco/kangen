@@ -53,6 +53,8 @@
 
   const date = $derived(store.journalDate);
   const entries = $derived(store.journalEntries);
+  const mode = $derived(store.journalMode);
+  const notes = $derived(store.journalNotes);
   const cards = $derived(store.journalDayTasks);
   const projects = $derived(store.visibleProjects.filter((p) => !p.is_journal));
 
@@ -104,10 +106,16 @@
     const targetId = store.journalFocusEntryId;
     const date = store.journalDate;
     const entries = store.journalEntries;
-    // `null` = a anotação diária (a primeira do dia); senão, a anotação pedida.
-    const target = targetId ? entries.find((e) => e.id === targetId) : entries[0];
-    // Aguarda as anotações do dia em exibição serem carregadas.
-    if (!target || target.entry_date !== date) return;
+    const notes = store.journalNotes;
+    // `null` = a anotação diária (a primeira do dia); senão, a anotação pedida,
+    // que pode ser uma nota solta.
+    const target = targetId
+      ? (entries.find((e) => e.id === targetId) ?? notes.find((n) => n.id === targetId))
+      : entries[0];
+    // Aguarda as anotações em exibição serem carregadas.
+    if (!target) return;
+    // A nota solta não tem dia: só a anotação diária depende do dia em exibição.
+    if (target.entry_date !== null && target.entry_date !== date) return;
     if (focused.token === token && focused.date === date) return;
     const el = textareas.get(target.id);
     if (!el) return;
@@ -134,6 +142,42 @@
     if (pending) clearTimeout(pending);
     timers.delete(entry.id);
     void store.updateJournalEntry(entry.id, value);
+  }
+
+  // --- Notas soltas (mesmo autosave, só que por nota) ------------------------
+
+  function scheduleSaveNote(note: JournalEntry, value: string) {
+    const pending = timers.get(note.id);
+    if (pending) clearTimeout(pending);
+    timers.set(
+      note.id,
+      setTimeout(() => {
+        timers.delete(note.id);
+        void store.updateJournalNote(note.id, { content: value });
+      }, 600),
+    );
+  }
+
+  function saveNoteNow(note: JournalEntry, value: string) {
+    const pending = timers.get(note.id);
+    if (pending) clearTimeout(pending);
+    timers.delete(note.id);
+    void store.updateJournalNote(note.id, { content: value });
+  }
+
+  /** O título é gravado ao sair do campo, como os demais campos da ficha. */
+  function saveNoteTitle(note: JournalEntry, value: string) {
+    const title = value.trim();
+    if (title === note.title) return;
+    void store.updateJournalNote(note.id, { title });
+  }
+
+  /** Apaga a nota sem deixar um autosave pendente batendo na rota já removida. */
+  function removeNote(note: JournalEntry) {
+    const pending = timers.get(note.id);
+    if (pending) clearTimeout(pending);
+    timers.delete(note.id);
+    void store.deleteJournalNote(note.id);
   }
 
   // --- Convenção: 1ª linha = título; listas = checklist; resto = notas -------
@@ -326,93 +370,154 @@
 
 <div class="journal">
   <header>
-    <div class="head-left">
-      <div class="nav">
-        <button class="ghost" title="Dia anterior" onclick={() => shiftDay(-1)}>‹</button>
-        <button class="ghost" title="Próximo dia" onclick={() => shiftDay(1)}>›</button>
+    {#if mode === 'day'}
+      <div class="head-left">
+        <div class="nav">
+          <button class="ghost" title="Dia anterior" onclick={() => shiftDay(-1)}>‹</button>
+          <button class="ghost" title="Próximo dia" onclick={() => shiftDay(1)}>›</button>
+        </div>
+        <h2>{dateLabel}</h2>
       </div>
-      <h2>{dateLabel}</h2>
+    {:else}
+      <h2 class="section-title">Notas</h2>
+    {/if}
+    <div class="head-right">
+      <div class="view-switch" role="group" aria-label="Modo das notas">
+        <button
+          class:active={mode === 'day'}
+          aria-pressed={mode === 'day'}
+          onclick={() => store.setJournalMode('day')}>Dia</button
+        >
+        <button
+          class:active={mode === 'notes'}
+          aria-pressed={mode === 'notes'}
+          onclick={() => store.setJournalMode('notes')}>Notas</button
+        >
+      </div>
+      {#if mode === 'day'}
+        <button class="ghost" disabled={isToday} onclick={() => store.setJournalDate(todayKey())}>
+          Hoje
+        </button>
+      {/if}
     </div>
-    <button class="ghost" disabled={isToday} onclick={() => store.setJournalDate(todayKey())}>
-      Hoje
-    </button>
   </header>
 
-  <div class="columns">
+  {#if mode === 'notes'}
+    <!-- Notas soltas: sem dia, sem cards e sem campanha. -->
     <section class="editor-col">
-      {#each entries as entry (entry.id)}
+      {#each notes as note (note.id)}
         <article class="entry">
+          <input
+            class="note-title"
+            value={note.title}
+            placeholder="Título (opcional)"
+            aria-label="Título da nota"
+            onblur={(event) => saveNoteTitle(note, event.currentTarget.value)}
+          />
           <textarea
-            value={entry.content}
-            use:autoGrow={entry.content}
-            use:registerTextarea={entry.id}
-            oninput={(event) => onInput(entry, event)}
-            onkeydown={(event) => onKeydown(entry, event)}
-            onblur={(event) => onBlur(entry, event)}
+            value={note.content}
+            use:autoGrow={note.content}
+            use:registerTextarea={note.id}
+            oninput={(event) => scheduleSaveNote(note, event.currentTarget.value)}
+            onblur={(event) => saveNoteNow(note, event.currentTarget.value)}
           ></textarea>
           <div class="entry-actions">
-            <button class="ghost" onclick={() => createCardFromContent(currentContent(entry))}>
-              <Icon name="card" size="1em" />
-              Card
-            </button>
-            <button class="ghost" onclick={() => createFromSelection(entry)}>
-              <Icon name="plus" size="1em" />
-              Seleção
-            </button>
-            <button
-              class="ghost"
-              title="Cria um card pai com um card filho para cada item"
-              onclick={() => createFromChecklist(entry)}
-            >
-              <Icon name="checklist" size="1em" />
-              Itens
-            </button>
             <div class="spacer"></div>
             <button
               class="ghost danger"
-              title="Remover anotação"
-              onclick={() => store.deleteJournalEntry(entry.id)}
+              title="Apagar nota"
+              onclick={() => removeNote(note)}
             >
               ×
             </button>
           </div>
-          <small class="entry-hint">Digite / para comandos</small>
         </article>
       {:else}
-        <p class="empty">Nenhuma anotação neste dia.</p>
+        <p class="empty">Nenhuma nota ainda.</p>
       {/each}
 
       <button class="ghost add-note" onclick={() => void store.addJournalEntry()}>
         <Icon name="plus" size="1em" />
-        Nova anotação
+        Nova nota
       </button>
     </section>
+  {:else}
+    <div class="columns">
+      <section class="editor-col">
+        {#each entries as entry (entry.id)}
+          <article class="entry">
+            <textarea
+              value={entry.content}
+              use:autoGrow={entry.content}
+              use:registerTextarea={entry.id}
+              oninput={(event) => onInput(entry, event)}
+              onkeydown={(event) => onKeydown(entry, event)}
+              onblur={(event) => onBlur(entry, event)}
+            ></textarea>
+            <div class="entry-actions">
+              <button class="ghost" onclick={() => createCardFromContent(currentContent(entry))}>
+                <Icon name="card" size="1em" />
+                Card
+              </button>
+              <button class="ghost" onclick={() => createFromSelection(entry)}>
+                <Icon name="plus" size="1em" />
+                Seleção
+              </button>
+              <button
+                class="ghost"
+                title="Cria um card pai com um card filho para cada item"
+                onclick={() => createFromChecklist(entry)}
+              >
+                <Icon name="checklist" size="1em" />
+                Itens
+              </button>
+              <div class="spacer"></div>
+              <button
+                class="ghost danger"
+                title="Remover anotação"
+                onclick={() => store.deleteJournalEntry(entry.id)}
+              >
+                ×
+              </button>
+            </div>
+            <small class="entry-hint">Digite / para comandos</small>
+          </article>
+        {:else}
+          <p class="empty">Nenhuma anotação neste dia.</p>
+        {/each}
 
-    <aside class="cards-col">
-      <h3>Cards do dia ({cards.length})</h3>
-      {#each cards as card (card.id)}
-        <div class="card-row">
-          <TaskCard task={card} />
-          <label class="migrate">
-            mover para
-            <Select
-              compact
-              value=""
-              placeholder="Projeto…"
-              ariaLabel="Mover para projeto"
-              options={[
-                { value: '', label: 'Projeto…' },
-                ...projects.map((project) => ({ value: project.id, label: project.name })),
-              ]}
-              onchange={(projectId) => migrateCard(card.id, String(projectId))}
-            />
-          </label>
-        </div>
-      {:else}
-        <p class="empty">Nenhum card. Crie a partir das anotações.</p>
-      {/each}
-    </aside>
-  </div>
+        <button class="ghost add-note" onclick={() => void store.addJournalEntry()}>
+          <Icon name="plus" size="1em" />
+          Nova anotação
+        </button>
+      </section>
+
+      <aside class="cards-col">
+        <h3>Cards do dia ({cards.length})</h3>
+        {#each cards as card (card.id)}
+          <div class="card-row">
+            <TaskCard task={card} />
+            <label class="migrate">
+              mover para
+              <Select
+                compact
+                value=""
+                placeholder="Projeto…"
+                ariaLabel="Mover para projeto"
+                options={[
+                  { value: '', label: 'Projeto…' },
+                  ...projects.map((project) => ({ value: project.id, label: project.name })),
+                ]}
+                onchange={(projectId) => migrateCard(card.id, String(projectId))}
+              />
+            </label>
+          </div>
+        {:else}
+          <p class="empty">Nenhum card. Crie a partir das anotações.</p>
+        {/each}
+      </aside>
+    </div>
+  {/if}
 </div>
 
 {#if slash && slashMatches.length > 0}
@@ -454,6 +559,39 @@
     align-items: center;
   }
 
+  .head-right {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  /* Alternador Dia/Notas: mesmo trilho do alternador de visões da Mesa. */
+  .view-switch {
+    display: flex;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--panel-2);
+  }
+
+  .view-switch button {
+    --btn-bg: transparent;
+    --btn-bg-hover: color-mix(in srgb, var(--text) 8%, transparent);
+    --btn-border: transparent;
+    --btn-fg: var(--muted);
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+  }
+
+  .view-switch button.active {
+    --btn-bg: var(--panel);
+    --btn-fg: var(--text);
+    --btn-border: var(--border);
+  }
+
   header h2 {
     margin: 0;
     font-size: 18px;
@@ -461,8 +599,9 @@
     text-align: center;
   }
 
-  header > button {
-    justify-self: end;
+  /* Sem navegação de data, o título fica alinhado à coluna de escrita. */
+  header h2.section-title {
+    text-align: left;
   }
 
   .nav {
@@ -480,6 +619,7 @@
 
   .editor-col {
     display: flex;
+    flex: 1;
     flex-direction: column;
     gap: 12px;
     min-height: 0;
@@ -490,6 +630,10 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
+  }
+
+  .note-title {
+    font-weight: 600;
   }
 
   .entry textarea {
