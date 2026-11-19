@@ -138,6 +138,8 @@
     <span class="count">
       {#if hasFilters}
         {filtered.length} de {store.bestiary.length}
+      {:else if rows.length < store.bestiary.length}
+        mostrando {rows.length} de {store.bestiary.length}
       {:else}
         {store.bestiary.length} no bestiário
       {/if}

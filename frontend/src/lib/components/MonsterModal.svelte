@@ -4,6 +4,7 @@
     ABILITIES as ABILITY_LABELS,
     alignmentText,
     defenseList,
+    environmentText,
     kindText,
     modifier,
     richText,
@@ -13,6 +14,7 @@
     skillList,
     speedText,
     thousands,
+    treasureText,
     typeTagsText,
   } from '../bestiary.js';
   import type { MonsterEntry, MonsterTranslation } from '../types';
@@ -184,6 +186,22 @@
     reviewing = true;
   }
 
+  /** Esc fecha a ficha; com a revisão aberta, primeiro sai da revisão. */
+  $effect(() => {
+    if (!monster) return;
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      if (reviewing) {
+        reviewing = false;
+        return;
+      }
+      store.closeMonster();
+    };
+    window.addEventListener('keydown', onEscape);
+    return () => window.removeEventListener('keydown', onEscape);
+  });
+
   /** Notas do DM: texto livre salvo no monstro. */
   let notes = $state('');
   let savingNotes = $state(false);
@@ -334,6 +352,15 @@
       {/if}
       {#if monster.gear.length > 0}
         <p class="line"><b>Equipamento</b> {monster.gear.join(', ')}</p>
+      {/if}
+      {#if monster.environment.length > 0}
+        <p class="line">
+          <b>Ambiente</b>
+          {monster.environment.map(environmentText).join(', ')}
+        </p>
+      {/if}
+      {#if monster.treasure.length > 0}
+        <p class="line"><b>Tesouro</b> {monster.treasure.map(treasureText).join(', ')}</p>
       {/if}
 
       {#if reviewing}
