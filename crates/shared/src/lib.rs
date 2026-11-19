@@ -881,6 +881,17 @@ pub struct CreateCombatant {
     pub quantity: Option<i32>,
 }
 
+impl CreateCombatant {
+    /// Nome que substitui o do bestiário (ex.: o NPC que usa aquele stat block).
+    pub fn label(&self) -> Option<String> {
+        self.name
+            .as_deref()
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+            .map(str::to_string)
+    }
+}
+
 /// Atualiza um combatente. Ausente = mantido.
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct UpdateCombatant {

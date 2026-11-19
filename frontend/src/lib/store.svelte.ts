@@ -2190,9 +2190,14 @@ class Store {
   }
 
   /** Envia uma imagem e devolve o caminho público (`/media/...`). */
-  async uploadCanvasImage(file: File): Promise<string | undefined> {
+  async uploadImage(file: File): Promise<string | undefined> {
     const uploaded = await this.run(() => api.uploadImage(file));
     return uploaded?.url;
+  }
+
+  /** Imagem enviada pelo canvas (nota do mapa). */
+  async uploadCanvasImage(file: File): Promise<string | undefined> {
+    return this.uploadImage(file);
   }
 
   /** Z da próxima imagem: sempre na frente das existentes. */

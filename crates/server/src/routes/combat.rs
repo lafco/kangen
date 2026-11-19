@@ -332,12 +332,16 @@ pub async fn create_combatant(
             .await?
             .ok_or(AppError::NotFound)?;
         let quantity = payload.quantity.unwrap_or(1).max(1);
+        // Uma cópia pode entrar com outro nome (o NPC que usa esse stat block).
+        let label = payload.label().filter(|_| quantity == 1);
         (1..=quantity)
             .map(|index| NewCombatant {
                 kind: "monster",
                 character_id: None,
                 monster_id: Some(monster_id),
-                name: if quantity > 1 {
+                name: if let Some(label) = &label {
+                    label.clone()
+                } else if quantity > 1 {
                     format!("{name} {index}")
                 } else {
                     name.clone()

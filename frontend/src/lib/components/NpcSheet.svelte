@@ -4,6 +4,8 @@
   import Icon from './Icon.svelte';
   import Select from './Select.svelte';
   import FuzzySelect from './FuzzySelect.svelte';
+  import Portrait from './Portrait.svelte';
+  import ImageCropper from './ImageCropper.svelte';
   import type { NpcSheet, UpdateNpcSheet } from '../types';
   import { NPC_ATTITUDES, NPC_STATUSES } from '../npc.js';
   import { speciesSize, speedLabel } from '../species.js';
@@ -49,6 +51,13 @@
   let title = $state('');
   /** Card da última sincronização: trocar de NPC recarrega o rascunho. */
   let syncedTaskId: string | null = null;
+
+  /** Seletor de arquivo do retrato e a imagem em recorte (URL local). */
+  let portraitInput = $state<HTMLInputElement | null>(null);
+  let cropSource = $state<string | null>(null);
+  let uploading = $state(false);
+  /** Envio do NPC para o combate ativo. */
+  let addingToCombat = $state(false);
 
   $effect(() => {
     const current = task;
@@ -158,6 +167,55 @@
     save('monster_id', null);
   }
 
+  /**
+   * Entra no combate ativo com o nome do NPC e os números do stat block: o
+   * combatente fica ligado ao monstro, então ataques e PV vêm do bestiário.
+   */
+  async function addToCombat() {
+    if (!draft.monster_id || addingToCombat) return;
+    addingToCombat = true;
+    await store.addCombatant({ monster_id: draft.monster_id, name: title.trim() || undefined });
+    addingToCombat = false;
+  }
+
+  function pickPortrait() {
+    portraitInput?.click();
+  }
+
+  /** Abre o recorte com a imagem escolhida (nada é enviado ainda). */
+  function onPortraitChosen(event: Event & { currentTarget: HTMLInputElement }) {
+    const file = event.currentTarget.files?.[0];
+    // Limpa o campo para escolher o mesmo arquivo de novo funcionar.
+    event.currentTarget.value = '';
+    if (!file) return;
+    dropCrop();
+    cropSource = URL.createObjectURL(file);
+  }
+
+  function dropCrop() {
+    if (cropSource) URL.revokeObjectURL(cropSource);
+    cropSource = null;
+  }
+
+  /** Sobe o recorte e grava a URL na ficha. */
+  async function confirmCrop(blob: Blob) {
+    uploading = true;
+    const url = await store.uploadImage(new File([blob], 'retrato', { type: blob.type }));
+    uploading = false;
+    if (!url) return;
+    draft.portrait_url = url;
+    save('portrait_url', url);
+    dropCrop();
+  }
+
+  function removePortrait() {
+    draft.portrait_url = '';
+    save('portrait_url', '');
+  }
+
+  // Fechar a ficha no meio do recorte não deixa o arquivo preso na memória.
+  $effect(() => () => dropCrop());
+
   // Esc fecha só a ficha: o listener em captura impede que o modal do card
   // (aberto por baixo) também trate a tecla e feche junto.
   $effect(() => {
@@ -201,6 +259,26 @@
       <div class="body">
         <section>
           <h3>Identidade</h3>
+          <div class="portrait-row">
+            <Portrait url={draft.portrait_url} name={title} color={draft.color} size={56} />
+            <div class="portrait-actions">
+              <button type="button" class="ghost mini" onclick={pickPortrait}>
+                {draft.portrait_url ? 'Trocar imagem' : 'Escolher imagem'}
+              </button>
+              {#if draft.portrait_url}
+                <button type="button" class="ghost mini danger" onclick={removePortrait}>
+                  Remover
+                </button>
+              {/if}
+            </div>
+            <input
+              bind:this={portraitInput}
+              type="file"
+              accept="image/*"
+              class="portrait-input"
+              onchange={onPortraitChosen}
+            />
+          </div>
           <div class="grid">
             <label>
               Apelido
@@ -440,6 +518,22 @@
             <small class="hint">
               Quando este NPC entrar no combate, os números vêm deste monstro do bestiário.
             </small>
+            <div class="combat-row">
+              <button
+                type="button"
+                class="ghost mini"
+                disabled={!store.activeCombat || addingToCombat}
+                title={store.activeCombat
+                  ? 'Adicionar este NPC ao combate ativo'
+                  : 'Nenhum combate ativo nesta campanha'}
+                onclick={() => void addToCombat()}
+              >
+                {addingToCombat ? 'Adicionando…' : 'Adicionar ao combate'}
+              </button>
+              {#if !store.activeCombat}
+                <small class="hint">Sem combate ativo nesta campanha.</small>
+              {/if}
+            </div>
           {:else}
             <FuzzySelect
               options={monsterOptions}
@@ -461,6 +555,15 @@
       </footer>
     </div>
   </div>
+
+  {#if cropSource}
+    <ImageCropper
+      source={cropSource}
+      busy={uploading}
+      onConfirm={confirmCrop}
+      onCancel={dropCrop}
+    />
+  {/if}
 {/if}
 
 <style>
@@ -624,6 +727,23 @@
     gap: 8px;
   }
 
+  .portrait-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .portrait-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  /* O seletor nativo fica escondido: quem abre é o botão do retrato. */
+  .portrait-input {
+    display: none;
+  }
+
   .color-field {
     max-width: 90px;
   }
@@ -643,6 +763,12 @@
     border: 1px solid var(--border);
     border-radius: 8px;
     background: var(--panel-2);
+  }
+
+  .combat-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
   }
 
   .monster-name {

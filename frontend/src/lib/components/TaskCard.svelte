@@ -3,6 +3,7 @@
   import { store } from '../store.svelte.js';
   import BadgeIcon from './BadgeIcon.svelte';
   import Icon from './Icon.svelte';
+  import Portrait from './Portrait.svelte';
   import type { Task } from '../types';
   import { attitudeLabel, npcIdentityLine, statusLabel } from '../npc.js';
 
@@ -568,6 +569,9 @@
 
   {#if npc}
     <div class="npc">
+      {#if npc.portrait_url}
+        <Portrait url={npc.portrait_url} name={task.title} color={npc.color} size={20} />
+      {/if}
       <span
         class="npc-attitude {npc.attitude}"
         title="Atitude: {attitudeLabel(npc.attitude)}"
