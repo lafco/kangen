@@ -628,10 +628,12 @@ class Store {
     this.savePreferences();
     this.selectedTaskId = null;
     if (profile === 'dnd') {
-      // A Mesa é o módulo do perfil: Notas e Plantas saem de cena.
+      // A Mesa é o módulo do perfil: Notas e Plantas saem de cena, e a Agenda
+      // não existe aqui (campanha abre no board, sem calendário).
       this.showJournal = false;
       this.showPlantas = false;
       this.showGlobalCalendar = false;
+      this.view = 'board';
     } else {
       this.showMesa = false;
       this.editingCharacterId = null;

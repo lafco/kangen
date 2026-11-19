@@ -50,7 +50,9 @@
       {#if project.description}<p class="desc">{project.description}</p>{/if}
     </div>
     <div class="actions">
-      <ViewSwitch />
+      {#if store.profile !== 'dnd'}
+        <ViewSwitch />
+      {/if}
     </div>
   </header>
 

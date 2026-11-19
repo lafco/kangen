@@ -34,6 +34,12 @@
   );
 
   /**
+   * A campanha do perfil dnd não tem calendário: o projeto abre sempre no
+   * board, que é o acervo da campanha (Agenda não existe nesse perfil).
+   */
+  const projectBoard = $derived(store.profile === 'dnd' || store.view === 'board');
+
+  /**
    * No board a página não rola: a área das seções ocupa o espaço restante e
    * cada seção rola os próprios cards internamente.
    */
@@ -43,7 +49,7 @@
       !store.showJournal &&
       !store.showCanvas &&
       !store.showPlantas &&
-      store.view === 'board',
+      projectBoard,
   );
 
   /** O módulo Plantas também ocupa a altura toda (lista + timeline internas). */
@@ -146,7 +152,7 @@
     {:else if store.showMesa}
       <Mesa />
     {:else if store.selectedProject}
-      {#if store.view === 'board'}
+      {#if projectBoard}
         <Board />
       {:else}
         <Calendar tasks={store.tasks} />

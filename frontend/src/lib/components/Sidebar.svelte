@@ -70,16 +70,16 @@
 <aside class="sidebar">
   <div class="scroll">
     <nav>
-      <button
-        class="item agenda"
-        class:active={store.showGlobalCalendar}
-        onclick={() => store.openGlobalCalendar()}
-      >
-        <Icon name="calendar" size="1.05em" />
-        <span>Agenda</span>
-      </button>
-
       {#if store.personalModules}
+        <button
+          class="item agenda"
+          class:active={store.showGlobalCalendar}
+          onclick={() => store.openGlobalCalendar()}
+        >
+          <Icon name="calendar" size="1.05em" />
+          <span>Agenda</span>
+        </button>
+
         {#if store.plantasProject}
           <button
             class="item agenda"
