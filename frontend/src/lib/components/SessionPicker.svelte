@@ -2,11 +2,11 @@
   import { store } from '../store.svelte.js';
   import { rankFuzzy } from '../fuzzy.js';
   import { autofocus } from '../actions';
-  import type { JournalEntry, Task } from '../types';
+  import type { JournalEntry } from '../types';
 
   let { session, onclose }: { session: JournalEntry; onclose: () => void } = $props();
 
-  /** Máximo de cards listados por busca. */
+  /** Máximo de itens listados por busca. */
   const MAX = 40;
 
   let q = $state('');
@@ -14,33 +14,55 @@
   let inputEl = $state<HTMLInputElement | null>(null);
 
   const campaign = $derived(store.mesaCampaign);
-  const attached = $derived(store.sessionCards(session.id));
-  const attachedIds = $derived(new Set(attached.map((card) => card.id)));
+  const links = $derived(store.linksOfSession(session.id));
+  const linkedTasks = $derived(new Set(links.map((link) => link.task_id).filter(Boolean)));
+  const linkedCharacters = $derived(
+    new Set(links.map((link) => link.character_id).filter(Boolean)),
+  );
 
-  /** Acervo da campanha que ainda não está nesta sessão. */
-  const available = $derived(store.tasks.filter((task) => !attachedIds.has(task.id)));
+  /** Cartas e fichas da campanha que ainda não estão nesta sessão. */
+  type Option = { kind: 'card' | 'character'; id: string; label: string; meta: string };
 
-  function sectionName(task: Task): string {
-    if (!campaign) return '';
-    return (
-      store.sectionsFor(campaign.id).find((section) => section.id === task.section_id)?.name ??
-      'Sem seção'
-    );
-  }
+  const options = $derived.by<Option[]>(() => {
+    const cards = store.tasks
+      .filter((task) => !linkedTasks.has(task.id))
+      .map((task) => ({
+        kind: 'card' as const,
+        id: task.id,
+        label: task.title,
+        meta:
+          (campaign &&
+            store.sectionsFor(campaign.id).find((section) => section.id === task.section_id)
+              ?.name) ??
+          'sem seção',
+      }));
+    const characters = store.campaignCharacters
+      .filter((character) => !linkedCharacters.has(character.id))
+      .map((character) => ({
+        kind: 'character' as const,
+        id: character.id,
+        label: character.name,
+        meta: 'ficha',
+      }));
+    return [...cards, ...characters];
+  });
 
   const rows = $derived(
-    rankFuzzy(q, available, (task) => task.title, MAX).map((match) => ({
-      task: match.item,
+    rankFuzzy(q, options, (option) => option.label, MAX).map((match) => ({
+      option: match.item,
       indices: match.indices,
-      meta: sectionName(match.item),
     })),
   );
 
-  /** Armazena o card na sessão e continua aberto para o próximo. */
+  /** Vincula o card/ficha à sessão e continua aberto para o próximo. */
   async function choose(index = active) {
     const row = rows[index];
     if (!row) return;
-    await store.updateTask(row.task.id, { session_id: session.id });
+    if (row.option.kind === 'card') {
+      await store.linkSessionTask(session.id, row.option.id);
+    } else {
+      await store.linkSessionCharacter(session.id, row.option.id);
+    }
     q = '';
     active = 0;
     inputEl?.focus();
@@ -96,27 +118,22 @@
 <div class="overlay">
   <button class="backdrop" aria-label="Fechar" onclick={onclose}></button>
 
-  <div
-    class="palette"
-    role="dialog"
-    aria-modal="true"
-    aria-label="Adicionar cards à sessão"
-  >
+  <div class="palette" role="dialog" aria-modal="true" aria-label="Vincular à sessão">
     <div class="head">
       <span class="session">{session.title || 'Sessão sem título'}</span>
-      <span class="count">{attached.length} cards nesta sessão</span>
+      <span class="count">{links.length} vinculados</span>
     </div>
     <input
       class="search"
       bind:this={inputEl}
       bind:value={q}
       oninput={() => (active = 0)}
-      placeholder="Buscar card do acervo…"
-      aria-label="Buscar card do acervo"
+      placeholder="Buscar card ou ficha da campanha…"
+      aria-label="Buscar card ou ficha da campanha"
       use:autofocus
     />
     <ul class="list">
-      {#each rows as row, i (row.task.id)}
+      {#each rows as row, i (row.option.kind + row.option.id)}
         <li>
           <button
             class="item"
@@ -128,20 +145,22 @@
             onmouseenter={() => (active = i)}
           >
             <span class="text">
-              {#each segments(row.task.title, row.indices) as part}{#if part.hit}<mark
+              {#each segments(row.option.label, row.indices) as part}{#if part.hit}<mark
                     >{part.text}</mark
                   >{:else}{part.text}{/if}{/each}
             </span>
-            <span class="meta">{row.meta}</span>
+            <span class="meta" class:ficha={row.option.kind === 'character'}>
+              {row.option.meta}
+            </span>
           </button>
         </li>
       {:else}
         <li class="empty">
-          {q.trim() ? 'Nada encontrado no acervo' : 'Todos os cards já estão nesta sessão'}
+          {q.trim() ? 'Nada encontrado na campanha' : 'Tudo da campanha já está nesta sessão'}
         </li>
       {/each}
     </ul>
-    <p class="hint">Enter adiciona e continua aqui · Esc fecha</p>
+    <p class="hint">Enter vincula e continua aqui · Esc fecha</p>
   </div>
 </div>
 
@@ -259,6 +278,11 @@
     flex: 0 0 auto;
     color: var(--muted);
     font-size: 12px;
+  }
+
+  /* Ficha se distingue do card pelo rótulo. */
+  .item .meta.ficha {
+    color: var(--accent);
   }
 
   mark {

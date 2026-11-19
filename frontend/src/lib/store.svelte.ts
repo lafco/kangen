@@ -17,6 +17,7 @@ import type {
   UpdateCharacterEntry,
   UpdateJournalEntry,
   JournalEntry,
+  JournalLink,
   MesaView,
   Planta,
   PlantaCultivo,
@@ -157,6 +158,8 @@ class Store {
   mesaView = $state<MesaView>('pcs');
   /** Sessões (notas) da campanha em exibição. */
   sessions = $state<JournalEntry[]>([]);
+  /** Vínculos das sessões da campanha em exibição. */
+  sessionLinks = $state<JournalLink[]>([]);
 
   // --- Perfil ativo ---
   /**
@@ -785,13 +788,6 @@ class Store {
       .sort((a, b) => Number(a.completed) - Number(b.completed) || a.position - b.position);
   }
 
-  /** Cards criados numa sessão, na ordem do board. */
-  sessionCards(sessionId: string): Task[] {
-    return this.tasks
-      .filter((t) => t.session_id === sessionId)
-      .sort((a, b) => Number(a.completed) - Number(b.completed) || a.position - b.position);
-  }
-
   /**
    * Sessões na ordem de uso: primeiro as que ainda vão acontecer (a mais
    * próxima antes), depois as já jogadas (a mais recente antes).
@@ -812,33 +808,51 @@ class Store {
     return this.mesaSessions[0] ?? null;
   }
 
-  /** Cria um card já vinculado à sessão (aparece nela e no board). */
-  async createCardInSession(
-    sessionId: string,
-    title: string,
-    sectionId: string | null,
-  ): Promise<Task | null> {
-    const campaign = this.mesaCampaign;
-    const value = title.trim();
-    if (!campaign || !value) return null;
-    return this.createTaskInProject(campaign.id, {
-      title: value,
-      section_id: sectionId,
-      session_id: sessionId,
-    });
-  }
-
-  /** Sessões da campanha em exibição, na ordem da lista. */
+  /** Sessões da campanha em exibição (e os vínculos delas). */
   async loadSessions(): Promise<void> {
     const campaign = this.mesaCampaign;
     if (!campaign) {
       this.sessions = [];
+      this.sessionLinks = [];
       return;
     }
-    const list = await this.run(() =>
-      api.listJournal(`?project_id=${campaign.id}&kind=session`),
+    const result = await this.run(() =>
+      Promise.all([
+        api.listJournal(`?project_id=${campaign.id}&kind=session`),
+        api.listJournalLinks(campaign.id),
+      ]),
     );
-    if (list && campaign.id === this.mesaCampaign?.id) this.sessions = list;
+    if (!result || campaign.id !== this.mesaCampaign?.id) return;
+    this.sessions = result[0];
+    this.sessionLinks = result[1];
+  }
+
+  /** Vínculos de uma sessão (cards e fichas). */
+  linksOfSession(entryId: string): JournalLink[] {
+    return this.sessionLinks.filter((link) => link.entry_id === entryId);
+  }
+
+  async linkSessionTask(entryId: string, taskId: string): Promise<void> {
+    const link = await this.run(() => api.createJournalLink(entryId, { task_id: taskId }));
+    if (!link) return;
+    this.sessionLinks = [...this.sessionLinks.filter((l) => l.id !== link.id), link];
+  }
+
+  async linkSessionCharacter(entryId: string, characterId: string): Promise<void> {
+    const link = await this.run(() =>
+      api.createJournalLink(entryId, { character_id: characterId }),
+    );
+    if (!link) return;
+    this.sessionLinks = [...this.sessionLinks.filter((l) => l.id !== link.id), link];
+  }
+
+  async unlinkSession(linkId: string): Promise<void> {
+    const done = await this.run(async () => {
+      await api.deleteJournalLink(linkId);
+      return true;
+    });
+    if (!done) return;
+    this.sessionLinks = this.sessionLinks.filter((l) => l.id !== linkId);
   }
 
   async createSession(title: string): Promise<JournalEntry | undefined> {
@@ -2038,7 +2052,6 @@ class Store {
       section_id: string | null;
       due_date?: string | null;
       parent_id?: string | null;
-      session_id?: string | null;
       plant_id?: string | null;
     },
   ): Promise<Task | null> {

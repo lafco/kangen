@@ -2,9 +2,8 @@
   import { store } from '../store.svelte.js';
   import Icon from './Icon.svelte';
   import DateField from './DateField.svelte';
-  import TaskCard from './TaskCard.svelte';
   import SessionPicker from './SessionPicker.svelte';
-  import type { JournalEntry } from '../types';
+  import type { JournalEntry, JournalLink } from '../types';
 
   let { session }: { session: JournalEntry } = $props();
 
@@ -13,7 +12,17 @@
   /** Busca de cards do acervo para trazer para esta sessão. */
   let pickerOpen = $state(false);
 
-  const cards = $derived(store.sessionCards(session.id));
+  const links = $derived(store.linksOfSession(session.id));
+
+  /** Abre o card ou a ficha vinculada (o vínculo guarda só o nome). */
+  function openLink(link: JournalLink) {
+    if (link.task_id) void store.openTask(link.task_id);
+    else if (link.character_id) void store.openCharacter(link.character_id);
+  }
+
+  function labelOf(link: JournalLink): string {
+    return link.task_title ?? link.character_name ?? '';
+  }
   /** Já jogada: a data passou. Sessão sem data ainda está por acontecer. */
   const played = $derived(!!session.entry_date && session.entry_date < todayKey());
 
@@ -101,27 +110,36 @@
     onblur={flushContent}
   ></textarea>
 
-  <div class="cards">
-    <h4>Cards desta sessão ({cards.length})</h4>
-    <div class="card-list">
-      {#each cards as card (card.id)}
-        <div class="card-row">
-          <TaskCard task={card} draggable={false} />
+  <div class="links">
+    <h4>Cards e fichas ({links.length})</h4>
+    <div class="chips">
+      {#each links as link (link.id)}
+        <span class="chip" class:character={!!link.character_id}>
           <button
-            class="ghost mini"
+            type="button"
+            class="open"
+            title="Abrir {labelOf(link)}"
+            onclick={() => openLink(link)}
+          >
+            <Icon name={link.task_id ? 'card' : 'shield'} size="0.8em" />
+            <span class="label">{labelOf(link)}</span>
+          </button>
+          <button
+            type="button"
+            class="x"
             title="Tirar da sessão"
-            aria-label="Tirar {card.title} desta sessão"
-            onclick={() => void store.updateTask(card.id, { session_id: null })}
+            aria-label="Tirar {labelOf(link)} desta sessão"
+            onclick={() => void store.unlinkSession(link.id)}
           >
             ×
           </button>
-        </div>
+        </span>
       {/each}
     </div>
 
     <button class="ghost add-card" onclick={() => (pickerOpen = true)}>
       <Icon name="plus" size="1em" />
-      Adicionar cards
+      Adicionar cards e fichas
     </button>
   </div>
 </article>
@@ -194,7 +212,7 @@
     line-height: 1.5;
   }
 
-  .cards {
+  .links {
     display: flex;
     flex-direction: column;
     gap: 6px;
@@ -202,7 +220,7 @@
     border-top: 1px solid var(--border);
   }
 
-  .cards h4 {
+  .links h4 {
     margin: 0;
     color: var(--muted);
     font-size: 11px;
@@ -211,29 +229,62 @@
     letter-spacing: 0.04em;
   }
 
-  .card-list {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
     gap: 6px;
   }
 
-  /* O card continua no acervo; o × só desfaz o vínculo com a sessão. */
-  .card-row {
-    position: relative;
+  /* Etiqueta do vínculo: abre de um lado, remove do outro. */
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    max-width: 240px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--panel-2);
+    font-size: 11px;
   }
 
-  .card-row .mini {
-    position: absolute;
-    top: 3px;
-    right: 3px;
-    padding: 1px 5px;
-    line-height: 1.2;
-    opacity: 0;
+  .chip.character {
+    border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
   }
 
-  .card-row:hover .mini,
-  .card-row:focus-within .mini {
-    opacity: 1;
+  .chip .open {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    padding: 2px 4px 2px 8px;
+    border: none;
+    border-radius: 999px 0 0 999px;
+    background: transparent;
+    color: var(--text);
+    font-size: 11px;
+  }
+
+  .chip .open:hover {
+    background: color-mix(in srgb, var(--text) 8%, transparent);
+  }
+
+  .chip .label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .chip .x {
+    padding: 2px 8px 2px 4px;
+    border: none;
+    border-radius: 0 999px 999px 0;
+    background: transparent;
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  .chip .x:hover {
+    background: color-mix(in srgb, var(--danger) 20%, transparent);
+    color: var(--text);
   }
 
   .add-card {

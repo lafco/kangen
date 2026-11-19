@@ -80,10 +80,11 @@
   }
 </script>
 
+<!-- Grupo vazio não ocupa espaço na leitura; no modo edição aparece para
+     oferecer o botão de adicionar. -->
+{#if entries.length > 0 || editable}
 <section>
-  {#if entries.length > 0 || editable}
-    <h3>{title}</h3>
-  {/if}
+  <h3>{title}</h3>
 
   {#if entries.length > 0}
     <ul class="entries">
@@ -235,6 +236,7 @@
     </button>
   {/if}
 </section>
+{/if}
 
 <style>
   section {

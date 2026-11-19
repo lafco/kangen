@@ -1,4 +1,4 @@
--- Campanha de RPG (perfil `dnd`): sessão, cards de origem e mapas.
+-- Campanha de RPG (perfil `dnd`): tipo da anotação e mapa da campanha.
 --
 -- A sessão é onde se planeja a próxima noite e se guarda o histórico do que já
 -- foi jogado. A nota de mundo (`kind = 'note'`) é o texto corrido da campanha,
@@ -12,11 +12,6 @@ ALTER TABLE journal_entries ADD COLUMN kind text NOT NULL DEFAULT 'session'
 UPDATE journal_entries SET kind = 'note' WHERE project_id IS NULL;
 
 CREATE INDEX journal_entries_kind_idx ON journal_entries (project_id, kind);
-
--- Card criado a partir de uma sessão (origem do card), como `plant_id` nas
--- Plantas. A sessão lista o que foi criado nela.
-ALTER TABLE tasks ADD COLUMN session_id uuid REFERENCES journal_entries (id) ON DELETE SET NULL;
-CREATE INDEX tasks_session_idx ON tasks (session_id);
 
 -- Mapa da campanha: até aqui o canvas só sabia a qual perfil pertencia, então
 -- um mapa do mundo não tinha campanha.

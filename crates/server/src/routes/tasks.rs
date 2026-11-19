@@ -151,8 +151,8 @@ pub async fn create_task(
     let task = sqlx::query_as::<_, Task>(
         "INSERT INTO tasks \
             (id, project_id, section_id, title, notes, due_date, position, \
-             due_position, recurrence_freq, recurrence_interval, parent_id, session_id, plant_id) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) \
+             due_position, recurrence_freq, recurrence_interval, parent_id, plant_id) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) \
          RETURNING *",
     )
     .bind(Uuid::new_v4())
@@ -166,7 +166,6 @@ pub async fn create_task(
     .bind(payload.recurrence_freq)
     .bind(recurrence_interval)
     .bind(payload.parent_id)
-    .bind(payload.session_id)
     .bind(payload.plant_id)
     .fetch_one(&state.pool)
     .await?;
@@ -281,9 +280,6 @@ pub async fn update_task(
     }
     if let Some(parent_id) = payload.parent_id {
         qb.push(", parent_id = ").push_bind(parent_id);
-    }
-    if let Some(session_id) = payload.session_id {
-        qb.push(", session_id = ").push_bind(session_id);
     }
     if let Some(plant_id) = payload.plant_id {
         if let Some(pid) = plant_id {

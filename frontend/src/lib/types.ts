@@ -43,8 +43,6 @@ export interface Task {
   recurrence_interval: number;
   /** Card pai (vínculo pai/filho); `null` = card raiz. */
   parent_id: string | null;
-  /** Sessão que originou o card (campanha); `null` = card avulso. */
-  session_id: string | null;
   /** Planta a que o card pertence (módulo Plantas); `null` = sem vínculo. */
   plant_id: string | null;
   /** Fase do cultivo que gerou o card (`null` em cards manuais). */
@@ -100,8 +98,6 @@ export interface CreateTask {
   recurrence_interval?: number;
   /** Cria o card já como filho deste card. */
   parent_id?: string | null;
-  /** Sessão de origem do card (campanha). */
-  session_id?: string | null;
   /** Planta a que o card pertence (módulo Plantas). */
   plant_id?: string | null;
   position?: number;
@@ -124,8 +120,6 @@ export interface UpdateTask {
   recurrence_interval?: number;
   /** Card pai; `null` remove o vínculo (torna raiz). */
   parent_id?: string | null;
-  /** Sessão de origem do card; `null` remove o vínculo. */
-  session_id?: string | null;
   /** Planta do card; `null` remove o vínculo. */
   plant_id?: string | null;
   /** Move a tarefa para outro projeto (vai para a Inbox do destino). */
@@ -237,6 +231,25 @@ export interface JournalEntry {
   content: string;
   created_at: string;
   updated_at: string;
+}
+
+/** Vínculo de uma sessão com um card ou uma ficha da campanha. */
+export interface JournalLink {
+  id: string;
+  entry_id: string;
+  task_id: string | null;
+  /** Título do card vinculado. */
+  task_title: string | null;
+  character_id: string | null;
+  /** Nome da ficha vinculada. */
+  character_name: string | null;
+  created_at: string;
+}
+
+/** Informe `task_id` ou `character_id`, não os dois. */
+export interface CreateJournalLink {
+  task_id?: string;
+  character_id?: string;
 }
 
 export interface CreateJournalEntry {

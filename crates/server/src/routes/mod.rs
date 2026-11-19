@@ -100,6 +100,15 @@ pub fn router(state: AppState) -> Router {
             "/journal/{id}",
             patch(journal::update_entry).delete(journal::delete_entry),
         )
+        .route("/journal-links", get(journal::list_links))
+        .route(
+            "/journal/{entry_id}/links",
+            axum::routing::post(journal::create_link),
+        )
+        .route(
+            "/journal-links/{link_id}",
+            axum::routing::delete(journal::delete_link),
+        )
         .route(
             "/checklist/{item_id}",
             patch(checklist::update_checklist_item).delete(checklist::delete_checklist_item),

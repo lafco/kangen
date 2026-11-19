@@ -59,7 +59,7 @@
           ['H / W / E', 'Mão / Lápis (write) / Borracha'],
           ['V', 'Vincular nó sob o cursor (mão)'],
           ['N', 'Adicionar nota'],
-          ['Shift+N', 'Adicionar card'],
+          ['G', 'Adicionar card'],
           ['+ / −', 'Zoom'],
           ['0', 'Restaurar zoom'],
           ['Del', 'Remover seleção'],

@@ -45,3 +45,50 @@ export const composerKeys: Action<HTMLElement, () => void> = (node, onCancel) =>
     },
   };
 };
+
+/**
+ * Campo de ficha: liga/desliga `readonly` (ou `disabled`, em checkbox), tira do
+ * alcance do Tab quando só leitura, e avisa o pai no duplo clique e na saída do
+ * campo. O visual de leitura vem do atributo, no CSS da ficha.
+ */
+export const sheetField: Action<
+  HTMLElement,
+  { key: string; editable: boolean; onStart?: () => void; onEnd?: () => void }
+> = (node, params) => {
+  let current = params;
+
+  function apply() {
+    const { key, editable } = current;
+    node.dataset.field = key;
+    node.tabIndex = editable ? 0 : -1;
+    if (node instanceof HTMLInputElement) {
+      if (node.type === 'checkbox') node.disabled = !editable;
+      else node.readOnly = !editable;
+    } else if (node instanceof HTMLTextAreaElement) {
+      node.readOnly = !editable;
+    }
+  }
+
+  function onDblClick() {
+    current.onStart?.();
+  }
+
+  function onBlur() {
+    current.onEnd?.();
+  }
+
+  apply();
+  node.addEventListener('dblclick', onDblClick);
+  node.addEventListener('blur', onBlur);
+
+  return {
+    update(next: typeof params) {
+      current = next;
+      apply();
+    },
+    destroy() {
+      node.removeEventListener('dblclick', onDblClick);
+      node.removeEventListener('blur', onBlur);
+    },
+  };
+};

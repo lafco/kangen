@@ -183,8 +183,6 @@ pub struct Task {
     pub recurrence_interval: i32,
     /// Card pai (vínculo pai/filho). `None` = card raiz.
     pub parent_id: Option<Uuid>,
-    /// Sessão que originou o card (campanha de RPG). `None` = card avulso.
-    pub session_id: Option<Uuid>,
     /// Planta a que o card pertence (módulo Plantas). `None` = sem vínculo.
     pub plant_id: Option<Uuid>,
     /// Fase do cultivo que gerou o card (`None` em cards manuais).
@@ -220,9 +218,6 @@ pub struct CreateTask {
     /// Card pai, quando este card é criado como filho.
     #[serde(default)]
     pub parent_id: Option<Uuid>,
-    /// Sessão que originou o card (campanha de RPG).
-    #[serde(default)]
-    pub session_id: Option<Uuid>,
     /// Planta a que o card pertence (módulo Plantas).
     #[serde(default)]
     pub plant_id: Option<Uuid>,
@@ -265,9 +260,6 @@ pub struct UpdateTask {
     /// Card pai; `null` remove o vínculo (torna raiz).
     #[serde(default, deserialize_with = "double_option")]
     pub parent_id: Option<Option<Uuid>>,
-    /// Sessão de origem do card; `null` remove o vínculo.
-    #[serde(default, deserialize_with = "double_option")]
-    pub session_id: Option<Option<Uuid>>,
     /// Planta do card; `null` remove o vínculo.
     #[serde(default, deserialize_with = "double_option")]
     pub plant_id: Option<Option<Uuid>>,
@@ -457,6 +449,29 @@ pub const JOURNAL_KINDS: [&str; 2] = ["session", "note"];
 /// `true` se a string é um tipo de anotação válido.
 pub fn is_valid_journal_kind(kind: &str) -> bool {
     JOURNAL_KINDS.contains(&kind)
+}
+
+/// Vínculo de uma nota com um card ou uma ficha (nunca os dois).
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+pub struct JournalLink {
+    pub id: Uuid,
+    pub entry_id: Uuid,
+    pub task_id: Option<Uuid>,
+    /// Título do card vinculado (para exibir sem carregar as tarefas).
+    pub task_title: Option<String>,
+    pub character_id: Option<Uuid>,
+    /// Nome da ficha vinculada.
+    pub character_name: Option<String>,
+    pub created_at: DateTime<Utc>,
+}
+
+/// Cria um vínculo: informe `task_id` ou `character_id`, não os dois.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct CreateJournalLink {
+    #[serde(default)]
+    pub task_id: Option<Uuid>,
+    #[serde(default)]
+    pub character_id: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

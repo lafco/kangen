@@ -885,13 +885,14 @@
         if (node) beginLink(node);
         break;
       }
+      case 'g':
+      case 'G':
+        pendingSpot = null;
+        openAddModal('card');
+        break;
       case 'n':
         pendingSpot = null;
         openAddModal('note');
-        break;
-      case 'N':
-        pendingSpot = null;
-        openAddModal('card');
         break;
       case '+':
       case '=':
@@ -954,7 +955,7 @@
         <button
           class="ghost mini"
           class:active={tool === 'hand'}
-          title="Mão: selecionar e mover"
+          title="Mão: selecionar e mover (H)"
           aria-label="Ferramenta mão"
           onclick={() => setTool('hand')}
         >
@@ -963,7 +964,7 @@
         <button
           class="ghost mini"
           class:active={tool === 'pencil'}
-          title="Lápis: desenhar"
+          title="Lápis: desenhar (W)"
           aria-label="Ferramenta lápis"
           onclick={() => setTool('pencil')}
         >
@@ -972,7 +973,7 @@
         <button
           class="ghost mini"
           class:active={tool === 'eraser'}
-          title="Borracha"
+          title="Borracha (E)"
           aria-label="Ferramenta borracha"
           onclick={() => setTool('eraser')}
         >
@@ -1005,7 +1006,7 @@
     {#if canvas}
       <button
         class="ghost"
-        title="Adicionar card"
+        title="Adicionar card (G)"
         onclick={() => {
           pendingSpot = null;
           openAddModal('card');
@@ -1016,7 +1017,7 @@
       </button>
       <button
         class="ghost"
-        title="Adicionar nota"
+        title="Adicionar nota (N)"
         onclick={() => {
           pendingSpot = null;
           openAddModal('note');

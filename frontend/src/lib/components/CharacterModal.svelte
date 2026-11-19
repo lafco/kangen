@@ -1,7 +1,8 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { store } from '../store.svelte.js';
-  import { autofocus } from '../actions';
+  import { autofocus, sheetField } from '../actions';
+  import NumberField from './NumberField.svelte';
   import Icon from './Icon.svelte';
   import Select from './Select.svelte';
   import CharacterEntryGroup from './CharacterEntryGroup.svelte';
@@ -15,7 +16,6 @@
     abilityModifier,
     armorClass,
     initiative,
-    nextProficiency,
     passivePerception,
     proficiencyBonus,
     proficiencyLabel,
@@ -154,6 +154,8 @@
   let modalEl = $state<HTMLDivElement | null>(null);
   /** Campo liberado por duplo clique, fora do modo de edição. */
   let fieldEditing = $state<string | null>(null);
+  /** Perícia liberada por duplo clique, fora do modo de edição. */
+  let skillEditing = $state<string | null>(null);
 
   function emptyDraft(): Draft {
     return {
@@ -215,6 +217,7 @@
     mode = store.startEditingCharacter ? 'edit' : 'view';
     store.startEditingCharacter = false;
     fieldEditing = null;
+    skillEditing = null;
   });
 
   /** Ficha com os valores do rascunho, para os cálculos derivados da exibição. */
@@ -310,40 +313,6 @@
     void store.updateCharacter(character.id, { [key]: value } as UpdateCharacter);
   }
 
-  /**
-   * Liga `readonly`/`disabled` e os eventos de duplo clique e de saída do
-   * campo num elemento de formulário, para não repetir isso em cada campo.
-   */
-  function field(node: HTMLElement, params: { key: string; editable: boolean }) {
-    const apply = (editable: boolean) => {
-      node.dataset.field = params.key;
-      node.tabIndex = editable ? 0 : -1;
-      if (node instanceof HTMLInputElement) {
-        if (node.type === 'checkbox') node.disabled = !editable;
-        else node.readOnly = !editable;
-      } else if (node instanceof HTMLTextAreaElement) {
-        node.readOnly = !editable;
-      }
-    };
-    apply(params.editable);
-
-    const onDblClick = () => beginField(params.key);
-    const onBlur = () => endField(params.key);
-    node.addEventListener('dblclick', onDblClick);
-    node.addEventListener('blur', onBlur);
-
-    return {
-      update(next: { key: string; editable: boolean }) {
-        params = next;
-        apply(next.editable);
-      },
-      destroy() {
-        node.removeEventListener('dblclick', onDblClick);
-        node.removeEventListener('blur', onBlur);
-      },
-    };
-  }
-
   async function save() {
     if (!character) return;
     const name = draft.name.trim();
@@ -369,8 +338,18 @@
     };
   }
 
-  function cycleSkill(key: SkillKey) {
-    draft.skills = { ...draft.skills, [key]: nextProficiency(draft.skills[key]) };
+  /** Proficiência em passos: sem proficiência, proficiente, especialista. */
+  const SKILL_DEGREES: SkillProficiency[] = ['none', 'prof', 'expert'];
+
+  function stepSkill(key: SkillKey, delta: number) {
+    const current = Math.max(0, SKILL_DEGREES.indexOf(draft.skills[key] ?? 'none'));
+    const next = Math.min(SKILL_DEGREES.length - 1, Math.max(0, current + delta));
+    if (next === current) return;
+    draft.skills = { ...draft.skills, [key]: SKILL_DEGREES[next] };
+    // Em leitura não existe Salvar: grava as perícias na hora.
+    if (mode === 'view' && character) {
+      void store.updateCharacter(character.id, { skills: draft.skills });
+    }
   }
 
   function toggleArmor(key: ArmorTraining) {
@@ -381,6 +360,7 @@
   function cancelEdit() {
     if (character) draft = draftOf(character);
     fieldEditing = null;
+    skillEditing = null;
     mode = 'view';
   }
 
@@ -443,39 +423,33 @@
           <div class="grid">
             <label class="wide">
               Nome
-              <input bind:value={draft.name} use:field={{ key: 'name', editable: canEdit('name') }} use:autofocus />
+              <input bind:value={draft.name} use:sheetField={{ key: 'name', editable: canEdit('name'), onStart: () => beginField('name'), onEnd: () => endField('name') }} use:autofocus />
             </label>
             <label>
               Classe
-              <input bind:value={draft.class} use:field={{ key: 'class', editable: canEdit('class') }} />
+              <input bind:value={draft.class} use:sheetField={{ key: 'class', editable: canEdit('class'), onStart: () => beginField('class'), onEnd: () => endField('class') }} />
             </label>
-            <label>
-              Nível
-              <input type="number" min="1" max="20" bind:value={draft.level} use:field={{ key: 'level', editable: canEdit('level') }} />
-            </label>
+            <NumberField label="Nível" bind:value={draft.level} fieldKey="level" ariaLabel="Nível" editable={canEdit('level')} onStart={() => beginField('level')} onEnd={() => endField('level')} clickStep={mode === 'view' && fieldEditing === 'level'} min={1} max={20} />
             <label>
               Subclasse
-              <input bind:value={draft.subclass} use:field={{ key: 'subclass', editable: canEdit('subclass') }} />
+              <input bind:value={draft.subclass} use:sheetField={{ key: 'subclass', editable: canEdit('subclass'), onStart: () => beginField('subclass'), onEnd: () => endField('subclass') }} />
             </label>
             <label>
               Espécie
-              <input bind:value={draft.species} use:field={{ key: 'species', editable: canEdit('species') }} />
+              <input bind:value={draft.species} use:sheetField={{ key: 'species', editable: canEdit('species'), onStart: () => beginField('species'), onEnd: () => endField('species') }} />
             </label>
             <label>
               Antecedente
-              <input bind:value={draft.background} use:field={{ key: 'background', editable: canEdit('background') }} />
+              <input bind:value={draft.background} use:sheetField={{ key: 'background', editable: canEdit('background'), onStart: () => beginField('background'), onEnd: () => endField('background') }} />
             </label>
-            <label>
-              XP
-              <input type="number" min="0" bind:value={draft.xp} use:field={{ key: 'xp', editable: canEdit('xp') }} />
-            </label>
+            <NumberField label="XP" bind:value={draft.xp} fieldKey="xp" ariaLabel="XP" editable={canEdit('xp')} onStart={() => beginField('xp')} onEnd={() => endField('xp')} clickStep={mode === 'view' && fieldEditing === 'xp'} min={0} />
             <label>
               Tamanho
-              <input bind:value={draft.size} use:field={{ key: 'size', editable: canEdit('size') }} placeholder="Médio" />
+              <input bind:value={draft.size} use:sheetField={{ key: 'size', editable: canEdit('size'), onStart: () => beginField('size'), onEnd: () => endField('size') }} placeholder="Médio" />
             </label>
             <label>
               Deslocamento
-              <input bind:value={draft.speed} use:field={{ key: 'speed', editable: canEdit('speed') }} placeholder="9 m" />
+              <input bind:value={draft.speed} use:sheetField={{ key: 'speed', editable: canEdit('speed'), onStart: () => beginField('speed'), onEnd: () => endField('speed') }} placeholder="9 m" />
             </label>
           </div>
         </section>
@@ -483,40 +457,16 @@
         <section>
           <h3>Combate</h3>
           <div class="grid">
-            <label>
-              CA
-              <input type="number" bind:value={draft.ac} use:field={{ key: 'ac', editable: canEdit('ac') }} />
-            </label>
-            <label>
-              Escudo
-              <input type="number" bind:value={draft.shield_bonus} use:field={{ key: 'shield_bonus', editable: canEdit('shield_bonus') }} />
-            </label>
-            <label>
-              PV atual
-              <input type="number" bind:value={draft.hp_current} use:field={{ key: 'hp_current', editable: canEdit('hp_current') }} />
-            </label>
-            <label>
-              PV máx
-              <input type="number" min="0" bind:value={draft.hp_max} use:field={{ key: 'hp_max', editable: canEdit('hp_max') }} />
-            </label>
-            <label>
-              PV temp
-              <input type="number" min="0" bind:value={draft.hp_temp} use:field={{ key: 'hp_temp', editable: canEdit('hp_temp') }} />
-            </label>
-            <label>
-              Dados de vida gastos
-              <input type="number" min="0" bind:value={draft.hit_dice_spent} use:field={{ key: 'hit_dice_spent', editable: canEdit('hit_dice_spent') }} />
-            </label>
-            <label>
-              Dados de vida máx
-              <input type="number" min="0" bind:value={draft.hit_dice_max} use:field={{ key: 'hit_dice_max', editable: canEdit('hit_dice_max') }} />
-            </label>
-            <label>
-              Iniciativa (bônus)
-              <input type="number" bind:value={draft.initiative_bonus} use:field={{ key: 'initiative_bonus', editable: canEdit('initiative_bonus') }} />
-            </label>
+            <NumberField label="CA" bind:value={draft.ac} fieldKey="ac" ariaLabel="CA" editable={canEdit('ac')} onStart={() => beginField('ac')} onEnd={() => endField('ac')} clickStep={mode === 'view' && fieldEditing === 'ac'} min={0} />
+            <NumberField label="Escudo" bind:value={draft.shield_bonus} fieldKey="shield_bonus" ariaLabel="Escudo" editable={canEdit('shield_bonus')} onStart={() => beginField('shield_bonus')} onEnd={() => endField('shield_bonus')} clickStep={mode === 'view' && fieldEditing === 'shield_bonus'} />
+            <NumberField label="PV atual" bind:value={draft.hp_current} fieldKey="hp_current" ariaLabel="PV atual" editable={canEdit('hp_current')} onStart={() => beginField('hp_current')} onEnd={() => endField('hp_current')} clickStep={mode === 'view' && fieldEditing === 'hp_current'} />
+            <NumberField label="PV máx" bind:value={draft.hp_max} fieldKey="hp_max" ariaLabel="PV máx" editable={canEdit('hp_max')} onStart={() => beginField('hp_max')} onEnd={() => endField('hp_max')} clickStep={mode === 'view' && fieldEditing === 'hp_max'} min={0} />
+            <NumberField label="PV temp" bind:value={draft.hp_temp} fieldKey="hp_temp" ariaLabel="PV temp" editable={canEdit('hp_temp')} onStart={() => beginField('hp_temp')} onEnd={() => endField('hp_temp')} clickStep={mode === 'view' && fieldEditing === 'hp_temp'} min={0} />
+            <NumberField label="Dados de vida gastos" bind:value={draft.hit_dice_spent} fieldKey="hit_dice_spent" ariaLabel="Dados de vida gastos" editable={canEdit('hit_dice_spent')} onStart={() => beginField('hit_dice_spent')} onEnd={() => endField('hit_dice_spent')} clickStep={mode === 'view' && fieldEditing === 'hit_dice_spent'} min={0} />
+            <NumberField label="Dados de vida máx" bind:value={draft.hit_dice_max} fieldKey="hit_dice_max" ariaLabel="Dados de vida máx" editable={canEdit('hit_dice_max')} onStart={() => beginField('hit_dice_max')} onEnd={() => endField('hit_dice_max')} clickStep={mode === 'view' && fieldEditing === 'hit_dice_max'} min={0} />
+            <NumberField label="Iniciativa (bônus)" bind:value={draft.initiative_bonus} fieldKey="initiative_bonus" ariaLabel="Iniciativa (bônus)" editable={canEdit('initiative_bonus')} onStart={() => beginField('initiative_bonus')} onEnd={() => endField('initiative_bonus')} clickStep={mode === 'view' && fieldEditing === 'initiative_bonus'} />
             <label class="inline">
-              <input type="checkbox" bind:checked={draft.heroic_inspiration} use:field={{ key: 'heroic_inspiration', editable: canEdit('heroic_inspiration') }} />
+              <input type="checkbox" bind:checked={draft.heroic_inspiration} use:sheetField={{ key: 'heroic_inspiration', editable: canEdit('heroic_inspiration'), onStart: () => beginField('heroic_inspiration'), onEnd: () => endField('heroic_inspiration') }} />
               Inspiração heroica
             </label>
           </div>
@@ -534,12 +484,18 @@
             {#each ABILITIES as ability (ability.key)}
               <div class="ability">
                 <span class="ability-name">{ability.short}</span>
-                <input
-                  type="number"
-                  min="1"
-                  max="30"
-                  aria-label={ability.label}
-                  bind:value={draft[ability.key]} use:field={{ key: ability.key, editable: canEdit(ability.key) }}
+                <NumberField
+                  bare
+                  variant="lg"
+                  min={1}
+                  max={30}
+                  bind:value={draft[ability.key]}
+                  fieldKey={ability.key}
+                  ariaLabel={ability.label}
+                  editable={canEdit(ability.key)}
+                  onStart={() => beginField(ability.key)}
+                  onEnd={() => endField(ability.key)}
+                  clickStep={mode === 'view' && fieldEditing === ability.key}
                 />
                 <span class="mod">{signed(abilityModifier(draft[ability.key]))}</span>
                 <button
@@ -562,9 +518,9 @@
           <h3>Perícias</h3>
           <p class="legend">
             {#if mode === 'edit'}
-              Clique para alternar entre sem proficiência, proficiente e especialista.
+              Use + e − para mudar a proficiência.
             {:else}
-              No modo edição o clique alterna a proficiência.
+              Duplo clique numa perícia libera o + e o − dela.
             {/if}
           </p>
           <div class="skill-groups">
@@ -573,20 +529,41 @@
                 <span class="group-name">{group.label}</span>
                 {#each group.skills as skill (skill.key)}
                   {@const degree = draft.skills[skill.key]}
-                  <button
-                    type="button"
+                  {@const canEditSkill = mode === 'edit' || skillEditing === skill.key}
+                  <div
                     class="skill"
                     class:trained={degree === 'prof'}
                     class:expert={degree === 'expert'}
-                    class:static={mode !== 'edit'}
+                    class:static={!canEditSkill}
+                    role="group"
                     aria-label="{skill.label}: {proficiencyLabel(degree)}"
                     title="{skill.label}: {proficiencyLabel(degree)}"
-                    onclick={() => mode === 'edit' && cycleSkill(skill.key)}
+                    ondblclick={() => {
+                      if (mode !== 'edit') skillEditing = skill.key;
+                    }}
                   >
                     <span class="marker">{degree === 'expert' ? 'E' : degree === 'prof' ? 'P' : ''}</span>
                     <span class="skill-name">{skill.label}</span>
                     <span class="skill-mod">{signed(skillMod(preview, skill.key))}</span>
-                  </button>
+                    <button
+                      type="button"
+                      class="step"
+                      tabindex="-1"
+                      disabled={!canEditSkill}
+                      title="Diminuir proficiência"
+                      aria-label="Diminuir proficiência de {skill.label}"
+                      onclick={() => stepSkill(skill.key, -1)}>−</button
+                    >
+                    <button
+                      type="button"
+                      class="step"
+                      tabindex="-1"
+                      disabled={!canEditSkill}
+                      title="Aumentar proficiência"
+                      aria-label="Aumentar proficiência de {skill.label}"
+                      onclick={() => stepSkill(skill.key, 1)}>+</button
+                    >
+                  </div>
                 {/each}
               </div>
             {/each}
@@ -612,15 +589,15 @@
           <div class="grid">
             <label class="wide">
               Armas
-              <input bind:value={draft.weapon_profs} use:field={{ key: 'weapon_profs', editable: canEdit('weapon_profs') }} placeholder="Armas simples, marciais" />
+              <input bind:value={draft.weapon_profs} use:sheetField={{ key: 'weapon_profs', editable: canEdit('weapon_profs'), onStart: () => beginField('weapon_profs'), onEnd: () => endField('weapon_profs') }} placeholder="Armas simples, marciais" />
             </label>
             <label class="wide">
               Ferramentas
-              <input bind:value={draft.tool_profs} use:field={{ key: 'tool_profs', editable: canEdit('tool_profs') }} placeholder="Ferramentas de ladrão" />
+              <input bind:value={draft.tool_profs} use:sheetField={{ key: 'tool_profs', editable: canEdit('tool_profs'), onStart: () => beginField('tool_profs'), onEnd: () => endField('tool_profs') }} placeholder="Ferramentas de ladrão" />
             </label>
             <label class="wide">
               Idiomas
-              <input bind:value={draft.languages} use:field={{ key: 'languages', editable: canEdit('languages') }} placeholder="Comum, élfico" />
+              <input bind:value={draft.languages} use:sheetField={{ key: 'languages', editable: canEdit('languages'), onStart: () => beginField('languages'), onEnd: () => endField('languages') }} placeholder="Comum, élfico" />
             </label>
           </div>
         </section>
@@ -653,24 +630,30 @@
               {#each SPELL_LEVELS as level (level)}
                 <div class="slot">
                   <span class="slot-level">{level}º</span>
-                  <label>
-                    total
-                    <input
-                      type="number"
-                      min="0"
-                      aria-label="Espaços totais de nível {level}"
-                      bind:value={draft.spell_slots[String(level)].total} use:field={{ key: 'spell_slots', editable: canEdit('spell_slots') }}
-                    />
-                  </label>
-                  <label>
-                    gastos
-                    <input
-                      type="number"
-                      min="0"
-                      aria-label="Espaços gastos de nível {level}"
-                      bind:value={draft.spell_slots[String(level)].expended} use:field={{ key: 'spell_slots', editable: canEdit('spell_slots') }}
-                    />
-                  </label>
+                  <NumberField
+                    bare
+                    variant="compact"
+                    min={0}
+                    bind:value={draft.spell_slots[String(level)].total}
+                    fieldKey="spell_slots"
+                    ariaLabel="Espaços totais de nível {level}"
+                    editable={canEdit('spell_slots')}
+                    onStart={() => beginField('spell_slots')}
+                    onEnd={() => endField('spell_slots')}
+                    clickStep={mode === 'view' && fieldEditing === 'spell_slots'}
+                  />
+                  <NumberField
+                    bare
+                    variant="compact"
+                    min={0}
+                    bind:value={draft.spell_slots[String(level)].expended}
+                    fieldKey="spell_slots"
+                    ariaLabel="Espaços gastos de nível {level}"
+                    editable={canEdit('spell_slots')}
+                    onStart={() => beginField('spell_slots')}
+                    onEnd={() => endField('spell_slots')}
+                    clickStep={mode === 'view' && fieldEditing === 'spell_slots'}
+                  />
                 </div>
               {/each}
             </div>
@@ -690,23 +673,23 @@
           <h3>Aparência, história e notas</h3>
           <label>
             Tendência
-            <input bind:value={draft.alignment} use:field={{ key: 'alignment', editable: canEdit('alignment') }} placeholder="Neutro e bom" />
+            <input bind:value={draft.alignment} use:sheetField={{ key: 'alignment', editable: canEdit('alignment'), onStart: () => beginField('alignment'), onEnd: () => endField('alignment') }} placeholder="Neutro e bom" />
           </label>
           <label>
             Aparência
-            <textarea rows="2" bind:value={draft.appearance} use:field={{ key: 'appearance', editable: canEdit('appearance') }}></textarea>
+            <textarea rows="2" bind:value={draft.appearance} use:sheetField={{ key: 'appearance', editable: canEdit('appearance'), onStart: () => beginField('appearance'), onEnd: () => endField('appearance') }}></textarea>
           </label>
           <label>
             História e personalidade
-            <textarea rows="3" bind:value={draft.backstory} use:field={{ key: 'backstory', editable: canEdit('backstory') }}></textarea>
+            <textarea rows="3" bind:value={draft.backstory} use:sheetField={{ key: 'backstory', editable: canEdit('backstory'), onStart: () => beginField('backstory'), onEnd: () => endField('backstory') }}></textarea>
           </label>
           <label>
             Equipamento
-            <textarea rows="2" bind:value={draft.equipment} use:field={{ key: 'equipment', editable: canEdit('equipment') }}></textarea>
+            <textarea rows="2" bind:value={draft.equipment} use:sheetField={{ key: 'equipment', editable: canEdit('equipment'), onStart: () => beginField('equipment'), onEnd: () => endField('equipment') }}></textarea>
           </label>
           <label>
             Notas
-            <textarea rows="2" bind:value={draft.notes} use:field={{ key: 'notes', editable: canEdit('notes') }}></textarea>
+            <textarea rows="2" bind:value={draft.notes} use:sheetField={{ key: 'notes', editable: canEdit('notes'), onStart: () => beginField('notes'), onEnd: () => endField('notes') }}></textarea>
           </label>
         </section>
 
@@ -714,10 +697,17 @@
           <h3>Moedas</h3>
           <div class="coins">
             {#each COINS as coin (coin.key)}
-              <label>
-                {coin.label}
-                <input type="number" min="0" bind:value={draft.coins[coin.key]} use:field={{ key: 'coins', editable: canEdit('coins') }} />
-              </label>
+              <NumberField
+                label={coin.label}
+                min={0}
+                bind:value={draft.coins[coin.key]}
+                fieldKey="coins"
+                ariaLabel="Moedas em {coin.label}"
+                editable={canEdit('coins')}
+                onStart={() => beginField('coins')}
+                onEnd={() => endField('coins')}
+                clickStep={mode === 'view' && fieldEditing === 'coins'}
+              />
             {/each}
           </div>
         </section>
@@ -847,7 +837,9 @@
   .modal textarea:read-only {
     border-color: transparent;
     background: transparent;
-    padding-left: 0;
+    padding: 1px 0;
+    font-size: 13px;
+    line-height: 1.35;
     cursor: default;
     color: var(--text);
   }
@@ -912,7 +904,7 @@
   .grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
-    gap: 10px;
+    gap: 8px 10px;
   }
 
   label {
@@ -989,12 +981,8 @@
     letter-spacing: 0.06em;
   }
 
-  .ability input {
+  .ability :global(.number-field) {
     width: 100%;
-    text-align: center;
-    font-size: 16px;
-    font-weight: 600;
-    padding: 4px;
   }
 
   .mod {
@@ -1044,33 +1032,52 @@
     text-transform: uppercase;
   }
 
+  /* Linha de perícia: nome, modificador e os botões −/+ no fim. */
   .skill {
-    --btn-bg: transparent;
-    --btn-bg-hover: color-mix(in srgb, var(--text) 8%, transparent);
-    --btn-border: transparent;
-    --btn-fg: var(--text);
     display: grid;
-    grid-template-columns: 14px 1fr auto;
+    grid-template-columns: 14px 1fr auto 20px 20px;
     align-items: center;
     gap: 6px;
-    padding: 3px 5px;
+    padding: 2px 4px;
+    border-radius: 6px;
+    color: var(--text);
     font-size: 12px;
-    font-weight: 400;
-    text-align: left;
   }
 
   .skill.static {
-    --btn-bg-hover: transparent;
-    --btn-fg: var(--text);
     cursor: default;
   }
 
-  .skill.expert {
-    --btn-bg: color-mix(in srgb, var(--accent) 22%, transparent);
+  .skill.trained {
+    background: var(--accent-soft);
   }
 
-  .skill.trained {
-    --btn-bg: var(--accent-soft);
+  .skill.expert {
+    background: color-mix(in srgb, var(--accent) 22%, transparent);
+  }
+
+  .skill .step {
+    --btn-bg: transparent;
+    --btn-bg-hover: color-mix(in srgb, var(--text) 12%, transparent);
+    --btn-border: var(--border);
+    --btn-border-hover: color-mix(in srgb, var(--text) 25%, transparent);
+    --btn-fg: var(--muted);
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    justify-content: center;
+    border-radius: 5px;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1;
+    opacity: 0;
+    transition: opacity 0.1s ease;
+  }
+
+  /* Em leitura aparecem ao passar o mouse; liberadas pela edição, ficam fixas. */
+  .skill:hover .step:not(:disabled),
+  .skill:not(.static) .step {
+    opacity: 1;
   }
 
   .marker {
@@ -1121,14 +1128,14 @@
 
   .slot-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
     gap: 6px;
   }
 
   .slot {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     padding: 6px 8px;
     border: 1px solid var(--border);
     border-radius: 8px;
@@ -1142,14 +1149,9 @@
     min-width: 22px;
   }
 
-  .slot label {
+  .slot :global(.number-field) {
     flex: 1;
-    font-size: 10px;
-  }
-
-  .slot input {
-    padding: 4px 6px;
-    font-size: 12px;
+    min-width: 0;
   }
 
   .coins {

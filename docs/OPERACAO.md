@@ -208,6 +208,21 @@ Para apontar para outro host:
 KANGEN_URL=https://daily.taildfed10.ts.net scripts/kangen-desktop.sh
 ```
 
+O script também põe os schema dirs da **GTK 3** na frente do `XDG_DATA_DIRS`.
+O seletor de arquivos que o WebKitGTK abre num `<input type="file">` (o botão
+**Imagem** do canvas) é o da GTK 3, e ele faz
+`g_settings_new("org.gtk.Settings.FileChooser")` — schema que vive no pacote da
+GTK 3, não no `gsettings-desktop-schemas`, e que a sessão do GNOME não põe no
+`XDG_DATA_DIRS` (ela só põe o do GTK 4). Sem ele, `g_settings_new` vira
+`g_error` e **aborta o processo**: o app fechava no clique de "Imagem". O
+prefixo é derivado do `libgtk-3.so.0` que o binário carrega, então nada de
+caminho de store cravado.
+
+O shell Tauri faz o mesmo sozinho, em `ensure_gtk3_schema_dirs`
+(`frontend/src-tauri/src/lib.rs`), antes do `gtk::init()`: abrir o binário
+direto também não reproduz mais o crash. O script cobre binário antigo, já
+compilado antes dessa correção.
+
 ### Windows (instalação e atualização)
 
 O app Windows é um shell Tauri que carrega o SPA do servidor. A UI e o backend
@@ -338,4 +353,10 @@ journalctl --user -u kangen-maintenance.service -n 20
   `https://login.tailscale.com/admin/dns`; teste `ping daily.taildfed10.ts.net`.
 - **Acesso externo parou:** `tailscale serve status` e, se preciso,
   `tailscale serve --bg http://127.0.0.1:8787`.
+- **App desktop fecha sozinho ao abrir o seletor de arquivos:** confirme com
+  `coredumpctl info <pid>`; `Settings schema 'org.gtk.Settings.FileChooser' is
+  not installed` (GLib-GIO-ERROR, SIGABRT) é binário anterior à correção de
+  `ensure_gtk3_schema_dirs` — recompile o shell (ou abra por
+  `scripts/kangen-desktop.sh`, que injeta o schema dir da GTK 3 no
+  `XDG_DATA_DIRS`).
 - **Logs do backend:** `journalctl --user -u kangen-server -f`.
