@@ -20,8 +20,9 @@ import type {
   EncounterMonster,
   JournalLink,
   Monster,
-  MesaView,
   MonsterSummary,
+  MonsterTranslation,
+  MesaView,
   Planta,
   PlantaCultivo,
   PlantaFase,
@@ -895,6 +896,15 @@ class Store {
 
   closeMonster(): void {
     this.monsterInView = null;
+  }
+
+  /** Grava a revisão da tradução e recarrega a ficha com o resultado. */
+  async saveMonsterTranslation(
+    id: string,
+    translation: MonsterTranslation,
+  ): Promise<void> {
+    const updated = await this.run(() => api.updateMonster(id, { translation }));
+    if (updated) this.monsterInView = updated;
   }
 
   /** Bestiário da campanha: global mais o homebrew dela. */

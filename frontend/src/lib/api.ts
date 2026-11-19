@@ -207,6 +207,8 @@ export const api = {
   // Bestiário
   listMonsters: (query = '') => request<MonsterSummary[]>('GET', `/monsters${query}`),
   getMonster: (id: string) => request<Monster>('GET', `/monsters/${id}`),
+  updateMonster: (id: string, body: Record<string, unknown>) =>
+    request<Monster>('PATCH', `/monsters/${id}`, body),
 
   // Canvas (mapa mental)
   uploadImage,

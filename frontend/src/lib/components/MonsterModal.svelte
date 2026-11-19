@@ -1,6 +1,6 @@
 <script lang="ts">
   import { store } from '../store.svelte.js';
-  import type { MonsterEntry, MonsterSense, MonsterSource } from '../types';
+  import type { MonsterEntry, MonsterSense, MonsterSource, MonsterTranslation } from '../types';
 
   const monster = $derived(store.monsterInView);
 
@@ -109,6 +109,81 @@
       : [],
   );
 
+  // --- Revisão da tradução --------------------------------------------------
+
+  /** Modo de revisão: inglês e português lado a lado, com o PT editável. */
+  let reviewing = $state(false);
+  /** Rascunho da tradução em edição (começa no que já existe). */
+  let draft = $state<MonsterTranslation>({});
+  let saving = $state(false);
+
+  const BLOCKS: { key: 'traits' | 'actions' | 'bonus_actions' | 'reactions' | 'legendary_actions'; label: string }[] = [
+    { key: 'traits', label: 'Traits' },
+    { key: 'actions', label: 'Actions' },
+    { key: 'bonus_actions', label: 'Bonus Actions' },
+    { key: 'reactions', label: 'Reactions' },
+    { key: 'legendary_actions', label: 'Legendary Actions' },
+  ];
+
+  /** Abre a revisão com cada bloco preenchido pelo que já está traduzido. */
+  function startReview() {
+    const current = monster;
+    if (!current) return;
+    const next: MonsterTranslation = {};
+    for (const { key } of BLOCKS) {
+      const source = (current[key] as MonsterEntry[] | undefined) ?? [];
+      if (source.length === 0) continue;
+      const pt = current.translation?.[key];
+      next[key] = source.map((entry, index) => ({
+        name: pt?.[index]?.name ?? entry.name,
+        body: pt?.[index]?.body ?? entry.body,
+      }));
+    }
+    if (current.lair_actions) {
+      next.lair_actions = current.translation?.lair_actions ?? current.lair_actions;
+    }
+    if (current.regional_effects) {
+      next.regional_effects = current.translation?.regional_effects ?? current.regional_effects;
+    }
+    draft = next;
+    reviewing = true;
+  }
+
+  /** Igual ao inglês? Então não precisa ir para a tradução. */
+  function sameAsOriginal(key: keyof MonsterTranslation, index: number): boolean {
+    const source = (monster?.[key as 'traits'] as MonsterEntry[] | undefined) ?? [];
+    const entry = source[index];
+    const pt = draft[key as 'traits']?.[index];
+    if (!entry || !pt) return true;
+    return entry.name === pt.name && entry.body === pt.body;
+  }
+
+  /** Envia só o que foi realmente traduzido (o resto volta a ser inglês). */
+  async function saveReview() {
+    const current = monster;
+    if (!current) return;
+    const payload: MonsterTranslation = {};
+    for (const { key } of BLOCKS) {
+      const draftBlock = draft[key];
+      if (!draftBlock) continue;
+      const translated = draftBlock
+        .map((entry, index) => ({ entry, index }))
+        .filter(({ index }) => !sameAsOriginal(key, index))
+        .map(({ entry }) => entry);
+      if (translated.length > 0) payload[key] = translated;
+    }
+    if (draft.lair_actions && draft.lair_actions !== current.lair_actions) {
+      payload.lair_actions = draft.lair_actions;
+    }
+    if (draft.regional_effects && draft.regional_effects !== current.regional_effects) {
+      payload.regional_effects = draft.regional_effects;
+    }
+    saving = true;
+    await store.saveMonsterTranslation(current.id, payload);
+    saving = false;
+    reviewing = false;
+  }
+
   /** Ficha já tem pelo menos um trecho em português? */
   const isTranslated = $derived(monster?.translated_at !== null && monster?.translated_at !== undefined);
 
@@ -148,6 +223,7 @@
 
     <div
       class="modal"
+      class:reviewing
       role="dialog"
       aria-modal="true"
       aria-label="Ficha de {monster.name}"
@@ -162,7 +238,17 @@
             {#if isTranslated}<span class="translated">traduzido</span>{/if}
           </p>
         </div>
-        <button class="ghost" title="Fechar" onclick={() => store.closeMonster()}>×</button>
+        <div class="head-actions">
+          {#if reviewing}
+            <button class="ghost" onclick={() => (reviewing = false)}>Cancelar</button>
+            <button class="primary" disabled={saving} onclick={() => void saveReview()}>
+              {saving ? 'Salvando…' : 'Salvar revisão'}
+            </button>
+          {:else}
+            <button class="ghost" onclick={startReview}>Revisar tradução</button>
+          {/if}
+          <button class="ghost" title="Fechar" onclick={() => store.closeMonster()}>×</button>
+        </div>
       </header>
 
       <div class="rule"></div>
@@ -248,16 +334,61 @@
         <p class="line"><b>Gear</b> {monster.gear.join(', ')}</p>
       {/if}
 
-      {#each entries as [heading, list] (heading)}
-        {#if list && list.length > 0}
-          <section>
-            <h3>{heading}</h3>
-            {#each list as entry (entry.name)}
-              <p><b>{entry.name}.</b> {@html html(entry.body)}</p>
-            {/each}
+      {#if reviewing}
+        {#each BLOCKS as block (block.key)}
+          {#if draft[block.key] && draft[block.key]!.length > 0}
+            <section class="review">
+              <h3>{block.label}</h3>
+              {#each draft[block.key]! as entry, index (index)}
+                <div class="pair">
+                  <div class="en">
+                    <b>{monster[block.key][index]?.name}.</b>
+                    {@html html(monster[block.key][index]?.body ?? '')}
+                  </div>
+                  <div class="pt">
+                    <input
+                      aria-label="{block.label} {index + 1} em português (nome)"
+                      bind:value={entry.name}
+                    />
+                    <textarea rows="3" bind:value={entry.body}></textarea>
+                  </div>
+                </div>
+              {/each}
+            </section>
+          {/if}
+        {/each}
+        {#if draft.lair_actions}
+          <section class="review">
+            <h3>Lair Actions</h3>
+            <div class="pair">
+              <div class="en">{@html html(monster.lair_actions)}</div>
+              <div class="pt"><textarea rows="4" bind:value={draft.lair_actions}></textarea></div>
+            </div>
           </section>
         {/if}
-      {/each}
+        {#if draft.regional_effects}
+          <section class="review">
+            <h3>Regional Effects</h3>
+            <div class="pair">
+              <div class="en">{@html html(monster.regional_effects)}</div>
+              <div class="pt">
+                <textarea rows="4" bind:value={draft.regional_effects}></textarea>
+              </div>
+            </div>
+          </section>
+        {/if}
+      {:else}
+        {#each entries as [heading, list] (heading)}
+          {#if list && list.length > 0}
+            <section>
+              <h3>{heading}</h3>
+              {#each list as entry (entry.name)}
+                <p><b>{entry.name}.</b> {@html html(entry.body)}</p>
+              {/each}
+            </section>
+          {/if}
+        {/each}
+      {/if}
 
       {#if monster.legendary_actions && monster.legendary_actions.length > 0}
         <section>
@@ -491,6 +622,42 @@
     color: var(--muted);
     font-size: 11px;
     font-style: italic;
+  }
+
+  .head-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: none;
+  }
+
+  /* Revisão: mais largo, com inglês e português lado a lado. */
+  .modal.reviewing {
+    max-width: 940px;
+  }
+
+  .review .pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    padding: 6px 0;
+    border-bottom: 1px dashed var(--border);
+  }
+
+  .pair .en {
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  .pair .pt {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .pair .pt input,
+  .pair .pt textarea {
+    font-size: 12px;
   }
 
   footer {
