@@ -196,8 +196,12 @@ pub struct Task {
     pub position: f64,
     /// Monstros no combate (encontros da campanha); 0 nos demais cards.
     pub monster_count: i32,
-    /// Loot do encontro; vazio nos demais cards.
+    /// Loot do encontro em texto livre; vazio nos demais cards.
     pub loot: String,
+    /// Ouro disponível no encontro (peças de ouro); 0 nos demais cards.
+    pub loot_gold: i32,
+    /// Itens de loot no encontro (soma das quantidades); 0 nos demais cards.
+    pub loot_count: i32,
     /// Ordem manual entre cards com o mesmo `due_date` (calendário/Agenda).
     pub due_position: f64,
     /// Ordem manual dentro da coluna Done do board.
@@ -239,6 +243,9 @@ pub struct CreateTask {
     /// Loot do encontro.
     #[serde(default)]
     pub loot: Option<String>,
+    /// Ouro disponível no encontro (peças de ouro).
+    #[serde(default)]
+    pub loot_gold: Option<i32>,
 }
 
 /// Payload para atualizar uma tarefa. Campos ausentes são mantidos; para os
@@ -267,6 +274,9 @@ pub struct UpdateTask {
     /// Loot do encontro.
     #[serde(default)]
     pub loot: Option<String>,
+    /// Ouro disponível no encontro (peças de ouro).
+    #[serde(default)]
+    pub loot_gold: Option<i32>,
     #[serde(default, deserialize_with = "double_option")]
     pub due_date: Option<Option<NaiveDate>>,
     /// Frequência de recorrência; `null` remove a recorrência.
@@ -631,6 +641,29 @@ pub struct NpcSheet {
     pub updated_at: DateTime<Utc>,
 }
 
+// ---------------------------------------------------------------------------
+// Loot do encontro (itens do acervo + ouro)
+// ---------------------------------------------------------------------------
+
+/// Um item de loot: um card da coluna Equipment da campanha, com a quantidade
+/// que o grupo pode pegar no encontro.
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+pub struct LootItem {
+    pub id: Uuid,
+    /// Card do encontro.
+    pub task_id: Uuid,
+    /// Card de equipamento do acervo.
+    pub item_id: Uuid,
+    pub quantity: i32,
+    pub position: f64,
+    /// Título do card de equipamento, para a lista do encontro.
+    pub name: String,
+    /// O card de equipamento já foi "pego"/concluído no board.
+    pub taken: bool,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
 /// Campos ausentes são mantidos; `monster_id: null`, `species_id: null` e
 /// `class_id: null` desfazem o vínculo (o nível da classe vai junto quando a
 /// classe é removida). Os textos são gravados sem espaços nas pontas.
@@ -672,6 +705,24 @@ pub struct UpdateNpcSheet {
     pub class_id: Option<Option<Uuid>>,
     #[serde(default, deserialize_with = "double_option")]
     pub class_level: Option<Option<i32>>,
+}
+
+/// Adiciona um item ao loot do encontro.
+#[derive(Debug, Clone, Deserialize)]
+pub struct AddLootItem {
+    pub item_id: Uuid,
+    /// Quantidade; padrão 1.
+    #[serde(default)]
+    pub quantity: Option<i32>,
+}
+
+/// Atualiza a quantidade/ordem de um item do loot.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct UpdateLootItem {
+    #[serde(default)]
+    pub quantity: Option<i32>,
+    #[serde(default)]
+    pub position: Option<f64>,
 }
 
 // ---------------------------------------------------------------------------

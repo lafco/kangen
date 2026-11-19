@@ -547,7 +547,7 @@
     {/if}
   </div>
 
-  {#if encounter && (task.monster_count > 0 || task.loot.trim() !== '')}
+  {#if encounter && (task.monster_count > 0 || task.loot_count > 0 || task.loot_gold > 0)}
     <div class="encounter">
       {#if task.monster_count > 0}
         <span class="stat" title="Monstros no combate"
@@ -555,8 +555,13 @@
           {task.monster_count === 1 ? 'monstro' : 'monstros'}</span
         >
       {/if}
-      {#if task.loot.trim() !== ''}
-        <span class="loot" title={task.loot}>{task.loot}</span>
+      {#if task.loot_count > 0}
+        <span class="loot" title="Itens no loot"
+          >{task.loot_count} {task.loot_count === 1 ? 'item' : 'itens'}</span
+        >
+      {/if}
+      {#if task.loot_gold > 0}
+        <span class="loot" title="Ouro disponível no encontro">{task.loot_gold} PO</span>
       {/if}
     </div>
   {/if}

@@ -10,6 +10,7 @@ mod encounter_monsters;
 mod health;
 mod ics;
 mod journal;
+mod loot;
 mod monsters;
 mod npcs;
 mod plantas;
@@ -123,6 +124,14 @@ pub fn router(state: AppState) -> Router {
             "/tasks/{task_id}/monsters",
             get(encounter_monsters::list_encounter_monsters)
                 .post(encounter_monsters::add_encounter_monster),
+        )
+        .route(
+            "/tasks/{task_id}/loot",
+            get(loot::list_loot_items).post(loot::add_loot_item),
+        )
+        .route(
+            "/loot-items/{id}",
+            patch(loot::update_loot_item).delete(loot::delete_loot_item),
         )
         .route(
             "/encounter-monsters/{id}",
