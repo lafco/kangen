@@ -334,15 +334,40 @@ export function richText(text: string): string {
       .replace(/(^|[^*])\*([^*]+)\*/g, '$1<em>$2</em>');
 
   // Listas do livro (efeitos regionais, opções de ação) viram <ul> de verdade:
-  // sem isso o texto sai com "- " no meio da linha.
+  // sem isso o texto sai com "- " no meio da linha. Tabelas do livro (magias
+  // de domínio, dados de Inspiração) viram <table>, senão as barras aparecem
+  // cruas no meio do parágrafo.
   const blocks = text.split(/\n{2,}/).map((block) => {
     const lines = block.split('\n');
+    const filled = lines.filter((line) => line.trim() !== '');
+
+    if (
+      filled.length >= 2 &&
+      filled.every((line) => line.trim().startsWith('|')) &&
+      /^\|?[\s:|-]+\|$/.test(filled[1].trim())
+    ) {
+      const cells = (line: string) =>
+        line
+          .trim()
+          .replace(/^\|/, '')
+          .replace(/\|$/, '')
+          .split('|')
+          .map((cell) => inline(cell.trim()));
+      const head = cells(filled[0]);
+      const rows = filled.slice(2).map(cells);
+      const body = rows
+        .map((row) => `<tr>${row.map((cell) => `<td>${cell}</td>`).join('')}</tr>`)
+        .join('');
+      return `<table><thead><tr>${head
+        .map((cell) => `<th>${cell}</th>`)
+        .join('')}</tr></thead><tbody>${body}</tbody></table>`;
+    }
+
     const bullets = lines.filter((line) => /^\s*-\s+/.test(line));
-    if (bullets.length === 0 || bullets.length !== lines.filter((line) => line.trim() !== '').length) {
+    if (bullets.length === 0 || bullets.length !== filled.length) {
       return `<p>${inline(block).replace(/\n/g, '<br>')}</p>`;
     }
-    const items = lines
-      .filter((line) => line.trim() !== '')
+    const items = filled
       .map((line) => `<li>${inline(line.replace(/^\s*-\s+/, ''))}</li>`)
       .join('');
     return `<ul>${items}</ul>`;

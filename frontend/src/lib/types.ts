@@ -53,8 +53,12 @@ export interface Task {
   cultivo_item_id: string | null;
   /** Monstros no combate (encontros da campanha); 0 nos demais cards. */
   monster_count: number;
-  /** Loot do encontro; vazio nos demais cards. */
+  /** Loot do encontro em texto livre; vazio nos demais cards. */
   loot: string;
+  /** Ouro disponível no encontro (peças de ouro); 0 nos demais cards. */
+  loot_gold: number;
+  /** Itens de loot no encontro (soma das quantidades). */
+  loot_count: number;
   position: number;
   /** Ordem manual entre cards com o mesmo vencimento (calendário/Agenda). */
   due_position: number;
@@ -127,6 +131,8 @@ export interface UpdateTask {
   monster_count?: number;
   /** Loot do encontro. */
   loot?: string;
+  /** Ouro disponível no encontro (peças de ouro). */
+  loot_gold?: number;
   due_date?: string | null;
   recurrence_freq?: string | null;
   recurrence_interval?: number;
@@ -158,6 +164,9 @@ export type Entity =
   | 'character_entry'
   | 'monster'
   | 'spell'
+  | 'npc_sheet'
+  | 'dnd_class'
+  | 'dnd_species'
   | 'combat';
 export type Action = 'created' | 'updated' | 'deleted';
 
@@ -241,6 +250,101 @@ export interface EncounterMonster {
   hp_average: number;
   created_at: string;
   updated_at: string;
+}
+
+/** Atitude do NPC em relação ao grupo. */
+export type NpcAttitude = 'ally' | 'friendly' | 'neutral' | 'hostile' | 'unknown';
+
+/** Situação do NPC na ficção (não mexe no `completed` do card). */
+export type NpcStatus = 'alive' | 'dead' | 'missing';
+
+/**
+ * Ficha de um NPC: uma por card da coluna `NPCs` da campanha.
+ *
+ * O nome é o título do card; `monster_id` só aponta para o stat block usado
+ * quando o NPC entra no combate.
+ */
+export interface NpcSheet {
+  id: string;
+  task_id: string;
+  alias: string;
+  portrait_url: string;
+  color: string;
+  occupation: string;
+  faction: string;
+  location: string;
+  attitude: NpcAttitude;
+  status: NpcStatus;
+  /** Resumo de uma linha, exibido no card. */
+  summary: string;
+  appearance: string;
+  personality: string;
+  motivation: string;
+  history: string;
+  /** Ganchos, vínculos e notas do mestre. */
+  hooks: string;
+  monster_id: string | null;
+  /** Espécie do catálogo do PHB 2024; `null` = não definida. */
+  species_id: string | null;
+  /** Classe do catálogo do PHB 2024 (uma só). */
+  class_id: string | null;
+  /** Nível na classe (1-20); `null` = não definido. */
+  class_level: number | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/** Um item do loot: card da coluna Equipment com a quantidade no encontro. */
+export interface LootItem {
+  id: string;
+  /** Card do encontro. */
+  task_id: string;
+  /** Card de equipamento do acervo. */
+  item_id: string;
+  quantity: number;
+  position: number;
+  /** Título do card de equipamento. */
+  name: string;
+  /** O card de equipamento já foi marcado como pego no board. */
+  taken: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+/**
+ * Campos ausentes são mantidos; `null` em `monster_id`, `species_id` ou
+ * `class_id` desfaz o vínculo. Remover a classe remove o nível junto.
+ */
+export interface UpdateNpcSheet {
+  alias?: string;
+  portrait_url?: string;
+  color?: string;
+  occupation?: string;
+  faction?: string;
+  location?: string;
+  attitude?: NpcAttitude;
+  status?: NpcStatus;
+  summary?: string;
+  appearance?: string;
+  personality?: string;
+  motivation?: string;
+  history?: string;
+  hooks?: string;
+  monster_id?: string | null;
+  species_id?: string | null;
+  class_id?: string | null;
+  class_level?: number | null;
+}
+
+/** Adiciona um item ao loot (soma se o item já estiver lá). */
+export interface AddLootItem {
+  item_id: string;
+  quantity?: number;
+}
+
+export interface UpdateLootItem {
+  quantity?: number;
+  position?: number;
 }
 
 // --- Combate (encontro ativo) -----------------------------------------------
@@ -583,6 +687,119 @@ export interface MonsterSpell {
 
 /** Aba da Mesa: NPCs, Encontros, Sessões e PCs da campanha. */
 export type MesaView = 'pcs' | 'npcs' | 'encontros' | 'sessoes' | 'magias' | 'bestiario';
+
+/** Uma característica de classe ou de subclasse, com o texto do livro. */
+export interface DndFeature {
+  level: number;
+  name: string;
+  body: string;
+}
+
+/** Uma subclasse do PHB 2024, com as características por nível. */
+export interface DndSubclass {
+  name: string;
+  short_name: string;
+  page: number | null;
+  description: string;
+  features: DndFeature[];
+}
+
+/** Um grupo da tabela de níveis (a classe e, para conjuradores, as magias). */
+export interface DndTableGroup {
+  title: string;
+  columns: string[];
+  /** 20 linhas já em texto; cada linha é o nível 1-20. */
+  rows: string[][];
+}
+
+/** Conjuração da classe: atributo e progressão (`full`, `pact`…). */
+export interface DndSpellcasting {
+  ability?: string;
+  progression?: string;
+}
+
+/**
+ * Classe do PHB 2024: catálogo global, como o bestiário.
+ *
+ * Subclasses, tabela e características vêm juntas: são 12 classes, e o card
+ * abre com o livro inteiro sem uma segunda requisição.
+ */
+export interface DndClass {
+  id: string;
+  source: string;
+  name: string;
+  source_page: number | null;
+  hit_die: number;
+  primary_abilities: string[];
+  saving_throws: string[];
+  armor_training: string[];
+  weapon_proficiencies: string[];
+  tool_proficiencies: string[];
+  skill_count: number;
+  skill_options: string[];
+  starting_equipment: string;
+  spellcasting: DndSpellcasting;
+  subclass_title: string;
+  subclass_levels: number[];
+  description: string;
+  level_table: { groups: DndTableGroup[] };
+  features: DndFeature[];
+  subclasses: DndSubclass[];
+  notes: string;
+  color: string;
+  position: number;
+  archived: boolean;
+}
+
+/** O que o mestre pode editar numa classe; o resto é do livro. */
+export interface UpdateDndClass {
+  notes?: string;
+  color?: string;
+  position?: number;
+  archived?: boolean;
+}
+
+/** Um traço de espécie (Darkvision, Elven Lineage…). */
+export interface DndSpeciesTrait {
+  name: string;
+  body: string;
+}
+
+/** Espécie do PHB 2024: catálogo global, como as classes. */
+export interface DndSpecies {
+  id: string;
+  source: string;
+  name: string;
+  source_page: number | null;
+  /** Tipo de criatura: `humanoid` hoje. */
+  creature_types: string[];
+  /** Tamanho abreviado: `M`, `S` ou a escolha `S/M`. */
+  size: string;
+  /** Deslocamento em pés. */
+  speed: number;
+  /** Visão no escuro em pés; 0 = nenhuma. */
+  darkvision: number;
+  /** Resistências fixas a dano. */
+  resist: string[];
+  /** Resistência à escolha (Draconato, Tiefling). */
+  resist_choices: string[];
+  skill_count: number;
+  skill_options: string[];
+  description: string;
+  traits: DndSpeciesTrait[];
+  notes: string;
+  color: string;
+  position: number;
+  archived: boolean;
+}
+
+/** O que o mestre pode editar numa espécie; o resto é do livro. */
+export interface UpdateDndSpecies {
+  notes?: string;
+  color?: string;
+  position?: number;
+  archived?: boolean;
+}
 
 /** Tipo de anotação: sessão de campanha ou nota de mundo. */
 export type JournalKind = 'session' | 'note';

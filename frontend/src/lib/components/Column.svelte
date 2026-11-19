@@ -2,6 +2,8 @@
   import { store } from '../store.svelte.js';
   import { autofocus, autoGrow, composerKeys } from '../actions';
   import TaskCard from './TaskCard.svelte';
+  import ClassCard from './ClassCard.svelte';
+  import SpeciesCard from './SpeciesCard.svelte';
   import type { Section } from '../types';
 
   let { section = null, done = false }: { section?: Section | null; done?: boolean } = $props();
@@ -13,6 +15,22 @@
   const sectionId = $derived(section?.id ?? null);
   const tasks = $derived(done ? store.tasksInDone() : store.tasksInSection(sectionId));
   const label = $derived(done ? 'Done' : (section?.name ?? 'Inbox'));
+
+  /**
+   * A coluna Classes da campanha mostra o catálogo do PHB 2024 (global) em
+   * vez de cards próprios: são dados do livro, não do acervo da campanha.
+   * Cards criados à mão nessa coluna continuam aparecendo abaixo.
+   */
+  const isClassSection = $derived(
+    !!section && store.profile === 'dnd' && section.name.trim().toLowerCase() === 'classes',
+  );
+  /** A coluna Species segue o mesmo desenho, com o catálogo de espécies. */
+  const isSpeciesSection = $derived(
+    !!section && store.profile === 'dnd' && section.name.trim().toLowerCase() === 'species',
+  );
+  const catalogCount = $derived(
+    isClassSection ? store.classes.length : isSpeciesSection ? store.species.length : 0,
+  );
 
   function onDragOver(event: DragEvent) {
     event.preventDefault();
@@ -80,7 +98,7 @@
   ondrop={onDrop}
 >
   <header class="column-header">
-    <span class="count">{tasks.length}</span>
+    <span class="count">{tasks.length + catalogCount}</span>
     {#if done}
       <span class="name static">Done</span>
     {:else if section && store.sectionsEditable}
@@ -99,6 +117,29 @@
   </header>
 
   <div class="cards">
+    {#if isClassSection}
+      {#if store.classes.length === 0}
+        <p class="catalog-empty">
+          Nenhuma classe importada. Rode <code>scripts/import-classes.py</code> para carregar
+          as 12 classes do PHB 2024.
+        </p>
+      {:else}
+        {#each store.classes as item (item.id)}
+          <ClassCard {item} />
+        {/each}
+      {/if}
+    {:else if isSpeciesSection}
+      {#if store.species.length === 0}
+        <p class="catalog-empty">
+          Nenhuma espécie importada. Rode <code>scripts/import-species.py</code> para carregar
+          as 10 espécies do PHB 2024.
+        </p>
+      {:else}
+        {#each store.species as item (item.id)}
+          <SpeciesCard {item} />
+        {/each}
+      {/if}
+    {/if}
     {#each tasks as task (task.id)}
       <TaskCard {task} doneTarget={done} />
     {/each}
@@ -198,6 +239,18 @@
   .add-card {
     flex: none;
     text-align: left;
+  }
+
+  .catalog-empty {
+    margin: 0;
+    padding: 8px 4px;
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.4;
+  }
+
+  .catalog-empty code {
+    font-size: 10px;
   }
 
   .composer .hint {

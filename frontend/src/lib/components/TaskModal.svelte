@@ -1,6 +1,7 @@
 <script lang="ts">
   import { store } from '../store.svelte.js';
   import { autofocus, autoGrow } from '../actions';
+  import { attitudeLabel, npcIdentityLine, statusLabel } from '../npc.js';
   import Icon from './Icon.svelte';
   import FuzzySelect from './FuzzySelect.svelte';
   import Select from './Select.svelte';
@@ -22,8 +23,6 @@
   let completed = $state(false);
   let recurrenceFreq = $state('');
   let recurrenceInterval = $state(1);
-  /** Loot do encontro (só cards da coluna Encontros). */
-  let loot = $state('');
 
   let newChecklist = $state('');
 
@@ -52,6 +51,13 @@
   const sectionBlocked = $derived(task !== null && store.completionBlockedId === task.id);
   /** Encontro: modal com poucos campos (título, monstros, loot e notas). */
   const encounter = $derived(task !== null && store.isEncounter(task));
+  /** Card da coluna NPCs: tem ficha própria (resumo, história e stat block). */
+  const npcCard = $derived(task !== null && store.isNpcCard(task));
+  const npc = $derived(npcCard && task ? store.npcSheetOf(task.id) : null);
+  /** Itens no loot do encontro (soma das quantidades). */
+  const lootTotal = $derived(
+    store.lootItems.reduce((sum, item) => sum + item.quantity, 0),
+  );
 
   /** Cards abertos que podem virar filhos: raízes, exceto o próprio card. */
   const linkableTasks = $derived(
@@ -80,6 +86,40 @@
 
   /** Monstros do encontro e o total que entra no combate. */
   const encounterMonsters = $derived(store.encounterMonsters);
+
+  /**
+   * Cards de equipamento no formato do `FuzzySelect`, com a quantidade que já
+   * está no loot à direita (o retorno do Enter).
+   */
+  const lootOptions = $derived(
+    store.equipmentCards.map((item) => {
+      const inLoot = store.lootItems.find((row) => row.item_id === item.id);
+      return {
+        id: item.id,
+        label: item.title,
+        meta: inLoot ? `${inLoot.quantity} no loot` : '',
+      };
+    }),
+  );
+
+  /** Shift+Enter na lista do loot: tira um; com um só, sai do loot. */
+  async function removeOneLootItem(itemId: string) {
+    const current = store.lootItems.find((row) => row.item_id === itemId);
+    if (!current) return;
+    if (current.quantity > 1) {
+      await store.updateLootItemQuantity(current.id, current.quantity - 1);
+    } else {
+      await store.removeLootItem(current.id);
+    }
+  }
+
+  /** Ouro disponível: grava direto (o modal não espera o Salvar). */
+  function saveGold(event: Event) {
+    const value = Number.parseInt((event.currentTarget as HTMLInputElement).value, 10);
+    if (!task || !Number.isFinite(value) || value < 0) return;
+    if (value === task.loot_gold) return;
+    void store.updateTask(task.id, { loot_gold: value });
+  }
 
   /**
    * Shift+Enter na lista: tira um do encontro. Com um só, a linha sai do card.
@@ -118,6 +158,7 @@
     loadedFor = current.id;
     void store.loadBestiary();
     void store.loadEncounterMonsters(current.id);
+    void store.loadLootItems(current.id);
   });
 
   /** Vencimento efetivo em ISO (`yyyy-mm-dd`); `null` se o dia/mês estão vazios. */
@@ -148,8 +189,7 @@
         plantId !== task.plant_id ||
         completed !== task.completed ||
         (recurrenceFreq === '' ? null : recurrenceFreq) !== task.recurrence_freq ||
-        recurrenceInterval !== task.recurrence_interval ||
-        loot !== task.loot),
+        recurrenceInterval !== task.recurrence_interval),
   );
 
   // Sincroniza os campos locais só ao abrir outra tarefa. Comparar por `id`
@@ -182,7 +222,6 @@
     completed = current.completed;
     recurrenceFreq = current.recurrence_freq ?? '';
     recurrenceInterval = current.recurrence_interval;
-    loot = current.loot;
     newChecklist = '';
   });
 
@@ -198,7 +237,6 @@
       completed,
       recurrence_freq: recurrenceFreq === '' ? null : recurrenceFreq,
       recurrence_interval: recurrenceInterval,
-      ...(encounter ? { loot } : {}),
     });
     store.closeTask();
   }
@@ -407,7 +445,7 @@
 
     <div class="modal" role="dialog" aria-modal="true" aria-label="Editar tarefa" bind:this={modalEl}>
       <header>
-        <h2>{encounter ? 'Editar encontro' : 'Editar tarefa'}</h2>
+        <h2>{encounter ? 'Editar encontro' : npcCard ? 'Editar NPC' : 'Editar tarefa'}</h2>
         <button class="ghost" onclick={() => store.closeTask()}>×</button>
       </header>
 
@@ -468,6 +506,44 @@
             </label>
           {/if}
         </div>
+
+        {#if npcCard && task}
+          <section class="npc-summary">
+            <h3>
+              NPC
+              <button
+                type="button"
+                class="ghost mini"
+                title="Abrir a ficha do NPC"
+                onclick={() => store.openNpcSheet(task.id)}
+              >
+                Abrir ficha
+              </button>
+            </h3>
+            {#if npc}
+              <div class="npc-line">
+                <span class="attitude {npc.attitude}" title="Atitude: {attitudeLabel(npc.attitude)}"
+                  >{attitudeLabel(npc.attitude)}</span
+                >
+                {#if npc.status !== 'alive'}
+                  <span class="status" title="Situação">{statusLabel(npc.status)}</span>
+                {/if}
+                {#if npcIdentityLine(npc)}
+                  <span class="npc-role">{npcIdentityLine(npc)}</span>
+                {/if}
+              </div>
+              {#if npc.summary.trim()}
+                <p class="npc-resume">{npc.summary}</p>
+              {:else}
+                <p class="npc-resume empty">Sem resumo: a primeira linha da ficha aparece no card.</p>
+              {/if}
+            {:else}
+              <p class="npc-resume empty">
+                Sem ficha ainda. O que você escrever nela aparece no card da aba NPCs.
+              </p>
+            {/if}
+          </section>
+        {/if}
 
         {#if encounter}
           <section class="encounter-monsters">
@@ -545,10 +621,80 @@
             />
           </section>
 
-          <label>
-            Loot
-            <input bind:value={loot} placeholder="O que o grupo ganha" />
-          </label>
+          <section class="encounter-monsters encounter-loot">
+            <h3>
+              Loot ({lootTotal} {lootTotal === 1 ? 'item' : 'itens'})
+              <label class="gold">
+                Ouro
+                <input
+                  type="number"
+                  min="0"
+                  value={task.loot_gold}
+                  aria-label="Ouro disponível no encontro (peças de ouro)"
+                  onchange={saveGold}
+                />
+                PO
+              </label>
+            </h3>
+            <ul>
+              {#each store.lootItems as item (item.id)}
+                <li>
+                  <button
+                    type="button"
+                    class="item-name"
+                    title="Abrir o card de {item.name}"
+                    onclick={() => void store.openTask(item.item_id)}
+                  >
+                    {item.name}
+                  </button>
+                  {#if item.taken}
+                    <span class="taken">pego</span>
+                  {/if}
+                  <div class="qty">
+                    <button
+                      type="button"
+                      class="ghost mini"
+                      title="Um a menos"
+                      aria-label="Um {item.name} a menos"
+                      disabled={item.quantity <= 1}
+                      onclick={() => void store.updateLootItemQuantity(item.id, item.quantity - 1)}
+                    >
+                      −
+                    </button>
+                    <span class="count">{item.quantity}</span>
+                    <button
+                      type="button"
+                      class="ghost mini"
+                      title="Um a mais"
+                      aria-label="Um {item.name} a mais"
+                      onclick={() => void store.updateLootItemQuantity(item.id, item.quantity + 1)}
+                    >
+                      +
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    class="ghost danger"
+                    title="Tirar do loot"
+                    aria-label="Tirar {item.name} do loot"
+                    onclick={() => void store.removeLootItem(item.id)}
+                  >
+                    ×
+                  </button>
+                </li>
+              {:else}
+                <li class="empty">Nenhum item no loot</li>
+              {/each}
+            </ul>
+            <FuzzySelect
+              options={lootOptions}
+              placeholder="Adicionar item do acervo (Equipment)"
+              emptyText="Nenhum equipamento encontrado"
+              keepOpen
+              onSelect={(id) => void store.addLootItem(task.id, id)}
+              onRemove={(id) => void removeOneLootItem(id)}
+            />
+          </section>
         {/if}
 
         {#if store.profile !== 'dnd'}
@@ -832,6 +978,84 @@
     overflow-y: auto;
   }
 
+  /* Ficha de NPC: resumo curto e o atalho para a ficha completa. */
+  .npc-summary {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--panel-2);
+  }
+
+  .npc-summary h3 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .npc-summary h3 .ghost {
+    margin-left: auto;
+    padding: 2px 8px;
+    font-size: 11px;
+    text-transform: none;
+    letter-spacing: 0;
+  }
+
+  .npc-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+  }
+
+  .npc-line .attitude,
+  .npc-line .status {
+    padding: 1px 7px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    font-size: 11px;
+  }
+
+  .npc-line .attitude.ally {
+    border-color: color-mix(in srgb, var(--ok) 45%, transparent);
+    color: var(--ok);
+  }
+
+  .npc-line .attitude.friendly {
+    border-color: color-mix(in srgb, var(--warn) 45%, transparent);
+    color: var(--warn);
+  }
+
+  .npc-line .attitude.hostile,
+  .npc-line .status {
+    border-color: color-mix(in srgb, var(--danger) 45%, transparent);
+    color: var(--danger);
+  }
+
+  .npc-role {
+    color: var(--muted);
+  }
+
+  .npc-resume {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.45;
+  }
+
+  .npc-resume.empty {
+    color: var(--muted);
+    font-size: 11px;
+  }
+
   /* Aviso do card pai: linha fina e clicável no topo do modal. */
   .parent-link {
     display: inline-flex;
@@ -958,6 +1182,34 @@
 
   .start-combat {
     font-weight: 500;
+  }
+
+  /* Ouro do loot: rótulo curto no cabeçalho da seção. */
+  .encounter-loot .gold {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 500;
+    text-transform: none;
+    letter-spacing: 0;
+  }
+
+  .encounter-loot .gold input {
+    width: 78px;
+    padding: 3px 6px;
+    font-size: 12px;
+  }
+
+  .encounter-loot .taken {
+    flex: none;
+    padding: 1px 5px;
+    border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+    border-radius: 5px;
+    color: var(--accent);
+    font-size: 10px;
+    font-weight: 600;
   }
 
   .encounter-monsters :global(.fuzzy) {

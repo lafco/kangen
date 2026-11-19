@@ -195,8 +195,12 @@ pub struct Task {
     pub position: f64,
     /// Monstros no combate (encontros da campanha); 0 nos demais cards.
     pub monster_count: i32,
-    /// Loot do encontro; vazio nos demais cards.
+    /// Loot do encontro em texto livre; vazio nos demais cards.
     pub loot: String,
+    /// Ouro disponível no encontro (peças de ouro); 0 nos demais cards.
+    pub loot_gold: i32,
+    /// Itens de loot no encontro (soma das quantidades); 0 nos demais cards.
+    pub loot_count: i32,
     /// Ordem manual entre cards com o mesmo `due_date` (calendário/Agenda).
     pub due_position: f64,
     /// Ordem manual dentro da coluna Done do board.
@@ -238,6 +242,9 @@ pub struct CreateTask {
     /// Loot do encontro.
     #[serde(default)]
     pub loot: Option<String>,
+    /// Ouro disponível no encontro (peças de ouro).
+    #[serde(default)]
+    pub loot_gold: Option<i32>,
 }
 
 /// Payload para atualizar uma tarefa. Campos ausentes são mantidos; para os
@@ -266,6 +273,9 @@ pub struct UpdateTask {
     /// Loot do encontro.
     #[serde(default)]
     pub loot: Option<String>,
+    /// Ouro disponível no encontro (peças de ouro).
+    #[serde(default)]
+    pub loot_gold: Option<i32>,
     #[serde(default, deserialize_with = "double_option")]
     pub due_date: Option<Option<NaiveDate>>,
     /// Frequência de recorrência; `null` remove a recorrência.
@@ -312,6 +322,9 @@ pub enum Entity {
     Character,
     CharacterEntry,
     Monster,
+    NpcSheet,
+    DndClass,
+    DndSpecies,
     Spell,
     Combat,
 }
@@ -563,6 +576,149 @@ pub struct AddEncounterMonster {
 /// Atualiza a quantidade de um monstro já no encontro.
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct UpdateEncounterMonster {
+    #[serde(default)]
+    pub quantity: Option<i32>,
+    #[serde(default)]
+    pub position: Option<f64>,
+}
+
+// ---------------------------------------------------------------------------
+// Ficha de NPC
+// ---------------------------------------------------------------------------
+
+/// Atitudes de um NPC em relação ao grupo.
+pub const NPC_ATTITUDES: [&str; 5] = ["ally", "friendly", "neutral", "hostile", "unknown"];
+
+/// Situação do NPC na ficção (independente do `completed` do card).
+pub const NPC_STATUSES: [&str; 3] = ["alive", "dead", "missing"];
+
+/// `true` se a string é uma atitude de NPC válida.
+pub fn is_valid_npc_attitude(attitude: &str) -> bool {
+    NPC_ATTITUDES.contains(&attitude)
+}
+
+/// `true` se a string é uma situação de NPC válida.
+pub fn is_valid_npc_status(status: &str) -> bool {
+    NPC_STATUSES.contains(&status)
+}
+
+/// Ficha de um NPC: uma linha por card da coluna `NPCs` da campanha.
+///
+/// O nome não está aqui: é o título do card (`tasks.title`). `monster_id`
+/// apenas aponta para o stat block do bestiário usado quando o NPC entra no
+/// combate; a ficha não guarda números próprios.
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+pub struct NpcSheet {
+    pub id: Uuid,
+    /// Card do NPC (tarefa da coluna NPCs).
+    pub task_id: Uuid,
+    pub alias: String,
+    pub portrait_url: String,
+    pub color: String,
+    pub occupation: String,
+    pub faction: String,
+    pub location: String,
+    /// `ally`, `friendly`, `neutral`, `hostile` ou `unknown`.
+    pub attitude: String,
+    /// `alive`, `dead` ou `missing`.
+    pub status: String,
+    /// Resumo de uma linha, exibido no card.
+    pub summary: String,
+    pub appearance: String,
+    pub personality: String,
+    pub motivation: String,
+    pub history: String,
+    /// Ganchos, vínculos e notas do mestre.
+    pub hooks: String,
+    pub monster_id: Option<Uuid>,
+    /// Espécie do catálogo do PHB 2024; `None` = não definida.
+    pub species_id: Option<Uuid>,
+    /// Classe do catálogo do PHB 2024 (uma só, sem multiclasse).
+    pub class_id: Option<Uuid>,
+    /// Nível na classe (1-20); `None` = não definido.
+    pub class_level: Option<i32>,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+// ---------------------------------------------------------------------------
+// Loot do encontro (itens do acervo + ouro)
+// ---------------------------------------------------------------------------
+
+/// Um item de loot: um card da coluna Equipment da campanha, com a quantidade
+/// que o grupo pode pegar no encontro.
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+pub struct LootItem {
+    pub id: Uuid,
+    /// Card do encontro.
+    pub task_id: Uuid,
+    /// Card de equipamento do acervo.
+    pub item_id: Uuid,
+    pub quantity: i32,
+    pub position: f64,
+    /// Título do card de equipamento, para a lista do encontro.
+    pub name: String,
+    /// O card de equipamento já foi "pego"/concluído no board.
+    pub taken: bool,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+/// Campos ausentes são mantidos; `monster_id: null`, `species_id: null` e
+/// `class_id: null` desfazem o vínculo (o nível da classe vai junto quando a
+/// classe é removida). Os textos são gravados sem espaços nas pontas.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct UpdateNpcSheet {
+    #[serde(default)]
+    pub alias: Option<String>,
+    #[serde(default)]
+    pub portrait_url: Option<String>,
+    #[serde(default)]
+    pub color: Option<String>,
+    #[serde(default)]
+    pub occupation: Option<String>,
+    #[serde(default)]
+    pub faction: Option<String>,
+    #[serde(default)]
+    pub location: Option<String>,
+    #[serde(default)]
+    pub attitude: Option<String>,
+    #[serde(default)]
+    pub status: Option<String>,
+    #[serde(default)]
+    pub summary: Option<String>,
+    #[serde(default)]
+    pub appearance: Option<String>,
+    #[serde(default)]
+    pub personality: Option<String>,
+    #[serde(default)]
+    pub motivation: Option<String>,
+    #[serde(default)]
+    pub history: Option<String>,
+    #[serde(default)]
+    pub hooks: Option<String>,
+    #[serde(default, deserialize_with = "double_option")]
+    pub monster_id: Option<Option<Uuid>>,
+    #[serde(default, deserialize_with = "double_option")]
+    pub species_id: Option<Option<Uuid>>,
+    #[serde(default, deserialize_with = "double_option")]
+    pub class_id: Option<Option<Uuid>>,
+    #[serde(default, deserialize_with = "double_option")]
+    pub class_level: Option<Option<i32>>,
+}
+
+/// Adiciona um item ao loot do encontro.
+#[derive(Debug, Clone, Deserialize)]
+pub struct AddLootItem {
+    pub item_id: Uuid,
+    /// Quantidade; padrão 1.
+    #[serde(default)]
+    pub quantity: Option<i32>,
+}
+
+/// Atualiza a quantidade/ordem de um item do loot.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct UpdateLootItem {
     #[serde(default)]
     pub quantity: Option<i32>,
     #[serde(default)]
@@ -1833,6 +1989,131 @@ pub struct MonsterTranslation {
     pub lair_actions: String,
     #[serde(default)]
     pub regional_effects: String,
+}
+
+// ---------------------------------------------------------------------------
+// Classe (catálogo do PHB 2024)
+// ---------------------------------------------------------------------------
+
+/// Classe do Player's Handbook 2024, com subclasses, tabela 1-20 e
+/// características.
+///
+/// É catálogo global, como o bestiário: vem do livro pelo import e a campanha
+/// só acrescenta `notes`, cor, ordem e arquivamento. `level_table`, `features`
+/// e `subclasses` são `jsonb` porque o card abre com tudo junto e ninguém
+/// filtra por dentro deles.
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+pub struct DndClass {
+    pub id: Uuid,
+    /// Livro de origem; hoje só `XPHB`.
+    pub source: String,
+    pub name: String,
+    pub source_page: Option<i32>,
+    /// Dado de vida: 6, 8, 10 ou 12.
+    pub hit_die: i32,
+    /// Atributos principais como códigos: `str`, `dex`, `wis`…
+    pub primary_abilities: Vec<String>,
+    /// Resistências em que a classe é proficiente.
+    pub saving_throws: Vec<String>,
+    /// Treinamento de armadura: `light`, `medium`, `heavy`, `shield`.
+    pub armor_training: Vec<String>,
+    /// Armas como o livro imprime (texto, nem toda proficiência vira código).
+    pub weapon_proficiencies: Vec<String>,
+    pub tool_proficiencies: Vec<String>,
+    /// Quantas perícias a classe deixa escolher.
+    pub skill_count: i32,
+    /// Lista de onde escolher (`animal_handling`…); vazia = qualquer perícia.
+    pub skill_options: Vec<String>,
+    /// Equipamento inicial em Markdown, com as opções A/B do livro.
+    pub starting_equipment: String,
+    /// Conjuração: `{ability, progression}`; vazio se a classe não conjura.
+    pub spellcasting: serde_json::Value,
+    /// Título do livro para a subclasse ("Primal Path").
+    pub subclass_title: String,
+    /// Níveis em que a subclasse dá característica.
+    pub subclass_levels: Vec<i32>,
+    pub description: String,
+    /// `{groups: [{title, columns, rows}]}`.
+    pub level_table: serde_json::Value,
+    /// `[{level, name, body}]` em Markdown.
+    pub features: serde_json::Value,
+    /// `[{name, short_name, page, description, features}]`.
+    pub subclasses: serde_json::Value,
+    pub notes: String,
+    pub color: String,
+    pub position: f64,
+    pub archived: bool,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+/// Campos editáveis de uma classe. O resto é do livro: reimportar sobrescreve.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct DndClassPatch {
+    #[serde(default)]
+    pub notes: Option<String>,
+    #[serde(default)]
+    pub color: Option<String>,
+    #[serde(default)]
+    pub position: Option<f64>,
+    #[serde(default)]
+    pub archived: Option<bool>,
+}
+
+// ---------------------------------------------------------------------------
+// Espécie (catálogo do PHB 2024)
+// ---------------------------------------------------------------------------
+
+/// Espécie do Player's Handbook 2024, com os traços e o texto do livro.
+///
+/// Catálogo global, como as classes: o import preenche e a campanha só
+/// acrescenta `notes`, cor, ordem e arquivamento. As linhagens (Drow, Alto
+/// Elfo, Legado Infernal…) são tabelas dentro dos traços, não fichas à parte.
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+pub struct DndSpecies {
+    pub id: Uuid,
+    /// Livro de origem; hoje só `XPHB`.
+    pub source: String,
+    pub name: String,
+    pub source_page: Option<i32>,
+    /// Tipo de criatura: `humanoid` (o livro admite mais de um).
+    pub creature_types: Vec<String>,
+    /// Tamanho abreviado: `M`, `S` ou a escolha `S/M`.
+    pub size: String,
+    /// Deslocamento em pés.
+    pub speed: i32,
+    /// Alcance da visão no escuro em pés; 0 = sem visão no escuro.
+    pub darkvision: i32,
+    /// Resistências fixas a dano (`poison`).
+    pub resist: Vec<String>,
+    /// Resistência à escolha (Draconato, Tiefling): os tipos possíveis.
+    pub resist_choices: Vec<String>,
+    /// Quantas perícias a espécie deixa escolher.
+    pub skill_count: i32,
+    /// Lista de onde escolher; vazia = qualquer perícia.
+    pub skill_options: Vec<String>,
+    pub description: String,
+    /// `[{name, body}]` em Markdown, na ordem do livro.
+    pub traits: serde_json::Value,
+    pub notes: String,
+    pub color: String,
+    pub position: f64,
+    pub archived: bool,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+/// Campos editáveis de uma espécie. O resto é do livro: reimportar sobrescreve.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct DndSpeciesPatch {
+    #[serde(default)]
+    pub notes: Option<String>,
+    #[serde(default)]
+    pub color: Option<String>,
+    #[serde(default)]
+    pub position: Option<f64>,
+    #[serde(default)]
+    pub archived: Option<bool>,
 }
 
 // ---------------------------------------------------------------------------

@@ -2,6 +2,7 @@ mod canvas;
 mod categories;
 mod characters;
 mod checklist;
+mod classes;
 mod combat;
 mod comments;
 pub(crate) mod cultivos;
@@ -9,11 +10,14 @@ mod encounter_monsters;
 mod health;
 mod ics;
 mod journal;
+mod loot;
 mod monsters;
 mod monster_spells;
+mod npcs;
 mod plantas;
 mod projects;
 mod sections;
+mod species;
 mod spells;
 mod tasks;
 mod uploads;
@@ -124,6 +128,14 @@ pub fn router(state: AppState) -> Router {
                 .post(encounter_monsters::add_encounter_monster),
         )
         .route(
+            "/tasks/{task_id}/loot",
+            get(loot::list_loot_items).post(loot::add_loot_item),
+        )
+        .route(
+            "/loot-items/{id}",
+            patch(loot::update_loot_item).delete(loot::delete_loot_item),
+        )
+        .route(
             "/encounter-monsters/{id}",
             patch(encounter_monsters::update_encounter_monster)
                 .delete(encounter_monsters::delete_encounter_monster),
@@ -218,6 +230,24 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/monsters/{monster_id}/translate",
             axum::routing::post(monsters::translate_monster),
+        )
+        .route("/classes", get(classes::list_classes))
+        .route(
+            "/classes/{class_id}",
+            get(classes::get_class).patch(classes::update_class),
+        )
+        .route("/species", get(species::list_species))
+        .route(
+            "/species/{species_id}",
+            get(species::get_species).patch(species::update_species),
+        )
+        .route(
+            "/npcs",
+            get(npcs::list_sheets),
+        )
+        .route(
+            "/npcs/{task_id}",
+            get(npcs::get_sheet).put(npcs::upsert_sheet),
         )
         .route(
             "/spells",

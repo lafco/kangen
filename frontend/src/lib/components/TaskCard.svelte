@@ -4,6 +4,7 @@
   import BadgeIcon from './BadgeIcon.svelte';
   import Icon from './Icon.svelte';
   import type { Task } from '../types';
+  import { attitudeLabel, npcIdentityLine, statusLabel } from '../npc.js';
 
   let { task, mode = 'board', global = false, showProject = false, doneTarget = false, draggable = true, showNotes = false }: {
     task: Task;
@@ -87,6 +88,15 @@
   const lean = $derived(store.profile === 'dnd');
   /** Encontro de combate: mostra monstros e loot na própria lista. */
   const encounter = $derived(store.isEncounter(task));
+  /** Ficha de NPC do card (vazia enquanto o card não tiver ficha). */
+  const npc = $derived(store.npcSheetOf(task.id));
+  /** Espécie e classe vinculadas à ficha do NPC (catálogos do PHB 2024). */
+  const npcSpecies = $derived(
+    npc?.species_id ? (store.species.find((item) => item.id === npc.species_id) ?? null) : null,
+  );
+  const npcClass = $derived(
+    npc?.class_id ? (store.classes.find((item) => item.id === npc.class_id) ?? null) : null,
+  );
 
   /** Se há algum balão (data, repetição, checklist, filhos) a exibir. */
   const hasMeta = $derived(
@@ -488,6 +498,7 @@
   class:compact={mode === 'calendar'}
   class:completed={task.completed}
   class:lean
+  class:npc-dead={npc?.status === 'dead'}
   class:dragover={dragOver}
   class:drop-before={dragOver && dropPlace === 'before'}
   class:drop-after={dragOver && dropPlace === 'after'}
@@ -536,7 +547,7 @@
     {/if}
   </div>
 
-  {#if encounter && (task.monster_count > 0 || task.loot.trim() !== '')}
+  {#if encounter && (task.monster_count > 0 || task.loot_count > 0 || task.loot_gold > 0)}
     <div class="encounter">
       {#if task.monster_count > 0}
         <span class="stat" title="Monstros no combate"
@@ -544,10 +555,65 @@
           {task.monster_count === 1 ? 'monstro' : 'monstros'}</span
         >
       {/if}
-      {#if task.loot.trim() !== ''}
-        <span class="loot" title={task.loot}>{task.loot}</span>
+      {#if task.loot_count > 0}
+        <span class="loot" title="Itens no loot"
+          >{task.loot_count} {task.loot_count === 1 ? 'item' : 'itens'}</span
+        >
+      {/if}
+      {#if task.loot_gold > 0}
+        <span class="loot" title="Ouro disponível no encontro">{task.loot_gold} PO</span>
       {/if}
     </div>
+  {/if}
+
+  {#if npc}
+    <div class="npc">
+      <span
+        class="npc-attitude {npc.attitude}"
+        title="Atitude: {attitudeLabel(npc.attitude)}"
+      ></span>
+      {#if npcIdentityLine(npc)}
+        <span class="npc-role" title={npcIdentityLine(npc)}>{npcIdentityLine(npc)}</span>
+      {/if}
+      {#if npc.status !== 'alive'}
+        <span class="npc-status" title="Situação: {statusLabel(npc.status)}"
+          >{statusLabel(npc.status)}</span
+        >
+      {/if}
+    </div>
+    {#if npcSpecies || npcClass}
+      <div class="npc-origin">
+        {#if npcSpecies}
+          <button
+            type="button"
+            class="npc-link"
+            title="Abrir a espécie {npcSpecies.name}"
+            onclick={(event) => {
+              event.stopPropagation();
+              void store.openSpecies(npcSpecies.id);
+            }}
+          >
+            {npcSpecies.name}
+          </button>
+        {/if}
+        {#if npcClass}
+          <button
+            type="button"
+            class="npc-link"
+            title="Abrir a classe {npcClass.name}"
+            onclick={(event) => {
+              event.stopPropagation();
+              void store.openClass(npcClass.id);
+            }}
+          >
+            {npcClass.name}{#if npc.class_level} {npc.class_level}{/if}
+          </button>
+        {/if}
+      </div>
+    {/if}
+    {#if npc.summary.trim()}
+      <p class="npc-summary" title={npc.summary}>{npc.summary}</p>
+    {/if}
   {/if}
 
   {#if showProject && project && !lean}
@@ -806,6 +872,89 @@
   }
 
   .card.completed .title {
+    color: var(--muted);
+    text-decoration: line-through;
+  }
+
+  /* NPC: atitude e identificação à vista, sem abrir a ficha. */
+  .npc {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 4px;
+    color: var(--muted);
+    font-size: 11px;
+  }
+
+  .npc-attitude {
+    flex: none;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--muted);
+  }
+
+  .npc-attitude.ally {
+    background: var(--ok);
+  }
+
+  .npc-attitude.friendly {
+    background: var(--warn);
+  }
+
+  .npc-attitude.hostile {
+    background: var(--danger);
+  }
+
+  .npc-role {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .npc-status {
+    flex: none;
+    padding: 0 6px;
+    border: 1px solid color-mix(in srgb, var(--danger) 45%, transparent);
+    border-radius: 999px;
+    color: var(--danger);
+    font-size: 10px;
+  }
+
+  .npc-origin {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 4px;
+  }
+
+  .npc-link {
+    --btn-bg: color-mix(in srgb, var(--accent) 12%, transparent);
+    --btn-bg-hover: color-mix(in srgb, var(--accent) 20%, transparent);
+    --btn-border: transparent;
+    --btn-fg: var(--accent);
+    padding: 0 7px;
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 600;
+  }
+
+  .npc-summary {
+    margin: 4px 2px 0;
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.45;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    white-space: normal;
+  }
+
+  /* NPC morto: mesmo traço do card concluído, sem mexer no `completed`. */
+  .card.npc-dead .title {
     color: var(--muted);
     text-decoration: line-through;
   }
