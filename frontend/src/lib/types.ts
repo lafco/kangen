@@ -155,7 +155,9 @@ export type Entity =
   | 'planta_fase'
   | 'planta_cultivo'
   | 'character'
-  | 'character_entry';
+  | 'character_entry'
+  | 'monster'
+  | 'combat';
 export type Action = 'created' | 'updated' | 'deleted';
 
 /** Evento enviado pelo servidor via WebSocket. */
@@ -240,7 +242,136 @@ export interface EncounterMonster {
   updated_at: string;
 }
 
-/** Resumo do bestiário (lista e escolha no encontro). */
+// --- Combate (encontro ativo) -----------------------------------------------
+
+/** Situação de um combate: em andamento ou encerrado (histórico da sessão). */
+export type CombatStatus = 'active' | 'finished';
+
+/** De onde vem um combatente: ficha, bestiário ou criatura avulsa. */
+export type CombatantKind = 'pc' | 'monster' | 'npc';
+
+/** Condição ativa de um combatente. */
+export interface CombatCondition {
+  /** Chave da condição (`prone`, `poisoned`…). */
+  key: string;
+  /** Rodadas restantes; `null` = sem prazo, o mestre remove na mão. */
+  rounds?: number | null;
+}
+
+/**
+ * Combate: a execução de um encontro. O card do encontro é o plano (quais
+ * monstros entram); o combate é a noite (iniciativa, PV, rodada, turno).
+ */
+export interface Combat {
+  id: string;
+  project_id: string;
+  /** Sessão em que aconteceu. */
+  session_id: string | null;
+  /** Card do encontro que originou o combate. */
+  encounter_id: string | null;
+  name: string;
+  round: number;
+  /** De quem é o turno; `null` = ninguém começou. */
+  turn_combatant_id: string | null;
+  status: CombatStatus;
+  started_at: string;
+  finished_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/** Uma criatura no combate. */
+export interface Combatant {
+  id: string;
+  combat_id: string;
+  /** Ficha do PC; `null` em monstros e NPCs. */
+  character_id: string | null;
+  /** Monstro do bestiário; `null` em PCs e NPCs. */
+  monster_id: string | null;
+  kind: CombatantKind;
+  name: string;
+  initiative: number;
+  initiative_bonus: number;
+  hp_current: number;
+  hp_max: number;
+  hp_temp: number;
+  ac: number;
+  conditions: CombatCondition[];
+  /** Magia em que está concentrando; vazio = não concentra. */
+  concentrating: string;
+  notes: string;
+  position: number;
+  /** Fora do combate (morto, caído, fugiu). */
+  defeated: boolean;
+  /** XP que a criatura vale. */
+  xp: number;
+  created_at: string;
+  updated_at: string;
+}
+
+/** Abre um combate a partir de um encontro. */
+export interface CreateCombat {
+  project_id: string;
+  /** Sessão do combate: dá os PCs que entram pelo vínculo dela. */
+  session_id?: string | null;
+  encounter_id?: string | null;
+  name?: string;
+}
+
+export interface UpdateCombat {
+  name?: string;
+  round?: number;
+  /** `null` limpa o turno. */
+  turn_combatant_id?: string | null;
+  status?: CombatStatus;
+  session_id?: string | null;
+}
+
+/** Adiciona criatura: bestiário (`monster_id`), ficha (`character_id`) ou NPC. */
+export interface CreateCombatant {
+  monster_id?: string;
+  character_id?: string;
+  name?: string;
+  hp_max?: number;
+  hp_temp?: number;
+  ac?: number;
+  initiative?: number;
+  initiative_bonus?: number;
+  xp?: number;
+  notes?: string;
+  /** Cópias que entram (monstros); padrão 1. */
+  quantity?: number;
+}
+
+export interface UpdateCombatant {
+  name?: string;
+  initiative?: number;
+  initiative_bonus?: number;
+  hp_current?: number;
+  hp_max?: number;
+  hp_temp?: number;
+  ac?: number;
+  /** Lista completa (substitui a atual). */
+  conditions?: CombatCondition[];
+  concentrating?: string;
+  notes?: string;
+  position?: number;
+  defeated?: boolean;
+}
+
+/** Dano (`amount` positivo) ou cura (`heal: true`). */
+export interface ApplyDamage {
+  amount: number;
+  heal?: boolean;
+}
+
+/** Iniciativa já rolada, para gravar em lote. */
+export interface InitiativeRoll {
+  combatant_id: string;
+  initiative: number;
+}
+
+/** Resumo do bestiário (lista, filtros e escolha no encontro). */
 export interface MonsterSummary {
   id: string;
   /** `null` = bestiário global; preenchido = homebrew da campanha. */
@@ -250,13 +381,30 @@ export interface MonsterSummary {
   size: string;
   /** Tipo de criatura: undead, dragon, fiend… */
   kind: string;
+  /** Subtipo: goblinoid, demon, chromatic… */
+  type_tags: string[];
+  alignment: string[];
   family: string;
   source: string;
   cr: string;
+  /** O mesmo ND em número, para ordenar e filtrar faixa. */
   cr_value: number;
   xp: number;
+  xp_lair: number | null;
+  proficiency_bonus: number;
   ac: number;
   hp_average: number;
+  hp_formula: string;
+  initiative_bonus: number;
+  /** Deslocamento em pés: `{walk, fly…, hover: true, note}`. */
+  speed: Record<string, number | string | boolean>;
+  passive_perception: number;
+  immunities: MonsterSource[];
+  resistances: MonsterSource[];
+  vulnerabilities: MonsterSource[];
+  condition_immunities: MonsterSource[];
+  environment: string[];
+  legendary_uses: number;
   archived: boolean;
 }
 
@@ -313,8 +461,8 @@ export interface Monster {
   hp_average: number;
   hp_formula: string;
   initiative_bonus: number;
-  /** Deslocamento em pés: `{walk, fly, swim, climb, burrow, hover, note}`. */
-  speed: Record<string, number | string>;
+  /** Deslocamento em pés: `{walk, fly…, hover: true, note}`. */
+  speed: Record<string, number | string | boolean>;
   strength: number;
   dexterity: number;
   constitution: number;
@@ -338,7 +486,10 @@ export interface Monster {
   bonus_actions: MonsterEntry[];
   reactions: MonsterEntry[];
   legendary_actions: MonsterEntry[];
+  /** Ações lendárias por rodada (0 = não tem). */
   legendary_uses: number;
+  /** Usos no covil; 0 = igual ao normal. */
+  legendary_uses_lair: number;
   lair_actions: string;
   regional_effects: string;
   notes: string;

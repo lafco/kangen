@@ -1,4 +1,5 @@
 import { api, wsUrl } from './api';
+import { rollInitiative } from './dnd';
 import { positionBetween } from './position';
 import { isHerAvatar, isMeAvatar } from './profileAvatars';
 import type { HerAvatar, MeAvatar } from './profileAvatars';
@@ -19,6 +20,13 @@ import type {
   JournalEntry,
   EncounterMonster,
   JournalLink,
+  Combat,
+  Combatant,
+  CombatCondition,
+  CreateCombatant,
+  InitiativeRoll,
+  UpdateCombat,
+  UpdateCombatant,
   Monster,
   MonsterSummary,
   MonsterTranslation,
@@ -65,6 +73,25 @@ function normalizeName(value: string): string {
     .replace(/[\u0300-\u036f]/g, '')
     .trim()
     .toLowerCase();
+}
+
+/**
+ * Condições que perdem uma rodada no início do turno do afetado.
+ *
+ * Condição sem `rounds` é "até o mestre tirar" e fica como está; as demais
+ * perdem um e saem ao chegar a zero.
+ */
+function tickConditions(conditions: CombatCondition[]): CombatCondition[] {
+  return conditions
+    .map((condition) =>
+      condition.rounds === null || condition.rounds === undefined
+        ? condition
+        : { ...condition, rounds: condition.rounds - 1 },
+    )
+    .filter(
+      (condition) =>
+        condition.rounds === null || condition.rounds === undefined || condition.rounds > 0,
+    );
 }
 
 /**
@@ -177,6 +204,14 @@ class Store {
   bestiary = $state<MonsterSummary[]>([]);
   /** Monstro aberto na ficha completa (stat block). */
   monsterInView = $state<Monster | null>(null);
+  /** Combates da campanha: o ativo e o histórico das sessões. */
+  combats = $state<Combat[]>([]);
+  /** Combatentes do combate aberto no painel. */
+  combatants = $state<Combatant[]>([]);
+  /** Se o painel de combate está aberto (o combate segue sem ele). */
+  combatOpen = $state(false);
+  /** Combatentes dos combates encerrados, para o resumo da sessão. */
+  combatDetails = $state<Record<string, Combatant[]>>({});
 
   // --- Perfil ativo ---
   /**
@@ -232,6 +267,8 @@ class Store {
   theme = $state<'midnight' | 'graphite' | 'nord' | 'light'>('graphite');
   /** Cor de destaque (hex) usada em `--accent`. */
   accentColor = $state('#f97316');
+  /** Combate: painel lateral (a mesa continua visível) ou tela cheia. */
+  combatLayout = $state<'panel' | 'fullscreen'>('panel');
 
   // --- Aba Notas (diário) ---
   /** Se a aba "Notas" está ativa. */
@@ -268,6 +305,7 @@ class Store {
   private socket: WebSocket | null = null;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private refreshTimer: ReturnType<typeof setTimeout> | null = null;
+  private combatRefreshTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
     this.loadPreferences();
@@ -316,6 +354,8 @@ class Store {
       v === 'segmented' || v === 'ghost' || v === 'icons' ? v : null;
     const calendarMode = (v: unknown): 'month' | 'week' | null =>
       v === 'month' || v === 'week' ? v : null;
+    const combatLayoutChoice = (v: unknown): 'panel' | 'fullscreen' | null =>
+      v === 'panel' || v === 'fullscreen' ? v : null;
     const hexColor = (v: unknown): string | null =>
       typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v : null;
     const profile = (v: unknown): ProjectProfile | null =>
@@ -386,6 +426,8 @@ class Store {
     if (themeChoice) this.theme = themeChoice;
     const accent = hexColor(saved.accentColor);
     if (accent) this.accentColor = accent;
+    const combatLayout = combatLayoutChoice(saved.combatLayout);
+    if (combatLayout) this.combatLayout = combatLayout;
   }
 
   /** Persiste as preferências no localStorage. */
@@ -422,6 +464,7 @@ class Store {
           viewSwitchStyle: this.viewSwitchStyle,
           theme: this.theme,
           accentColor: this.accentColor,
+          combatLayout: this.combatLayout,
         }),
       );
     } catch {
@@ -459,6 +502,7 @@ class Store {
     this.viewSwitchStyle = 'segmented';
     this.theme = 'graphite';
     this.accentColor = '#f97316';
+    this.combatLayout = 'panel';
     this.savePreferences();
   }
 
@@ -801,6 +845,7 @@ class Store {
     }
     await this.refresh();
     await this.loadCharacters();
+    await this.loadCombats(true);
     if (this.mesaView === 'sessoes') await this.loadSessions();
     if (this.mesaView === 'bestiario') await this.loadBestiary();
   }
@@ -880,6 +925,19 @@ class Store {
     if (!result || campaign.id !== this.mesaCampaign?.id) return;
     this.sessions = result[0];
     this.sessionLinks = result[1];
+
+    // O resumo do fim da sessão (XP dos derrotados) vem dos combatentes dos
+    // combates encerrados: só dos que ainda não estão no cache.
+    await this.loadCombats();
+    const sessionIds = new Set(this.sessions.map((session) => session.id));
+    const missing = this.combats.filter(
+      (combat) =>
+        combat.status === 'finished' &&
+        !!combat.session_id &&
+        sessionIds.has(combat.session_id) &&
+        !this.combatDetails[combat.id],
+    );
+    await Promise.all(missing.map((combat) => this.loadCombatants(combat.id)));
   }
 
   /** Monstros do encontro (carregados ao abrir o card do encontro). */
@@ -898,6 +956,14 @@ class Store {
     this.monsterInView = null;
   }
 
+  /**
+   * Traduz o stat block pela IA. Devolve o rascunho sem salvar: quem decide o
+   * que gravar é a revisão do modal.
+   */
+  async translateMonster(id: string): Promise<MonsterTranslation | undefined> {
+    return this.run(() => api.translateMonster(id));
+  }
+
   /** Grava a revisão da tradução e recarrega a ficha com o resultado. */
   async saveMonsterTranslation(
     id: string,
@@ -905,6 +971,29 @@ class Store {
   ): Promise<void> {
     const updated = await this.run(() => api.updateMonster(id, { translation }));
     if (updated) this.monsterInView = updated;
+  }
+
+  /** Notas do DM: o texto do mestre sobre como rodar aquele monstro. */
+  async saveMonsterNotes(id: string, notes: string): Promise<void> {
+    const updated = await this.run(() => api.updateMonster(id, { notes }));
+    if (updated) this.monsterInView = updated;
+  }
+
+  /**
+   * Copia o monstro global para a campanha em exibição: a cópia pode levar
+   * PV diferente, um ataque novo, nome próprio — sem sujar o original.
+   */
+  async duplicateMonsterToCampaign(id: string): Promise<Monster | undefined> {
+    const campaign = this.mesaCampaign;
+    if (!campaign) {
+      this.error = 'Crie uma campanha antes de copiar um monstro.';
+      return undefined;
+    }
+    const created = await this.run(() => api.duplicateMonster(id, campaign.id));
+    if (!created) return undefined;
+    await this.loadBestiary();
+    this.monsterInView = created;
+    return created;
   }
 
   /** Bestiário da campanha: global mais o homebrew dela. */
@@ -955,6 +1044,299 @@ class Store {
     if (!done || !current) return;
     this.encounterMonsters = this.encounterMonsters.filter((monster) => monster.id !== id);
     this.setMonsterTotal(current.task_id);
+  }
+
+  // --- Combate (encontro ativo) ---------------------------------------------
+
+  /** Combate ativo da campanha em exibição (`null` = nenhum em andamento). */
+  get activeCombat(): Combat | null {
+    const campaign = this.mesaCampaign;
+    if (!campaign) return null;
+    return (
+      this.combats.find(
+        (combat) => combat.project_id === campaign.id && combat.status === 'active',
+      ) ?? null
+    );
+  }
+
+  /**
+   * Combatentes na ordem da iniciativa: maior primeiro, empate pelo bônus de
+   * Destreza (a regra do livro) e, no resto, pelo nome.
+   */
+  get combatantsByInitiative(): Combatant[] {
+    return [...this.combatants].sort(
+      (a, b) =>
+        b.initiative - a.initiative ||
+        b.initiative_bonus - a.initiative_bonus ||
+        a.name.localeCompare(b.name, 'pt-BR'),
+    );
+  }
+
+  /** Quem ainda está em pé, na ordem de turno. */
+  get combatantsStanding(): Combatant[] {
+    return this.combatantsByInitiative.filter((combatant) => !combatant.defeated);
+  }
+
+  /** Quantos seguem em pé (cabeçalho do painel). */
+  get combatStanding(): { standing: number; total: number } {
+    return {
+      standing: this.combatants.filter((combatant) => !combatant.defeated).length,
+      total: this.combatants.length,
+    };
+  }
+
+  /** Combatentes de um combate já carregado (o ativo ou um do histórico). */
+  combatantsOf(combatId: string): Combatant[] {
+    if (this.activeCombat?.id === combatId) return this.combatants;
+    return this.combatDetails[combatId] ?? [];
+  }
+
+  /** Combates encerrados de uma sessão, do mais antigo ao mais recente. */
+  combatsOfSession(entryId: string): Combat[] {
+    return this.combats
+      .filter((combat) => combat.session_id === entryId && combat.status === 'finished')
+      .sort((a, b) => a.started_at.localeCompare(b.started_at));
+  }
+
+  /** XP que os derrotados do combate valem (monstros e NPCs, não fichas). */
+  xpOfCombat(combatId: string): number {
+    return this.combatantsOf(combatId)
+      .filter((combatant) => combatant.defeated && combatant.kind !== 'pc')
+      .reduce((sum, combatant) => sum + combatant.xp, 0);
+  }
+
+  /**
+   * Carrega os combates da campanha. `openPanel` abre o painel quando há um
+   * combate ativo (abrir a Mesa é o momento de ver a luta em andamento); a
+   * recarga de fundo não reabre o que o mestre fechou.
+   */
+  async loadCombats(openPanel = false): Promise<void> {
+    const campaign = this.mesaCampaign;
+    if (!campaign) {
+      this.combats = [];
+      this.combatants = [];
+      return;
+    }
+    const list = await this.run(() => api.listCombats(campaign.id));
+    if (!list) return;
+    this.combats = list;
+    const active = this.activeCombat;
+    if (active) {
+      await this.loadCombatants(active.id);
+      if (openPanel) this.combatOpen = true;
+    } else {
+      this.combatants = [];
+    }
+  }
+
+  /** Combatentes de um combate (o painel e o resumo da sessão usam os mesmos). */
+  async loadCombatants(combatId: string): Promise<void> {
+    const list = await this.run(() => api.listCombatants(combatId));
+    if (!list) return;
+    this.combatDetails = { ...this.combatDetails, [combatId]: list };
+    if (this.activeCombat?.id === combatId) this.combatants = list;
+  }
+
+  /**
+   * Abre o combate a partir de um encontro. Os monstros já entram com a
+   * iniciativa rolada; os PCs ficam em 0 até o mestre digitar o que cada
+   * jogador rolou no dado de verdade.
+   */
+  async startCombat(encounterId: string | null, sessionId: string | null = null): Promise<void> {
+    const campaign = this.mesaCampaign;
+    if (!campaign) return;
+    const combat = await this.run(() =>
+      api.createCombat({
+        project_id: campaign.id,
+        encounter_id: encounterId,
+        session_id: sessionId,
+      }),
+    );
+    if (!combat) return;
+    this.combats = [combat, ...this.combats.filter((item) => item.id !== combat.id)];
+    this.combatOpen = true;
+    await this.loadCombatants(combat.id);
+    await this.rollInitiativeFor((combatant) => combatant.kind !== 'pc');
+  }
+
+  /** Abre o painel do combate ativo (sem ele o combate continua no servidor). */
+  openCombatPanel(): void {
+    if (this.activeCombat) this.combatOpen = true;
+  }
+
+  closeCombatPanel(): void {
+    this.combatOpen = false;
+  }
+
+  /** Rola a iniciativa dos monstros e NPCs que ainda estão sem valor. */
+  rollMonstersInitiative(): Promise<void> {
+    return this.rollInitiativeFor(
+      (combatant) => combatant.kind !== 'pc' && combatant.initiative === 0,
+    );
+  }
+
+  /** Rola a iniciativa de um combatente só (o dado da linha). */
+  rerollInitiative(id: string): Promise<void> {
+    return this.rollInitiativeFor((combatant) => combatant.id === id);
+  }
+
+  /**
+   * O dado roda aqui: o servidor só guarda o resultado. Rolar em lote evita
+   * uma requisição por monstro quando o encontro tem oito goblins.
+   */
+  private async rollInitiativeFor(predicate: (combatant: Combatant) => boolean): Promise<void> {
+    const combat = this.activeCombat;
+    if (!combat) return;
+    const targets = this.combatants.filter(predicate);
+    if (targets.length === 0) return;
+    const rolls: InitiativeRoll[] = targets.map((combatant) => ({
+      combatant_id: combatant.id,
+      initiative: rollInitiative(combatant.initiative_bonus),
+    }));
+    const list = await this.run(() => api.rollInitiative(combat.id, rolls));
+    if (!list) return;
+    this.combatants = list;
+    this.combatDetails = { ...this.combatDetails, [combat.id]: list };
+  }
+
+  /**
+   * Passa o turno para o próximo em pé. Ao dar a volta, avança a rodada; no
+   * começo do turno do afetado, as condições com prazo perdem uma rodada.
+   */
+  async advanceTurn(): Promise<void> {
+    const combat = this.activeCombat;
+    if (!combat) return;
+    const order = this.combatantsStanding;
+    if (order.length === 0) return;
+
+    const index = order.findIndex((combatant) => combatant.id === combat.turn_combatant_id);
+    const wrapped = index === order.length - 1;
+    const next = order[index === -1 ? 0 : (index + 1) % order.length];
+
+    const updated = await this.run(() =>
+      api.updateCombat(combat.id, {
+        round: wrapped ? combat.round + 1 : combat.round,
+        turn_combatant_id: next.id,
+      }),
+    );
+    if (!updated) return;
+    this.combats = this.combats.map((item) => (item.id === updated.id ? updated : item));
+
+    const conditions = tickConditions(next.conditions ?? []);
+    if (JSON.stringify(conditions) !== JSON.stringify(next.conditions ?? [])) {
+      await this.updateCombatant(next.id, { conditions });
+    }
+  }
+
+  /** Dano (ou cura) com o PV temporário absorvendo primeiro, no servidor. */
+  async changeCombatantHp(id: string, amount: number, heal = false): Promise<void> {
+    const updated = await this.run(() => api.damageCombatant(id, { amount, heal }));
+    if (!updated) return;
+    this.replaceCombatant(updated);
+  }
+
+  async updateCombatant(id: string, patch: UpdateCombatant): Promise<void> {
+    const updated = await this.run(() => api.updateCombatant(id, patch));
+    if (!updated) return;
+    this.replaceCombatant(updated);
+  }
+
+  /** Adiciona monstro do bestiário, ficha ou NPC avulso ao combate. */
+  async addCombatant(payload: CreateCombatant): Promise<void> {
+    const combat = this.activeCombat;
+    if (!combat) return;
+    const created = await this.run(() => api.createCombatant(combat.id, payload));
+    if (!created) return;
+    const ids = new Set(created.map((combatant) => combatant.id));
+    this.combatants = [...this.combatants.filter((combatant) => !ids.has(combatant.id)), ...created];
+    this.combatDetails = {
+      ...this.combatDetails,
+      [combat.id]: [...(this.combatDetails[combat.id] ?? []), ...created],
+    };
+  }
+
+  async removeCombatant(id: string): Promise<void> {
+    const done = await this.run(async () => {
+      await api.deleteCombatant(id);
+      return true;
+    });
+    if (!done) return;
+    const combat = this.activeCombat;
+    this.combatants = this.combatants.filter((combatant) => combatant.id !== id);
+    if (combat) {
+      this.combatDetails = {
+        ...this.combatDetails,
+        [combat.id]: (this.combatDetails[combat.id] ?? []).filter(
+          (combatant) => combatant.id !== id,
+        ),
+      };
+      if (combat.turn_combatant_id === id) {
+        this.combats = this.combats.map((item) =>
+          item.id === combat.id ? { ...item, turn_combatant_id: null } : item,
+        );
+      }
+    }
+  }
+
+  /** Renomeia o combate (o nome nasce do card do encontro). */
+  async setCombatName(id: string, name: string): Promise<void> {
+    const updated = await this.run(() => api.updateCombat(id, { name }));
+    if (!updated) return;
+    this.combats = this.combats.map((item) => (item.id === id ? updated : item));
+  }
+
+  /** Avança a rodada sem mexer no turno (quando o mestre pula a contagem). */
+  async nextRound(): Promise<void> {
+    const combat = this.activeCombat;
+    if (!combat) return;
+    const updated = await this.run(() =>
+      api.updateCombat(combat.id, { round: combat.round + 1 }),
+    );
+    if (!updated) return;
+    this.combats = this.combats.map((item) => (item.id === updated.id ? updated : item));
+  }
+
+  /** Apaga o combate (sem deixar histórico na sessão). */
+  async discardCombat(id: string): Promise<void> {
+    const done = await this.run(async () => {
+      await api.deleteCombat(id);
+      return true;
+    });
+    if (!done) return;
+    this.combats = this.combats.filter((combat) => combat.id !== id);
+    this.combatants = [];
+    this.combatOpen = false;
+  }
+
+  /** Encerra o combate: ele vira histórico da sessão. */
+  async finishCombat(): Promise<void> {
+    const combat = this.activeCombat;
+    if (!combat) return;
+    const updated = await this.run(() =>
+      api.updateCombat(combat.id, { status: 'finished', turn_combatant_id: null }),
+    );
+    if (!updated) return;
+    this.combats = this.combats.map((item) => (item.id === updated.id ? updated : item));
+    this.combatants = [];
+    this.combatOpen = false;
+    // Carrega o estado final para o resumo (PV de quem ficou de pé, XP).
+    await this.loadCombatants(combat.id);
+  }
+
+  /** Troca um combatente na lista e no cache do histórico. */
+  private replaceCombatant(combatant: Combatant): void {
+    this.combatants = this.combatants.map((item) =>
+      item.id === combatant.id ? combatant : item,
+    );
+    const cached = this.combatDetails[combatant.combat_id];
+    if (cached) {
+      this.combatDetails = {
+        ...this.combatDetails,
+        [combatant.combat_id]: cached.map((item) =>
+          item.id === combatant.id ? combatant : item,
+        ),
+      };
+    }
   }
 
   /** Vínculos de uma sessão (cards e fichas). */
@@ -1036,6 +1418,7 @@ class Store {
       this.filters = { q: '', status: 'all' };
     }
     void this.refresh();
+    void this.loadCombats(true);
     if (this.mesaView === 'sessoes') void this.loadSessions();
   }
 
@@ -1942,6 +2325,17 @@ class Store {
       return;
     }
 
+    // Combate: recarregar o board inteiro a cada ponto de dano seria pesado —
+    // o evento só atualiza o combate e as fichas.
+    if (event.entity === 'combat') {
+      this.scheduleCombatRefresh();
+      return;
+    }
+    if (event.entity === 'character' && this.combatOpen) {
+      void this.loadCharacters();
+      return;
+    }
+
     // O calendário global depende de eventos de todos os projetos, então
     // qualquer mudança relevante agenda uma recarga.
     if (
@@ -1956,10 +2350,34 @@ class Store {
       event.entity === 'planta_cultivo' ||
       event.entity === 'character' ||
       event.entity === 'character_entry' ||
+      event.entity === 'monster' ||
       event.project_id !== null
     ) {
       this.scheduleRefresh();
     }
+  }
+
+  /** Recarrega só o combate (vários pontos de dano seguidos viram uma recarga). */
+  private scheduleCombatRefresh(): void {
+    if (this.combatRefreshTimer !== null) return;
+    this.combatRefreshTimer = setTimeout(() => {
+      this.combatRefreshTimer = null;
+      void this.syncCombat();
+    }, 150);
+  }
+
+  /** Estado do combate vindo de outro dispositivo (mesa no tablet, etc.). */
+  private async syncCombat(): Promise<void> {
+    const active = this.activeCombat;
+    if (!active) return;
+    const [combat, list] = (await this.run(() =>
+      Promise.all([api.getCombat(active.id), api.listCombatants(active.id)]),
+    )) ?? [null, null];
+    if (!combat || !list) return;
+    this.combats = this.combats.map((item) => (item.id === combat.id ? combat : item));
+    this.combatants = list;
+    this.combatDetails = { ...this.combatDetails, [combat.id]: list };
+    this.combatOpen = true;
   }
 
   /** Agrupa vários eventos seguidos numa única recarga. */
@@ -2008,6 +2426,7 @@ class Store {
     }
     if (this.showMesa) {
       await this.loadCharacters();
+      await this.loadCombats();
       const campaign = this.mesaCampaign;
       this.selectedCampaignId = campaign?.id ?? null;
       if (this.editingCharacterId && !this.characters.some((c) => c.id === this.editingCharacterId)) {

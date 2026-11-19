@@ -73,6 +73,18 @@
 
   /** Monstros do encontro e o total que entra no combate. */
   const encounterMonsters = $derived(store.encounterMonsters);
+
+  /**
+   * Abre o combate do encontro. O combate entra na sessão mais próxima a jogar
+   * (é de onde vêm os PCs vinculados); sem sessão, os monstros entram sozinhos.
+   */
+  async function startCombat() {
+    if (!task) return;
+    if (store.sessions.length === 0) await store.loadSessions();
+    const session = store.nextSession;
+    await store.startCombat(task.id, session?.id ?? null);
+    store.closeTask();
+  }
   const monsterTotal = $derived(
     encounterMonsters.reduce((sum, monster) => sum + monster.quantity, 0),
   );
@@ -439,7 +451,20 @@
 
         {#if encounter}
           <section class="encounter-monsters">
-            <h3>Monstros ({monsterTotal})</h3>
+            <h3>
+              Monstros ({monsterTotal})
+              <button
+                type="button"
+                class="ghost mini start-combat"
+                title={store.activeCombat
+                  ? 'Já existe um combate ativo nesta campanha'
+                  : 'Abrir o combate deste encontro na sessão mais próxima'}
+                disabled={monsterTotal === 0 || !!store.activeCombat}
+                onclick={() => void startCombat()}
+              >
+                Iniciar combate
+              </button>
+            </h3>
             <ul>
               {#each encounterMonsters as monster (monster.id)}
                 <li>
@@ -896,6 +921,17 @@
   .qty .mini {
     padding: 1px 6px;
     line-height: 1.2;
+  }
+
+  .encounter-monsters h3 {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .start-combat {
+    font-weight: 500;
   }
 
   .encounter-monsters :global(.fuzzy) {

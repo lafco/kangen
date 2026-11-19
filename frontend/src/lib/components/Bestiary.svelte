@@ -1,18 +1,92 @@
 <script lang="ts">
   import { store } from '../store.svelte.js';
   import { rankFuzzy } from '../fuzzy.js';
+  import {
+    ENVIRONMENTS,
+    KINDS,
+    SIZES,
+    SIZE_ORDER,
+    crText,
+    crValue,
+    environmentText,
+    kindText,
+    sizeText,
+  } from '../bestiary.js';
   import type { MonsterSummary } from '../types';
 
-  /** Máximo de monstros na lista (o bestiário inteiro passa disso). */
-  const MAX = 120;
+  /** Teto de cards montados: o bestiário inteiro passa disso. */
+  const MAX = 240;
 
   let q = $state('');
+  let kind = $state('');
+  let size = $state('');
+  let environment = $state('');
+  let maxCr = $state('');
 
-  const rows = $derived(rankFuzzy(q, store.bestiary, (monster) => monster.name, MAX));
+  /** Faixas de ND para o filtro, do mais fraco ao mais forte. */
+  const CR_STEPS: { value: string; label: string }[] = [
+    { value: '0.125', label: 'até 1/8' },
+    { value: '0.25', label: 'até 1/4' },
+    { value: '0.5', label: 'até 1/2' },
+    { value: '1', label: 'até 1' },
+    { value: '2', label: 'até 2' },
+    { value: '3', label: 'até 3' },
+    { value: '5', label: 'até 5' },
+    { value: '8', label: 'até 8' },
+    { value: '11', label: 'até 11' },
+    { value: '15', label: 'até 15' },
+    { value: '20', label: 'até 20' },
+    { value: '24', label: 'até 24' },
+    { value: '30', label: 'até 30' },
+  ];
+
+  /** Tipos presentes no bestiário, na ordem em português. */
+  const kinds = $derived(
+    [...new Set(store.bestiary.map((monster) => monster.kind).filter(Boolean))].sort((a, b) =>
+      kindText(a).localeCompare(kindText(b), 'pt-BR'),
+    ),
+  );
+
+  /** Ambientes presentes no bestiário, na ordem em português. */
+  const environments = $derived(
+    [...new Set(store.bestiary.flatMap((monster) => monster.environment ?? []))].sort((a, b) =>
+      environmentText(a).localeCompare(environmentText(b), 'pt-BR'),
+    ),
+  );
+
+  const hasFilters = $derived(
+    q.trim() !== '' || kind !== '' || size !== '' || environment !== '' || maxCr !== '',
+  );
+
+  /** Bestiário filtrado; a busca fuzzy só ordena o que sobrou. */
+  const filtered = $derived.by(() => {
+    const limit = maxCr === '' ? Number.POSITIVE_INFINITY : Number(maxCr);
+    return store.bestiary
+      .filter((monster) => (kind === '' ? true : monster.kind === kind))
+      .filter((monster) => (size === '' ? true : monster.size.split('/').includes(size)))
+      .filter((monster) =>
+        environment === '' ? true : (monster.environment ?? []).includes(environment),
+      )
+      .filter((monster) => crValue(monster) <= limit)
+      .sort(
+        (a, b) =>
+          crValue(a) - crValue(b) || a.name.localeCompare(b.name, 'pt-BR'),
+      );
+  });
+
+  const rows = $derived(rankFuzzy(q, filtered, (monster) => monster.name, MAX));
+
+  function clearFilters() {
+    q = '';
+    kind = '';
+    size = '';
+    environment = '';
+    maxCr = '';
+  }
 
   /** Tipo e família, quando existem, na linha de meta. */
   function detail(monster: MonsterSummary): string {
-    return [monster.kind, monster.family].filter(Boolean).join(' · ');
+    return [kindText(monster.kind), monster.family].filter(Boolean).join(' · ');
   }
 
   /** Fatia o texto em trechos marcados/não marcados para realçar o casamento. */
@@ -34,13 +108,43 @@
     <input
       class="search"
       bind:value={q}
-      placeholder="Buscar monstro por nome…"
+      placeholder="Buscar por nome…"
       aria-label="Buscar monstro por nome"
     />
+    <select bind:value={kind} aria-label="Tipo de criatura">
+      <option value="">Todo tipo</option>
+      {#each kinds as value (value)}
+        <option value={value}>{KINDS[value] ?? value}</option>
+      {/each}
+    </select>
+    <select bind:value={size} aria-label="Tamanho">
+      <option value="">Todo tamanho</option>
+      {#each SIZE_ORDER as value (value)}
+        <option value={value}>{SIZES[value]}</option>
+      {/each}
+    </select>
+    <select bind:value={environment} aria-label="Ambiente">
+      <option value="">Todo ambiente</option>
+      {#each environments as value (value)}
+        <option value={value}>{environmentText(value)}</option>
+      {/each}
+    </select>
+    <select bind:value={maxCr} aria-label="Nível de desafio máximo">
+      <option value="">Todo ND</option>
+      {#each CR_STEPS as step (step.value)}
+        <option value={step.value}>ND {step.label}</option>
+      {/each}
+    </select>
     <span class="count">
-      {store.bestiary.length} no bestiário
-      {#if q.trim() && rows.length < store.bestiary.length}· {rows.length} encontrados{/if}
+      {#if hasFilters}
+        {filtered.length} de {store.bestiary.length}
+      {:else}
+        {store.bestiary.length} no bestiário
+      {/if}
     </span>
+    {#if hasFilters}
+      <button class="ghost" onclick={clearFilters}>Limpar</button>
+    {/if}
   </div>
 
   {#if store.bestiary.length === 0}
@@ -65,10 +169,12 @@
                     >{part.text}</mark
                   >{:else}{part.text}{/if}{/each}
             </span>
-            <span class="cr" title="Nível de desafio">CR {match.item.cr}</span>
+            <span class="cr" title="Nível de desafio">{crText(match.item.cr)}</span>
           </div>
           <div class="meta">
-            {#if match.item.size}<span class="size">{match.item.size}</span>{/if}
+            {#if match.item.size}
+              <span class="size" title={match.item.size}>{sizeText(match.item.size)}</span>
+            {/if}
             <span>{detail(match.item)}</span>
           </div>
           <div class="stats">
@@ -98,7 +204,15 @@
   }
 
   .toolbar .search {
-    max-width: 300px;
+    flex: 1 1 180px;
+    max-width: 280px;
+  }
+
+  .toolbar select {
+    flex: 0 1 auto;
+    max-width: 150px;
+    padding: 4px 6px;
+    font-size: 12px;
   }
 
   .count {
@@ -163,9 +277,11 @@
   }
 
   .size {
+    flex: none;
     padding: 0 4px;
     border: 1px solid var(--border);
     border-radius: 4px;
+    white-space: nowrap;
   }
 
   .stats {

@@ -16,12 +16,14 @@
     editable = false,
     /** `true` quando o campo foi liberado pelo duplo clique (não pelo modo). */
     clickStep = false,
+    /** Dá o passo para o pai (usado em leitura, quando o passo grava na hora). */
+    onClickStep,
     fieldKey,
     ariaLabel,
     onStart,
     onEnd,
     bare = false,
-    /** `lg` para o número do atributo; `compact` para espaços de magia. */
+    /** `lg` para o número do atributo; `hero` para CA e PV; `compact` para espaços de magia. */
     variant = 'default',
   }: {
     label?: string;
@@ -31,12 +33,13 @@
     step?: number;
     editable?: boolean;
     clickStep?: boolean;
+    onClickStep?: (delta: number) => void;
     fieldKey: string;
     ariaLabel: string;
     onStart?: () => void;
     onEnd?: () => void;
     bare?: boolean;
-    variant?: 'default' | 'lg' | 'compact';
+    variant?: 'default' | 'lg' | 'hero' | 'compact';
   } = $props();
 
   function clamp(next: number): number {
@@ -59,13 +62,21 @@
 
   /** Clicar no número soma 1; botão direito no número subtrai 1. */
   function onNumberClick() {
-    if (clickStep) bump(1);
+    if (clickStep) {
+      bump(1);
+      return;
+    }
+    onClickStep?.(1);
   }
 
   function onNumberContextMenu(event: MouseEvent) {
-    if (!clickStep) return;
+    if (!clickStep && !onClickStep) return;
     event.preventDefault();
-    bump(-1);
+    if (clickStep) {
+      bump(-1);
+      return;
+    }
+    onClickStep?.(-1);
   }
 </script>
 
@@ -74,6 +85,8 @@
   class:readonly={!editable}
   class:bare
   class:variant-lg={variant === 'lg'}
+  class:variant-hero={variant === 'hero'}
+  class:steppable={!!onClickStep}
   class:variant-compact={variant === 'compact'}
 >
   {#if label}<span class="label">{label}</span>{/if}
@@ -264,6 +277,46 @@
     font-weight: 700;
     padding: 0;
     text-align: center;
+  }
+
+  /* Número em destaque, o maior da ficha: CA e PV atual. */
+  .variant-hero.readonly .stepper {
+    border-color: transparent;
+    background: transparent;
+  }
+
+  /* Em edição a caixa do número precisa aparecer dentro do card tingido. */
+  .variant-hero:not(.readonly) .stepper {
+    border-color: color-mix(in srgb, var(--text) 24%, transparent);
+    background: var(--bg);
+  }
+
+  .variant-hero .stepper input {
+    flex: 0 0 auto;
+    /* Largura própria: sem isso o input herda os ~20 caracteres padrão e
+       estica o card inteiro, jogando o número para o meio do nada. */
+    width: 3ch;
+    min-width: 2ch;
+    padding: 0 4px;
+    font-size: 19px;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  .variant-hero.readonly .stepper input {
+    font-size: 26px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+
+  .variant-hero .step {
+    width: 18px;
+    height: 18px;
+  }
+
+  /* Número que muda de valor pelo clique: avisa que é clicável. */
+  .number-field.steppable.readonly .stepper input {
+    cursor: pointer;
   }
 
   /* Espaços de magia: linha apertada. */

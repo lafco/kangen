@@ -2,8 +2,9 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::Json;
 use kangen_shared::{
-    is_valid_monster_kind, is_valid_monster_size, Action, ChangeEvent, CreateMonster,
-    DuplicateMonster, Entity, Monster, MonsterPatch, MonsterSummary,
+    cr_to_value, is_valid_monster_kind, is_valid_monster_size, proficiency_bonus_for_cr, xp_for_cr,
+    Action, ChangeEvent, CreateMonster, DuplicateMonster, Entity, Monster, MonsterPatch,
+    MonsterSummary, MonsterTranslation,
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -15,7 +16,7 @@ use crate::state::AppState;
 
 /// Colunas do card compacto: tudo menos os blocos de texto do stat block.
 const SUMMARY_COLUMNS: &str = "id, project_id, name, size, kind, type_tags, alignment, family, \
-     source, cr, cr_value, xp, xp_lair, proficiency_bonus, ac, hp_average, hp_formula, \
+     source, cr, cr_value, xp, xp_lair, proficiency_bonus, ac, ac_note, hp_average, hp_formula, \
      initiative_bonus, speed, passive_perception, immunities, resistances, vulnerabilities, \
      condition_immunities, environment, legendary_uses, archived, color, portrait_url, position, \
      updated_at";
@@ -27,8 +28,8 @@ pub struct MonsterFilter {
     /// só o global.
     #[serde(default)]
     pub project_id: Option<Uuid>,
-    /// `true` restringe ao homebrew da campanha (sem o global).
-    #[serde(default)]
+    /// `true` (ou `1`) restringe ao homebrew da campanha, sem o global.
+    #[serde(default, deserialize_with = "flag_option")]
     pub homebrew: Option<bool>,
     /// Busca por nome (sem diferenciar maiúsculas) ou família.
     #[serde(default)]
@@ -54,9 +55,8 @@ pub async fn list_monsters(
     State(state): State<AppState>,
     Query(filter): Query<MonsterFilter>,
 ) -> AppResult<Json<Vec<MonsterSummary>>> {
-    let mut qb = QueryBuilder::<Postgres>::new(format!(
-        "SELECT {SUMMARY_COLUMNS} FROM monsters WHERE TRUE"
-    ));
+    let mut qb =
+        QueryBuilder::<Postgres>::new(format!("SELECT {SUMMARY_COLUMNS} FROM monsters WHERE TRUE"));
 
     match filter.project_id {
         Some(project_id) if filter.homebrew.unwrap_or(false) => {
@@ -73,7 +73,11 @@ pub async fn list_monsters(
         }
     }
 
-    if let Some(q) = filter.q.map(|q| q.trim().to_lowercase()).filter(|q| !q.is_empty()) {
+    if let Some(q) = filter
+        .q
+        .map(|q| q.trim().to_lowercase())
+        .filter(|q| !q.is_empty())
+    {
         let like = format!("%{q}%");
         qb.push(" AND (lower(name) LIKE ")
             .push_bind(like.clone())
@@ -89,7 +93,9 @@ pub async fn list_monsters(
     }
     if let Some(size) = filter.size.filter(|size| !size.is_empty()) {
         if !is_valid_monster_size(&size) {
-            return Err(AppError::BadRequest(format!("tamanho desconhecido: {size}")));
+            return Err(AppError::BadRequest(format!(
+                "tamanho desconhecido: {size}"
+            )));
         }
         qb.push(" AND size = ").push_bind(size);
     }
@@ -204,7 +210,12 @@ pub async fn delete_monster(
     .await?
     .ok_or(AppError::NotFound)?;
 
-    state.publish(ChangeEvent::new(Entity::Monster, Action::Deleted, project_id, id));
+    state.publish(ChangeEvent::new(
+        Entity::Monster,
+        Action::Deleted,
+        project_id,
+        id,
+    ));
 
     Ok(StatusCode::NO_CONTENT)
 }
@@ -221,7 +232,7 @@ pub async fn duplicate_monster(
     let monster = sqlx::query_as::<_, Monster>(
         "INSERT INTO monsters ( \
             id, project_id, name, size, kind, type_tags, alignment, family, source, \
-            source_page, cr, cr_value, xp, xp_lair, proficiency_bonus, ac, hp_average, \
+            source_page, cr, cr_value, xp, xp_lair, proficiency_bonus, ac, ac_note, hp_average, \
             hp_formula, initiative_bonus, speed, strength, dexterity, constitution, \
             intelligence, wisdom, charisma, saves, skills, passive_perception, resistances, \
             immunities, vulnerabilities, condition_immunities, senses, languages, gear, \
@@ -230,7 +241,7 @@ pub async fn duplicate_monster(
             regional_effects, translation, translated_at, notes, portrait_url, color, position \
          ) \
          SELECT gen_random_uuid(), $2, name, size, kind, type_tags, alignment, family, source, \
-            source_page, cr, cr_value, xp, xp_lair, proficiency_bonus, ac, hp_average, \
+            source_page, cr, cr_value, xp, xp_lair, proficiency_bonus, ac, ac_note, hp_average, \
             hp_formula, initiative_bonus, speed, strength, dexterity, constitution, \
             intelligence, wisdom, charisma, saves, skills, passive_perception, resistances, \
             immunities, vulnerabilities, condition_immunities, senses, languages, gear, \
@@ -258,16 +269,88 @@ pub async fn duplicate_monster(
     Ok((StatusCode::CREATED, Json(monster)))
 }
 
+/// Traduz o stat block para pt-BR e devolve o rascunho, sem salvar: o modal
+/// mostra o resultado na revisão e o DM decide o que gravar com `PATCH`.
+pub async fn translate_monster(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+) -> AppResult<Json<MonsterTranslation>> {
+    if !state.config.translate.enabled() {
+        return Err(AppError::BadRequest(
+            "tradução não configurada: defina TRANSLATE_API_KEY no .env do servidor".into(),
+        ));
+    }
+
+    let monster = sqlx::query_as::<_, Monster>("SELECT * FROM monsters WHERE id = $1")
+        .bind(id)
+        .fetch_optional(&state.pool)
+        .await?
+        .ok_or(AppError::NotFound)?;
+
+    let translation = crate::translate::translate_monster(&state.config.translate, &monster).await?;
+
+    Ok(Json(translation))
+}
+
 // ---------------------------------------------------------------------------
 // Patch
 // ---------------------------------------------------------------------------
 
+/// Aceita `?homebrew=1` e `?homebrew=true` (o formulário/URL manda `1`).
+fn flag_option<'de, D>(deserializer: D) -> Result<Option<bool>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let raw = Option::<serde_json::Value>::deserialize(deserializer)?;
+    Ok(match raw {
+        None | Some(serde_json::Value::Null) => None,
+        Some(serde_json::Value::Bool(value)) => Some(value),
+        Some(serde_json::Value::Number(number)) => Some(number.as_i64().unwrap_or(0) != 0),
+        Some(serde_json::Value::String(text)) => {
+            let text = text.trim().to_lowercase();
+            Some(matches!(text.as_str(), "1" | "true" | "yes" | "sim"))
+        }
+        Some(_) => None,
+    })
+}
+
+/// Completa os derivados do CR quando o cliente manda só o texto: quem digita
+/// "5" no formulário espera 1.800 XP e PB +3, não zero.
+fn derive_from_cr(patch: &mut MonsterPatch) -> AppResult<()> {
+    let Some(cr) = patch.cr.as_deref() else {
+        return Ok(());
+    };
+    let cr = cr.trim();
+    if cr.is_empty() {
+        return Ok(());
+    }
+    let value =
+        cr_to_value(cr).ok_or_else(|| AppError::BadRequest(format!("CR inválido: {cr}")))?;
+    if !(-1.0..=30.0).contains(&value) {
+        return Err(AppError::BadRequest("CR deve estar entre 0 e 30".into()));
+    }
+    if patch.cr_value.is_none() {
+        patch.cr_value = Some(value);
+    }
+    if patch.xp.is_none() {
+        if let Some(xp) = xp_for_cr(value) {
+            patch.xp = Some(xp);
+        }
+    }
+    if patch.proficiency_bonus.is_none() {
+        patch.proficiency_bonus = Some(proficiency_bonus_for_cr(value));
+    }
+    Ok(())
+}
+
 /// Aplica um patch e devolve a linha atualizada. Sem nenhum campo, só relê.
-async fn apply_patch(state: &AppState, id: Uuid, patch: MonsterPatch) -> AppResult<Monster> {
+async fn apply_patch(state: &AppState, id: Uuid, mut patch: MonsterPatch) -> AppResult<Monster> {
+    derive_from_cr(&mut patch)?;
+
     let mut qb = QueryBuilder::<Postgres>::new("UPDATE monsters SET updated_at = now()");
 
     if let Some(size) = patch.size {
-        let size = size.trim().to_string();
+        let size = size.trim().to_uppercase();
         if !is_valid_monster_size(&size) {
             return Err(AppError::BadRequest(format!("tamanho inválido: {size}")));
         }
@@ -281,8 +364,7 @@ async fn apply_patch(state: &AppState, id: Uuid, patch: MonsterPatch) -> AppResu
         qb.push(", kind = ").push_bind(kind);
     }
     if let Some(tags) = patch.type_tags {
-        qb.push(", type_tags = ")
-            .push_bind(clean_list(tags, true));
+        qb.push(", type_tags = ").push_bind(clean_list(tags, true));
     }
     if let Some(alignment) = patch.alignment {
         qb.push(", alignment = ")
@@ -321,8 +403,12 @@ async fn apply_patch(state: &AppState, id: Uuid, patch: MonsterPatch) -> AppResu
     if let Some(ac) = patch.ac {
         qb.push(", ac = ").push_bind(non_negative(ac, "CA")?);
     }
+    if let Some(note) = patch.ac_note {
+        qb.push(", ac_note = ").push_bind(note.trim().to_string());
+    }
     if let Some(hp) = patch.hp_average {
-        qb.push(", hp_average = ").push_bind(non_negative(hp, "PV")?);
+        qb.push(", hp_average = ")
+            .push_bind(non_negative(hp, "PV")?);
     }
     if let Some(formula) = patch.hp_formula {
         qb.push(", hp_formula = ")
@@ -345,7 +431,9 @@ async fn apply_patch(state: &AppState, id: Uuid, patch: MonsterPatch) -> AppResu
     ] {
         if let Some(score) = score {
             if !(1..=30).contains(&score) {
-                return Err(AppError::BadRequest(format!("{column} deve estar entre 1 e 30")));
+                return Err(AppError::BadRequest(format!(
+                    "{column} deve estar entre 1 e 30"
+                )));
             }
             qb.push(format!(", {column} = ")).push_bind(score);
         }
@@ -401,7 +489,8 @@ async fn apply_patch(state: &AppState, id: Uuid, patch: MonsterPatch) -> AppResu
         }
     }
     if let Some(uses) = patch.legendary_uses {
-        qb.push(", legendary_uses = ").push_bind(validate_uses(uses)?);
+        qb.push(", legendary_uses = ")
+            .push_bind(validate_uses(uses)?);
     }
     if let Some(uses) = patch.legendary_uses_lair {
         qb.push(", legendary_uses_lair = ")
@@ -428,7 +517,8 @@ async fn apply_patch(state: &AppState, id: Uuid, patch: MonsterPatch) -> AppResu
         qb.push(", notes = ").push_bind(notes);
     }
     if let Some(url) = patch.portrait_url {
-        qb.push(", portrait_url = ").push_bind(url.trim().to_string());
+        qb.push(", portrait_url = ")
+            .push_bind(url.trim().to_string());
     }
     if let Some(color) = patch.color {
         qb.push(", color = ").push_bind(color.trim().to_string());
@@ -460,13 +550,21 @@ fn clean_list(values: Vec<String>, lowercase: bool) -> Vec<String> {
         .into_iter()
         .map(|value| value.trim().to_string())
         .filter(|value| !value.is_empty())
-        .map(|value| if lowercase { value.to_lowercase() } else { value })
+        .map(|value| {
+            if lowercase {
+                value.to_lowercase()
+            } else {
+                value
+            }
+        })
         .collect()
 }
 
 fn non_negative(value: i32, label: &str) -> AppResult<i32> {
     if value < 0 {
-        return Err(AppError::BadRequest(format!("{label} não pode ser negativo")));
+        return Err(AppError::BadRequest(format!(
+            "{label} não pode ser negativo"
+        )));
     }
     Ok(value)
 }
@@ -490,7 +588,10 @@ fn validate_uses(value: i32) -> AppResult<i32> {
 }
 
 fn is_empty_object(value: &Value) -> bool {
-    value.as_object().map(|object| object.is_empty()).unwrap_or(true)
+    value
+        .as_object()
+        .map(|object| object.is_empty())
+        .unwrap_or(true)
 }
 
 /// `{walk, fly, swim, climb, burrow, hover, note}` com pés em número.
@@ -534,7 +635,9 @@ fn validate_bonus_map(value: &Value) -> AppResult<()> {
         .ok_or_else(|| AppError::BadRequest("esperado um objeto de bônus".into()))?;
     for (key, bonus) in object {
         if bonus.as_i64().is_none() {
-            return Err(AppError::BadRequest(format!("bônus de {key} deve ser inteiro")));
+            return Err(AppError::BadRequest(format!(
+                "bônus de {key} deve ser inteiro"
+            )));
         }
     }
     Ok(())
@@ -551,7 +654,9 @@ fn validate_defenses(value: &Value) -> AppResult<()> {
             .ok_or_else(|| AppError::BadRequest("cada defesa deve ser um objeto".into()))?;
         let kind = object.get("kind").and_then(Value::as_str);
         if kind.map(str::trim).unwrap_or("").is_empty() {
-            return Err(AppError::BadRequest("defesa sem tipo de dano/condição".into()));
+            return Err(AppError::BadRequest(
+                "defesa sem tipo de dano/condição".into(),
+            ));
         }
         if let Some(note) = object.get("note") {
             if !note.is_string() {
@@ -614,7 +719,9 @@ fn validate_translation(value: &Value) -> AppResult<()> {
             }
             "lair_actions" | "regional_effects" => {
                 if !field.is_string() {
-                    return Err(AppError::BadRequest(format!("{key} traduzido deve ser texto")));
+                    return Err(AppError::BadRequest(format!(
+                        "{key} traduzido deve ser texto"
+                    )));
                 }
             }
             other => {

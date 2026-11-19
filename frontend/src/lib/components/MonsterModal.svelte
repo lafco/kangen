@@ -1,83 +1,41 @@
 <script lang="ts">
   import { store } from '../store.svelte.js';
-  import type { MonsterEntry, MonsterSense, MonsterSource, MonsterTranslation } from '../types';
+  import {
+    ABILITIES as ABILITY_LABELS,
+    alignmentText,
+    defenseList,
+    kindText,
+    modifier,
+    richText,
+    senseText,
+    signed,
+    sizeText,
+    skillList,
+    speedText,
+    thousands,
+    typeTagsText,
+  } from '../bestiary.js';
+  import type { MonsterEntry, MonsterTranslation } from '../types';
 
   const monster = $derived(store.monsterInView);
 
-  const SIZES: Record<string, string> = {
-    T: 'Tiny',
-    S: 'Small',
-    M: 'Medium',
-    L: 'Large',
-    H: 'Huge',
-    G: 'Gargantuan',
-  };
-
-  const ALIGNMENTS: Record<string, string> = {
-    L: 'Lawful',
-    N: 'Neutral',
-    C: 'Chaotic',
-    G: 'Good',
-    E: 'Evil',
-    U: 'Unaligned',
-    A: 'Any',
-  };
-
-  const ABILITIES: [string, string][] = [
-    ['strength', 'STR'],
-    ['dexterity', 'DEX'],
-    ['constitution', 'CON'],
-    ['intelligence', 'INT'],
-    ['wisdom', 'WIS'],
-    ['charisma', 'CHA'],
-  ];
-
-  /** "S/M" vira "Small or Medium"; senão a palavra do tamanho. */
-  const sizeLabel = $derived(
-    (monster?.size ?? '')
-      .split('/')
-      .map((part) => SIZES[part.trim()] ?? part.trim())
-      .filter(Boolean)
-      .join(' or '),
-  );
-
-  const kindLabel = $derived(
-    (monster?.kind ?? '').replace(/^\w/, (char) => char.toUpperCase()),
-  );
-
-  const alignmentLabel = $derived(
-    (monster?.alignment ?? []).map((code) => ALIGNMENTS[code] ?? code).join(' '),
-  );
-
-  const typeTags = $derived((monster?.type_tags ?? []).join(', '));
-
-  /** Deslocamento em pés, como o livro imprime. */
-  const speedLabel = $derived.by(() => {
-    if (!monster) return '';
-    const speed = monster.speed ?? {};
-    const parts: string[] = [];
-    const walk = speed.walk;
-    if (typeof walk === 'number' && walk > 0) parts.push(`${walk} ft.`);
-    for (const key of ['fly', 'swim', 'climb', 'burrow']) {
-      const value = speed[key];
-      if (typeof value === 'number' && value > 0) parts.push(`${key} ${value} ft.`);
-    }
-    if (typeof speed.hover === 'string' || typeof speed.hover === 'number') {
-      parts.push(`hover (${speed.hover})`);
-    }
-    if (typeof speed.note === 'string' && speed.note.trim() !== '') parts.push(speed.note);
-    return parts.join(', ');
-  });
+  const sizeLabel = $derived(sizeText(monster?.size ?? ''));
+  const kindLabel = $derived(kindText(monster?.kind ?? ''));
+  const alignmentLabel = $derived(alignmentText(monster?.alignment ?? []));
+  const typeTags = $derived(typeTagsText(monster?.type_tags ?? []));
+  /** Deslocamento em metros, como a tradução oficial imprime. */
+  const speedLabel = $derived(speedText(monster?.speed));
 
   /** Atributos com o bônus de resistência, quando o monstro é proficiente. */
   const abilities = $derived.by(() => {
     if (!monster) return [];
     const scores = monster as unknown as Record<string, number>;
-    return ABILITIES.map(([key, label]) => ({
+    return Object.entries(ABILITY_LABELS).map(([key, info]) => ({
       key,
-      label,
+      label: info.short,
+      title: info.label,
       score: Number(scores[key] ?? 0),
-      save: monster.saves?.[key.slice(0, 3)],
+      save: monster.saves?.[key],
     }));
   });
 
@@ -101,10 +59,10 @@
   const entries = $derived<[string, MonsterEntry[]][]>(
     monster
       ? [
-          ['Traits', blocks('traits')],
-          ['Actions', blocks('actions')],
-          ['Bonus Actions', blocks('bonus_actions')],
-          ['Reactions', blocks('reactions')],
+          ['Traços', blocks('traits')],
+          ['Ações', blocks('actions')],
+          ['Ações bônus', blocks('bonus_actions')],
+          ['Reações', blocks('reactions')],
         ]
       : [],
   );
@@ -118,11 +76,11 @@
   let saving = $state(false);
 
   const BLOCKS: { key: 'traits' | 'actions' | 'bonus_actions' | 'reactions' | 'legendary_actions'; label: string }[] = [
-    { key: 'traits', label: 'Traits' },
-    { key: 'actions', label: 'Actions' },
-    { key: 'bonus_actions', label: 'Bonus Actions' },
-    { key: 'reactions', label: 'Reactions' },
-    { key: 'legendary_actions', label: 'Legendary Actions' },
+    { key: 'traits', label: 'Traços' },
+    { key: 'actions', label: 'Ações' },
+    { key: 'bonus_actions', label: 'Ações bônus' },
+    { key: 'reactions', label: 'Reações' },
+    { key: 'legendary_actions', label: 'Ações lendárias' },
   ];
 
   /** Abre a revisão com cada bloco preenchido pelo que já está traduzido. */
@@ -187,34 +145,67 @@
   /** Ficha já tem pelo menos um trecho em português? */
   const isTranslated = $derived(monster?.translated_at !== null && monster?.translated_at !== undefined);
 
-  function modifier(score: number): string {
-    const value = Math.floor((score - 10) / 2);
-    return value >= 0 ? `+${value}` : String(value);
+  /** Tradução automática: preenche o rascunho para o DM revisar. */
+  let translating = $state(false);
+
+  /**
+   * Pede a tradução à IA e joga no rascunho. Não salva: o DM revisa e clica
+   * em "Salvar revisão" (o que já foi traduzido à mão é preservado quando o
+   * modelo devolve vazio).
+   */
+  async function autoTranslate() {
+    const current = monster;
+    if (!current) return;
+    translating = true;
+    const result = await store.translateMonster(current.id);
+    translating = false;
+    if (!result) return;
+    if (!reviewing) startReview();
+
+    const next: MonsterTranslation = { ...draft };
+    for (const { key } of BLOCKS) {
+      const source = (current[key] as MonsterEntry[] | undefined) ?? [];
+      if (source.length === 0) continue;
+      const translated = (result[key] ?? []) as MonsterEntry[];
+      next[key] = source.map((entry, index) => ({
+        name: translated[index]?.name?.trim() || draft[key]?.[index]?.name || entry.name,
+        body: translated[index]?.body?.trim() || draft[key]?.[index]?.body || entry.body,
+      }));
+    }
+    if (current.lair_actions) {
+      next.lair_actions =
+        result.lair_actions?.trim() || draft.lair_actions || current.lair_actions;
+    }
+    if (current.regional_effects) {
+      next.regional_effects =
+        result.regional_effects?.trim() || draft.regional_effects || current.regional_effects;
+    }
+    draft = next;
+    reviewing = true;
   }
 
-  function senseLabel(sense: MonsterSense): string {
-    const name = sense.type.replace(/^\w/, (char) => char.toUpperCase());
-    const note = sense.note ? ` (${sense.note})` : '';
-    return `${name} ${sense.range} ft.${note}`;
+  /** Notas do DM: texto livre salvo no monstro. */
+  let notes = $state('');
+  let savingNotes = $state(false);
+  let notesSyncedId: string | null = null;
+
+  $effect(() => {
+    const current = monster;
+    if (!current || current.id === notesSyncedId) return;
+    notesSyncedId = current.id;
+    notes = current.notes;
+  });
+
+  async function saveNotes() {
+    const current = monster;
+    if (!current) return;
+    savingNotes = true;
+    await store.saveMonsterNotes(current.id, notes);
+    savingNotes = false;
   }
 
-  function sourceLabel(source: MonsterSource): string {
-    return source.note ? `${source.kind} (${source.note})` : source.kind;
-  }
-
-  function sources(list: MonsterSource[] | undefined): string {
-    return (list ?? []).map(sourceLabel).join(', ');
-  }
-
-  /** Markdown mínimo do livro: `**negrito**` e `*itálico*`, sem HTML solto. */
-  function html(text: string): string {
-    return text
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-      .replace(/(^|[^*])\*([^*]+)\*/g, '$1<em>$2</em>');
-  }
+  /** "HTML mínimo" do livro (negrito e itálico), já escapado. */
+  const html = richText;
 </script>
 
 {#if monster}
@@ -241,10 +232,21 @@
         <div class="head-actions">
           {#if reviewing}
             <button class="ghost" onclick={() => (reviewing = false)}>Cancelar</button>
+            <button
+              class="ghost"
+              disabled={translating}
+              title="Preenche o rascunho com a tradução da IA (substitui o que não foi salvo)"
+              onclick={() => void autoTranslate()}
+            >
+              {translating ? 'Traduzindo…' : 'Traduzir'}
+            </button>
             <button class="primary" disabled={saving} onclick={() => void saveReview()}>
               {saving ? 'Salvando…' : 'Salvar revisão'}
             </button>
           {:else}
+            <button class="ghost" disabled={translating} onclick={() => void autoTranslate()}>
+              {translating ? 'Traduzindo…' : 'Traduzir'}
+            </button>
             <button class="ghost" onclick={startReview}>Revisar tradução</button>
           {/if}
           <button class="ghost" title="Fechar" onclick={() => store.closeMonster()}>×</button>
@@ -255,32 +257,40 @@
 
       <dl class="core">
         <div>
-          <dt>AC</dt>
+          <dt title="Armor Class">CA</dt>
           <dd>
             {monster.ac}{#if monster.ac_note}<small> ({monster.ac_note})</small>{/if}
           </dd>
         </div>
         <div>
-          <dt>HP</dt>
+          <dt title="Hit Points">PV</dt>
           <dd>{monster.hp_average} <small>({monster.hp_formula})</small></dd>
         </div>
         <div>
-          <dt>Speed</dt>
+          <dt title="Speed">Deslocamento</dt>
           <dd>{speedLabel}</dd>
         </div>
         <div>
-          <dt>Initiative</dt>
+          <dt title="Initiative">Iniciativa</dt>
           <dd>
             {monster.initiative_bonus >= 0 ? `+${monster.initiative_bonus}` : monster.initiative_bonus}
             <small>({10 + monster.initiative_bonus})</small>
           </dd>
         </div>
         <div>
-          <dt>CR</dt>
-          <dd>{monster.cr} <small>({monster.xp} XP · PB +{monster.proficiency_bonus})</small></dd>
+          <dt title="Challenge Rating">ND</dt>
+          <dd>
+            {monster.cr || '—'}
+            {#if monster.xp > 0}
+              <small>
+                ({thousands(monster.xp)} XP{#if monster.xp_lair && monster.xp_lair !== monster.xp}
+                  · {thousands(monster.xp_lair)} no covil{/if} · PB +{monster.proficiency_bonus})
+              </small>
+            {/if}
+          </dd>
         </div>
         <div>
-          <dt>Passive Perception</dt>
+          <dt title="Passive Perception">Perc. passiva</dt>
           <dd>{monster.passive_perception}</dd>
         </div>
       </dl>
@@ -288,50 +298,42 @@
       <div class="abilities">
         {#each abilities as ability (ability.key)}
           <div class="ability">
-            <span class="label">{ability.label}</span>
+            <span class="label" title={ability.title}>{ability.label}</span>
             <span class="score">{ability.score}</span>
             <span class="mod">{modifier(ability.score)}</span>
             {#if ability.save !== undefined}
-              <span class="save">save {ability.save >= 0 ? '+' : ''}{ability.save}</span>
+              <span class="save" title="Teste de resistência">resist. {signed(ability.save)}</span>
             {/if}
           </div>
         {/each}
       </div>
 
       {#if monster.skills && Object.keys(monster.skills).length > 0}
+        <p class="line"><b>Perícias</b> {skillList(monster.skills)}</p>
+      {/if}
+      {#if monster.resistances.length > 0}
+        <p class="line"><b>Resistências</b> {defenseList(monster.resistances)}</p>
+      {/if}
+      {#if monster.immunities.length > 0}
+        <p class="line"><b>Imunidades</b> {defenseList(monster.immunities)}</p>
+      {/if}
+      {#if monster.vulnerabilities.length > 0}
+        <p class="line"><b>Vulnerabilidades</b> {defenseList(monster.vulnerabilities)}</p>
+      {/if}
+      {#if monster.condition_immunities.length > 0}
         <p class="line">
-          <b>Skills</b>
-          {Object.entries(monster.skills)
-            .map(([skill, value]) => `${skill} ${value >= 0 ? '+' : ''}${value}`)
-            .join(', ')}
+          <b>Imunidades a condições</b>
+          {defenseList(monster.condition_immunities)}
         </p>
       {/if}
-      {#if sources(monster.resistances)}
-        <p class="line"><b>Resistances</b> {sources(monster.resistances)}</p>
+      {#if monster.senses.length > 0}
+        <p class="line"><b>Sentidos</b> {monster.senses.map(senseText).join(', ')}</p>
       {/if}
-      {#if sources(monster.immunities)}
-        <p class="line"><b>Immunities</b> {sources(monster.immunities)}</p>
+      {#if monster.languages.length > 0}
+        <p class="line"><b>Idiomas</b> {monster.languages.join(', ')}</p>
       {/if}
-      {#if sources(monster.vulnerabilities)}
-        <p class="line"><b>Vulnerabilities</b> {sources(monster.vulnerabilities)}</p>
-      {/if}
-      {#if sources(monster.condition_immunities)}
-        <p class="line">
-          <b>Condition Immunities</b>
-          {sources(monster.condition_immunities)}
-        </p>
-      {/if}
-      {#if monster.senses && monster.senses.length > 0}
-        <p class="line">
-          <b>Senses</b>
-          {monster.senses.map(senseLabel).join(', ')}
-        </p>
-      {/if}
-      {#if monster.languages && monster.languages.length > 0}
-        <p class="line"><b>Languages</b> {monster.languages.join(', ')}</p>
-      {/if}
-      {#if monster.gear && monster.gear.length > 0}
-        <p class="line"><b>Gear</b> {monster.gear.join(', ')}</p>
+      {#if monster.gear.length > 0}
+        <p class="line"><b>Equipamento</b> {monster.gear.join(', ')}</p>
       {/if}
 
       {#if reviewing}
@@ -359,7 +361,7 @@
         {/each}
         {#if draft.lair_actions}
           <section class="review">
-            <h3>Lair Actions</h3>
+            <h3>Ações de covil</h3>
             <div class="pair">
               <div class="en">{@html html(monster.lair_actions)}</div>
               <div class="pt"><textarea rows="4" bind:value={draft.lair_actions}></textarea></div>
@@ -368,7 +370,7 @@
         {/if}
         {#if draft.regional_effects}
           <section class="review">
-            <h3>Regional Effects</h3>
+            <h3>Efeitos regionais</h3>
             <div class="pair">
               <div class="en">{@html html(monster.regional_effects)}</div>
               <div class="pt">
@@ -392,9 +394,12 @@
 
       {#if monster.legendary_actions && monster.legendary_actions.length > 0}
         <section>
-          <h3>Legendary Actions</h3>
+          <h3>Ações lendárias</h3>
           <p class="hint">
-            {monster.legendary_uses} per round, one at a time after another creature's turn.
+            {monster.legendary_uses} por rodada
+            {#if monster.legendary_uses_lair && monster.legendary_uses_lair !== monster.legendary_uses}
+              ({monster.legendary_uses_lair} no covil)
+            {/if}, uma de cada vez, depois do turno de outra criatura.
           </p>
           {#each monster.legendary_actions as entry (entry.name)}
             <p><b>{entry.name}.</b> {@html html(entry.body)}</p>
@@ -404,28 +409,46 @@
 
       {#if prose('lair_actions')}
         <section>
-          <h3>Lair Actions</h3>
+          <h3>Ações de covil</h3>
           <p>{@html html(prose('lair_actions'))}</p>
         </section>
       {/if}
 
       {#if prose('regional_effects')}
         <section>
-          <h3>Regional Effects</h3>
+          <h3>Efeitos regionais</h3>
           <p>{@html html(prose('regional_effects'))}</p>
         </section>
       {/if}
 
-      {#if monster.notes}
-        <section>
-          <h3>Notes</h3>
-          <p>{@html html(monster.notes)}</p>
-        </section>
-      {/if}
+      <section class="notes">
+        <h3>Notas do mestre</h3>
+        <textarea
+          rows="3"
+          bind:value={notes}
+          placeholder="Como você narra esse monstro, ajustes, ganchos…"
+          aria-label="Notas do mestre sobre {monster.name}"
+        ></textarea>
+        {#if notes !== monster.notes}
+          <button class="primary" onclick={saveNotes} disabled={savingNotes}>
+            {savingNotes ? 'Salvando…' : 'Salvar notas'}
+          </button>
+        {/if}
+      </section>
 
       <footer>
         <span>{monster.source}{#if monster.source_page} p. {monster.source_page}{/if}</span>
         {#if monster.family}<span>· {monster.family}</span>{/if}
+        {#if monster.project_id === null && store.mesaCampaign}
+          <span class="spacer"></span>
+          <button
+            class="ghost"
+            title="Copia para {store.mesaCampaign.name} e deixa editar à vontade"
+            onclick={() => void store.duplicateMonsterToCampaign(monster.id)}
+          >
+            Usar nesta campanha
+          </button>
+        {/if}
       </footer>
     </div>
   </div>
@@ -662,10 +685,35 @@
 
   footer {
     display: flex;
+    align-items: center;
     gap: 6px;
     padding-top: 8px;
     border-top: 1px solid var(--border);
     color: var(--muted);
+    font-size: 11px;
+  }
+
+  footer .spacer {
+    flex: 1;
+  }
+
+  footer button {
+    padding: 2px 8px;
+    font-size: 11px;
+  }
+
+  /* Notas do mestre: texto livre do mestre sobre como rodar o monstro. */
+  .notes textarea {
+    width: 100%;
+    resize: vertical;
+    font-family: inherit;
+    font-size: 12px;
+    line-height: 1.4;
+  }
+
+  .notes .primary {
+    align-self: flex-start;
+    padding: 3px 10px;
     font-size: 11px;
   }
 </style>

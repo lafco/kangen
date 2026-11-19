@@ -23,11 +23,18 @@ import type {
   CreateProject,
   CreateSection,
   CreateTask,
+  ApplyDamage,
+  Combat,
+  Combatant,
+  CreateCombat,
+  CreateCombatant,
   EncounterMonster,
+  InitiativeRoll,
   JournalEntry,
   JournalLink,
   Monster,
   MonsterSummary,
+  MonsterTranslation,
   Planta,
   PlantaCultivo,
   PlantaFase,
@@ -39,6 +46,8 @@ import type {
   UpdateCanvasEdge,
   UpdateCharacter,
   UpdateCharacterEntry,
+  UpdateCombat,
+  UpdateCombatant,
   UpdateCanvasNode,
   UpdateCategory,
   UpdateChecklistItem,
@@ -68,9 +77,14 @@ function headers(): Record<string, string> {
   return h;
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function request<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  timeoutMs = REQUEST_TIMEOUT_MS,
+): Promise<T> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   let res: Response;
   try {
     res = await fetch(`${BASE}${path}`, {
@@ -204,11 +218,35 @@ export const api = {
     request<EncounterMonster>('PATCH', `/encounter-monsters/${id}`, { quantity }),
   deleteEncounterMonster: (id: string) => request<void>('DELETE', `/encounter-monsters/${id}`),
 
+  // Combate (encontro ativo)
+  listCombats: (projectId: string) =>
+    request<Combat[]>('GET', `/combats?project_id=${projectId}`),
+  getCombat: (id: string) => request<Combat>('GET', `/combats/${id}`),
+  createCombat: (body: CreateCombat) => request<Combat>('POST', '/combats', body),
+  updateCombat: (id: string, body: UpdateCombat) =>
+    request<Combat>('PATCH', `/combats/${id}`, body),
+  deleteCombat: (id: string) => request<void>('DELETE', `/combats/${id}`),
+  listCombatants: (id: string) => request<Combatant[]>('GET', `/combats/${id}/combatants`),
+  createCombatant: (id: string, body: CreateCombatant) =>
+    request<Combatant[]>('POST', `/combats/${id}/combatants`, body),
+  rollInitiative: (id: string, rolls: InitiativeRoll[]) =>
+    request<Combatant[]>('POST', `/combats/${id}/initiative`, { rolls }),
+  updateCombatant: (id: string, body: UpdateCombatant) =>
+    request<Combatant>('PATCH', `/combatants/${id}`, body),
+  deleteCombatant: (id: string) => request<void>('DELETE', `/combatants/${id}`),
+  damageCombatant: (id: string, body: ApplyDamage) =>
+    request<Combatant>('POST', `/combatants/${id}/damage`, body),
+
   // Bestiário
   listMonsters: (query = '') => request<MonsterSummary[]>('GET', `/monsters${query}`),
   getMonster: (id: string) => request<Monster>('GET', `/monsters/${id}`),
   updateMonster: (id: string, body: Record<string, unknown>) =>
     request<Monster>('PATCH', `/monsters/${id}`, body),
+  duplicateMonster: (id: string, projectId: string) =>
+    request<Monster>('POST', `/monsters/${id}/duplicate`, { project_id: projectId }),
+  /** Tradução pela IA: não salva, devolve o rascunho para revisão. Demora. */
+  translateMonster: (id: string) =>
+    request<MonsterTranslation>('POST', `/monsters/${id}/translate`, undefined, 180_000),
 
   // Canvas (mapa mental)
   uploadImage,

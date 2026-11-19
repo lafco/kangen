@@ -235,3 +235,39 @@ export function entriesOf(entries: CharacterEntry[], kind: EntryKind): Character
     .filter((entry) => entry.kind === kind)
     .sort((a, b) => a.position - b.position || a.name.localeCompare(b.name, 'pt-BR'));
 }
+
+// --- Combate ----------------------------------------------------------------
+
+/** Condições do DnD 2024, na ordem alfabética do livro. */
+export const CONDITIONS: { key: string; label: string }[] = [
+  { key: 'blinded', label: 'Cego' },
+  { key: 'charmed', label: 'Enfeitiçado' },
+  { key: 'deafened', label: 'Surdo' },
+  { key: 'exhaustion', label: 'Exaustão' },
+  { key: 'frightened', label: 'Amedrontado' },
+  { key: 'grappled', label: 'Agarrado' },
+  { key: 'incapacitated', label: 'Incapacitado' },
+  { key: 'invisible', label: 'Invisível' },
+  { key: 'paralyzed', label: 'Paralisado' },
+  { key: 'petrified', label: 'Petrificado' },
+  { key: 'poisoned', label: 'Envenenado' },
+  { key: 'prone', label: 'Caído' },
+  { key: 'restrained', label: 'Contido' },
+  { key: 'stunned', label: 'Atordoado' },
+  { key: 'unconscious', label: 'Inconsciente' },
+];
+
+/** Rótulo da condição; a chave desconhecida aparece como veio. */
+export function conditionLabel(key: string): string {
+  return CONDITIONS.find((condition) => condition.key === key)?.label ?? key;
+}
+
+/** Rola um d20. O dado roda no cliente: o servidor só guarda o resultado. */
+export function rollD20(): number {
+  return Math.floor(Math.random() * 20) + 1;
+}
+
+/** Iniciativa rolada: d20 mais o bônus do combatente. */
+export function rollInitiative(bonus: number): number {
+  return rollD20() + num(bonus, 0);
+}

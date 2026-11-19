@@ -325,6 +325,26 @@
       </details>
 
       <details class="group">
+        <summary>Mesa (combate)</summary>
+        <div class="group-body">
+          <label>
+            Painel do combate
+            <Select
+              bind:value={store.combatLayout}
+              ariaLabel="Formato do painel do combate"
+              options={[
+                { value: 'panel', label: 'Painel lateral (mesa visível)' },
+                { value: 'fullscreen', label: 'Tela cheia' },
+              ]}
+            />
+          </label>
+          <p class="hint">
+            O painel abre ao ativar um encontro e pode ser fechado sem encerrar o combate.
+          </p>
+        </div>
+      </details>
+
+      <details class="group">
         <summary>Balões</summary>
         <div class="group-body">
           <div class="preview">

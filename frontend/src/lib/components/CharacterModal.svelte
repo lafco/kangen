@@ -331,6 +331,19 @@
     await store.toggleCharacterArchived(character.id);
   }
 
+  /**
+   * PV em leitura: clique soma 1, clique com o botão direito subtrai 1. Grava
+   * na hora, como o passo de proficiência das perícias.
+   */
+  function bumpHp(field: 'hp_current' | 'hp_temp', delta: number) {
+    if (!character) return;
+    const current = int(draft[field], 0);
+    const next = Math.max(0, current + delta);
+    if (next === current) return;
+    draft[field] = next;
+    void store.updateCharacter(character.id, { [field]: next } as UpdateCharacter);
+  }
+
   function toggleSave(ability: Ability) {
     draft.saving_throws = {
       ...draft.saving_throws,
@@ -459,12 +472,29 @@
 
         <section>
           <h3>Combate</h3>
+          <!-- CA e PV são os números procurados no meio da rodada: saem do grid
+               e ficam grandes, em destaque. -->
+          <div class="vitals">
+            <div class="vital">
+              <span class="vital-label">CA</span>
+              <span class="vital-value">{armorClass(preview)}</span>
+            </div>
+            <div class="vital">
+              <span class="vital-label">PV</span>
+              <NumberField bare variant="hero" bind:value={draft.hp_current} fieldKey="hp_current" ariaLabel="PV atual" editable={canEdit('hp_current')} onStart={() => beginField('hp_current')} onEnd={() => endField('hp_current')} clickStep={mode === 'view' && fieldEditing === 'hp_current'} onClickStep={mode === 'view' ? (delta) => bumpHp('hp_current', delta) : undefined} />
+              <span class="vital-sep">/</span>
+              <div class="vital-max">
+                <NumberField bare variant="compact" min={0} bind:value={draft.hp_max} fieldKey="hp_max" ariaLabel="PV máx" editable={canEdit('hp_max')} onStart={() => beginField('hp_max')} onEnd={() => endField('hp_max')} clickStep={mode === 'view' && fieldEditing === 'hp_max'} />
+              </div>
+            </div>
+            <div class="vital">
+              <span class="vital-label">PV temp</span>
+              <NumberField bare variant="hero" min={0} bind:value={draft.hp_temp} fieldKey="hp_temp" ariaLabel="PV temp" editable={canEdit('hp_temp')} onStart={() => beginField('hp_temp')} onEnd={() => endField('hp_temp')} clickStep={mode === 'view' && fieldEditing === 'hp_temp'} onClickStep={mode === 'view' ? (delta) => bumpHp('hp_temp', delta) : undefined} />
+            </div>
+          </div>
           <div class="grid">
-            <NumberField label="CA" bind:value={draft.ac} fieldKey="ac" ariaLabel="CA" editable={canEdit('ac')} onStart={() => beginField('ac')} onEnd={() => endField('ac')} clickStep={mode === 'view' && fieldEditing === 'ac'} min={0} />
+            <NumberField label="CA base" bind:value={draft.ac} fieldKey="ac" ariaLabel="CA base" editable={canEdit('ac')} onStart={() => beginField('ac')} onEnd={() => endField('ac')} clickStep={mode === 'view' && fieldEditing === 'ac'} min={0} />
             <NumberField label="Escudo" bind:value={draft.shield_bonus} fieldKey="shield_bonus" ariaLabel="Escudo" editable={canEdit('shield_bonus')} onStart={() => beginField('shield_bonus')} onEnd={() => endField('shield_bonus')} clickStep={mode === 'view' && fieldEditing === 'shield_bonus'} />
-            <NumberField label="PV atual" bind:value={draft.hp_current} fieldKey="hp_current" ariaLabel="PV atual" editable={canEdit('hp_current')} onStart={() => beginField('hp_current')} onEnd={() => endField('hp_current')} clickStep={mode === 'view' && fieldEditing === 'hp_current'} />
-            <NumberField label="PV máx" bind:value={draft.hp_max} fieldKey="hp_max" ariaLabel="PV máx" editable={canEdit('hp_max')} onStart={() => beginField('hp_max')} onEnd={() => endField('hp_max')} clickStep={mode === 'view' && fieldEditing === 'hp_max'} min={0} />
-            <NumberField label="PV temp" bind:value={draft.hp_temp} fieldKey="hp_temp" ariaLabel="PV temp" editable={canEdit('hp_temp')} onStart={() => beginField('hp_temp')} onEnd={() => endField('hp_temp')} clickStep={mode === 'view' && fieldEditing === 'hp_temp'} min={0} />
             <NumberField label="Dados de vida gastos" bind:value={draft.hit_dice_spent} fieldKey="hit_dice_spent" ariaLabel="Dados de vida gastos" editable={canEdit('hit_dice_spent')} onStart={() => beginField('hit_dice_spent')} onEnd={() => endField('hit_dice_spent')} clickStep={mode === 'view' && fieldEditing === 'hit_dice_spent'} min={0} />
             <NumberField label="Dados de vida máx" bind:value={draft.hit_dice_max} fieldKey="hit_dice_max" ariaLabel="Dados de vida máx" editable={canEdit('hit_dice_max')} onStart={() => beginField('hit_dice_max')} onEnd={() => endField('hit_dice_max')} clickStep={mode === 'view' && fieldEditing === 'hit_dice_max'} min={0} />
             <NumberField label="Iniciativa (bônus)" bind:value={draft.initiative_bonus} fieldKey="initiative_bonus" ariaLabel="Iniciativa (bônus)" editable={canEdit('initiative_bonus')} onStart={() => beginField('initiative_bonus')} onEnd={() => endField('initiative_bonus')} clickStep={mode === 'view' && fieldEditing === 'initiative_bonus'} />
@@ -474,7 +504,6 @@
             </label>
           </div>
           <dl class="derived">
-            <div><dt>CA total</dt><dd>{armorClass(preview)}</dd></div>
             <div><dt>Iniciativa</dt><dd>{signed(initiative(preview))}</dd></div>
             <div><dt>Proficiência</dt><dd>{signed(proficiencyBonus(preview))}</dd></div>
             <div><dt>Perc. passiva</dt><dd>{passivePerception(preview)}</dd></div>
@@ -956,6 +985,53 @@
 
   label.inline input {
     width: auto;
+  }
+
+  /* CA e PV: os dois números que se procura no meio da rodada. */
+  .vitals {
+    display: grid;
+    /* PV temp ocupa metade da largura do PV. */
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 0.575fr);
+    gap: 6px;
+  }
+
+  .vital {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 2px 8px;
+    border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--border));
+    border-radius: 9px;
+    /* Mais escuro que os campos: em edição a caixa do número precisa
+       aparecer dentro do card. */
+    background: color-mix(in srgb, var(--accent) 9%, var(--panel));
+  }
+
+  .vital-label {
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+  }
+
+  .vital-sep {
+    color: var(--muted);
+    font-size: 14px;
+  }
+
+  /* CA total: número derivado, sem campo — o mesmo peso do PV. */
+  .vital-value {
+    color: var(--text);
+    font-size: 26px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.3;
+  }
+
+  .vital-max {
+    flex: 0 0 auto;
+    width: 64px;
   }
 
   .derived {

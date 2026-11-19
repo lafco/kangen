@@ -37,7 +37,6 @@ pub const DND_SECTION_NAMES: [&str; 9] = [
     "Encontros",
 ];
 
-
 /// `true` se a string é uma frequência de recorrência válida.
 pub fn is_valid_recurrence_freq(freq: &str) -> bool {
     RECURRENCE_FREQS.contains(&freq)
@@ -314,6 +313,7 @@ pub enum Entity {
     Character,
     CharacterEntry,
     Monster,
+    Combat,
 }
 
 /// Tipo de mudança.
@@ -567,6 +567,210 @@ pub struct UpdateEncounterMonster {
     pub quantity: Option<i32>,
     #[serde(default)]
     pub position: Option<f64>,
+}
+
+// ---------------------------------------------------------------------------
+// Combate (encontro ativo na mesa)
+// ---------------------------------------------------------------------------
+
+/// Condições do DnD 2024, como chaves. A `exhaustion` tem nível (fase 2); aqui
+/// a lista serve para o menu de condições do combate.
+pub const CONDITIONS: [&str; 15] = [
+    "blinded",
+    "charmed",
+    "deafened",
+    "exhaustion",
+    "frightened",
+    "grappled",
+    "incapacitated",
+    "invisible",
+    "paralyzed",
+    "petrified",
+    "poisoned",
+    "prone",
+    "restrained",
+    "stunned",
+    "unconscious",
+];
+
+pub fn is_valid_condition(key: &str) -> bool {
+    CONDITIONS.contains(&key)
+}
+
+/// Combate: a execução de um encontro (o card do encontro é o plano).
+///
+/// Um combate `active` por campanha; os `finished` ficam como histórico da
+/// sessão em que aconteceram.
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+pub struct Combat {
+    pub id: Uuid,
+    pub project_id: Uuid,
+    /// Sessão em que o combate aconteceu.
+    pub session_id: Option<Uuid>,
+    /// Card do encontro que originou o combate.
+    pub encounter_id: Option<Uuid>,
+    pub name: String,
+    pub round: i32,
+    /// De quem é o turno; `None` = combate recém-criado, ninguém começou.
+    pub turn_combatant_id: Option<Uuid>,
+    /// `active` ou `finished`.
+    pub status: String,
+    pub started_at: DateTime<Utc>,
+    pub finished_at: Option<DateTime<Utc>>,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+/// Uma criatura no combate: PC (ficha), monstro do bestiário ou NPC avulso.
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+pub struct Combatant {
+    pub id: Uuid,
+    pub combat_id: Uuid,
+    /// Ficha do PC; `None` em monstros e NPCs.
+    pub character_id: Option<Uuid>,
+    /// Monstro do bestiário; `None` em PCs e NPCs.
+    pub monster_id: Option<Uuid>,
+    /// `pc`, `monster` ou `npc`.
+    pub kind: String,
+    pub name: String,
+    pub initiative: i32,
+    pub initiative_bonus: i32,
+    pub hp_current: i32,
+    pub hp_max: i32,
+    pub hp_temp: i32,
+    pub ac: i32,
+    /// `[{key, rounds}]`; `rounds` nulo = até o mestre tirar.
+    pub conditions: serde_json::Value,
+    /// Nome da magia em que está concentrando; vazio = não concentra.
+    pub concentrating: String,
+    pub notes: String,
+    pub position: f64,
+    pub defeated: bool,
+    /// XP da criatura, somado no resumo do fim do combate.
+    pub xp: i32,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+/// Condição ativa de um combatente.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CombatCondition {
+    pub key: String,
+    /// Rodadas restantes; `None` = sem prazo (o mestre remove na mão).
+    #[serde(default)]
+    pub rounds: Option<i32>,
+}
+
+/// Abre um combate a partir de um encontro.
+#[derive(Debug, Clone, Deserialize)]
+pub struct CreateCombat {
+    pub project_id: Uuid,
+    /// Sessão em que o combate acontece (dá o nome e os PCs que entram).
+    #[serde(default)]
+    pub session_id: Option<Uuid>,
+    /// Card do encontro; sem ele o combate nasce vazio.
+    #[serde(default)]
+    pub encounter_id: Option<Uuid>,
+    #[serde(default)]
+    pub name: Option<String>,
+}
+
+/// Atualiza o combate: nome, rodada, turno e situação.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct UpdateCombat {
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub round: Option<i32>,
+    #[serde(default, deserialize_with = "double_option")]
+    pub turn_combatant_id: Option<Option<Uuid>>,
+    #[serde(default)]
+    pub status: Option<String>,
+    #[serde(default, deserialize_with = "double_option")]
+    pub session_id: Option<Option<Uuid>>,
+}
+
+/// Adiciona uma criatura ao combate.
+///
+/// Com `monster_id`, nome/PV/CA/XP vêm do bestiário e `quantity` cria uma
+/// instância por criatura. Com `character_id`, vem tudo da ficha. Sem nenhum
+/// dos dois, é um NPC avulso e o nome é obrigatório.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct CreateCombatant {
+    #[serde(default)]
+    pub monster_id: Option<Uuid>,
+    #[serde(default)]
+    pub character_id: Option<Uuid>,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub hp_max: Option<i32>,
+    #[serde(default)]
+    pub hp_temp: Option<i32>,
+    #[serde(default)]
+    pub ac: Option<i32>,
+    #[serde(default)]
+    pub initiative: Option<i32>,
+    #[serde(default)]
+    pub initiative_bonus: Option<i32>,
+    #[serde(default)]
+    pub xp: Option<i32>,
+    #[serde(default)]
+    pub notes: Option<String>,
+    /// Quantas cópias entram (monstros); padrão 1.
+    #[serde(default)]
+    pub quantity: Option<i32>,
+}
+
+/// Atualiza um combatente. Ausente = mantido.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct UpdateCombatant {
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub initiative: Option<i32>,
+    #[serde(default)]
+    pub initiative_bonus: Option<i32>,
+    #[serde(default)]
+    pub hp_current: Option<i32>,
+    #[serde(default)]
+    pub hp_max: Option<i32>,
+    #[serde(default)]
+    pub hp_temp: Option<i32>,
+    #[serde(default)]
+    pub ac: Option<i32>,
+    /// Lista completa de condições (substitui a atual).
+    #[serde(default)]
+    pub conditions: Option<Vec<CombatCondition>>,
+    #[serde(default)]
+    pub concentrating: Option<String>,
+    #[serde(default)]
+    pub notes: Option<String>,
+    #[serde(default)]
+    pub position: Option<f64>,
+    #[serde(default)]
+    pub defeated: Option<bool>,
+}
+
+/// Dano ou cura rápida. `amount` é sempre positivo; `heal` inverte o sentido.
+#[derive(Debug, Clone, Deserialize)]
+pub struct ApplyDamage {
+    pub amount: i32,
+    #[serde(default)]
+    pub heal: bool,
+}
+
+/// Iniciativa de um combatente, já rolada pelo cliente.
+#[derive(Debug, Clone, Deserialize)]
+pub struct InitiativeRoll {
+    pub combatant_id: Uuid,
+    pub initiative: i32,
+}
+
+/// Rolagem de iniciativa em lote (o dado roda no cliente).
+#[derive(Debug, Clone, Deserialize)]
+pub struct RollInitiative {
+    pub rolls: Vec<InitiativeRoll>,
 }
 
 // ---------------------------------------------------------------------------
@@ -1236,7 +1440,9 @@ pub fn is_valid_character_entry_kind(kind: &str) -> bool {
 // ---------------------------------------------------------------------------
 
 /// Tamanhos aceitos, como o livro abrevia: T (miúdo), S (pequeno), M (médio),
-/// L (grande), H (enorme), G (gigante). Vazio em homebrew não classificado.
+/// L (grande), H (enorme), G (gigante). O livro imprime combinações quando a
+/// criatura tem dois tamanhos ("S/M" = pequena ou média); vazio em homebrew
+/// não classificado.
 pub const MONSTER_SIZES: [&str; 6] = ["T", "S", "M", "L", "H", "G"];
 
 /// Tipos de criatura do livro. Vazio em homebrew não classificado.
@@ -1258,7 +1464,7 @@ pub const MONSTER_KINDS: [&str; 14] = [
 ];
 
 pub fn is_valid_monster_size(size: &str) -> bool {
-    size.is_empty() || MONSTER_SIZES.contains(&size)
+    size.is_empty() || size.split('/').all(|part| MONSTER_SIZES.contains(&part))
 }
 
 pub fn is_valid_monster_kind(kind: &str) -> bool {
@@ -1299,8 +1505,10 @@ pub struct Monster {
     pub xp_lair: Option<i32>,
     pub proficiency_bonus: i32,
     pub ac: i32,
+    /// CA que não é um número ("11 + o nível da magia").
+    pub ac_note: String,
     pub hp_average: i32,
-    /// Dado de vida ("19d12 + 133").
+    /// Dado de vida ("19d12 + 133") ou a expressão de PV de um convocado.
     pub hp_formula: String,
     pub initiative_bonus: i32,
     /// Deslocamento em pés: `{walk, fly, swim, climb, burrow, hover, note}`.
@@ -1372,6 +1580,7 @@ pub struct MonsterSummary {
     pub xp_lair: Option<i32>,
     pub proficiency_bonus: i32,
     pub ac: i32,
+    pub ac_note: String,
     pub hp_average: i32,
     pub hp_formula: String,
     pub initiative_bonus: i32,
@@ -1421,6 +1630,8 @@ pub struct MonsterPatch {
     pub proficiency_bonus: Option<i32>,
     #[serde(default)]
     pub ac: Option<i32>,
+    #[serde(default)]
+    pub ac_note: Option<String>,
     #[serde(default)]
     pub hp_average: Option<i32>,
     #[serde(default)]
@@ -1516,4 +1727,102 @@ pub type UpdateMonster = MonsterPatch;
 #[derive(Debug, Clone, Deserialize)]
 pub struct DuplicateMonster {
     pub project_id: Uuid,
+}
+
+/// XP por nível de desafio, como o livro imprime a tabela.
+pub const CR_XP: [(f64, i32); 34] = [
+    (0.0, 10),
+    (0.125, 25),
+    (0.25, 50),
+    (0.5, 100),
+    (1.0, 200),
+    (2.0, 450),
+    (3.0, 700),
+    (4.0, 1100),
+    (5.0, 1800),
+    (6.0, 2300),
+    (7.0, 2900),
+    (8.0, 3900),
+    (9.0, 5000),
+    (10.0, 5900),
+    (11.0, 7200),
+    (12.0, 8400),
+    (13.0, 10000),
+    (14.0, 11500),
+    (15.0, 13000),
+    (16.0, 15000),
+    (17.0, 18000),
+    (18.0, 20000),
+    (19.0, 22000),
+    (20.0, 25000),
+    (21.0, 33000),
+    (22.0, 41000),
+    (23.0, 50000),
+    (24.0, 62000),
+    (25.0, 75000),
+    (26.0, 90000),
+    (27.0, 105000),
+    (28.0, 120000),
+    (29.0, 135000),
+    (30.0, 155000),
+];
+
+/// Converte o CR impresso ("1/8", "17") no número usado para ordenar e
+/// filtrar. `None` para CR vazio ou fora da tabela.
+pub fn cr_to_value(cr: &str) -> Option<f64> {
+    let cr = cr.trim();
+    if cr.is_empty() {
+        return None;
+    }
+    if let Some((numerator, denominator)) = cr.split_once('/') {
+        let numerator = numerator.trim().parse::<f64>().ok()?;
+        let denominator = denominator.trim().parse::<f64>().ok()?;
+        if denominator == 0.0 {
+            return None;
+        }
+        return Some(numerator / denominator);
+    }
+    cr.parse::<f64>().ok()
+}
+
+/// XP do CR, pela tabela do livro.
+pub fn xp_for_cr(cr_value: f64) -> Option<i32> {
+    CR_XP.iter()
+        .find(|(value, _)| (value - cr_value).abs() < f64::EPSILON)
+        .map(|(_, xp)| *xp)
+}
+
+/// Bônus de proficiência de um CR: 2 até o CR 4, e 1 a cada 4 CRs depois.
+pub fn proficiency_bonus_for_cr(cr_value: f64) -> i32 {
+    let step = ((cr_value.max(0.0) - 4.0) / 4.0).ceil() as i32;
+    2 + step.max(0)
+}
+
+/// Um bloco do stat block já traduzido: nome e texto em Markdown.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct MonsterBlockText {
+    pub name: String,
+    pub body: String,
+}
+
+/// Blocos do stat block em pt-BR, na mesma forma e ordem dos originais.
+///
+/// Campo ausente volta a ser exibido em inglês: a tradução é por bloco, e o
+/// DM pode revisar (e salvar) só o que foi traduzido.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct MonsterTranslation {
+    #[serde(default)]
+    pub traits: Vec<MonsterBlockText>,
+    #[serde(default)]
+    pub actions: Vec<MonsterBlockText>,
+    #[serde(default)]
+    pub bonus_actions: Vec<MonsterBlockText>,
+    #[serde(default)]
+    pub reactions: Vec<MonsterBlockText>,
+    #[serde(default)]
+    pub legendary_actions: Vec<MonsterBlockText>,
+    #[serde(default)]
+    pub lair_actions: String,
+    #[serde(default)]
+    pub regional_effects: String,
 }

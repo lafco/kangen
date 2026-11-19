@@ -19,6 +19,26 @@ pub struct Config {
     pub apk_file: Option<PathBuf>,
     /// Host que ajuda a montar o endereço público do Tailscale nos logs. Opcional.
     pub public_url: Option<String>,
+    /// Tradução do stat block (API compatível com /chat/completions).
+    pub translate: TranslateConfig,
+}
+
+/// Configuração da tradução automática do bestiário.
+///
+/// Sem `api_key`, a rota de tradução responde 503 e o modal continua só com a
+/// revisão manual. Qualquer provedor compatível com `/chat/completions` serve
+/// (OpenRouter, OpenAI, Groq, Ollama local): muda só a URL base e o modelo.
+#[derive(Debug, Clone)]
+pub struct TranslateConfig {
+    pub api_key: Option<String>,
+    pub base_url: String,
+    pub model: String,
+}
+
+impl TranslateConfig {
+    pub fn enabled(&self) -> bool {
+        self.api_key.is_some()
+    }
 }
 
 impl Config {
@@ -59,6 +79,23 @@ impl Config {
             .map(|u| u.trim().to_string())
             .filter(|u| !u.is_empty());
 
+        let translate = TranslateConfig {
+            api_key: env::var("TRANSLATE_API_KEY")
+                .ok()
+                .map(|key| key.trim().to_string())
+                .filter(|key| !key.is_empty()),
+            base_url: env::var("TRANSLATE_BASE_URL")
+                .ok()
+                .map(|url| url.trim().trim_end_matches('/').to_string())
+                .filter(|url| !url.is_empty())
+                .unwrap_or_else(|| "https://openrouter.ai/api/v1".to_string()),
+            model: env::var("TRANSLATE_MODEL")
+                .ok()
+                .map(|model| model.trim().to_string())
+                .filter(|model| !model.is_empty())
+                .unwrap_or_else(|| "anthropic/claude-sonnet-4.5".to_string()),
+        };
+
         Ok(Self {
             database_url,
             bind_addr,
@@ -67,6 +104,7 @@ impl Config {
             media_dir,
             apk_file,
             public_url,
+            translate,
         })
     }
 

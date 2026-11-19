@@ -3,7 +3,7 @@
   import Icon from './Icon.svelte';
   import DateField from './DateField.svelte';
   import SessionPicker from './SessionPicker.svelte';
-  import type { JournalEntry, JournalLink } from '../types';
+  import type { JournalEntry, JournalLink, Task } from '../types';
 
   let { session }: { session: JournalEntry } = $props();
 
@@ -15,6 +15,38 @@
   let chipMenu = $state<{ link: JournalLink; x: number; y: number } | null>(null);
 
   const links = $derived(store.linksOfSession(session.id));
+
+  /** Cards de encontro vinculados a esta sessão: são o que se ativa na mesa. */
+  const encounters = $derived(
+    links
+      .map((link) => store.tasks.find((task) => task.id === link.task_id))
+      .filter((task): task is Task => !!task && store.isEncounter(task)),
+  );
+
+  /** Combates já encerrados nesta sessão, para o resumo da noite. */
+  const pastCombats = $derived(store.combatsOfSession(session.id));
+
+  /** Rótulo do combate: nome, rodadas e XP dos derrotados. */
+  function combatLine(id: string): string {
+    const xp = store.xpOfCombat(id);
+    return xp > 0 ? `${xp} XP` : 'sem XP';
+  }
+
+  /** Duração entre o início e o fim, em minutos ("42 min"). */
+  function combatDuration(start: string, end: string | null): string {
+    if (!end) return '';
+    const minutes = Math.max(
+      0,
+      Math.round((new Date(end).getTime() - new Date(start).getTime()) / 60000),
+    );
+    if (minutes < 60) return `${minutes} min`;
+    return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+  }
+
+  /** Ativa o combate do encontro nesta sessão. */
+  async function activate(taskId: string) {
+    await store.startCombat(taskId, session.id);
+  }
 
   /** Abre o card ou a ficha vinculada (o vínculo guarda só o nome). */
   function openLink(link: JournalLink) {
@@ -163,6 +195,53 @@
       <Icon name="plus" size="1em" />
       Adicionar cards e fichas
     </button>
+  </div>
+
+  <div class="encounters">
+    <h4>Encontros desta sessão</h4>
+    {#each encounters as task (task.id)}
+      <div class="enc-row">
+        <button class="enc-name" title="Abrir o encontro" onclick={() => void store.openTask(task.id)}>
+          {task.title}
+        </button>
+        <span class="enc-meta">
+          {task.monster_count} {task.monster_count === 1 ? 'monstro' : 'monstros'}
+        </span>
+        {#if store.activeCombat}
+          <button
+            class="ghost"
+            disabled
+            title="Já existe um combate ativo nesta campanha"
+          >
+            Ativar
+          </button>
+        {:else}
+          <button class="primary" onclick={() => void activate(task.id)}>Ativar</button>
+        {/if}
+      </div>
+    {:else}
+      <p class="enc-hint">
+        Vincule um card da coluna Encontros para ativar o combate da noite daqui.
+      </p>
+    {/each}
+
+    {#if pastCombats.length > 0}
+      <div class="past">
+        {#each pastCombats as combat (combat.id)}
+          <div class="past-row">
+            <Icon name="check" size="0.85em" />
+            <span class="past-name">{combat.name}</span>
+            <span class="past-meta">
+              {combat.round} {combat.round === 1 ? 'rodada' : 'rodadas'} ·
+              {combatLine(combat.id)}
+              {#if combat.finished_at}
+                · {combatDuration(combat.started_at, combat.finished_at)}
+              {/if}
+            </span>
+          </div>
+        {/each}
+      </div>
+    {/if}
   </div>
 </article>
 
@@ -369,6 +448,90 @@
     display: inline-flex;
     align-items: center;
     gap: 5px;
+  }
+
+  /* Encontros da sessão: é daqui que o combate da noite é ativado. */
+  .encounters {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border);
+  }
+
+  .encounters h4 {
+    margin: 0;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  .enc-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 9px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--panel-2);
+  }
+
+  .enc-name {
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    border: none;
+    background: transparent;
+    font-size: 12.5px;
+    font-weight: 500;
+    text-align: left;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .enc-name:hover {
+    border: none;
+    background: transparent;
+    text-decoration: underline;
+  }
+
+  .enc-meta {
+    flex: none;
+    color: var(--muted);
+    font-size: 11px;
+  }
+
+  .enc-hint {
+    margin: 0;
+    color: var(--muted);
+    font-size: 12px;
+    opacity: 0.8;
+  }
+
+  .past {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding-top: 4px;
+  }
+
+  .past-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--muted);
+    font-size: 11.5px;
+  }
+
+  .past-name {
+    color: var(--text);
+    font-weight: 500;
+  }
+
+  .past-meta {
+    font-variant-numeric: tabular-nums;
   }
 
   .remove {

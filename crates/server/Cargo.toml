@@ -10,6 +10,7 @@ kangen-shared = { workspace = true }
 axum = { workspace = true }
 tokio = { workspace = true }
 tower-http = { workspace = true }
+reqwest = { workspace = true }
 
 sqlx = { workspace = true }
 

@@ -2,6 +2,7 @@ mod canvas;
 mod categories;
 mod characters;
 mod checklist;
+mod combat;
 mod comments;
 pub(crate) mod cultivos;
 mod encounter_monsters;
@@ -126,6 +127,32 @@ pub fn router(state: AppState) -> Router {
                 .delete(encounter_monsters::delete_encounter_monster),
         )
         .route(
+            "/combats",
+            get(combat::list_combats).post(combat::create_combat),
+        )
+        .route(
+            "/combats/{id}",
+            get(combat::get_combat)
+                .patch(combat::update_combat)
+                .delete(combat::delete_combat),
+        )
+        .route(
+            "/combats/{id}/combatants",
+            get(combat::list_combatants).post(combat::create_combatant),
+        )
+        .route(
+            "/combats/{id}/initiative",
+            axum::routing::post(combat::roll_initiative),
+        )
+        .route(
+            "/combatants/{id}",
+            patch(combat::update_combatant).delete(combat::delete_combatant),
+        )
+        .route(
+            "/combatants/{id}/damage",
+            axum::routing::post(combat::damage_combatant),
+        )
+        .route(
             "/canvases",
             get(canvas::list_canvases).post(canvas::create_canvas),
         )
@@ -185,6 +212,10 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/monsters/{monster_id}/duplicate",
             axum::routing::post(monsters::duplicate_monster),
+        )
+        .route(
+            "/monsters/{monster_id}/translate",
+            axum::routing::post(monsters::translate_monster),
         )
         .route(
             "/characters/{character_id}/entries",

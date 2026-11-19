@@ -12,6 +12,7 @@
   import Mesa from './lib/components/Mesa.svelte';
   import TaskModal from './lib/components/TaskModal.svelte';
   import MonsterModal from './lib/components/MonsterModal.svelte';
+  import CombatPanel from './lib/components/CombatPanel.svelte';
   import CategoryManager from './lib/components/CategoryManager.svelte';
   import Settings from './lib/components/Settings.svelte';
   import Shortcuts from './lib/components/Shortcuts.svelte';
@@ -116,6 +117,7 @@
     void store.viewSwitchStyle;
     void store.theme;
     void store.accentColor;
+    void store.combatLayout;
     store.savePreferences();
   });
 </script>
@@ -168,6 +170,7 @@
 
 <TaskModal />
 <MonsterModal />
+<CombatPanel />
 <CategoryManager />
 <Settings />
 <Shortcuts />
