@@ -3,6 +3,8 @@
   import { store } from '../store.svelte.js';
   import Icon from './Icon.svelte';
   import { entriesOf, spellLevelLabel } from '../dnd';
+  import { levelShort, schoolText } from '../spells.js';
+  import FuzzySelect from './FuzzySelect.svelte';
   import type { CharacterEntry, EntryKind } from '../types';
 
   /** Um grupo de blocos repetíveis: título, lista e composer de novo item. */
@@ -22,12 +24,39 @@
 
   const entries = $derived(entriesOf(store.characterEntries, kind));
 
+  /** Só o grupo de magias oferece escolher do catálogo. */
+  const fromCatalog = $derived(kind === 'spell');
+
+  const spellOptions = $derived(
+    store.spells.map((spell) => ({
+      id: spell.id,
+      label: `${spell.name} (${levelShort(spell.level)}${
+        spell.school ? `, ${schoolText(spell.school)}` : ''
+      })`,
+    })),
+  );
+
+  /** Vincula a magia do catálogo: o servidor copia a ficha do livro. */
+  async function addFromCatalog(spellId: string) {
+    if (saving) return;
+    saving = true;
+    await store.createCharacterEntry(kind, '', { spell_id: spellId });
+    saving = false;
+    adding = false;
+  }
+
+  /** Abre a ficha da magia vinculada. */
+  function openSpell(entry: CharacterEntry) {
+    if (entry.spell_id) void store.openSpell(entry.spell_id);
+  }
+
   /** Se a linha aceita edição agora. */
   function rowEditable(id: string): boolean {
     return editable || editingRowId === id;
   }
 
   async function startAdd() {
+    if (fromCatalog && store.spells.length === 0) void store.loadSpells();
     adding = true;
     draftName = '';
     await tick();
@@ -116,13 +145,26 @@
             </select>
           {/if}
 
-          <input
-            class="name"
-            value={entry.name}
-            readonly={!canEditRow}
-            aria-label="Nome de {title.toLowerCase()}"
-            onchange={(event) => patchText(entry, 'name', event)}
-          />
+          <div class="name-row">
+            <input
+              class="name"
+              value={entry.name}
+              readonly={!canEditRow}
+              aria-label="Nome de {title.toLowerCase()}"
+              onchange={(event) => patchText(entry, 'name', event)}
+            />
+            {#if entry.spell_id}
+              <button
+                type="button"
+                class="ghost spell-link"
+                title="Abrir a magia no catálogo"
+                aria-label="Abrir {entry.name} no catálogo"
+                onclick={() => openSpell(entry)}
+              >
+                <Icon name="card" size="0.85em" />
+              </button>
+            {/if}
+          </div>
 
           {#if kind === 'weapon'}
             <input
@@ -210,11 +252,20 @@
 
   {#if adding}
     <form class="add-row" onsubmit={submit}>
+      {#if fromCatalog}
+        <FuzzySelect
+          options={spellOptions}
+          placeholder="Escolher do catálogo de magias"
+          emptyText="Nenhuma magia encontrada"
+          onSelect={(id) => void addFromCatalog(id)}
+        />
+        <span class="or">ou</span>
+      {/if}
       <input
         bind:this={inputEl}
         bind:value={draftName}
-        {placeholder}
-        aria-label={placeholder}
+        placeholder={fromCatalog ? 'Magia de casa (texto livre)' : placeholder}
+        aria-label={fromCatalog ? 'Magia de casa' : placeholder}
         onkeydown={onKeydown}
       />
       <button type="submit" class="primary" disabled={!draftName.trim() || saving}>
@@ -252,6 +303,35 @@
     font-weight: 600;
     letter-spacing: 0.08em;
     text-transform: uppercase;
+  }
+
+  .name-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .name-row .name {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .spell-link {
+    --btn-bg: transparent;
+    --btn-border: transparent;
+    --btn-fg: var(--muted);
+    flex: none;
+    padding: 2px 4px;
+  }
+
+  .spell-link:hover {
+    --btn-fg: var(--accent);
+  }
+
+  .or {
+    color: var(--muted);
+    font-size: 11px;
   }
 
   .entries {

@@ -1296,6 +1296,8 @@ export interface CharacterEntry {
   character_id: string;
   kind: EntryKind;
   name: string;
+  /** Magia do catálogo, quando a linha é uma magia e está vinculada. */
+  spell_id: string | null;
   /** Magias: 0 = truque; `null` nos outros tipos. */
   level: number | null;
   casting_time: string | null;
@@ -1334,6 +1336,8 @@ export interface CreateCharacterEntry {
 export interface UpdateCharacterEntry {
   kind?: EntryKind;
   name?: string;
+  /** `null` desfaz o vínculo e mantém o texto da ficha. */
+  spell_id?: string | null;
   level?: number | null;
   casting_time?: string | null;
   range?: string | null;

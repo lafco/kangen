@@ -1521,7 +1521,12 @@ pub struct UpdateCharacter {
 pub struct CreateCharacterEntry {
     /// `feature`, `trait`, `feat`, `weapon`, `spell`, `equipment` ou `attunement`.
     pub kind: String,
+    /// Vazio quando a magia vem do catálogo (`spell_id`): aí o nome é o do livro.
+    #[serde(default)]
     pub name: String,
+    /// Magia do catálogo: copia nome, nível, tempo, alcance e marcadores.
+    #[serde(default)]
+    pub spell_id: Option<Uuid>,
     #[serde(default)]
     pub level: Option<i32>,
     #[serde(default)]
@@ -1553,6 +1558,9 @@ pub struct UpdateCharacterEntry {
     pub kind: Option<String>,
     #[serde(default)]
     pub name: Option<String>,
+    /// `null` desfaz o vínculo e mantém o texto que ficou na ficha.
+    #[serde(default, deserialize_with = "double_option")]
+    pub spell_id: Option<Option<Uuid>>,
     #[serde(default, deserialize_with = "double_option")]
     pub level: Option<Option<i32>>,
     #[serde(default, deserialize_with = "double_option")]
@@ -1585,6 +1593,8 @@ pub struct CharacterEntry {
     /// `feature`, `trait`, `feat`, `weapon`, `spell`, `equipment` ou `attunement`.
     pub kind: String,
     pub name: String,
+    /// Magia do catálogo, quando a linha é uma magia e está vinculada.
+    pub spell_id: Option<Uuid>,
     /// Magias: 0 = truque.
     pub level: Option<i32>,
     pub casting_time: Option<String>,
