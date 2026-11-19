@@ -298,6 +298,10 @@ class Store {
   journalDate = $state(dateKey());
   /** Anotações do dia em exibição. */
   journalEntries = $state<JournalEntry[]>([]);
+  /** Modo da aba Notas: o dia em exibição ou as notas soltas. */
+  journalMode = $state<'day' | 'notes'>('day');
+  /** Notas soltas: sem dia e sem campanha. */
+  journalNotes = $state<JournalEntry[]>([]);
   /** Dias (YYYY-MM-DD) com anotação no intervalo carregado (marcadores do calendário). */
   journalDates = $state<string[]>([]);
   /** Incrementado para pedir foco na anotação diária (observado pelo Journal). */
@@ -1968,6 +1972,7 @@ class Store {
   openJournal(date?: string): void {
     if (!this.activateJournal(date)) return;
     void this.loadJournalDay();
+    if (this.journalMode === 'notes') void this.loadJournalNotes();
     // Pede ao Journal que foque a anotação diária, mesmo que já esteja aberto.
     this.requestJournalFocus();
   }
@@ -1978,6 +1983,8 @@ class Store {
    */
   async openDailyNote(date?: string): Promise<void> {
     if (!this.activateJournal(date)) return;
+    // Anotação diária só existe no modo "Dia".
+    this.journalMode = 'day';
     await this.loadJournalDay();
     if (this.journalEntries.length === 0) {
       await this.createJournalEntry();
@@ -1990,8 +1997,13 @@ class Store {
     void this.openDailyNote(dateKey());
   }
 
-  /** Cria uma nova anotação no dia em exibição e foca nela (atalho `n`). */
+  /** Cria uma anotação no modo atual: no dia em exibição ou uma nota solta. */
   async addJournalEntry(): Promise<void> {
+    if (this.journalMode === 'notes') {
+      const note = await this.createJournalNote();
+      if (note) this.requestJournalFocus(note.id);
+      return;
+    }
     const entry = await this.createJournalEntry();
     if (entry) this.requestJournalFocus(entry.id);
   }
@@ -2000,6 +2012,12 @@ class Store {
     this.journalDate = date;
     void this.loadJournalDay();
     this.requestJournalFocus();
+  }
+
+  /** Alterna entre o dia e as notas soltas; as notas são recarregadas ao abrir. */
+  setJournalMode(mode: 'day' | 'notes'): void {
+    this.journalMode = mode;
+    if (mode === 'notes') void this.loadJournalNotes();
   }
 
   /**
@@ -2060,6 +2078,39 @@ class Store {
     });
     if (!done) return;
     this.journalEntries = this.journalEntries.filter((e) => e.id !== id);
+  }
+
+  // --- Notas soltas (sem dia e sem campanha) --------------------------------
+
+  /** Carrega as notas soltas, na ordem em que aparecem na lista. */
+  async loadJournalNotes(): Promise<void> {
+    const notes = await this.run(() => api.listJournal('?undated=true'));
+    if (!notes) return;
+    this.journalNotes = notes.slice().sort((a, b) => a.position - b.position);
+  }
+
+  /** Cria uma nota solta no fim da lista. */
+  async createJournalNote(content = '', title = ''): Promise<JournalEntry | undefined> {
+    const note = await this.run(() => api.createJournal({ kind: 'note', content, title }));
+    if (!note) return undefined;
+    this.journalNotes = [...this.journalNotes, note];
+    return note;
+  }
+
+  /** Grava o conteúdo e/ou o título de uma nota solta. */
+  async updateJournalNote(id: string, patch: UpdateJournalEntry): Promise<void> {
+    const updated = await this.run(() => api.updateJournal(id, patch));
+    if (!updated) return;
+    this.journalNotes = this.journalNotes.map((note) => (note.id === id ? updated : note));
+  }
+
+  async deleteJournalNote(id: string): Promise<void> {
+    const done = await this.run(async () => {
+      await api.deleteJournal(id);
+      return true;
+    });
+    if (!done) return;
+    this.journalNotes = this.journalNotes.filter((note) => note.id !== id);
   }
 
   // --- Mapa mental (canvas) ---------------------------------------------------
@@ -2190,9 +2241,14 @@ class Store {
   }
 
   /** Envia uma imagem e devolve o caminho público (`/media/...`). */
-  async uploadCanvasImage(file: File): Promise<string | undefined> {
+  async uploadImage(file: File): Promise<string | undefined> {
     const uploaded = await this.run(() => api.uploadImage(file));
     return uploaded?.url;
+  }
+
+  /** Imagem de canvas: mesmo upload das fichas. */
+  async uploadCanvasImage(file: File): Promise<string | undefined> {
+    return this.uploadImage(file);
   }
 
   /** Z da próxima imagem: sempre na frente das existentes. */
@@ -2655,7 +2711,10 @@ class Store {
     }
     await this.refresh();
     await this.loadCalendarTasks();
-    if (this.showJournal) await this.loadJournalDay();
+    if (this.showJournal) {
+      await this.loadJournalDay();
+      if (this.journalMode === 'notes') await this.loadJournalNotes();
+    }
     if (this.showPlantas) {
       await this.loadPlantas();
       if (this.selectedPlantaId && !this.plantas.some((p) => p.id === this.selectedPlantaId)) {

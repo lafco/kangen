@@ -732,9 +732,9 @@ export type JournalKind = 'session' | 'note';
 
 export interface JournalEntry {
   id: string;
-  /** Data da anotação diária e da sessão; `null` nas notas de mundo. */
+  /** Data da anotação diária e da sessão; `null` nas notas. */
   entry_date: string | null;
-  /** Campanha da sessão/nota; `null` na anotação diária. */
+  /** Campanha da sessão/nota; `null` na anotação diária e na nota solta. */
   project_id: string | null;
   /** Título da sessão/nota (vazio na anotação diária). */
   title: string;
@@ -770,7 +770,10 @@ export interface CreateJournalEntry {
   /** Quando presente, a nota pertence à campanha. */
   project_id?: string;
   title?: string;
-  /** `session` (padrão na campanha) ou `note`. */
+  /**
+   * `session` (padrão na campanha) ou `note`. `note` sem campanha e sem data
+   * cria a nota solta, que só existe com o tipo explícito.
+   */
   kind?: JournalKind;
   content?: string;
   position?: number;

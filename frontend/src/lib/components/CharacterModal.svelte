@@ -6,6 +6,8 @@
   import Icon from './Icon.svelte';
   import Select from './Select.svelte';
   import CharacterEntryGroup from './CharacterEntryGroup.svelte';
+  import Portrait from './Portrait.svelte';
+  import ImageCropper from './ImageCropper.svelte';
   import {
     ABILITIES,
     ARMOR_TRAINING_OPTIONS,
@@ -41,6 +43,7 @@
   /** Valores editáveis do modal; numéricos já convertidos para número. */
   interface Draft {
     name: string;
+    portrait_url: string;
     class: string;
     level: number;
     subclass: string;
@@ -103,6 +106,7 @@
   function draftOf(character: Character): Draft {
     return {
       name: character.name,
+      portrait_url: character.portrait_url,
       class: character.class,
       level: character.level,
       subclass: character.subclass,
@@ -156,10 +160,16 @@
   let fieldEditing = $state<string | null>(null);
   /** Perícia liberada por duplo clique, fora do modo de edição. */
   let skillEditing = $state<string | null>(null);
+  /** Seletor de arquivo do retrato (o botão é quem aparece). */
+  let portraitInput = $state<HTMLInputElement | null>(null);
+  /** URL local da imagem escolhida; enquanto existir, o recorte está aberto. */
+  let cropSource = $state<string | null>(null);
+  let uploading = $state(false);
 
   function emptyDraft(): Draft {
     return {
       name: '',
+      portrait_url: '',
       class: '',
       level: 1,
       subclass: '',
@@ -331,6 +341,46 @@
     await store.toggleCharacterArchived(character.id);
   }
 
+  function pickPortrait() {
+    portraitInput?.click();
+  }
+
+  /** Abre o recorte com a imagem escolhida (nada é enviado ainda). */
+  function onPortraitChosen(event: Event & { currentTarget: HTMLInputElement }) {
+    const file = event.currentTarget.files?.[0];
+    // Limpa o campo para escolher o mesmo arquivo de novo funcionar.
+    event.currentTarget.value = '';
+    if (!file) return;
+    dropCrop();
+    cropSource = URL.createObjectURL(file);
+  }
+
+  function dropCrop() {
+    if (cropSource) URL.revokeObjectURL(cropSource);
+    cropSource = null;
+  }
+
+  /** Sobe o recorte e grava a URL na ficha (a ficha salva por campo). */
+  async function confirmCrop(blob: Blob) {
+    if (!character) return;
+    uploading = true;
+    const url = await store.uploadImage(new File([blob], 'retrato', { type: blob.type }));
+    uploading = false;
+    if (!url) return;
+    draft.portrait_url = url;
+    void store.updateCharacter(character.id, { portrait_url: url });
+    dropCrop();
+  }
+
+  function removePortrait() {
+    if (!character) return;
+    draft.portrait_url = '';
+    void store.updateCharacter(character.id, { portrait_url: '' });
+  }
+
+  // Fechar a ficha no meio do recorte não deixa o arquivo preso na memória.
+  $effect(() => () => dropCrop());
+
   /**
    * PV em leitura: clique soma 1, clique com o botão direito subtrai 1. Grava
    * na hora, como o passo de proficiência das perícias.
@@ -469,6 +519,29 @@
       <div class="body">
         <section>
           <h3>Identidade</h3>
+          <div class="portrait-row">
+            <Portrait
+              url={draft.portrait_url}
+              name={draft.name}
+              color={character.color}
+              size={56}
+            />
+            <div class="portrait-actions">
+              <button type="button" class="ghost" onclick={pickPortrait}>
+                {draft.portrait_url ? 'Trocar imagem' : 'Escolher imagem'}
+              </button>
+              {#if draft.portrait_url}
+                <button type="button" class="ghost danger" onclick={removePortrait}>Remover</button>
+              {/if}
+            </div>
+            <input
+              bind:this={portraitInput}
+              type="file"
+              accept="image/*"
+              class="portrait-input"
+              onchange={onPortraitChosen}
+            />
+          </div>
           <div class="grid">
             <label>
               Classe
@@ -824,6 +897,15 @@
       </footer>
     </div>
   </div>
+
+  {#if cropSource}
+    <ImageCropper
+      source={cropSource}
+      busy={uploading}
+      onConfirm={confirmCrop}
+      onCancel={dropCrop}
+    />
+  {/if}
 {/if}
 
 <style>
@@ -852,6 +934,23 @@
 
   .backdrop:hover {
     border: none;
+  }
+
+  .portrait-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .portrait-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  /* O seletor nativo fica escondido: quem abre é o botão do retrato. */
+  .portrait-input {
+    display: none;
   }
 
   .modal {

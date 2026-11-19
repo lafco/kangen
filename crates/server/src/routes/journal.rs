@@ -4,8 +4,7 @@ use axum::Json;
 use chrono::NaiveDate;
 use kangen_shared::{
     is_valid_journal_kind, Action, ChangeEvent, CreateJournalEntry, CreateJournalLink, Entity,
-    JournalEntry, JournalLink,
-    UpdateJournalEntry,
+    JournalEntry, JournalLink, UpdateJournalEntry,
 };
 use serde::Deserialize;
 use sqlx::{Postgres, QueryBuilder};
@@ -26,10 +25,14 @@ pub struct JournalFilter {
     /// `session` ou `note`: separa as sessões das notas de mundo.
     #[serde(default)]
     pub kind: Option<String>,
+    /// Só as notas soltas: sem dia e sem campanha.
+    #[serde(default)]
+    pub undated: bool,
 }
 
 /// Lista anotações. Com `project_id`, lista as sessões/notas da campanha; sem
-/// ele, lista as anotações diárias (sessões nunca aparecem no diário).
+/// ele, lista as anotações diárias e as notas soltas (sessões nunca aparecem no
+/// diário). `undated` restringe às notas soltas.
 pub async fn list_entries(
     State(state): State<AppState>,
     Query(filter): Query<JournalFilter>,
@@ -58,6 +61,9 @@ pub async fn list_entries(
     if let Some(to) = filter.to {
         qb.push(" AND entry_date <= ").push_bind(to);
     }
+    if filter.undated {
+        qb.push(" AND entry_date IS NULL");
+    }
     qb.push(" ORDER BY entry_date NULLS LAST, position, created_at");
 
     let entries = qb
@@ -67,11 +73,12 @@ pub async fn list_entries(
     Ok(Json(entries))
 }
 
-/// Cria uma anotação diária, uma sessão de campanha ou uma nota de mundo.
+/// Cria uma anotação diária, uma sessão de campanha ou uma nota.
 ///
 /// Sessão (`project_id` sem `kind`) pode ter data e vive no fim da lista da
-/// campanha; a nota de mundo não tem data; a anotação diária exige
-/// `entry_date` e vai para o fim do dia.
+/// campanha; a nota de mundo (`kind = 'note'` com `project_id`) não tem data; a
+/// nota solta (`kind = 'note'` sem campanha e sem data) vive numa lista própria;
+/// a anotação diária exige `entry_date` e vai para o fim do dia.
 pub async fn create_entry(
     State(state): State<AppState>,
     Json(payload): Json<CreateJournalEntry>,
@@ -82,13 +89,10 @@ pub async fn create_entry(
             return Err(AppError::BadRequest("tipo de anotação inválido".into()));
         }
     }
-    if explicit_kind == Some("note") && payload.project_id.is_none() {
-        return Err(AppError::BadRequest(
-            "nota de mundo precisa de campanha".into(),
-        ));
-    }
 
-    if payload.project_id.is_none() && payload.entry_date.is_none() {
+    // Sem campanha e sem data só passa a nota solta, que precisa ser explícita.
+    if payload.project_id.is_none() && payload.entry_date.is_none() && explicit_kind != Some("note")
+    {
         return Err(AppError::BadRequest(
             "anotação diária precisa de data".into(),
         ));
@@ -121,7 +125,15 @@ pub async fn create_entry(
                 .fetch_one(&state.pool)
                 .await?
             }
-            (None, None) => unreachable!("validado acima"),
+            // Notas soltas: a ordem é a da lista sem data, sem campanha.
+            (None, None) => {
+                sqlx::query_scalar::<_, f64>(
+                    "SELECT COALESCE(MAX(position), 0) + 1 FROM journal_entries \
+                     WHERE entry_date IS NULL AND project_id IS NULL",
+                )
+                .fetch_one(&state.pool)
+                .await?
+            }
         },
     };
 

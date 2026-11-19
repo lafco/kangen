@@ -7,9 +7,10 @@
   import CharacterModal from './CharacterModal.svelte';
   import SessionBlock from './SessionBlock.svelte';
   import Bestiary from './Bestiary.svelte';
+  import Portrait from './Portrait.svelte';
   import TaskCard from './TaskCard.svelte';
   import { armorClass, classLabel, initiative, passivePerception, signed } from '../dnd';
-  import type { Character, MesaView } from '../types';
+  import type { MesaView } from '../types';
 
   const TABS: { id: MesaView; label: string }[] = [
     { id: 'npcs', label: 'NPCs' },
@@ -127,16 +128,6 @@
   function cancelCard() {
     addingCard = false;
     cardTitle = '';
-  }
-
-  /** Iniciais do nome, usadas como retrato enquanto não há imagem. */
-  function initials(character: Character): string {
-    return character.name
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((part) => part[0]?.toUpperCase() ?? '')
-      .join('');
   }
 </script>
 
@@ -278,13 +269,12 @@
             onclick={() => void store.openCharacter(character.id)}
           >
             <span class="top">
-              <span class="portrait">
-                {#if character.portrait_url}
-                  <img src={character.portrait_url} alt="" />
-                {:else}
-                  {initials(character)}
-                {/if}
-              </span>
+              <Portrait
+                url={character.portrait_url}
+                name={character.name}
+                color={character.color}
+                size={42}
+              />
               <span class="identity">
                 <span class="name">
                   {character.name}
@@ -460,28 +450,6 @@
     display: flex;
     align-items: flex-start;
     gap: 10px;
-  }
-
-  .portrait {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex: 0 0 auto;
-    width: 42px;
-    height: 42px;
-    border-radius: 50%;
-    background: var(--panel-2);
-    border: 1px solid var(--border);
-    color: var(--muted);
-    font-size: 14px;
-    font-weight: 600;
-    overflow: hidden;
-  }
-
-  .portrait img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
   }
 
   .identity {
