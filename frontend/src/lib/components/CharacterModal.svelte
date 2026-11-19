@@ -344,6 +344,35 @@
     void store.updateCharacter(character.id, { [field]: next } as UpdateCharacter);
   }
 
+  /**
+   * Clique em qualquer ponto do card de PV dá o passo. O campo de PV máx é a
+   * exceção: ele é outro controle e fica fora do clique do card.
+   */
+  function vitalStep(
+    event: MouseEvent,
+    field: 'hp_current' | 'hp_temp',
+    delta: number,
+  ) {
+    if (mode !== 'view') return;
+    if ((event.target as HTMLElement | null)?.closest('.vital-max')) return;
+    if (event.type === 'contextmenu') event.preventDefault();
+    bumpHp(field, delta);
+  }
+
+  /** Mesmo passo pelo teclado, com o card focado: +/seta cima e −/seta baixo. */
+  function vitalKey(event: KeyboardEvent, field: 'hp_current' | 'hp_temp') {
+    if (mode !== 'view') return;
+    // Teclas dentro dos campos são dos campos (digitar, andar com as setas).
+    if ((event.target as HTMLElement | null)?.closest('input, button')) return;
+    if (event.key === '+' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      bumpHp(field, 1);
+    } else if (event.key === '-' || event.key === 'ArrowDown') {
+      event.preventDefault();
+      bumpHp(field, -1);
+    }
+  }
+
   function toggleSave(ability: Ability) {
     draft.saving_throws = {
       ...draft.saving_throws,
@@ -479,17 +508,42 @@
               <span class="vital-label">CA</span>
               <span class="vital-value">{armorClass(preview)}</span>
             </div>
-            <div class="vital">
+            <!-- O card inteiro é o alvo do clique; o teclado usa +/− e setas. -->
+            <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+            <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+            <div
+              class="vital"
+              class:steppable={mode === 'view'}
+              role="group"
+              aria-label="PV: clique soma 1, botão direito subtrai 1"
+              tabindex={mode === 'view' ? 0 : -1}
+              title={mode === 'view' ? 'Clique soma 1 PV; botão direito subtrai 1' : undefined}
+              onclick={(event) => vitalStep(event, 'hp_current', 1)}
+              oncontextmenu={(event) => vitalStep(event, 'hp_current', -1)}
+              onkeydown={(event) => vitalKey(event, 'hp_current')}
+            >
               <span class="vital-label">PV</span>
-              <NumberField bare variant="hero" bind:value={draft.hp_current} fieldKey="hp_current" ariaLabel="PV atual" editable={canEdit('hp_current')} onStart={() => beginField('hp_current')} onEnd={() => endField('hp_current')} clickStep={mode === 'view' && fieldEditing === 'hp_current'} onClickStep={mode === 'view' ? (delta) => bumpHp('hp_current', delta) : undefined} />
+              <NumberField bare variant="hero" bind:value={draft.hp_current} fieldKey="hp_current" ariaLabel="PV atual" editable={canEdit('hp_current')} onStart={() => beginField('hp_current')} onEnd={() => endField('hp_current')} clickStep={mode === 'view' && fieldEditing === 'hp_current'} />
               <span class="vital-sep">/</span>
               <div class="vital-max">
                 <NumberField bare variant="compact" min={0} bind:value={draft.hp_max} fieldKey="hp_max" ariaLabel="PV máx" editable={canEdit('hp_max')} onStart={() => beginField('hp_max')} onEnd={() => endField('hp_max')} clickStep={mode === 'view' && fieldEditing === 'hp_max'} />
               </div>
             </div>
-            <div class="vital">
+            <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+            <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+            <div
+              class="vital"
+              class:steppable={mode === 'view'}
+              role="group"
+              aria-label="PV temporário: clique soma 1, botão direito subtrai 1"
+              tabindex={mode === 'view' ? 0 : -1}
+              title={mode === 'view' ? 'Clique soma 1 PV temporário; botão direito subtrai 1' : undefined}
+              onclick={(event) => vitalStep(event, 'hp_temp', 1)}
+              oncontextmenu={(event) => vitalStep(event, 'hp_temp', -1)}
+              onkeydown={(event) => vitalKey(event, 'hp_temp')}
+            >
               <span class="vital-label">PV temp</span>
-              <NumberField bare variant="hero" min={0} bind:value={draft.hp_temp} fieldKey="hp_temp" ariaLabel="PV temp" editable={canEdit('hp_temp')} onStart={() => beginField('hp_temp')} onEnd={() => endField('hp_temp')} clickStep={mode === 'view' && fieldEditing === 'hp_temp'} onClickStep={mode === 'view' ? (delta) => bumpHp('hp_temp', delta) : undefined} />
+              <NumberField bare variant="hero" min={0} bind:value={draft.hp_temp} fieldKey="hp_temp" ariaLabel="PV temp" editable={canEdit('hp_temp')} onStart={() => beginField('hp_temp')} onEnd={() => endField('hp_temp')} clickStep={mode === 'view' && fieldEditing === 'hp_temp'} />
             </div>
           </div>
           <div class="grid">
@@ -1013,6 +1067,31 @@
     font-size: 10px;
     font-weight: 600;
     letter-spacing: 0.08em;
+  }
+
+  /* Card que dá o passo no PV: o card inteiro é o alvo do clique. */
+  .vital.steppable {
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .vital.steppable:hover {
+    border-color: var(--accent);
+  }
+
+  .vital.steppable:focus-visible {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent);
+  }
+
+  .vital.steppable:active {
+    background: color-mix(in srgb, var(--accent) 20%, var(--panel));
+  }
+
+  /* PV máx continua sendo um campo: clique nele não mexe no PV atual. */
+  .vital-max {
+    cursor: default;
   }
 
   .vital-sep {

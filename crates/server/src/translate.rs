@@ -22,7 +22,7 @@ Regras obrigatórias:
 1. Devolva SOMENTE um objeto JSON, sem markdown em volta, com as mesmas chaves e a mesma quantidade de itens recebidos em cada lista.
 2. Cada item é {"name": "...", "body": "..."}. Traduza os dois. Não repita o nome no começo do corpo (o nome é exibido em negrito antes dele).
 3. Preserve números, dados (2d6, 1d8 + 3), nomes de magias e de criaturas que não têm tradução consagrada.
-4. Converta distâncias de pés para metros, sem deixar "ft." no texto: 5 ft. = 1,5 m; 10 = 3 m; 15 = 4,5 m; 20 = 6 m; 30 = 9 m; 40 = 12 m; 60 = 18 m; 90 = 27 m; 120 = 36 m; 150 = 45 m; 300 = 90 m. "60-foot cone" vira "cone de 18 metros".
+4. As distâncias já vêm convertidas para metros e quilômetros (m/km): mantenha os números exatamente como estão. Nunca converta de novo, nunca escreva "ft." e nunca mude um número.
 5. Mantenha a marcação do texto: **negrito** e *itálico* continuam, e listas continuam como "- item".
 
 Termos fixos (use exatamente estes):
@@ -54,14 +54,17 @@ pub async fn translate_monster(
         ));
     };
 
+    // A conversão de pés para metros acontece aqui, não no modelo: aritmética
+    // de LLM erra (um "reach 10 ft." já virou 1,5 m numa tradução). O texto
+    // vai em inglês, com as distâncias já métricas.
     let source = json!({
-        "traits": monster.traits,
-        "actions": monster.actions,
-        "bonus_actions": monster.bonus_actions,
-        "reactions": monster.reactions,
-        "legendary_actions": monster.legendary_actions,
-        "lair_actions": monster.lair_actions,
-        "regional_effects": monster.regional_effects,
+        "traits": metric_blocks(&monster.traits),
+        "actions": metric_blocks(&monster.actions),
+        "bonus_actions": metric_blocks(&monster.bonus_actions),
+        "reactions": metric_blocks(&monster.reactions),
+        "legendary_actions": metric_blocks(&monster.legendary_actions),
+        "lair_actions": metricize(&monster.lair_actions),
+        "regional_effects": metricize(&monster.regional_effects),
     });
 
     let user_prompt = format!(
@@ -76,18 +79,23 @@ pub async fn translate_monster(
     let body = json!({
         "model": config.model,
         "temperature": 0.2,
-        "max_tokens": 4096,
+        "max_tokens": config.max_tokens,
         "messages": [
             {"role": "system", "content": SYSTEM_PROMPT},
             {"role": "user", "content": user_prompt},
         ],
     });
 
-    let response = crate::translate::http_client()
+    let mut request = crate::translate::http_client()
         .post(format!("{}/chat/completions", config.base_url))
         .bearer_auth(api_key)
         .header("HTTP-Referer", "http://127.0.0.1:8787")
-        .header("X-Title", "kangen")
+        .header("X-Title", "kangen");
+    for (name, value) in &config.headers {
+        request = request.header(name.as_str(), value.as_str());
+    }
+
+    let response = request
         .json(&body)
         .send()
         .await
@@ -124,6 +132,89 @@ pub async fn translate_monster(
 
     check_shape(monster, &translated)?;
     Ok(translated)
+}
+
+/// Metros com vírgula decimal, sem zero à toa: 5 ft. = "1,5 m".
+fn meters(feet: u32) -> String {
+    let value = feet as f64 * 0.3;
+    let text = if (value.fract()).abs() < f64::EPSILON {
+        format!("{}", value as u32)
+    } else {
+        format!("{value:.1}").replace('.', ",")
+    };
+    format!("{text} m")
+}
+
+/// Quilômetros a partir de milhas (1 milha = 1,6 km, como na tradução).
+fn kilometers(miles: f64) -> String {
+    let value = miles * 1.6;
+    let text = if (value.fract()).abs() < f64::EPSILON {
+        format!("{}", value as u32)
+    } else {
+        format!("{value:.1}").replace('.', ",")
+    };
+    format!("{text} km")
+}
+
+/// Converte as distâncias em pés/milhas de um texto para metros/quilômetros,
+/// mantendo o resto do texto como está.
+pub fn metricize(text: &str) -> String {
+    use std::sync::OnceLock;
+    static RANGE: OnceLock<regex::Regex> = OnceLock::new();
+    static FOOT: OnceLock<regex::Regex> = OnceLock::new();
+    static MILES: OnceLock<regex::Regex> = OnceLock::new();
+
+    // "80/320 ft." -> "24/96 m"
+    let range = RANGE.get_or_init(|| {
+        regex::Regex::new(r"(?i)(\d+)\s*/\s*(\d+)\s*(?:ft\.?|feets?|feet)").unwrap()
+    });
+    let text = range
+        .replace_all(text, |caps: &regex::Captures| {
+            let first: u32 = caps[1].parse().unwrap_or(0);
+            let second: u32 = caps[2].parse().unwrap_or(0);
+            format!("{}/{}", meters(first).trim_end_matches(" m"), meters(second))
+        })
+        .into_owned();
+
+    // "60-foot cone", "10 ft.", "5 feet" -> "18 m cone", "3 m", "1,5 m"
+    let foot = FOOT.get_or_init(|| {
+        regex::Regex::new(r"(?i)(\d+)\s*(?:-|\s)?\s*(?:ft\.?|foot|feets?|feet)").unwrap()
+    });
+    let text = foot
+        .replace_all(&text, |caps: &regex::Captures| {
+            let value: u32 = caps[1].parse().unwrap_or(0);
+            meters(value)
+        })
+        .into_owned();
+
+    // "within 1 mile" -> "within 1,6 km"
+    let miles = MILES.get_or_init(|| regex::Regex::new(r"(?i)(\d+)\s*mi(?:le|les)\b").unwrap());
+    miles
+        .replace_all(&text, |caps: &regex::Captures| {
+            let value: f64 = caps[1].parse().unwrap_or(0.0);
+            kilometers(value)
+        })
+        .into_owned()
+}
+
+/// Aplica `metricize` a cada bloco (`[{name, body}]`).
+fn metric_blocks(blocks: &serde_json::Value) -> serde_json::Value {
+    let Some(list) = blocks.as_array() else {
+        return blocks.clone();
+    };
+    serde_json::Value::Array(
+        list.iter()
+            .map(|block| {
+                let mut block = block.clone();
+                if let Some(object) = block.as_object_mut() {
+                    if let Some(Value::String(body)) = object.get("body") {
+                        object.insert("body".into(), Value::String(metricize(body)));
+                    }
+                }
+                block
+            })
+            .collect(),
+    )
 }
 
 /// O modelo às vezes embrulha o JSON em ```json; recorta o objeto.
@@ -174,4 +265,19 @@ pub fn http_client() -> &'static reqwest::Client {
             .build()
             .unwrap_or_default()
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::metricize;
+
+    #[test]
+    fn converte_pes_em_metros() {
+        assert_eq!(metricize("reach 10 ft."), "reach 3 m");
+        assert_eq!(metricize("reach 5 ft. or range 120 ft."), "reach 1,5 m or range 36 m");
+        assert_eq!(metricize("range 80/320 ft."), "range 24/96 m");
+        assert_eq!(metricize("a 60-foot Cone"), "a 18 m Cone");
+        assert_eq!(metricize("within 1 mile of the lair"), "within 1,6 km of the lair");
+        assert_eq!(metricize("no distance here"), "no distance here");
+    }
 }

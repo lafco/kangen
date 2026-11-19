@@ -38,6 +38,9 @@ serde_json = "1"
 uuid = { version = "1", features = ["serde", "v4"] }
 chrono = { version = "0.4", features = ["serde"] }
 
+# texto
+regex = "1"
+
 # erros / logs / config
 anyhow = "1"
 thiserror = "2"

@@ -16,8 +16,6 @@
     editable = false,
     /** `true` quando o campo foi liberado pelo duplo clique (não pelo modo). */
     clickStep = false,
-    /** Dá o passo para o pai (usado em leitura, quando o passo grava na hora). */
-    onClickStep,
     fieldKey,
     ariaLabel,
     onStart,
@@ -33,7 +31,6 @@
     step?: number;
     editable?: boolean;
     clickStep?: boolean;
-    onClickStep?: (delta: number) => void;
     fieldKey: string;
     ariaLabel: string;
     onStart?: () => void;
@@ -62,21 +59,13 @@
 
   /** Clicar no número soma 1; botão direito no número subtrai 1. */
   function onNumberClick() {
-    if (clickStep) {
-      bump(1);
-      return;
-    }
-    onClickStep?.(1);
+    if (clickStep) bump(1);
   }
 
   function onNumberContextMenu(event: MouseEvent) {
-    if (!clickStep && !onClickStep) return;
+    if (!clickStep) return;
     event.preventDefault();
-    if (clickStep) {
-      bump(-1);
-      return;
-    }
-    onClickStep?.(-1);
+    bump(-1);
   }
 </script>
 
@@ -86,7 +75,6 @@
   class:bare
   class:variant-lg={variant === 'lg'}
   class:variant-hero={variant === 'hero'}
-  class:steppable={!!onClickStep}
   class:variant-compact={variant === 'compact'}
 >
   {#if label}<span class="label">{label}</span>{/if}
@@ -312,11 +300,6 @@
   .variant-hero .step {
     width: 18px;
     height: 18px;
-  }
-
-  /* Número que muda de valor pelo clique: avisa que é clicável. */
-  .number-field.steppable.readonly .stepper input {
-    cursor: pointer;
   }
 
   /* Espaços de magia: linha apertada. */

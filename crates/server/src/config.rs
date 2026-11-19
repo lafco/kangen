@@ -33,6 +33,12 @@ pub struct TranslateConfig {
     pub api_key: Option<String>,
     pub base_url: String,
     pub model: String,
+    /// Cabeçalhos extras no formato `nome=valor;nome=valor`. O gateway do
+    /// opencode, por exemplo, exige `x-opencode-session=<id>` para rotear.
+    pub headers: Vec<(String, String)>,
+    /// Teto de tokens da resposta. Modelos de raciocínio gastam parte dele
+    /// pensando antes de escrever a tradução.
+    pub max_tokens: u32,
 }
 
 impl TranslateConfig {
@@ -94,6 +100,12 @@ impl Config {
                 .map(|model| model.trim().to_string())
                 .filter(|model| !model.is_empty())
                 .unwrap_or_else(|| "anthropic/claude-sonnet-4.5".to_string()),
+            headers: parse_headers(env::var("TRANSLATE_HEADERS").ok()),
+            max_tokens: env::var("TRANSLATE_MAX_TOKENS")
+                .ok()
+                .and_then(|value| value.trim().parse::<u32>().ok())
+                .filter(|value| *value > 0)
+                .unwrap_or(4096),
         };
 
         Ok(Self {
@@ -112,6 +124,23 @@ impl Config {
     pub fn auth_enabled(&self) -> bool {
         self.app_token.is_some()
     }
+}
+
+/// `nome=valor;nome=valor` vira uma lista de cabeçalhos HTTP. Entradas sem
+/// `=` são ignoradas, para um erro de digitação não derrubar a tradução.
+fn parse_headers(raw: Option<String>) -> Vec<(String, String)> {
+    raw.unwrap_or_default()
+        .split(';')
+        .filter_map(|pair| {
+            let (name, value) = pair.split_once('=')?;
+            let name = name.trim();
+            let value = value.trim();
+            if name.is_empty() || value.is_empty() {
+                return None;
+            }
+            Some((name.to_string(), value.to_string()))
+        })
+        .collect()
 }
 
 /// `STATIC_DIR` explícito, ou `frontend/dist` se ele já tiver um `index.html`.
