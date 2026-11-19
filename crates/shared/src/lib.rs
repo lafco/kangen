@@ -1597,6 +1597,8 @@ pub struct MonsterSummary {
     pub color: String,
     pub portrait_url: String,
     pub position: f64,
+    /// Quando foi traduzido; `None` = ainda em inglês.
+    pub translated_at: Option<DateTime<Utc>>,
     pub updated_at: DateTime<Utc>,
 }
 

@@ -171,6 +171,9 @@
                     >{part.text}</mark
                   >{:else}{part.text}{/if}{/each}
             </span>
+            {#if match.item.translated_at}
+              <span class="pt" title="Traduzido para português">PT</span>
+            {/if}
             <span class="cr" title="Nível de desafio">{crText(match.item.cr)}</span>
           </div>
           <div class="meta">
@@ -269,6 +272,17 @@
     flex: none;
     color: var(--muted);
     font-size: 11px;
+  }
+
+  .pt {
+    flex: none;
+    padding: 0 3px;
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--accent) 18%, transparent);
+    color: var(--accent);
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
   }
 
   .meta {

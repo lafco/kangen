@@ -19,7 +19,7 @@ const SUMMARY_COLUMNS: &str = "id, project_id, name, size, kind, type_tags, alig
      source, cr, cr_value, xp, xp_lair, proficiency_bonus, ac, ac_note, hp_average, hp_formula, \
      initiative_bonus, speed, passive_perception, immunities, resistances, vulnerabilities, \
      condition_immunities, environment, legendary_uses, archived, color, portrait_url, position, \
-     updated_at";
+     translated_at, updated_at";
 
 /// Filtro do bestiário.
 #[derive(Debug, Default, Deserialize)]
@@ -43,6 +43,9 @@ pub struct MonsterFilter {
     pub environment: Option<String>,
     #[serde(default)]
     pub family: Option<String>,
+    /// `true` (ou `1`) só os que ainda estão em inglês.
+    #[serde(default, deserialize_with = "flag_option")]
+    pub untranslated: Option<bool>,
     /// Faixa de CR (`cr_max=0.5` = "até meio").
     #[serde(default)]
     pub cr_min: Option<f64>,
@@ -106,6 +109,9 @@ pub async fn list_monsters(
     }
     if let Some(family) = filter.family.filter(|value| !value.is_empty()) {
         qb.push(" AND family = ").push_bind(family);
+    }
+    if filter.untranslated.unwrap_or(false) {
+        qb.push(" AND translated_at IS NULL");
     }
     if let Some(cr_min) = filter.cr_min {
         qb.push(" AND cr_value >= ").push_bind(cr_min);

@@ -406,6 +406,8 @@ export interface MonsterSummary {
   environment: string[];
   legendary_uses: number;
   archived: boolean;
+  /** Quando foi traduzido; `null` = ainda em inglês. */
+  translated_at: string | null;
 }
 
 /** Uma entrada de stat block (traço, ação): nome e texto em Markdown. */

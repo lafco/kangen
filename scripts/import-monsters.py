@@ -2,14 +2,16 @@
 """Gera o SQL do bestiário do kangen a partir dos dados do 5e.tools.
 
 Fonte: os JSON publicados em https://5e.tools/data/bestiary/, que trazem o
-Monster Manual 2024 (`XMM`, 503 monstros) e as criaturas do Player's Handbook
-2024 (`XPHB`, 15), mais `legendarygroups.json` com as ações de covil e os
-efeitos regionais. O dnd2024.wikidot.com não tem monstros: só magias, itens,
-talentos, espécies e classes.
+Monster Manual 2024 (`XMM`, 503 monstros), as criaturas do Player's Handbook
+2024 (`XPHB`, 15) e as fichas de Ghosts of Saltmarsh (`GoS`, 47), mais
+`legendarygroups.json` com as ações de covil e os efeitos regionais. O
+dnd2024.wikidot.com não tem monstros: só magias, itens, talentos, espécies e
+classes.
 
 Uso:
 
     scripts/import-monsters.py                     # baixa/usa cache e escreve o SQL
+    scripts/import-monsters.py --source gos        # só Ghosts of Saltmarsh
     scripts/import-monsters.py --preview "Adult Red Dragon" "Lich" "Goblin Warrior"
     scripts/import-monsters.py --out /tmp/monsters.sql
 
@@ -21,6 +23,9 @@ e não sobrescreve o que é seu: `notes`, `translation`, `portrait_url`, `color`
 
 As distâncias ficam em pés, como no livro; a UI converte para metros. Textos
 ficam em inglês: a tradução pt-BR é sob demanda (campo `translation`).
+
+Monstros sem bloco de estatística (alguns NPCs nomeados do GoS: Captain
+Xendros, Sauriv, Krell Grohlg…) ficam de fora — viram card de NPC, não ficha.
 """
 
 from __future__ import annotations
@@ -35,7 +40,14 @@ from pathlib import Path
 DATA_URL = "https://5e.tools/data/bestiary"
 # 5e.tools responde 403 para clientes sem User-Agent de navegador.
 HEADERS = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/126"}
-SOURCES = ["xmm", "xphb"]
+SOURCES = ["xmm", "xphb", "gos"]
+
+# Rótulo de cada livro no cabeçalho do SQL gerado.
+SOURCE_LABELS = {
+    "xmm": "MM 2024 (XMM)",
+    "xphb": "PHB 2024 (XPHB)",
+    "gos": "Ghosts of Saltmarsh (GoS)",
+}
 
 # CR impresso no livro -> XP. Os dragões e outros "em covil" usam o XP do CR
 # seguinte, que o JSON já traz em `xpLair`.
@@ -337,10 +349,16 @@ def initiative_bonus(monster: dict, pb: int) -> int:
 
 
 def ac_parts(raw) -> tuple[int, str]:
-    """CA numérica; quando o livro imprime uma expressão (convocados do PHB),
-    ela vai para `ac_note` e a coluna fica no valor neutro."""
+    """CA e a origem dela, entre parênteses.
+
+    O MM 2024 traz só o número. O GoS e partes do PHB usam objeto: `{ac, from}`
+    para a armadura ("15 (hide armor, shield)") e `special` quando não há
+    número, que vai para `ac_note` com a coluna no valor neutro."""
     first = (raw or [10])[0]
     if isinstance(first, dict):
+        if "ac" in first:
+            note = ", ".join(render(str(source)) for source in first.get("from", []))
+            return int(first["ac"]), note
         return 10, render(str(first.get("special", "")))
     return int(first), ""
 
@@ -424,7 +442,11 @@ def defenses(raw: list | None) -> list[dict]:
     return out
 
 
-SENSE_RE = re.compile(r"^(?P<type>Blindsight|Darkvision|Tremorsense|Truesight)\s+(?P<range>\d+)\s*ft\.?\s*(?P<rest>.*)$")
+SENSE_RE = re.compile(
+    r"^(?P<type>Blindsight|Darkvision|Tremorsense|Truesight)\s+(?P<range>\d+)\s*ft\.?\s*(?P<rest>.*)$",
+    # O MM 2024 escreve "Darkvision 60 ft."; o GoS, "darkvision 60 ft.".
+    re.IGNORECASE,
+)
 
 
 def senses(raw: list | None) -> list[dict]:
@@ -696,7 +718,15 @@ def main() -> int:
     parser.add_argument("--cache-dir", default="/tmp/kangen-monsters", help="cache dos JSON do 5e.tools")
     parser.add_argument("--fetch", action="store_true", help="baixa de novo, ignorando o cache")
     parser.add_argument("--preview", nargs="*", default=None, help="monstros para imprimir em texto")
+    parser.add_argument(
+        "--source",
+        action="append",
+        choices=SOURCES,
+        help="fonte a importar; repetível (padrão: todas)",
+    )
     args = parser.parse_args()
+
+    chosen = args.source or SOURCES
 
     cache = Path(args.cache_dir)
     lair_data = download(cache, "legendarygroups.json", args.fetch)
@@ -707,9 +737,19 @@ def main() -> int:
     }
 
     monsters: list[dict] = []
-    for source in SOURCES:
+    without_block: list[str] = []
+    for source in chosen:
         data = download(cache, f"bestiary-{source}.json", args.fetch)
-        monsters.extend(data.get("monster", []))
+        for monster in data.get("monster", []):
+            # Sem bloco de estatística não há o que importar: esses NPCs
+            # nomeados viram card, não ficha do bestiário.
+            if not monster.get("hp"):
+                without_block.append(monster["name"])
+                continue
+            monsters.append(monster)
+
+    if without_block:
+        warn(f"{len(without_block)} sem ficha (fora do import): " + ", ".join(sorted(without_block)))
 
     rows = [monster_row(monster, lairs) for monster in monsters]
     rows.sort(key=lambda row: (row["source"], row["name"]))
@@ -723,7 +763,9 @@ def main() -> int:
         return 0
 
     statements = [
-        "-- Bestiário do kangen: MM 2024 (XMM) + PHB 2024 (XPHB), gerado por",
+        "-- Bestiário do kangen: "
+        + " + ".join(SOURCE_LABELS[source] for source in chosen)
+        + ", gerado por",
         "-- scripts/import-monsters.py. Reimportar atualiza os textos do livro e",
         "-- preserva notas, tradução, retrato, cor, posição e arquivamento.",
         "BEGIN;",
