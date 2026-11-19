@@ -3,7 +3,8 @@ use axum::http::StatusCode;
 use axum::Json;
 use chrono::NaiveDate;
 use kangen_shared::{
-    Action, ChangeEvent, CreateJournalEntry, Entity, JournalEntry, UpdateJournalEntry,
+    is_valid_journal_kind, Action, ChangeEvent, CreateJournalEntry, Entity, JournalEntry,
+    UpdateJournalEntry,
 };
 use serde::Deserialize;
 use sqlx::{Postgres, QueryBuilder};
@@ -21,16 +22,19 @@ pub struct JournalFilter {
     pub to: Option<NaiveDate>,
     #[serde(default)]
     pub project_id: Option<Uuid>,
+    /// `session` ou `note`: separa as sessões das notas de mundo.
+    #[serde(default)]
+    pub kind: Option<String>,
 }
 
-/// Lista anotações. Com `project_id`, lista as sessões da campanha; sem ele,
-/// lista as anotações diárias (sessões nunca aparecem no diário).
+/// Lista anotações. Com `project_id`, lista as sessões/notas da campanha; sem
+/// ele, lista as anotações diárias (sessões nunca aparecem no diário).
 pub async fn list_entries(
     State(state): State<AppState>,
     Query(filter): Query<JournalFilter>,
 ) -> AppResult<Json<Vec<JournalEntry>>> {
     let mut qb = QueryBuilder::<Postgres>::new(
-        "SELECT id, entry_date, project_id, title, position, content, created_at, updated_at \
+        "SELECT id, entry_date, project_id, title, kind, position, content, created_at, updated_at \
          FROM journal_entries WHERE 1 = 1",
     );
     match filter.project_id {
@@ -40,6 +44,12 @@ pub async fn list_entries(
         None => {
             qb.push(" AND project_id IS NULL");
         }
+    }
+    if let Some(kind) = filter.kind.as_deref() {
+        if !is_valid_journal_kind(kind) {
+            return Err(AppError::BadRequest("tipo de anotação inválido".into()));
+        }
+        qb.push(" AND kind = ").push_bind(kind.to_string());
     }
     if let Some(from) = filter.from {
         qb.push(" AND entry_date >= ").push_bind(from);
@@ -56,19 +66,38 @@ pub async fn list_entries(
     Ok(Json(entries))
 }
 
-/// Cria uma anotação diária ou uma sessão de campanha.
+/// Cria uma anotação diária, uma sessão de campanha ou uma nota de mundo.
 ///
-/// Sessão (`project_id` presente) não tem data e vive no fim da lista da
-/// campanha; anotação diária exige `entry_date` e vai para o fim do dia.
+/// Sessão (`project_id` sem `kind`) pode ter data e vive no fim da lista da
+/// campanha; a nota de mundo não tem data; a anotação diária exige
+/// `entry_date` e vai para o fim do dia.
 pub async fn create_entry(
     State(state): State<AppState>,
     Json(payload): Json<CreateJournalEntry>,
 ) -> AppResult<(StatusCode, Json<JournalEntry>)> {
+    let explicit_kind = payload.kind.as_deref();
+    if let Some(kind) = explicit_kind {
+        if !is_valid_journal_kind(kind) {
+            return Err(AppError::BadRequest("tipo de anotação inválido".into()));
+        }
+    }
+    if explicit_kind == Some("note") && payload.project_id.is_none() {
+        return Err(AppError::BadRequest(
+            "nota de mundo precisa de campanha".into(),
+        ));
+    }
+
     if payload.project_id.is_none() && payload.entry_date.is_none() {
         return Err(AppError::BadRequest(
             "anotação diária precisa de data".into(),
         ));
     }
+
+    let kind = match explicit_kind {
+        Some(kind) => kind.to_string(),
+        None if payload.project_id.is_some() => "session".to_string(),
+        None => "note".to_string(),
+    };
 
     let position = match payload.position {
         Some(position) => position,
@@ -96,14 +125,15 @@ pub async fn create_entry(
     };
 
     let entry = sqlx::query_as::<_, JournalEntry>(
-        "INSERT INTO journal_entries (id, entry_date, project_id, title, position, content) \
-         VALUES ($1, $2, $3, $4, $5, $6) \
-         RETURNING id, entry_date, project_id, title, position, content, created_at, updated_at",
+        "INSERT INTO journal_entries (id, entry_date, project_id, title, kind, position, content) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7) \
+         RETURNING id, entry_date, project_id, title, kind, position, content, created_at, updated_at",
     )
     .bind(Uuid::new_v4())
     .bind(payload.entry_date)
     .bind(payload.project_id)
     .bind(payload.title.unwrap_or_default().trim())
+    .bind(kind)
     .bind(position)
     .bind(payload.content.unwrap_or_default())
     .fetch_one(&state.pool)
@@ -136,10 +166,19 @@ pub async fn update_entry(
     if let Some(position) = payload.position {
         qb.push(", position = ").push_bind(position);
     }
+    if let Some(entry_date) = payload.entry_date {
+        qb.push(", entry_date = ").push_bind(entry_date);
+    }
+    if let Some(kind) = payload.kind {
+        if !is_valid_journal_kind(&kind) {
+            return Err(AppError::BadRequest("tipo de anotação inválido".into()));
+        }
+        qb.push(", kind = ").push_bind(kind);
+    }
 
     qb.push(" WHERE id = ").push_bind(id);
     qb.push(
-        " RETURNING id, entry_date, project_id, title, position, content, created_at, updated_at",
+        " RETURNING id, entry_date, project_id, title, kind, position, content, created_at, updated_at",
     );
 
     let entry = qb

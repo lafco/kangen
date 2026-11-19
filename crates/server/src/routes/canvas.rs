@@ -15,7 +15,7 @@ use crate::state::AppState;
 /// Lista os canvas, ordenados por `position`.
 pub async fn list_canvases(State(state): State<AppState>) -> AppResult<Json<Vec<Canvas>>> {
     let canvases = sqlx::query_as::<_, Canvas>(
-        "SELECT id, name, profile, position, created_at, updated_at \
+        "SELECT id, name, profile, project_id, position, created_at, updated_at \
          FROM canvases ORDER BY position, created_at",
     )
     .fetch_all(&state.pool)
@@ -56,12 +56,14 @@ pub async fn create_canvas(
     };
 
     let canvas = sqlx::query_as::<_, Canvas>(
-        "INSERT INTO canvases (id, name, profile, position) VALUES ($1, $2, $3, $4) \
-         RETURNING id, name, profile, position, created_at, updated_at",
+        "INSERT INTO canvases (id, name, profile, project_id, position) \
+         VALUES ($1, $2, $3, $4, $5) \
+         RETURNING id, name, profile, project_id, position, created_at, updated_at",
     )
     .bind(Uuid::new_v4())
     .bind(name)
     .bind(profile)
+    .bind(payload.project_id)
     .bind(position)
     .fetch_one(&state.pool)
     .await?;
@@ -102,9 +104,12 @@ pub async fn update_canvas(
     if let Some(position) = payload.position {
         qb.push(", position = ").push_bind(position);
     }
+    if let Some(project_id) = payload.project_id {
+        qb.push(", project_id = ").push_bind(project_id);
+    }
 
     qb.push(" WHERE id = ").push_bind(id);
-    qb.push(" RETURNING id, name, profile, position, created_at, updated_at");
+    qb.push(" RETURNING id, name, profile, project_id, position, created_at, updated_at");
 
     let canvas = qb
         .build_query_as::<Canvas>()
@@ -497,7 +502,7 @@ pub async fn delete_stroke(
 
 async fn fetch_canvas(state: &AppState, id: Uuid) -> AppResult<Canvas> {
     sqlx::query_as::<_, Canvas>(
-        "SELECT id, name, profile, position, created_at, updated_at FROM canvases WHERE id = $1",
+        "SELECT id, name, profile, project_id, position, created_at, updated_at FROM canvases WHERE id = $1",
     )
     .bind(id)
     .fetch_optional(&state.pool)

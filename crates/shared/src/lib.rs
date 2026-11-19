@@ -20,6 +20,21 @@ pub const PROJECT_PROFILES: [&str; 4] = ["me", "her", "shared", "dnd"];
 /// Perfil atribuído a novos projetos quando nenhum é informado.
 pub const DEFAULT_PROJECT_PROFILE: &str = "me";
 
+/// Seções criadas junto com uma campanha (projeto do perfil `dnd`).
+///
+/// São os tipos de card do acervo da campanha: as abas da Mesa (NPCs e
+/// Encontros) filtram os cards pela seção de mesmo nome, então renomear uma
+/// delas esvazia a aba correspondente.
+pub const DND_SECTION_NAMES: [&str; 7] = [
+    "Monstros",
+    "Regras",
+    "Magias",
+    "Classes",
+    "Raças",
+    "NPCs",
+    "Encontros",
+];
+
 /// `true` se a string é uma frequência de recorrência válida.
 pub fn is_valid_recurrence_freq(freq: &str) -> bool {
     RECURRENCE_FREQS.contains(&freq)
@@ -168,6 +183,8 @@ pub struct Task {
     pub recurrence_interval: i32,
     /// Card pai (vínculo pai/filho). `None` = card raiz.
     pub parent_id: Option<Uuid>,
+    /// Sessão que originou o card (campanha de RPG). `None` = card avulso.
+    pub session_id: Option<Uuid>,
     /// Planta a que o card pertence (módulo Plantas). `None` = sem vínculo.
     pub plant_id: Option<Uuid>,
     /// Fase do cultivo que gerou o card (`None` em cards manuais).
@@ -203,6 +220,9 @@ pub struct CreateTask {
     /// Card pai, quando este card é criado como filho.
     #[serde(default)]
     pub parent_id: Option<Uuid>,
+    /// Sessão que originou o card (campanha de RPG).
+    #[serde(default)]
+    pub session_id: Option<Uuid>,
     /// Planta a que o card pertence (módulo Plantas).
     #[serde(default)]
     pub plant_id: Option<Uuid>,
@@ -245,6 +265,9 @@ pub struct UpdateTask {
     /// Card pai; `null` remove o vínculo (torna raiz).
     #[serde(default, deserialize_with = "double_option")]
     pub parent_id: Option<Option<Uuid>>,
+    /// Sessão de origem do card; `null` remove o vínculo.
+    #[serde(default, deserialize_with = "double_option")]
+    pub session_id: Option<Option<Uuid>>,
     /// Planta do card; `null` remove o vínculo.
     #[serde(default, deserialize_with = "double_option")]
     pub plant_id: Option<Option<Uuid>>,
@@ -409,32 +432,47 @@ pub struct UpdateChecklistItem {
 // Journal (anotações)
 // ---------------------------------------------------------------------------
 
-/// Uma anotação markdown de um dia (várias por data).
+/// Uma anotação markdown: a anotação diária, a sessão de campanha ou a nota
+/// de mundo da campanha.
 #[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
 pub struct JournalEntry {
     pub id: Uuid,
-    /// Data da anotação diária. Nula nas sessões de campanha.
+    /// Data da anotação diária e da sessão. Nula nas notas de mundo.
     pub entry_date: Option<NaiveDate>,
-    /// Campanha da sessão (`None` = anotação diária pessoal).
+    /// Campanha da sessão/nota (`None` = anotação diária pessoal).
     pub project_id: Option<Uuid>,
-    /// Título da sessão; vazio nas anotações diárias.
+    /// Título da sessão/nota; vazio nas anotações diárias.
     pub title: String,
+    /// `session` (planejamento e histórico de uma noite) ou `note` (mundo).
+    pub kind: String,
     pub position: f64,
     pub content: String,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
 
+/// Tipos de anotação aceitos em `journal_entries.kind`.
+pub const JOURNAL_KINDS: [&str; 2] = ["session", "note"];
+
+/// `true` se a string é um tipo de anotação válido.
+pub fn is_valid_journal_kind(kind: &str) -> bool {
+    JOURNAL_KINDS.contains(&kind)
+}
+
 #[derive(Debug, Clone, Deserialize)]
 pub struct CreateJournalEntry {
-    /// Data da anotação diária; ausente nas sessões de campanha.
+    /// Data da anotação diária ou da sessão; ausente nas notas de mundo.
     #[serde(default)]
     pub entry_date: Option<NaiveDate>,
-    /// Quando presente, a nota é uma sessão da campanha.
+    /// Quando presente, a nota pertence à campanha.
     #[serde(default)]
     pub project_id: Option<Uuid>,
     #[serde(default)]
     pub title: Option<String>,
+    /// `session` ou `note`; sem ele, a nota da campanha é sessão e a anotação
+    /// diária é nota.
+    #[serde(default)]
+    pub kind: Option<String>,
     #[serde(default)]
     pub content: Option<String>,
     #[serde(default)]
@@ -449,6 +487,12 @@ pub struct UpdateJournalEntry {
     pub content: Option<String>,
     #[serde(default)]
     pub position: Option<f64>,
+    /// Data da sessão; `null` deixa a sessão sem data (a planejar).
+    #[serde(default, deserialize_with = "double_option")]
+    pub entry_date: Option<Option<NaiveDate>>,
+    /// Troca entre sessão e nota de mundo.
+    #[serde(default)]
+    pub kind: Option<String>,
 }
 
 // ---------------------------------------------------------------------------
@@ -462,6 +506,8 @@ pub struct Canvas {
     pub name: String,
     /// Perfil dono do mapa (`me`, `her`, `shared` ou `dnd`).
     pub profile: String,
+    /// Campanha do mapa (perfil `dnd`); `None` = mapa solto no perfil.
+    pub project_id: Option<Uuid>,
     /// Posição de ordenação entre canvas (fractional index).
     pub position: f64,
     pub created_at: DateTime<Utc>,
@@ -534,6 +580,9 @@ pub struct CreateCanvas {
     /// Perfil dono; padrão `me`.
     #[serde(default)]
     pub profile: Option<String>,
+    /// Campanha do mapa (perfil `dnd`).
+    #[serde(default)]
+    pub project_id: Option<Uuid>,
     /// Quando omitida, vai para o fim da lista.
     #[serde(default)]
     pub position: Option<f64>,
@@ -545,6 +594,9 @@ pub struct UpdateCanvas {
     pub name: Option<String>,
     #[serde(default)]
     pub position: Option<f64>,
+    /// Campanha do mapa; `null` desliga o vínculo.
+    #[serde(default, deserialize_with = "double_option")]
+    pub project_id: Option<Option<Uuid>>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
