@@ -18,8 +18,8 @@ O SQL é de uma carga só (`ON CONFLICT DO NOTHING` sem chave única não proteg
 nada): rodar de novo duplica os cards. Para atualizar um card, edite o texto
 aqui e recarregue depois de apagar os antigos da coluna.
 
-Seções e colunas: background -> Background, items -> Equipment, npcs -> NPCs,
-misc (facções + locais) e region -> Misc.
+Seções e colunas: backgrounds -> Background, items -> Equipment, npcs -> NPCs,
+factions -> Misc, locations e region -> Locais e regiões.
 """
 
 from __future__ import annotations
@@ -32,12 +32,20 @@ SECTIONS = {
     "backgrounds": "37ad821e-6ca5-4adc-ae0b-fa6715272a42",
     "items": "49849362-987c-46c2-a9da-8df9f1b4b2d5",
     "npcs": "c81775db-32c6-45be-9e0a-73de05496b46",
-    "misc": "972cf68f-aa1b-413a-9709-f36122f6c1e8",
-    "region": "972cf68f-aa1b-413a-9709-f36122f6c1e8",
+    "factions": "972cf68f-aa1b-413a-9709-f36122f6c1e8",
+    "locations": "65ec075d-efe4-4d78-8f89-8f0e32b14549",
+    "region": "65ec075d-efe4-4d78-8f89-8f0e32b14549",
 }
 
 # Posição inicial de cada grupo na coluna, para os cards ficarem agrupados.
-POSITIONS = {"backgrounds": 1000, "items": 1000, "npcs": 2000, "misc": 3000, "region": 4000}
+POSITIONS = {
+    "backgrounds": 1000,
+    "items": 1000,
+    "npcs": 2000,
+    "factions": 3000,
+    "locations": 1000,
+    "region": 2000,
+}
 
 BACKGROUNDS = [
     {
@@ -1379,15 +1387,17 @@ Navio de guerra pesado coberto de placas de ferro queimado sobre madeira cor de 
 
 
 def cards_of(kind: str) -> list[dict]:
-    """Cards de um grupo: facções e locais vão juntos na coluna Misc."""
+    """Cards de um grupo."""
     if kind == "backgrounds":
         return BACKGROUNDS
     if kind == "items":
         return ITEMS
     if kind == "npcs":
         return NPCS
-    if kind == "misc":
-        return FACTIONS + LOCATIONS
+    if kind == "factions":
+        return FACTIONS
+    if kind == "locations":
+        return LOCATIONS
     if kind == "region":
         return REGION
     raise ValueError(f"grupo desconhecido: {kind}")
@@ -1412,7 +1422,7 @@ def main() -> int:
     parser.add_argument("--out", default="", help="arquivo .sql (padrão: stdout)")
     args = parser.parse_args()
 
-    kinds = args.kind or ["backgrounds", "items", "npcs", "misc", "region"]
+    kinds = args.kind or ["backgrounds", "items", "npcs", "factions", "locations", "region"]
     lines = [
         "-- Cards de Ghosts of Saltmarsh (backgrounds, itens, NPCs, facções,",
         "-- locais e região), gerado por scripts/import-gos-cards.py.",
