@@ -212,6 +212,8 @@ class Store {
   combatOpen = $state(false);
   /** Combatentes dos combates encerrados, para o resumo da sessão. */
   combatDetails = $state<Record<string, Combatant[]>>({});
+  /** Stat blocks dos monstros do combate (resumo de ataques nas linhas). */
+  combatMonsters = $state<Record<string, Monster>>({});
 
   // --- Perfil ativo ---
   /**
@@ -1134,7 +1136,30 @@ class Store {
     const list = await this.run(() => api.listCombatants(combatId));
     if (!list) return;
     this.combatDetails = { ...this.combatDetails, [combatId]: list };
-    if (this.activeCombat?.id === combatId) this.combatants = list;
+    if (this.activeCombat?.id === combatId) {
+      this.combatants = list;
+      void this.loadCombatMonsters(list);
+    }
+  }
+
+  /**
+   * Carrega o stat block dos monstros do combate: é dele que sai o resumo de
+   * ataques da linha. Um request por monstro distinto, uma vez só.
+   */
+  private async loadCombatMonsters(units: Combatant[] = this.combatants): Promise<void> {
+    const ids = [
+      ...new Set(
+        units
+          .map((unit) => unit.monster_id)
+          .filter((id): id is string => !!id && !this.combatMonsters[id]),
+      ),
+    ];
+    if (ids.length === 0) return;
+    const list = await this.run(() => Promise.all(ids.map((id) => api.getMonster(id))));
+    if (!list) return;
+    const next = { ...this.combatMonsters };
+    for (const monster of list) next[monster.id] = monster;
+    this.combatMonsters = next;
   }
 
   /**
@@ -1249,6 +1274,7 @@ class Store {
     if (!created) return;
     const ids = new Set(created.map((combatant) => combatant.id));
     this.combatants = [...this.combatants.filter((combatant) => !ids.has(combatant.id)), ...created];
+    void this.loadCombatMonsters(created);
     this.combatDetails = {
       ...this.combatDetails,
       [combat.id]: [...(this.combatDetails[combat.id] ?? []), ...created],
@@ -2378,6 +2404,7 @@ class Store {
     this.combatants = list;
     this.combatDetails = { ...this.combatDetails, [combat.id]: list };
     this.combatOpen = true;
+    void this.loadCombatMonsters(list);
   }
 
   /** Agrupa vários eventos seguidos numa única recarga. */

@@ -13,6 +13,8 @@ import type {
   CharacterEntry,
   CoinKey,
   EntryKind,
+  Monster,
+  MonsterEntry,
   SkillKey,
   SkillProficiency,
   SpellSlot,
@@ -238,28 +240,38 @@ export function entriesOf(entries: CharacterEntry[], kind: EntryKind): Character
 
 // --- Combate ----------------------------------------------------------------
 
-/** Condições do DnD 2024, na ordem alfabética do livro. */
-export const CONDITIONS: { key: string; label: string }[] = [
-  { key: 'blinded', label: 'Cego' },
-  { key: 'charmed', label: 'Enfeitiçado' },
-  { key: 'deafened', label: 'Surdo' },
-  { key: 'exhaustion', label: 'Exaustão' },
-  { key: 'frightened', label: 'Amedrontado' },
-  { key: 'grappled', label: 'Agarrado' },
-  { key: 'incapacitated', label: 'Incapacitado' },
-  { key: 'invisible', label: 'Invisível' },
-  { key: 'paralyzed', label: 'Paralisado' },
-  { key: 'petrified', label: 'Petrificado' },
-  { key: 'poisoned', label: 'Envenenado' },
-  { key: 'prone', label: 'Caído' },
-  { key: 'restrained', label: 'Contido' },
-  { key: 'stunned', label: 'Atordoado' },
-  { key: 'unconscious', label: 'Inconsciente' },
+/**
+ * Condições do DnD 2024, na ordem alfabética do livro.
+ *
+ * `color` é a cor do chip no combate: cada condição tem a sua para o mestre
+ * reconhecer de relance quem está caído, envenenado ou atordoado.
+ */
+export const CONDITIONS: { key: string; label: string; color: string }[] = [
+  { key: 'blinded', label: 'Cego', color: '#9ca3af' },
+  { key: 'charmed', label: 'Enfeitiçado', color: '#f472b6' },
+  { key: 'deafened', label: 'Surdo', color: '#a8a29e' },
+  { key: 'exhaustion', label: 'Exaustão', color: '#fbbf24' },
+  { key: 'frightened', label: 'Amedrontado', color: '#c084fc' },
+  { key: 'grappled', label: 'Agarrado', color: '#fb923c' },
+  { key: 'incapacitated', label: 'Incapacitado', color: '#ef4444' },
+  { key: 'invisible', label: 'Invisível', color: '#38bdf8' },
+  { key: 'paralyzed', label: 'Paralisado', color: '#a78bfa' },
+  { key: 'petrified', label: 'Petrificado', color: '#918273' },
+  { key: 'poisoned', label: 'Envenenado', color: '#4ade80' },
+  { key: 'prone', label: 'Caído', color: '#facc15' },
+  { key: 'restrained', label: 'Contido', color: '#f97316' },
+  { key: 'stunned', label: 'Atordoado', color: '#eab308' },
+  { key: 'unconscious', label: 'Inconsciente', color: '#64748b' },
 ];
 
 /** Rótulo da condição; a chave desconhecida aparece como veio. */
 export function conditionLabel(key: string): string {
   return CONDITIONS.find((condition) => condition.key === key)?.label ?? key;
+}
+
+/** Cor da condição (chip e botão de escolha no combate). */
+export function conditionColor(key: string): string {
+  return CONDITIONS.find((condition) => condition.key === key)?.color ?? '#9ca3af';
 }
 
 /** Rola um d20. O dado roda no cliente: o servidor só guarda o resultado. */
@@ -270,4 +282,46 @@ export function rollD20(): number {
 /** Iniciativa rolada: d20 mais o bônus do combatente. */
 export function rollInitiative(bonus: number): number {
   return rollD20() + num(bonus, 0);
+}
+
+/** Blocos do stat block com a tradução no lugar, quando ela existir. */
+export function monsterEntries(
+  monster: Monster,
+  key: 'traits' | 'actions' | 'bonus_actions' | 'reactions' | 'legendary_actions',
+): MonsterEntry[] {
+  const source = monster[key] ?? [];
+  const translated = monster.translation?.[key] ?? [];
+  return source.map((entry, index) => translated[index] ?? entry);
+}
+
+/** Um ataque do monstro, reduzido ao que o mestre lê no meio do turno. */
+export interface AttackSummary {
+  name: string;
+  /** Bônus de ataque ("+5"); vazio quando a ação não rola ataque. */
+  hit: string;
+  /** Dados de dano ("1d8+3 + 2d10"), na ordem em que o livro imprime. */
+  damage: string;
+}
+
+/**
+ * Resumo dos ataques do monstro (ações e ações bônus que rolam ataque).
+ *
+ * O livro imprime o texto corrido ("Melee Attack Roll: +5 … Hit: 7 (1d8 + 3)
+ * Bludgeoning damage"); aqui só se extrai bônus e dados, que é o que se
+ * consulta durante a luta — o texto inteiro fica a um clique, no stat block.
+ * Funciona com o original em inglês e com a tradução (Attack Roll/Rolagem de
+ * Ataque, Hit/Acerto).
+ */
+export function attackSummaries(monster: Monster): AttackSummary[] {
+  const entries = [...monsterEntries(monster, 'actions'), ...monsterEntries(monster, 'bonus_actions')];
+  return entries.flatMap((entry) => {
+    const hit = /(?:Attack Roll|Rolagem de Ataque)[^:]*:\s*([+-]\d+)/i.exec(entry.body);
+    if (!hit) return [];
+    const hitAt = entry.body.search(/(?:Hit|Acerto)\s*:/i);
+    const tail = hitAt >= 0 ? entry.body.slice(hitAt) : '';
+    const damage = [...tail.matchAll(/\(([^)]*\d[^)]*d[^)]*)\)/gi)]
+      .map((match) => match[1].replace(/\s+/g, ''))
+      .join(' + ');
+    return [{ name: entry.name, hit: hit[1], damage }];
+  });
 }

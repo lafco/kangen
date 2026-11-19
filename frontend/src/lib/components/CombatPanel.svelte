@@ -3,15 +3,18 @@
   import Icon from './Icon.svelte';
   import Select from './Select.svelte';
   import FuzzySelect from './FuzzySelect.svelte';
-  import { CONDITIONS, conditionLabel } from '../dnd';
+  import { CONDITIONS, attackSummaries, conditionColor, conditionLabel } from '../dnd';
   import type { CombatCondition, Combatant } from '../types';
 
   /**
    * Painel do combate: a lista de iniciativa com PV, o turno e a rodada.
    *
-   * Lê tudo do store (o combate vive no servidor, então a mesa no tablet e o
-   * notebook do mestre mostram a mesma ordem). O dano roda no servidor porque
-   * é ele que consome o PV temporário e leva o PV do PC de volta para a ficha.
+   * O nome de cada criatura é só leitura: PC, NPC e monstro vêm dos cards do
+   * acervo e do bestiário. O que se edita na linha é a iniciativa (o mestre
+   * digita o que cada jogador rolou) e o PV, pelo campo de dano.
+   *
+   * O dano roda no servidor porque é ele que consome o PV temporário e leva o
+   * PV do PC de volta para a ficha.
    */
 
   const combat = $derived(store.activeCombat);
@@ -41,7 +44,10 @@
   const characterOptions = $derived(
     store.campaignCharacters
       .filter((character) => !store.combatants.some((unit) => unit.character_id === character.id))
-      .map((character) => ({ value: character.id, label: `${character.name}${character.class ? ` · ${character.class}` : ''}` })),
+      .map((character) => ({
+        value: character.id,
+        label: `${character.name}${character.class ? ` · ${character.class}` : ''}`,
+      })),
   );
   const monsterOptions = $derived(
     store.bestiary
@@ -52,12 +58,18 @@
       })),
   );
 
+  /** Resumo dos ataques do monstro (vazio em PC e NPC). */
+  function attacksOf(unit: Combatant) {
+    const monster = unit.monster_id ? store.combatMonsters[unit.monster_id] : null;
+    return monster ? attackSummaries(monster) : [];
+  }
+
   function percent(unit: Combatant): number {
     if (unit.hp_max <= 0) return unit.hp_current > 0 ? 1 : 0;
     return Math.max(0, Math.min(1, unit.hp_current / unit.hp_max));
   }
 
-  /** Rótulo da barra: verde por padrão, âmbar no meio, vermelho no fim. */
+  /** Rótulo da barra: cheia por padrão, âmbar no meio, vermelha no fim. */
   function barClass(unit: Combatant): string {
     const value = percent(unit);
     if (value <= 0.25) return 'low';
@@ -65,13 +77,16 @@
     return '';
   }
 
+  /**
+   * Aplica o campo de dano. Número é dano; com "+" na frente, cura — assim
+   * uma tecla só resolve os dois sentidos sem botões extras na linha.
+   */
   async function applyDamage(unit: Combatant) {
     const raw = drafts[unit.id]?.trim();
     if (!raw) return;
     const amount = Number.parseInt(raw.replace(/^\+/, ''), 10);
     drafts = { ...drafts, [unit.id]: '' };
     if (!Number.isFinite(amount) || amount <= 0) return;
-    // "+" na frente cura; o resto é dano.
     await store.changeCombatantHp(unit.id, Math.abs(amount), raw.startsWith('+'));
   }
 
@@ -88,12 +103,6 @@
     void store.updateCombatant(unit.id, { initiative: value });
   }
 
-  function saveName(unit: Combatant, event: Event) {
-    const value = (event.currentTarget as HTMLInputElement).value.trim();
-    if (!value || value === unit.name) return;
-    void store.updateCombatant(unit.id, { name: value });
-  }
-
   /** Abre a ficha do PC ou o stat block do monstro. */
   function openUnit(unit: Combatant) {
     if (unit.kind === 'pc' && unit.character_id) {
@@ -101,6 +110,10 @@
     } else if (unit.monster_id) {
       void store.openMonster(unit.monster_id);
     }
+  }
+
+  function canOpenUnit(unit: Combatant): boolean {
+    return (unit.kind === 'pc' && !!unit.character_id) || !!unit.monster_id;
   }
 
   function openRowMenu(event: MouseEvent, unit: Combatant) {
@@ -192,15 +205,7 @@
     <header>
       <span class="round" title="Rodada atual">Rodada {combat.round}</span>
       <span class="title">
-        <input
-          class="name"
-          value={combat.name}
-          aria-label="Nome do combate"
-          onchange={(event) => {
-            const name = (event.currentTarget as HTMLInputElement).value.trim();
-            if (name && name !== combat.name) void store.setCombatName(combat.id, name);
-          }}
-        />
+        <b>{combat.name}</b>
         <small>
           {standing.standing} de {standing.total} em pé
           {#if combat.session_id}
@@ -209,7 +214,7 @@
         </small>
       </span>
       <button
-        class="ghost mini"
+        class="ghost icon"
         title="Ações do combate"
         aria-label="Ações do combate"
         onclick={() => (menuOpen = !menuOpen)}
@@ -217,7 +222,7 @@
         ⋯
       </button>
       <button
-        class="ghost mini"
+        class="ghost icon"
         title="Fechar o painel (o combate continua)"
         aria-label="Fechar o painel do combate"
         onclick={() => store.closeCombatPanel()}
@@ -229,7 +234,8 @@
     <div class="list">
       {#each units as unit (unit.id)}
         {@const isTurn = unit.id === combat.turn_combatant_id}
-        <div
+        {@const attacks = attacksOf(unit)}
+        <article
           class="unit"
           class:cur={isTurn}
           class:down={unit.defeated}
@@ -248,57 +254,67 @@
               onkeydown={(event) =>
                 event.key === 'Enter' && (event.currentTarget as HTMLInputElement).blur()}
             />
-            <input
-              class="nm"
-              value={unit.name}
-              title="Renomear (botão direito abre as ações da linha)"
-              aria-label="Nome de {unit.name}"
-              onchange={(event) => saveName(unit, event)}
-              onkeydown={(event) =>
-                event.key === 'Enter' && (event.currentTarget as HTMLInputElement).blur()}
-            />
-            {#if unit.kind === 'pc'}
-              <span class="tag">PC</span>
-            {/if}
-            <span class="ac" title="Classe de armadura">CA {unit.ac}</span>
-            {#if unit.monster_id || unit.kind === 'pc'}
+
+            <div class="ident">
+              <div class="name-row">
+                <span class="nm" title={unit.name}>{unit.name}</span>
+                {#if unit.kind === 'pc'}
+                  <span class="tag">PC</span>
+                {/if}
+                {#if unit.defeated}
+                  <span class="tag down">fora</span>
+                {/if}
+              </div>
+              {#if (unit.conditions ?? []).length > 0}
+                <div class="statuses">
+                  {#each unit.conditions ?? [] as condition (condition.key)}
+                    <span class="status" style="--c: {conditionColor(condition.key)}">
+                      {conditionLabel(condition.key)}
+                      {#if condition.rounds !== null && condition.rounds !== undefined}
+                        <em>{condition.rounds}</em>
+                      {/if}
+                      <button
+                        class="status-x"
+                        title="Tirar {conditionLabel(condition.key)}"
+                        aria-label="Tirar {conditionLabel(condition.key)} de {unit.name}"
+                        onclick={() => removeCondition(unit, condition.key)}
+                      >
+                        ×
+                      </button>
+                    </span>
+                  {/each}
+                </div>
+              {/if}
+            </div>
+
+            <span class="ac" title="Classe de armadura">
+              <small>CA</small>
+              {unit.ac}
+            </span>
+
+            {#if canOpenUnit(unit)}
               <button
-                class="ghost mini open-unit"
+                class="ghost tool"
                 title="Abrir a ficha"
                 aria-label="Abrir a ficha de {unit.name}"
                 onclick={() => openUnit(unit)}
               >
-                <Icon name={unit.kind === 'pc' ? 'shield' : 'card'} size="0.85em" />
+                <Icon name={unit.kind === 'pc' ? 'shield' : 'card'} size="1.15em" />
               </button>
             {/if}
-            {#each unit.conditions ?? [] as condition (condition.key)}
-              <span class="cond">
-                {conditionLabel(condition.key)}
-                {#if condition.rounds !== null && condition.rounds !== undefined}
-                  · {condition.rounds}
-                {/if}
-                <button
-                  class="cond-x"
-                  title="Tirar {conditionLabel(condition.key)}"
-                  aria-label="Tirar {conditionLabel(condition.key)} de {unit.name}"
-                  onclick={() => removeCondition(unit, condition.key)}
-                >
-                  ×
-                </button>
-              </span>
-            {/each}
             <button
-              class="ghost mini cond-add"
+              class="ghost tool"
+              class:on={conditionsFor === unit.id}
               title="Condições"
               aria-label="Condições de {unit.name}"
               aria-expanded={conditionsFor === unit.id}
               onclick={() => openConditions(unit)}
             >
-              +
+              <Icon name="plus" size="1.15em" />
             </button>
           </div>
 
-          <div class="body">
+          <div class="vitals">
             <span
               class="bar"
               class:mid={barClass(unit) === 'mid'}
@@ -311,33 +327,47 @@
               <span class="temp" title="PV temporário">+{unit.hp_temp}</span>
             {/if}
             {#if unit.defeated}
-              <button class="mini back" title="Voltar ao combate" onclick={() => toggleDefeated(unit)}>
+              <button class="back" title="Voltar ao combate" onclick={() => toggleDefeated(unit)}>
                 voltar
               </button>
             {:else}
-              <div class="dmg">
-                <button class="mini" title="5 de dano" onclick={() => void store.changeCombatantHp(unit.id, 5)}>−5</button>
-                <button class="mini" title="1 de dano" onclick={() => void store.changeCombatantHp(unit.id, 1)}>−1</button>
-                <input
-                  class="dmg-input"
-                  inputmode="numeric"
-                  placeholder="dano"
-                  aria-label="Dano em {unit.name} (+ para curar)"
-                  bind:value={drafts[unit.id]}
-                  onkeydown={(event) => {
-                    if (event.key === 'Enter') {
-                      event.preventDefault();
-                      void applyDamage(unit);
-                    } else {
-                      clearDraftOnEscape(event, unit);
-                    }
-                  }}
-                  onblur={() => void applyDamage(unit)}
-                />
-                <button class="mini" title="5 de cura" onclick={() => void store.changeCombatantHp(unit.id, 5, true)}>+5</button>
-              </div>
+              <input
+                class="dmg"
+                inputmode="numeric"
+                placeholder="dano"
+                title="Dano no PV. Com + na frente, cura."
+                aria-label="Dano em {unit.name} (+ para curar)"
+                bind:value={drafts[unit.id]}
+                onkeydown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    void applyDamage(unit);
+                  } else {
+                    clearDraftOnEscape(event, unit);
+                  }
+                }}
+                onblur={() => void applyDamage(unit)}
+              />
             {/if}
           </div>
+
+          {#if attacks.length > 0}
+            <div class="attacks" aria-label="Ataques de {unit.name}">
+              {#each attacks as attack (attack.name)}
+                <button
+                  class="attack"
+                  title="Abrir o stat block de {unit.name}"
+                  onclick={() => openUnit(unit)}
+                >
+                  <b>{attack.name}</b>
+                  <span class="hit">{attack.hit}</span>
+                  {#if attack.damage}
+                    <span class="dice">{attack.damage}</span>
+                  {/if}
+                </button>
+              {/each}
+            </div>
+          {/if}
 
           {#if conditionsFor === unit.id}
             <div class="conditions">
@@ -357,6 +387,7 @@
                   <button
                     class="cond-option"
                     class:on={active}
+                    style="--c: {condition.color}"
                     aria-pressed={active}
                     onclick={() => toggleCondition(unit, condition.key)}
                   >
@@ -366,7 +397,7 @@
               </div>
             </div>
           {/if}
-        </div>
+        </article>
       {:else}
         <p class="empty">Nenhum combatente. Adicione monstros e fichas abaixo.</p>
       {/each}
@@ -386,13 +417,7 @@
         />
         {#if addKind === 'monster'}
           <div class="add-row">
-            <input
-              class="qty"
-              type="number"
-              min="1"
-              aria-label="Quantos entram"
-              bind:value={addQuantity}
-            />
+            <input class="qty" type="number" min="1" aria-label="Quantos entram" bind:value={addQuantity} />
             <FuzzySelect
               options={monsterOptions}
               placeholder="Adicionar monstro do bestiário"
@@ -415,12 +440,7 @@
           />
         {:else}
           <form class="add-row" onsubmit={addNpc}>
-            <input
-              class="npc-name"
-              placeholder="Nome do NPC"
-              aria-label="Nome do NPC"
-              bind:value={npcName}
-            />
+            <input class="npc-name" placeholder="Nome do NPC" aria-label="Nome do NPC" bind:value={npcName} />
             <input class="qty" type="number" min="1" aria-label="PV" title="PV" bind:value={npcHp} />
             <input class="qty" type="number" min="0" aria-label="CA" title="CA" bind:value={npcAc} />
             <button type="submit" class="primary mini" disabled={!npcName.trim()}>Entrar</button>
@@ -430,13 +450,13 @@
     {/if}
 
     <footer>
-      <button class="primary" onclick={() => void store.advanceTurn()} disabled={standing.standing === 0}>
-        Próximo <Icon name="chevron-right" size="0.9em" />
+      <button class="primary big" onclick={() => void store.advanceTurn()} disabled={standing.standing === 0}>
+        Próximo <Icon name="chevron-right" size="0.95em" />
       </button>
-      <button onclick={() => void store.nextRound()}>Nova rodada</button>
+      <button class="big" onclick={() => void store.nextRound()}>Nova rodada</button>
       <span class="spacer"></span>
-      <button class="ghost" class:on={adding} title="Adicionar criatura" onclick={toggleAdding}>
-        <Icon name="plus" size="1em" />
+      <button class="ghost tool" class:on={adding} title="Adicionar criatura" onclick={toggleAdding}>
+        <Icon name="plus" size="1.15em" />
       </button>
     </footer>
   </aside>
@@ -469,7 +489,14 @@
       <Icon name="restore" size="1em" />
       {rowMenu.unit.defeated ? 'Voltar ao combate' : 'Tirar do turno'}
     </button>
-    <button role="menuitem" onclick={() => { const unit = rowMenu!.unit; rowMenu = null; void store.rerollInitiative(unit.id); }}>
+    <button
+      role="menuitem"
+      onclick={() => {
+        const unit = rowMenu!.unit;
+        rowMenu = null;
+        void store.rerollInitiative(unit.id);
+      }}
+    >
       <Icon name="repeat" size="1em" /> Rolar iniciativa
     </button>
     <button role="menuitem" class="danger" onclick={() => removeUnit(rowMenu!.unit)}>
@@ -492,31 +519,30 @@
 
   /* Painel lateral: a mesa (notas, fichas) continua visível à esquerda. */
   .combat:not(.full) {
-    top: 12px;
-    right: 12px;
-    bottom: 12px;
-    width: 368px;
-    border-radius: 12px;
+    top: 10px;
+    right: 10px;
+    bottom: 10px;
+    width: 464px;
+    border-radius: 14px;
   }
 
-  /* Tela cheia: o combate ocupa a janela e a lista vira uma coluna legível
-     (linha de 1000px de largura não se lê de relance). */
+  /* Tela cheia: o combate ocupa a janela e a lista vira coluna legível. */
   .combat.full {
     inset: 0;
   }
 
   .combat.full > * {
     width: 100%;
-    max-width: 820px;
+    max-width: 900px;
     margin-inline: auto;
   }
 
-  /* Em tela estreita o painel vira a tela: 368px não cabe com a mesa. */
-  @media (max-width: 720px) {
+  /* Em tela estreita o painel vira a tela: 464px não cabe com a mesa. */
+  @media (max-width: 860px) {
     .combat:not(.full) {
       inset: 6px;
       width: auto;
-      border-radius: 12px;
+      border-radius: 14px;
     }
   }
 
@@ -524,19 +550,20 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 9px 10px;
+    padding: 10px 12px;
     border-bottom: 1px solid var(--border);
     background: var(--panel-2);
   }
 
   .round {
     flex: none;
-    padding: 2px 8px;
-    border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+    padding: 3px 10px;
+    border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
     border-radius: 999px;
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
     color: var(--accent);
-    font-size: 11px;
-    font-weight: 600;
+    font-size: 11.5px;
+    font-weight: 700;
     white-space: nowrap;
   }
 
@@ -545,7 +572,14 @@
     flex-direction: column;
     flex: 1;
     min-width: 0;
-    line-height: 1.25;
+    line-height: 1.3;
+  }
+
+  .title b {
+    overflow: hidden;
+    font-size: 14px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .title small {
@@ -553,74 +587,53 @@
     font-size: 11px;
   }
 
-  .name {
-    width: 100%;
-    padding: 1px 4px;
-    border: 1px solid transparent;
-    border-radius: 6px;
-    background: transparent;
-    color: var(--text);
-    font: inherit;
-    font-size: 13.5px;
-    font-weight: 600;
-  }
-
-  .name:hover,
-  .name:focus {
-    border-color: var(--border);
-    background: var(--panel);
-  }
-
   .list {
     flex: 1;
     overflow-y: auto;
   }
 
-  /* Cada criatura: nome na primeira faixa, PV e dano na segunda. */
+  /* --- Linha de cada criatura -------------------------------------------- */
   .unit {
     display: flex;
     flex-direction: column;
-    gap: 5px;
-    padding: 7px 10px;
+    gap: 6px;
+    padding: 9px 12px;
     border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
   }
 
-  .unit .head,
-  .unit .body {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    min-width: 0;
-  }
-
-  /* A barra toma o espaço que sobra na faixa do PV. */
-  .unit .body .bar {
-    flex: 1;
-    min-width: 40px;
-  }
-
   .unit.cur {
-    background: color-mix(in srgb, var(--accent) 10%, transparent);
-    box-shadow: inset 2px 0 0 var(--accent);
+    background: color-mix(in srgb, var(--accent) 9%, transparent);
+    box-shadow: inset 3px 0 0 var(--accent);
   }
 
   .unit.down {
-    opacity: 0.45;
+    opacity: 0.5;
   }
 
+  .head {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  /* Iniciativa: o número que se edita na linha. */
   .init {
-    width: 34px;
-    padding: 3px 2px;
+    flex: none;
+    width: 42px;
+    height: 34px;
+    padding: 0;
     border: 1px solid transparent;
-    border-radius: 6px;
+    border-radius: 8px;
     background: transparent;
     color: var(--muted);
     font: inherit;
-    font-size: 13px;
+    font-size: 15px;
     font-weight: 700;
     text-align: center;
     -moz-appearance: textfield;
     appearance: textfield;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
   }
 
   .init::-webkit-inner-spin-button,
@@ -641,39 +654,157 @@
     color: var(--accent);
   }
 
-  .nm {
+  .ident {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
     flex: 1;
-    min-width: 40px;
-    padding: 1px 3px;
-    border: 1px solid transparent;
-    border-radius: 5px;
-    background: transparent;
-    color: var(--text);
-    font: inherit;
-    font-size: 12.5px;
-    font-weight: 600;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    min-width: 0;
   }
 
-  .nm:hover,
-  .nm:focus {
-    border-color: var(--border);
-    background: var(--panel-2);
+  .name-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .nm {
+    overflow: hidden;
+    color: var(--text);
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.3;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .tag {
     flex: none;
-    padding: 0 4px;
+    padding: 1px 5px;
     border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
-    border-radius: 4px;
+    border-radius: 5px;
     color: var(--accent);
     font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+  }
+
+  .tag.down {
+    border-color: var(--border);
+    color: var(--muted);
+  }
+
+  /* Status: uma linha só deles, cada condição com a sua cor. */
+  .statuses {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .status {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 1px 3px 1px 7px;
+    border: 1px solid color-mix(in srgb, var(--c) 55%, transparent);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--c) 16%, transparent);
+    color: var(--c);
+    font-size: 11px;
     font-weight: 600;
+    line-height: 1.45;
+  }
+
+  .status em {
+    font-style: normal;
+    opacity: 0.85;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .status-x {
+    padding: 0 3px;
+    border: none;
+    border-radius: 999px;
+    background: transparent;
+    color: inherit;
+    font-size: 12px;
+    line-height: 1;
+    opacity: 0.7;
+  }
+
+  .status-x:hover {
+    border: none;
+    background: color-mix(in srgb, var(--c) 30%, transparent);
+    opacity: 1;
+  }
+
+  /* CA: número grande, do lado do nome. */
+  .ac {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    flex: none;
+    min-width: 54px;
+    height: 34px;
+    padding: 0 9px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--panel-2);
+    color: var(--text);
+    font-size: 17px;
+    font-weight: 700;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .ac small {
+    color: var(--muted);
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+  }
+
+  /* Abrir ficha e condições: alvo grande, ao alcance do dedo e do mouse. */
+  .tool {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--panel-2);
+    color: var(--muted);
+  }
+
+  .tool:hover {
+    color: var(--text);
+    border-color: color-mix(in srgb, var(--border) 55%, var(--text) 35%);
+  }
+
+  .tool.on {
+    border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+    background: color-mix(in srgb, var(--accent) 18%, transparent);
+    color: var(--text);
+  }
+
+  /* --- PV e dano ---------------------------------------------------------- */
+  .vitals {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-left: 50px;
+    min-width: 0;
   }
 
   .bar {
-    height: 5px;
+    flex: 1;
+    min-width: 40px;
+    height: 8px;
     border-radius: 999px;
     background: color-mix(in srgb, var(--text) 10%, transparent);
     overflow: hidden;
@@ -683,7 +814,7 @@
     display: block;
     height: 100%;
     border-radius: 999px;
-    background: color-mix(in srgb, var(--text) 45%, transparent);
+    background: color-mix(in srgb, var(--ok) 75%, transparent);
     transition: width 0.15s ease;
   }
 
@@ -697,9 +828,9 @@
 
   .hp {
     flex: none;
-    min-width: 44px;
+    min-width: 52px;
     color: var(--muted);
-    font-size: 11px;
+    font-size: 12.5px;
     font-variant-numeric: tabular-nums;
     text-align: right;
     white-space: nowrap;
@@ -707,147 +838,167 @@
 
   .hp b {
     color: var(--text);
-    font-weight: 600;
+    font-size: 14px;
+    font-weight: 700;
   }
 
   .temp {
     flex: none;
-    padding: 0 4px;
-    border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
-    border-radius: 4px;
+    padding: 1px 5px;
+    border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+    border-radius: 5px;
     color: var(--accent);
-    font-size: 10px;
-  }
-
-  .ac {
-    flex: none;
-    color: var(--muted);
-    font-size: 10px;
-    white-space: nowrap;
+    font-size: 10.5px;
+    font-weight: 600;
   }
 
   .dmg {
-    display: flex;
-    align-items: center;
-    gap: 3px;
     flex: none;
-    margin-left: 2px;
+    width: 96px;
+    height: 34px;
+    padding: 0 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--panel-2);
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
+    text-align: center;
+  }
+
+  .dmg::placeholder {
+    color: var(--muted);
+  }
+
+  .dmg:focus {
+    border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+    background: var(--panel);
+    outline: none;
+  }
+
+  .unit.cur .dmg {
+    border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
   }
 
   .back {
     flex: none;
-    margin-left: auto;
-  }
-
-  .dmg-input {
-    width: 48px;
-    padding: 3px 2px;
+    height: 34px;
+    padding: 0 12px;
     border: 1px solid var(--border);
-    border-radius: 6px;
+    border-radius: 8px;
     background: var(--panel-2);
     color: var(--text);
-    font: inherit;
     font-size: 12px;
-    text-align: center;
   }
 
-  .unit.cur .dmg-input {
-    border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  /* --- Ataques do monstro -------------------------------------------------- */
+  .attacks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-left: 50px;
   }
 
-  .dmg-input::placeholder {
-    color: var(--muted);
-  }
-
-  /* Condições: chips na linha do nome e o seletor abaixo da linha. */
-  .cond {
+  .attack {
     display: inline-flex;
-    align-items: center;
-    gap: 2px;
-    flex: none;
-    padding: 0 2px 0 4px;
-    border: 1px solid var(--border);
-    border-radius: 4px;
-    background: var(--panel-2);
+    align-items: baseline;
+    gap: 5px;
+    padding: 3px 9px;
+    border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
+    border-radius: 7px;
+    background: color-mix(in srgb, var(--text) 4%, transparent);
     color: var(--muted);
-    font-size: 10px;
-    font-weight: 500;
+    font-size: 11.5px;
+    white-space: nowrap;
   }
 
-  .cond-x {
-    padding: 0 2px;
-    border: none;
-    background: transparent;
-    color: var(--muted);
-    font-size: 11px;
-    line-height: 1;
+  .attack:hover {
+    border-color: color-mix(in srgb, var(--border) 55%, var(--text) 35%);
+    background: color-mix(in srgb, var(--text) 8%, transparent);
   }
 
-  .cond-x:hover {
-    background: transparent;
-    border: none;
+  .attack b {
     color: var(--text);
+    font-weight: 600;
   }
 
-  .cond-add {
-    flex: none;
-    padding: 0 5px;
-    font-size: 11px;
+  .attack .hit {
+    color: var(--accent);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
   }
 
+  .attack .dice {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Separador entre o bônus de ataque e os dados de dano. */
+  .attack .dice::before {
+    content: '· ';
+    opacity: 0.55;
+  }
+
+  /* --- Seletor de condições ------------------------------------------------ */
   .conditions {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    padding: 8px;
+    gap: 8px;
+    margin-left: 50px;
+    padding: 9px;
     border: 1px solid var(--border);
-    border-radius: 8px;
+    border-radius: 10px;
     background: var(--panel-2);
   }
 
   .rounds {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     color: var(--muted);
-    font-size: 11px;
+    font-size: 11.5px;
   }
 
   .rounds input {
-    width: 84px;
-    padding: 2px 6px;
+    width: 96px;
+    height: 28px;
+    padding: 0 8px;
     border: 1px solid var(--border);
-    border-radius: 6px;
+    border-radius: 7px;
     background: var(--panel);
     color: var(--text);
     font: inherit;
-    font-size: 11px;
+    font-size: 12px;
   }
 
   .cond-grid {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px;
+    gap: 5px;
   }
 
   .cond-option {
-    padding: 2px 7px;
+    --btn-bg: transparent;
+    --btn-border: color-mix(in srgb, var(--c) 40%, var(--border));
+    --btn-bg-hover: color-mix(in srgb, var(--c) 18%, transparent);
+    --btn-fg: var(--text);
+    padding: 4px 10px;
     border-radius: 999px;
-    font-size: 11px;
-    font-weight: 400;
+    font-size: 12px;
+    font-weight: 500;
   }
 
   .cond-option.on {
-    --btn-bg: color-mix(in srgb, var(--accent) 22%, transparent);
-    --btn-border: color-mix(in srgb, var(--accent) 55%, transparent);
+    --btn-bg: color-mix(in srgb, var(--c) 25%, transparent);
+    --btn-border: color-mix(in srgb, var(--c) 70%, transparent);
     --btn-fg: var(--text);
   }
 
+  /* --- Adicionar criatura -------------------------------------------------- */
   .add {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    padding: 8px 10px;
+    gap: 7px;
+    padding: 9px 12px;
     border-top: 1px solid var(--border);
     background: var(--panel-2);
   }
@@ -855,35 +1006,37 @@
   .add-row {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 7px;
   }
 
   .add-row .qty {
-    width: 52px;
+    width: 58px;
+    height: 32px;
     flex: none;
   }
 
   .add-row .npc-name {
     flex: 1;
-    min-width: 80px;
+    min-width: 90px;
+    height: 32px;
   }
 
   .qty,
   .npc-name {
-    padding: 4px 6px;
+    padding: 0 8px;
     border: 1px solid var(--border);
-    border-radius: 6px;
+    border-radius: 8px;
     background: var(--panel);
     color: var(--text);
     font: inherit;
-    font-size: 12px;
+    font-size: 12.5px;
   }
 
   footer {
     display: flex;
     align-items: center;
-    gap: 6px;
-    padding: 9px 10px;
+    gap: 8px;
+    padding: 10px 12px;
     border-top: 1px solid var(--border);
     background: var(--panel-2);
   }
@@ -892,28 +1045,36 @@
     flex: 1;
   }
 
-  footer .ghost.on {
-    --btn-bg: color-mix(in srgb, var(--accent) 18%, transparent);
-    --btn-border: color-mix(in srgb, var(--accent) 45%, transparent);
-    --btn-fg: var(--text);
+  .big {
+    height: 38px;
+    padding: 0 16px;
+    font-size: 13.5px;
+  }
+
+  footer .tool {
+    width: 38px;
+    height: 38px;
   }
 
   .empty {
     margin: 0;
-    padding: 24px 16px;
+    padding: 28px 16px;
     color: var(--muted);
-    font-size: 12px;
+    font-size: 12.5px;
     text-align: center;
   }
 
-  .mini {
-    padding: 3px 6px;
-    font-size: 11px;
+  .icon {
+    padding: 0;
+    width: 30px;
+    height: 30px;
+    justify-content: center;
+    font-size: 15px;
   }
 
-  .open-unit {
-    flex: none;
-    padding: 1px 3px;
+  .mini {
+    padding: 4px 9px;
+    font-size: 12px;
   }
 
   .menu-backdrop {
@@ -930,7 +1091,7 @@
   .context-menu {
     position: fixed;
     z-index: 1100;
-    min-width: 196px;
+    min-width: 210px;
     display: flex;
     flex-direction: column;
     padding: 4px;
@@ -942,7 +1103,7 @@
 
   /* O menu do cabeçalho não tem coordenada: ancora no canto de cima. */
   .context-menu:not([style]) {
-    top: 48px;
+    top: 52px;
     right: 14px;
   }
 
@@ -951,7 +1112,7 @@
     align-items: center;
     gap: 8px;
     width: 100%;
-    padding: 7px 9px;
+    padding: 8px 10px;
     border: none;
     background: transparent;
     text-align: left;
