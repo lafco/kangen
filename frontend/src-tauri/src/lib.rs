@@ -11,6 +11,7 @@
 //! app instalado abre direto no host do Tailscale, sem precisar de atalho com
 //! variável de ambiente.
 
+use std::path::Path;
 use tauri::{WebviewUrl, WebviewWindowBuilder};
 
 const DEFAULT_URL: &str = match option_env!("KANGEN_URL") {
@@ -45,6 +46,8 @@ pub fn run() {
     // GNOME não encontra o `.desktop` e mostra o app sem nome/ícone corretos.
     #[cfg(target_os = "linux")]
     {
+        // Antes de qualquer coisa da GTK: o seletor de arquivos depende disto.
+        ensure_gtk3_schema_dirs();
         gtk::glib::set_prgname(Some(APP_ID));
         gtk::init().expect("falha ao inicializar o GTK");
         gdk::set_program_class(APP_ID);
@@ -57,6 +60,63 @@ pub fn run() {
         })
         .run(tauri::generate_context!())
         .expect("erro ao rodar o kangen");
+}
+
+/// Põe os schema dirs da GTK 3 no `XDG_DATA_DIRS`.
+///
+/// O `<input type="file">` do SPA abre o seletor de arquivos do GTK 3, que
+/// monta as próprias GSettings com
+/// `g_settings_new("org.gtk.Settings.FileChooser")`. Esse schema fica no pacote
+/// da GTK 3, não no `gsettings-desktop-schemas`, e a sessão do GNOME só põe o
+/// schema do GTK 4 no `XDG_DATA_DIRS`. Schema ausente em `g_settings_new` é
+/// `g_error`, que aborta o processo: clicar em "Imagem" no canvas fechava o
+/// app. Um binário Nix não tem wrapper que injete esses caminhos, então eles
+/// entram aqui — a mesma coisa que o `scripts/kangen-desktop.sh` faz para quem
+/// abre o app pelo atalho.
+///
+/// O prefixo vem do `libgtk-3.so.0` já mapeado no processo, então acompanha
+/// troca de versão no store sem nenhum caminho cravado no código.
+#[cfg(target_os = "linux")]
+fn ensure_gtk3_schema_dirs() {
+    let Some(dirs) = gtk3_schema_dirs() else {
+        return;
+    };
+
+    let mut value = String::new();
+    for dir in &dirs {
+        value.push_str(&dir.to_string_lossy());
+        value.push(':');
+    }
+    // Sem XDG_DATA_DIRS, o padrão da GLib é este.
+    let fallback = "/usr/local/share:/usr/share";
+    value.push_str(&std::env::var("XDG_DATA_DIRS").unwrap_or_else(|_| fallback.into()));
+
+    std::env::set_var("XDG_DATA_DIRS", value);
+}
+
+/// Diretórios `share/gsettings-schemas/*` da GTK 3 carregada pelo processo.
+#[cfg(target_os = "linux")]
+fn gtk3_schema_dirs() -> Option<Vec<std::path::PathBuf>> {
+    let maps = std::fs::read_to_string("/proc/self/maps").ok()?;
+    // Linha do maps: `endereço perms offset dev inode caminho` — o caminho é o
+    // último campo e já vem resolvido para o arquivo real no store.
+    let lib = maps
+        .lines()
+        .filter_map(|line| line.split_whitespace().last())
+        .find(|path| path.starts_with('/') && path.contains("/libgtk-3.so.0"))?;
+
+    // `/nix/store/<pkg>/lib/libgtk-3.so.0.x` -> `/nix/store/<pkg>`.
+    let prefix = Path::new(lib).parent()?.parent()?;
+
+    let mut dirs: Vec<_> = std::fs::read_dir(prefix.join("share/gsettings-schemas"))
+        .ok()?
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|dir| dir.join("glib-2.0/schemas/gschemas.compiled").is_file())
+        .collect();
+    dirs.sort();
+
+    (!dirs.is_empty()).then_some(dirs)
 }
 
 /// URL carregada pelo shell, conforme a plataforma.
