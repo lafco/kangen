@@ -19,6 +19,7 @@ import type {
   UpdateJournalEntry,
   JournalEntry,
   EncounterMonster,
+  LootItem,
   JournalLink,
   Combat,
   Combatant,
@@ -200,6 +201,8 @@ class Store {
   sessionLinks = $state<JournalLink[]>([]);
   /** Monstros do encontro aberto no modal. */
   encounterMonsters = $state<EncounterMonster[]>([]);
+  /** Loot (itens do acervo) do encontro aberto no modal. */
+  lootItems = $state<LootItem[]>([]);
   /** Bestiário visível na campanha (global + homebrew), para montar encontros. */
   bestiary = $state<MonsterSummary[]>([]);
   /** Monstro aberto na ficha completa (stat block). */
@@ -860,6 +863,22 @@ class Store {
   }
 
   /**
+   * Cards da coluna Equipment da campanha: é deles que sai o loot dos
+   * encontros (o card do equipamento é o item).
+   */
+  get equipmentCards(): Task[] {
+    const campaign = this.mesaCampaign;
+    if (!campaign) return [];
+    const section = this.sectionsFor(campaign.id).find(
+      (item) => normalizeName(item.name) === 'equipment',
+    );
+    if (!section) return [];
+    return this.tasks
+      .filter((task) => task.section_id === section.id && !task.completed)
+      .sort((a, b) => a.title.localeCompare(b.title, 'pt-BR'));
+  }
+
+  /**
    * Card de encontro: o que mora na coluna Encontros da campanha. É o único
    * card com os campos de combate (monstros e loot) no modal.
    */
@@ -1363,6 +1382,52 @@ class Store {
         ),
       };
     }
+  }
+
+  /** Itens de loot do encontro aberto no modal. */
+  async loadLootItems(taskId: string): Promise<void> {
+    const list = await this.run(() => api.listLootItems(taskId));
+    if (list) this.lootItems = list;
+  }
+
+  /** Adiciona um card de equipamento ao loot (soma se já estiver lá). */
+  async addLootItem(taskId: string, itemId: string, quantity = 1): Promise<void> {
+    const created = await this.run(() => api.addLootItem(taskId, { item_id: itemId, quantity }));
+    if (!created) return;
+    this.lootItems = [
+      ...this.lootItems.filter((item) => item.id !== created.id),
+      created,
+    ];
+    this.setLootTotal(taskId);
+  }
+
+  async updateLootItemQuantity(id: string, quantity: number): Promise<void> {
+    if (quantity < 1) return;
+    const updated = await this.run(() => api.updateLootItem(id, { quantity }));
+    if (!updated) return;
+    this.lootItems = this.lootItems.map((item) => (item.id === id ? updated : item));
+    this.setLootTotal(updated.task_id);
+  }
+
+  async removeLootItem(id: string): Promise<void> {
+    const current = this.lootItems.find((item) => item.id === id);
+    const done = await this.run(async () => {
+      await api.deleteLootItem(id);
+      return true;
+    });
+    if (!done || !current) return;
+    this.lootItems = this.lootItems.filter((item) => item.id !== id);
+    this.setLootTotal(current.task_id);
+  }
+
+  /** Total cacheado no card: soma das quantidades do loot. */
+  private setLootTotal(taskId: string): void {
+    const total = this.lootItems
+      .filter((item) => item.task_id === taskId)
+      .reduce((sum, item) => sum + item.quantity, 0);
+    this.tasks = this.tasks.map((task) =>
+      task.id === taskId ? { ...task, loot_count: total } : task,
+    );
   }
 
   /** Vínculos de uma sessão (cards e fichas). */

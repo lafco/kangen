@@ -152,8 +152,8 @@ pub async fn create_task(
         "INSERT INTO tasks \
             (id, project_id, section_id, title, notes, due_date, position, \
              due_position, recurrence_freq, recurrence_interval, parent_id, plant_id, \
-             monster_count, loot) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) \
+             monster_count, loot, loot_gold) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) \
          RETURNING *",
     )
     .bind(Uuid::new_v4())
@@ -170,6 +170,7 @@ pub async fn create_task(
     .bind(payload.plant_id)
     .bind(payload.monster_count.unwrap_or(0))
     .bind(payload.loot.unwrap_or_default())
+    .bind(payload.loot_gold.unwrap_or(0).max(0))
     .fetch_one(&state.pool)
     .await?;
 
@@ -234,6 +235,14 @@ pub async fn update_task(
     }
     if let Some(loot) = payload.loot {
         qb.push(", loot = ").push_bind(loot);
+    }
+    if let Some(gold) = payload.loot_gold {
+        if gold < 0 {
+            return Err(AppError::BadRequest(
+                "o ouro do loot não pode ser negativo".into(),
+            ));
+        }
+        qb.push(", loot_gold = ").push_bind(gold);
     }
     if let Some(done_position) = payload.done_position {
         qb.push(", done_position = ").push_bind(done_position);

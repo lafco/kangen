@@ -28,8 +28,10 @@ import type {
   Combatant,
   CreateCombat,
   CreateCombatant,
+  AddLootItem,
   EncounterMonster,
   InitiativeRoll,
+  LootItem,
   JournalEntry,
   JournalLink,
   Monster,
@@ -52,6 +54,7 @@ import type {
   UpdateCategory,
   UpdateChecklistItem,
   UpdateJournalEntry,
+  UpdateLootItem,
   UpdatePlanta,
   UpdatePlantaCultivo,
   UpdatePlantaFase,
@@ -217,6 +220,14 @@ export const api = {
   updateEncounterMonster: (id: string, quantity: number) =>
     request<EncounterMonster>('PATCH', `/encounter-monsters/${id}`, { quantity }),
   deleteEncounterMonster: (id: string) => request<void>('DELETE', `/encounter-monsters/${id}`),
+
+  // Loot do encontro (itens do acervo + ouro)
+  listLootItems: (taskId: string) => request<LootItem[]>('GET', `/tasks/${taskId}/loot`),
+  addLootItem: (taskId: string, body: AddLootItem) =>
+    request<LootItem>('POST', `/tasks/${taskId}/loot`, body),
+  updateLootItem: (id: string, body: UpdateLootItem) =>
+    request<LootItem>('PATCH', `/loot-items/${id}`, body),
+  deleteLootItem: (id: string) => request<void>('DELETE', `/loot-items/${id}`),
 
   // Combate (encontro ativo)
   listCombats: (projectId: string) =>

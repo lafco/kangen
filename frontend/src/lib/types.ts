@@ -53,8 +53,12 @@ export interface Task {
   cultivo_item_id: string | null;
   /** Monstros no combate (encontros da campanha); 0 nos demais cards. */
   monster_count: number;
-  /** Loot do encontro; vazio nos demais cards. */
+  /** Loot do encontro em texto livre; vazio nos demais cards. */
   loot: string;
+  /** Ouro disponível no encontro (peças de ouro); 0 nos demais cards. */
+  loot_gold: number;
+  /** Itens de loot no encontro (soma das quantidades). */
+  loot_count: number;
   position: number;
   /** Ordem manual entre cards com o mesmo vencimento (calendário/Agenda). */
   due_position: number;
@@ -127,6 +131,8 @@ export interface UpdateTask {
   monster_count?: number;
   /** Loot do encontro. */
   loot?: string;
+  /** Ouro disponível no encontro (peças de ouro). */
+  loot_gold?: number;
   due_date?: string | null;
   recurrence_freq?: string | null;
   recurrence_interval?: number;
@@ -240,6 +246,34 @@ export interface EncounterMonster {
   hp_average: number;
   created_at: string;
   updated_at: string;
+}
+
+/** Um item do loot: card da coluna Equipment com a quantidade no encontro. */
+export interface LootItem {
+  id: string;
+  /** Card do encontro. */
+  task_id: string;
+  /** Card de equipamento do acervo. */
+  item_id: string;
+  quantity: number;
+  position: number;
+  /** Título do card de equipamento. */
+  name: string;
+  /** O card de equipamento já foi marcado como pego no board. */
+  taken: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+/** Adiciona um item ao loot (soma se o item já estiver lá). */
+export interface AddLootItem {
+  item_id: string;
+  quantity?: number;
+}
+
+export interface UpdateLootItem {
+  quantity?: number;
+  position?: number;
 }
 
 // --- Combate (encontro ativo) -----------------------------------------------
