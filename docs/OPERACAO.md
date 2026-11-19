@@ -65,6 +65,33 @@ curl -I http://127.0.0.1:8787
 O `.env` da raiz é lido pelo serviço via `EnvironmentFile`. Se mudar
 `BIND_ADDR`, `DATABASE_URL` ou `APP_TOKEN`, reinicie o serviço.
 
+### Desenvolvimento x produção (não misture)
+
+Produção é uma coisa só: banco `lafco`, porta `8787`, binário `release` sob o
+`kangen-server.service`. Qualquer coisa de teste roda em outro banco **e** em
+outra porta — senão um `cargo run` derruba o serviço e passa a servir o banco
+de teste no lugar do de verdade (já aconteceu duas vezes):
+
+```sh
+# uma vez só: banco de desenvolvimento
+createdb kangen_dev
+
+# rodar o código em desenvolvimento
+DATABASE_URL='postgres://lafco@localhost/kangen_dev?host=/run/postgresql' \
+BIND_ADDR=127.0.0.1:8788 \
+cargo run -p kangen-server
+```
+
+As migrações criam o schema do zero no `kangen_dev`. O servidor de debug loga
+o banco e avisa no boot quando aponta para o `lafco` ou para a porta 8787.
+
+Para conferir quem está atendendo a porta de produção:
+
+```sh
+ss -ltnp | grep 8787            # deve ser target/release/kangen-server
+systemctl --user is-active kangen-server
+```
+
 ### Primeira instalação do serviço (referência)
 
 ```sh

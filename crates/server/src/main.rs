@@ -30,6 +30,27 @@ async fn main() -> anyhow::Result<()> {
         .await
         .context("falha ao conectar no Postgres")?;
 
+    // Banco e build no log desde a primeira linha: rodar um binário de debug
+    // contra o banco de produção é o acidente que já custou caro aqui.
+    let database = database_name(&config.database_url);
+    tracing::info!(
+        "banco: {database} · {} · porta {}",
+        if cfg!(debug_assertions) { "build de debug" } else { "release" },
+        config.bind_addr
+    );
+    if cfg!(debug_assertions) && database == "lafco" {
+        tracing::warn!(
+            "build de DEBUG conectado ao banco de produção (`lafco`): use \
+             DATABASE_URL=.../kangen_dev BIND_ADDR=127.0.0.1:8788 para desenvolvimento"
+        );
+    }
+    if cfg!(debug_assertions) && config.bind_addr.ends_with(":8787") {
+        tracing::warn!(
+            "build de DEBUG na porta de produção (8787): pare o serviço \
+             `kangen-server` antes, ou use BIND_ADDR=127.0.0.1:8788"
+        );
+    }
+
     sqlx::migrate!("./migrations")
         .run(&pool)
         .await
@@ -126,4 +147,15 @@ fn init_tracing() {
         .with_env_filter(filter)
         .with_target(false)
         .init();
+}
+
+/// Nome do banco a partir da URL (`postgres://user@host/db?host=...`), só para
+/// o log. Devolve o que estiver depois da última `/` do caminho.
+fn database_name(url: &str) -> String {
+    let without_query = url.split('?').next().unwrap_or(url);
+    let after_host = without_query
+        .rsplit_once('/')
+        .map(|(_, db)| db)
+        .unwrap_or(without_query);
+    after_host.trim().to_string()
 }
