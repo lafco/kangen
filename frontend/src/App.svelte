@@ -12,6 +12,7 @@
   import Mesa from './lib/components/Mesa.svelte';
   import TaskModal from './lib/components/TaskModal.svelte';
   import MonsterModal from './lib/components/MonsterModal.svelte';
+  import SpellModal from './lib/components/SpellModal.svelte';
   import CombatPanel from './lib/components/CombatPanel.svelte';
   import CategoryManager from './lib/components/CategoryManager.svelte';
   import Settings from './lib/components/Settings.svelte';
@@ -170,6 +171,7 @@
 
 <TaskModal />
 <MonsterModal />
+<SpellModal />
 <CombatPanel />
 <CategoryManager />
 <Settings />

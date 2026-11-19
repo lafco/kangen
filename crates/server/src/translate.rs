@@ -7,7 +7,7 @@
 //! `TRANSLATE_MODEL` e `TRANSLATE_API_KEY`.
 
 use anyhow::anyhow;
-use kangen_shared::{Monster, MonsterTranslation};
+use kangen_shared::{Monster, MonsterTranslation, Spell, SpellTranslation};
 use serde_json::{json, Value};
 
 use crate::config::TranslateConfig;
@@ -41,6 +41,32 @@ Termos fixos (use exatamente estes):
 - Danos: acid = ácido; bludgeoning = concussão; cold = frio; fire = fogo; force = energia; lightning = relâmpago; necrotic = necromântico; piercing = perfurante; poison = veneno; psychic = psíquico; radiant = radiante; slashing = cortante; thunder = trovão
 - Nomes de bloco (cabeçalho da ação/traço): Multiattack = Ataque Múltiplo; Spellcasting = Conjuração; Magic Resistance = Resistência à Magia; Legendary Resistance = Resistência Lendária; Rend = Dilacerar; Bite = Mordida; Claw = Garra; Slam = Pancada; Shape-Shift = Mudança de Forma; Pack Tactics = Táticas de Matilha; Pounce = Salto; Spider Climb = Escalada de Aranha; Sunlight Sensitivity = Sensibilidade à Luz Solar; Flyby = Voo Rasante; Gore = Chifrada; Swarm = Enxame; Parry = Aparar; Regeneration = Regeneração; Water Breathing = Respiração Aquática; Amphibious = Anfíbio; Leap = Salto; Hooves = Cascos; Talons = Garras; Beak = Bico; Tail = Cauda; Tentacle = Tentáculo; Constrict = Constrição; Longbow = Arco Longo; Javelin = Azagaia; Scimitar = Cimitarra; Ram = Aríete; Fire Breath = Sopro de Fogo; Ice Breath = Sopro de Gelo; Cold Breath = Sopro Gélido; Lightning Breath = Sopro de Relâmpago; Acid Breath = Sopro Ácido; Poison Breath = Sopro Venenoso; Incorporeal Movement = Movimento Incorpóreo; Siege Monster = Monstro de Cerco; Illumination = Iluminação; Death Burst = Explosão Final
 - Perícias: Perception = Percepção; Stealth = Furtividade; Insight = Intuição; Arcana = Arcanismo; Athletics = Atletismo; Acrobatics = Acrobacia; Deception = Enganação; Intimidation = Intimidação; Persuasion = Persuasão; Investigation = Investigação; Nature = Natureza; Religion = Religião; History = História; Medicine = Medicina; Survival = Sobrevivência; Animal Handling = Adestrar Animais; Sleight of Hand = Prestidigitação; Performance = Atuação"#;
+
+/// Glossário da ficha de magia. Separado do prompt do bestiário porque a
+/// terminologia é outra (escola, componentes, espaço de magia) e misturar os
+/// dois fazia o modelo traduzir "spell slot" como "espaço de feitiço".
+const SPELL_PROMPT: &str = r#"Você traduz fichas de magia do D&D 2024 (Player's Handbook) do inglês para o português do Brasil, no registro da tradução oficial brasileira.
+
+Regras obrigatórias:
+1. Devolva SOMENTE um objeto JSON, sem markdown em volta, com exatamente as chaves `name`, `body` e `higher_level`, todas com texto.
+2. `name` é o nome da magia na tradução oficial brasileira, quando ela existe (Fireball = Bola de Fogo, Mage Hand = Mãos Mágicas, Shield = Escudo). Se não houver nome consagrado, mantenha o inglês.
+3. Em `body` e `higher_level`, preserve números, dados (8d6, 2d8 + 3) e a marcação Markdown (**negrito**, *itálico*).
+4. As distâncias já vêm em metros (m/km): mantenha os números exatamente como estão. Nunca converta de novo, nunca escreva "ft." e nunca mude um número.
+5. `higher_level` é o parágrafo do nível superior ("Using a Higher-Level Spell Slot"). Se a magia não tiver esse parágrafo, devolva string vazia.
+
+Termos fixos (use exatamente estes):
+- cantrip = truque; nível da magia = 1º nível, 2º nível…
+- schools: abjuration = abjuração; conjuration = conjuração; divination = adivinhação; enchantment = encantamento; illusion = ilusão; necromancy = necromancia; transmutation = transmutação; evocation = evocação
+- Casting Time = Tempo de Conjuração; Range = Alcance; Components = Componentes; Duration = Duração; Concentration = Concentração; Ritual = Ritual
+- Action = Ação; Bonus Action = Ação Bônus; Reaction = Reação; Touch = Toque; Self = Pessoal; Instantaneous = Instantânea; Special = Especial
+- V = Verbal; S = Somático; M = Material
+- "Using a Higher-Level Spell Slot" = "Usando um Espaço de Magia de Nível Superior"
+- spell slot = espaço de magia; spell attack = ataque de magia; saving throw = teste de resistência; DC = CD
+- advantage = vantagem; disadvantage = desvantagem; half as much damage = metade do dano
+- creature = criatura; target = alvo; willing creature = criatura voluntária; you = você
+- Sphere = Esfera; Cone = Cone; Cube = Cubo; Line = Linha; Cylinder = Cilindro; Emanation = Emanação
+- danos: acid = ácido; bludgeoning = concussão; cold = frio; fire = fogo; force = energia; lightning = relâmpago; necrotic = necromântico; piercing = perfurante; poison = veneno; psychic = psíquico; radiant = radiante; slashing = cortante; thunder = trovão
+- condições: blinded = cego; charmed = enfeitiçado; deafened = surdo; exhaustion = exaustão; frightened = amedrontado; grappled = agarrado; incapacitated = incapacitado; invisible = invisível; paralyzed = paralisado; petrified = petrificado; poisoned = envenenado; prone = caído; restrained = impedido; stunned = atordoado; unconscious = inconsciente"#;
 
 /// Traduz o stat block de um monstro. Devolve o que veio do modelo, já
 /// conferido contra o original (mesmas listas, mesma ordem).
@@ -131,6 +157,97 @@ pub async fn translate_monster(
     })?;
 
     check_shape(monster, &translated)?;
+    Ok(translated)
+}
+
+/// Traduz a ficha de uma magia: nome, texto e o parágrafo de nível superior.
+///
+/// As distâncias também vão métricas para o modelo, e o resultado é um
+/// rascunho: o modal mostra o que veio e o DM decide o que gravar.
+pub async fn translate_spell(
+    config: &TranslateConfig,
+    spell: &Spell,
+) -> AppResult<SpellTranslation> {
+    let Some(api_key) = config.api_key.as_deref() else {
+        return Err(AppError::BadRequest(
+            "tradução não configurada: defina TRANSLATE_API_KEY no .env".into(),
+        ));
+    };
+
+    let source = json!({
+        "name": spell.name,
+        "body": metricize(&spell.body),
+        "higher_level": metricize(&spell.higher_level),
+    });
+
+    let user_prompt = format!(
+        "Traduza a magia abaixo ({} de nível {}). Devolva o JSON com as mesmas três \
+         chaves, todas com texto.\n\n{}",
+        spell.name,
+        spell.level,
+        serde_json::to_string_pretty(&source).unwrap_or_default()
+    );
+
+    let body = json!({
+        "model": config.model,
+        "temperature": 0.2,
+        "max_tokens": config.max_tokens,
+        "messages": [
+            {"role": "system", "content": SPELL_PROMPT},
+            {"role": "user", "content": user_prompt},
+        ],
+    });
+
+    let mut request = crate::translate::http_client()
+        .post(format!("{}/chat/completions", config.base_url))
+        .bearer_auth(api_key)
+        .header("HTTP-Referer", "http://127.0.0.1:8787")
+        .header("X-Title", "kangen");
+    for (name, value) in &config.headers {
+        request = request.header(name.as_str(), value.as_str());
+    }
+
+    let response = request
+        .json(&body)
+        .send()
+        .await
+        .map_err(|err| AppError::BadRequest(format!("falha ao chamar a API de tradução: {err}")))?;
+
+    let status = response.status();
+    let text = response
+        .text()
+        .await
+        .map_err(|err| AppError::BadRequest(format!("resposta ilegível da API: {err}")))?;
+
+    if !status.is_success() {
+        return Err(AppError::BadRequest(format!(
+            "API de tradução respondeu {status}: {}",
+            first_line(&text)
+        )));
+    }
+
+    let payload: Value = serde_json::from_str(&text)
+        .map_err(|err| AppError::BadRequest(format!("resposta ilegível da API de tradução: {err}")))?;
+    let content = payload
+        .get("choices")
+        .and_then(|choices| choices.get(0))
+        .and_then(|choice| choice.get("message"))
+        .and_then(|message| message.get("content"))
+        .and_then(Value::as_str)
+        .ok_or_else(|| anyhow!("resposta sem `choices[0].message.content`"))?;
+
+    let translated: SpellTranslation = serde_json::from_str(extract_json(content)).map_err(|err| {
+        AppError::BadRequest(format!(
+            "a IA não devolveu o JSON esperado ({err}) — tente de novo"
+        ))
+    })?;
+
+    // Texto vazio não é tradução: o corpo da magia é obrigatório.
+    if translated.body.trim().is_empty() {
+        return Err(AppError::BadRequest(
+            "a IA devolveu a magia sem texto — tente de novo".into(),
+        ));
+    }
     Ok(translated)
 }
 

@@ -10,9 +10,11 @@ mod health;
 mod ics;
 mod journal;
 mod monsters;
+mod monster_spells;
 mod plantas;
 mod projects;
 mod sections;
+mod spells;
 mod tasks;
 mod uploads;
 
@@ -216,6 +218,33 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/monsters/{monster_id}/translate",
             axum::routing::post(monsters::translate_monster),
+        )
+        .route(
+            "/spells",
+            get(spells::list_spells).post(spells::create_spell),
+        )
+        .route(
+            "/spells/{spell_id}",
+            get(spells::get_spell)
+                .patch(spells::update_spell)
+                .delete(spells::delete_spell),
+        )
+        .route(
+            "/spells/{spell_id}/duplicate",
+            axum::routing::post(spells::duplicate_spell),
+        )
+        .route(
+            "/spells/{spell_id}/translate",
+            axum::routing::post(spells::translate_spell),
+        )
+        .route(
+            "/monsters/{monster_id}/spells",
+            get(monster_spells::list_monster_spells).post(monster_spells::add_monster_spell),
+        )
+        .route(
+            "/monster-spells/{link_id}",
+            patch(monster_spells::update_monster_spell)
+                .delete(monster_spells::delete_monster_spell),
         )
         .route(
             "/characters/{character_id}/entries",

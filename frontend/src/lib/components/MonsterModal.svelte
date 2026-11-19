@@ -18,7 +18,8 @@
     treasureText,
     typeTagsText,
   } from '../bestiary.js';
-  import type { MonsterEntry, MonsterTranslation } from '../types';
+  import { levelShort, schoolText, usageText } from '../spells.js';
+  import type { MonsterEntry, MonsterSpell, MonsterTranslation } from '../types';
 
   const monster = $derived(store.monsterInView);
 
@@ -56,6 +57,28 @@
   function prose(key: 'lair_actions' | 'regional_effects'): string {
     const pt = translated[key];
     return (pt && pt.trim() !== '' ? pt : monster?.[key]) ?? '';
+  }
+
+  /**
+   * Magias do monstro agrupadas pela frequência com que as conjura ("À Vontade",
+   * "1/Dia Cada", "Preparada"…), na ordem do livro.
+   */
+  const spellGroups = $derived.by(() => {
+    const groups: { usage: string; spells: MonsterSpell[] }[] = [];
+    for (const link of store.monsterSpells) {
+      const group = groups.find((item) => item.usage === link.usage);
+      if (group) group.spells.push(link);
+      else groups.push({ usage: link.usage, spells: [link] });
+    }
+    return groups;
+  });
+
+  /** Dica do chip: nome do livro, nível, escola e espaços do nível. */
+  function chipTitle(link: MonsterSpell): string {
+    const parts = [levelShort(link.level)];
+    if (link.school) parts.push(schoolText(link.school));
+    if (link.slots) parts.push(`${link.slots} espaços`);
+    return `${link.name} (${parts.join(', ')})`;
   }
 
   /** Blocos de texto do stat block, na ordem em que o livro imprime. */
@@ -187,9 +210,14 @@
     reviewing = true;
   }
 
-  /** Esc fecha a ficha; com a revisão aberta, primeiro sai da revisão. */
+  /**
+   * Esc fecha a ficha; com a revisão aberta, primeiro sai da revisão.
+   *
+   * Com a ficha de uma magia aberta por cima (chip de conjuração), o Esc é
+   * dela: sem isso, uma tecla fecharia as duas.
+   */
   $effect(() => {
-    if (!monster) return;
+    if (!monster || store.spellInView) return;
     const onEscape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       event.preventDefault();
@@ -428,6 +456,29 @@
             </section>
           {/if}
         {/each}
+      {/if}
+
+      {#if spellGroups.length > 0}
+        <section class="spells">
+          <h3>Magias</h3>
+          {#each spellGroups as group (group.usage)}
+            <div class="group">
+              <span class="usage">{usageText(group.usage)}</span>
+              <div class="chips">
+                {#each group.spells as link (link.id)}
+                  <button
+                    class="chip"
+                    title={chipTitle(link)}
+                    onclick={() => void store.openSpell(link.spell_id)}
+                  >
+                    {link.translated_name ?? link.name}
+                    {#if link.slots}<small>{link.slots}</small>{/if}
+                  </button>
+                {/each}
+              </div>
+            </div>
+          {/each}
+        </section>
       {/if}
 
       {#if monster.legendary_actions && monster.legendary_actions.length > 0}

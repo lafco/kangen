@@ -25,13 +25,12 @@ pub const DEFAULT_PROJECT_PROFILE: &str = "me";
 /// São as colunas do acervo. As duas últimas (NPCs e Encontros) não aparecem
 /// no board: a Mesa mostra cada uma na própria aba, e a aba filtra os cards
 /// pela seção de mesmo nome — por isso elas existem mesmo sem aparecer.
-pub const DND_SECTION_NAMES: [&str; 9] = [
+pub const DND_SECTION_NAMES: [&str; 8] = [
     "Background",
     "Species",
     "Classes",
     "Feats",
     "Equipment",
-    "Spells",
     "Misc",
     "NPCs",
     "Encontros",
@@ -313,6 +312,7 @@ pub enum Entity {
     Character,
     CharacterEntry,
     Monster,
+    Spell,
     Combat,
 }
 
@@ -1833,4 +1833,231 @@ pub struct MonsterTranslation {
     pub lair_actions: String,
     #[serde(default)]
     pub regional_effects: String,
+}
+
+// ---------------------------------------------------------------------------
+// Spell (catálogo de magias da Mesa)
+// ---------------------------------------------------------------------------
+
+/// Escolas de magia nos códigos do livro: A abjuração, C conjuração,
+/// D adivinhação, E encantamento, I ilusão, N necromancia, T transmutação e
+/// V evocação. Vazio em magia de casa ainda não classificada.
+pub const SPELL_SCHOOLS: [&str; 8] = ["A", "C", "D", "E", "I", "N", "T", "V"];
+
+pub fn is_valid_spell_school(school: &str) -> bool {
+    school.is_empty() || SPELL_SCHOOLS.contains(&school)
+}
+
+/// Nível da magia: 0 é truque, 9 é o topo.
+pub fn is_valid_spell_level(level: i32) -> bool {
+    (0..=9).contains(&level)
+}
+
+/// Magia do catálogo: a ficha inteira (tempo, alcance, componentes, texto).
+///
+/// `project_id` nulo é o catálogo global (importado do Player's Handbook);
+/// preenchido, é magia de casa daquela campanha. `body` e `higher_level` são
+/// Markdown na ordem do livro, e `translation` repete só o que já foi
+/// traduzido para pt-BR.
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+pub struct Spell {
+    pub id: Uuid,
+    /// `None` = catálogo global; `Some` = magia de casa da campanha.
+    pub project_id: Option<Uuid>,
+    pub name: String,
+    /// Livro de origem: `XPHB` (PHB 2024) ou `PHB` (PHB 2014).
+    pub source: String,
+    pub source_page: Option<i32>,
+    /// 0 = truque.
+    pub level: i32,
+    /// Código da escola (`A`…`V`).
+    pub school: String,
+    /// "1 action", "1 reaction, which you take when…".
+    pub casting_time: String,
+    /// Alcance como o livro imprime, em pés ("Self", "Touch", "150 feet").
+    pub range: String,
+    /// Componentes impressos: "V, S, M (a ball of bat guano and sulfur)".
+    pub components: String,
+    /// Só o texto do material.
+    pub material: String,
+    pub duration: String,
+    pub concentration: bool,
+    pub ritual: bool,
+    /// `ranged`/`melee` quando a magia pede teste de ataque.
+    pub attack: Vec<String>,
+    /// Atributos do teste de resistência: `dexterity`.
+    pub saving_throw: Vec<String>,
+    pub damage_types: Vec<String>,
+    pub conditions: Vec<String>,
+    /// Classes que têm a magia na lista (vazio enquanto não houver fonte).
+    pub classes: Vec<String>,
+    pub body: String,
+    /// "Using a Higher-Level Spell Slot".
+    pub higher_level: String,
+    /// `{name, body, higher_level}` nos campos já traduzidos.
+    pub translation: serde_json::Value,
+    pub translated_at: Option<DateTime<Utc>>,
+    pub notes: String,
+    pub color: String,
+    pub position: f64,
+    pub archived: bool,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+/// Magia sem o texto, para a lista do catálogo.
+///
+/// A lista carrega o livro inteiro; o texto da magia (que é o grosso da ficha)
+/// só vem no `GET /spells/{id}`, quando o card é aberto — como no bestiário.
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+pub struct SpellSummary {
+    pub id: Uuid,
+    pub project_id: Option<Uuid>,
+    pub name: String,
+    pub source: String,
+    pub source_page: Option<i32>,
+    pub level: i32,
+    pub school: String,
+    pub casting_time: String,
+    pub range: String,
+    pub duration: String,
+    pub concentration: bool,
+    pub ritual: bool,
+    pub damage_types: Vec<String>,
+    pub saving_throw: Vec<String>,
+    pub classes: Vec<String>,
+    pub color: String,
+    pub position: f64,
+    pub archived: bool,
+    /// Quando foi traduzida; `None` = ainda em inglês.
+    pub translated_at: Option<DateTime<Utc>>,
+    pub updated_at: DateTime<Utc>,
+}
+
+/// Campos editáveis de uma magia. Ausentes são mantidos no PATCH e ficam no
+/// padrão da tabela no POST.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct SpellPatch {
+    #[serde(default)]
+    pub source: Option<String>,
+    #[serde(default, deserialize_with = "double_option")]
+    pub source_page: Option<Option<i32>>,
+    #[serde(default)]
+    pub level: Option<i32>,
+    #[serde(default)]
+    pub school: Option<String>,
+    #[serde(default)]
+    pub casting_time: Option<String>,
+    #[serde(default)]
+    pub range: Option<String>,
+    #[serde(default)]
+    pub components: Option<String>,
+    #[serde(default)]
+    pub material: Option<String>,
+    #[serde(default)]
+    pub duration: Option<String>,
+    #[serde(default)]
+    pub concentration: Option<bool>,
+    #[serde(default)]
+    pub ritual: Option<bool>,
+    #[serde(default)]
+    pub attack: Option<Vec<String>>,
+    #[serde(default)]
+    pub saving_throw: Option<Vec<String>>,
+    #[serde(default)]
+    pub damage_types: Option<Vec<String>>,
+    #[serde(default)]
+    pub conditions: Option<Vec<String>>,
+    #[serde(default)]
+    pub classes: Option<Vec<String>>,
+    #[serde(default)]
+    pub body: Option<String>,
+    #[serde(default)]
+    pub higher_level: Option<String>,
+    /// Campos traduzidos; ao gravar, `translated_at` passa a `now()`.
+    #[serde(default)]
+    pub translation: Option<serde_json::Value>,
+    #[serde(default)]
+    pub notes: Option<String>,
+    #[serde(default)]
+    pub color: Option<String>,
+    #[serde(default)]
+    pub position: Option<f64>,
+    #[serde(default)]
+    pub archived: Option<bool>,
+}
+
+/// Criação: `name` e o resto opcional. Sem `project_id`, nasce no catálogo
+/// global; com ele, é magia de casa da campanha.
+#[derive(Debug, Clone, Deserialize)]
+pub struct CreateSpell {
+    pub name: String,
+    #[serde(default)]
+    pub project_id: Option<Uuid>,
+    #[serde(flatten)]
+    pub patch: SpellPatch,
+}
+
+/// Destino de uma cópia da magia global para a campanha.
+#[derive(Debug, Clone, Deserialize)]
+pub struct DuplicateSpell {
+    pub project_id: Uuid,
+}
+
+/// Nome e texto da magia em pt-BR. Campo ausente cai no inglês, como no
+/// bestiário: o DM pode revisar e salvar só o que foi traduzido.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SpellTranslation {
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub body: String,
+    #[serde(default)]
+    pub higher_level: String,
+}
+
+/// Magia que uma ficha do bestiário conjura, com o que é do monstro.
+///
+/// A magia em si (texto, nível, escola) fica no catálogo; aqui mora só a
+/// frequência com que aquele monstro a usa e os espaços do nível, que o livro
+/// imprime junto da lista de preparadas.
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+pub struct MonsterSpell {
+    pub id: Uuid,
+    pub monster_id: Uuid,
+    pub spell_id: Uuid,
+    /// "At Will", "1/Day", "2/Day Each", "After a Long Rest", "Prepared"…
+    pub usage: String,
+    /// Espaços do nível, quando a conjuração gasta espaço.
+    pub slots: Option<i32>,
+    pub position: f64,
+    /// Do catálogo, para o chip do stat block.
+    pub name: String,
+    pub level: i32,
+    pub school: String,
+    pub concentration: bool,
+    pub ritual: bool,
+    /// Nome em pt-BR, quando a magia já foi traduzida.
+    pub translated_name: Option<String>,
+}
+
+/// Vínculo novo entre monstro e magia.
+#[derive(Debug, Clone, Deserialize)]
+pub struct AddMonsterSpell {
+    pub spell_id: Uuid,
+    #[serde(default)]
+    pub usage: Option<String>,
+    #[serde(default)]
+    pub slots: Option<i32>,
+}
+
+/// Alteração da frequência de um vínculo.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct UpdateMonsterSpell {
+    #[serde(default)]
+    pub usage: Option<String>,
+    #[serde(default, deserialize_with = "double_option")]
+    pub slots: Option<Option<i32>>,
+    #[serde(default)]
+    pub position: Option<f64>,
 }

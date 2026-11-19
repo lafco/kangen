@@ -28,8 +28,12 @@ import type {
   UpdateCombat,
   UpdateCombatant,
   Monster,
+  MonsterSpell,
   MonsterSummary,
   MonsterTranslation,
+  Spell,
+  SpellSummary,
+  SpellTranslation,
   MesaView,
   Planta,
   PlantaCultivo,
@@ -204,6 +208,12 @@ class Store {
   bestiary = $state<MonsterSummary[]>([]);
   /** Monstro aberto na ficha completa (stat block). */
   monsterInView = $state<Monster | null>(null);
+  /** Magias que o monstro aberto conjura. */
+  monsterSpells = $state<MonsterSpell[]>([]);
+  /** Catálogo de magias visível na campanha (global + homebrew). */
+  spells = $state<SpellSummary[]>([]);
+  /** Magia aberta na ficha completa. */
+  spellInView = $state<Spell | null>(null);
   /** Combates da campanha: o ativo e o histórico das sessões. */
   combats = $state<Combat[]>([]);
   /** Combatentes do combate aberto no painel. */
@@ -850,6 +860,7 @@ class Store {
     await this.loadCombats(true);
     if (this.mesaView === 'sessoes') await this.loadSessions();
     if (this.mesaView === 'bestiario') await this.loadBestiary();
+    if (this.mesaView === 'magias') await this.loadSpells();
   }
 
   /** Seção usada por uma aba de cards da Mesa (`NPCs`/`Encontros`), pelo nome. */
@@ -948,14 +959,93 @@ class Store {
     if (list) this.encounterMonsters = list;
   }
 
-  /** Abre a ficha completa do monstro (stat block). */
+  /** Abre a ficha completa do monstro (stat block) e as magias dele. */
   async openMonster(id: string): Promise<void> {
     const monster = await this.run(() => api.getMonster(id));
-    if (monster) this.monsterInView = monster;
+    if (!monster) return;
+    this.monsterInView = monster;
+    this.monsterSpells = (await this.run(() => api.listMonsterSpells(id))) ?? [];
   }
 
   closeMonster(): void {
     this.monsterInView = null;
+    this.monsterSpells = [];
+  }
+
+  /** Catálogo de magias da campanha: global mais o homebrew dela. */
+  async loadSpells(): Promise<void> {
+    const campaign = this.mesaCampaign;
+    const query = campaign ? `?project_id=${campaign.id}` : '';
+    const list = await this.run(() => api.listSpells(query));
+    if (list) this.spells = list;
+  }
+
+  /** Abre a ficha completa da magia. */
+  async openSpell(id: string): Promise<void> {
+    const spell = await this.run(() => api.getSpell(id));
+    if (spell) this.spellInView = spell;
+  }
+
+  closeSpell(): void {
+    this.spellInView = null;
+  }
+
+  /** Grava a revisão da tradução da magia e recarrega a ficha. */
+  async saveSpellTranslation(id: string, translation: SpellTranslation): Promise<void> {
+    const updated = await this.run(() => api.updateSpell(id, { translation }));
+    if (!updated) return;
+    this.spellInView = updated;
+    await this.loadSpells();
+  }
+
+  /** Traduz a magia pela IA (devolve o rascunho, sem salvar). */
+  async translateSpell(id: string): Promise<SpellTranslation | undefined> {
+    return this.run(() => api.translateSpell(id));
+  }
+
+  /** Notas do mestre na magia (como a magia funciona nesta mesa). */
+  async saveSpellNotes(id: string, notes: string): Promise<void> {
+    const updated = await this.run(() => api.updateSpell(id, { notes }));
+    if (updated) this.spellInView = updated;
+  }
+
+  /** Copia a magia global para a campanha em exibição. */
+  async duplicateSpellToCampaign(id: string): Promise<Spell | undefined> {
+    const campaign = this.mesaCampaign;
+    if (!campaign) {
+      this.error = 'Crie uma campanha antes de copiar uma magia.';
+      return undefined;
+    }
+    const created = await this.run(() => api.duplicateSpell(id, campaign.id));
+    if (!created) return undefined;
+    await this.loadSpells();
+    this.spellInView = created;
+    return created;
+  }
+
+  /** Recarrega as magias do monstro aberto. */
+  async loadMonsterSpells(id: string): Promise<void> {
+    const list = await this.run(() => api.listMonsterSpells(id));
+    if (list) this.monsterSpells = list;
+  }
+
+  /** Vincula uma magia do catálogo à ficha do monstro. */
+  async addMonsterSpell(
+    monsterId: string,
+    spellId: string,
+    usage = 'At Will',
+    slots: number | null = null,
+  ): Promise<void> {
+    const created = await this.run(() =>
+      api.addMonsterSpell(monsterId, { spell_id: spellId, usage, slots }),
+    );
+    if (created) await this.loadMonsterSpells(monsterId);
+  }
+
+  /** Tira a magia da ficha (o catálogo não é tocado). */
+  async removeMonsterSpell(monsterId: string, linkId: string): Promise<void> {
+    await this.run(() => api.deleteMonsterSpell(linkId));
+    await this.loadMonsterSpells(monsterId);
   }
 
   /**
@@ -2377,6 +2467,7 @@ class Store {
       event.entity === 'character' ||
       event.entity === 'character_entry' ||
       event.entity === 'monster' ||
+      event.entity === 'spell' ||
       event.project_id !== null
     ) {
       this.scheduleRefresh();
