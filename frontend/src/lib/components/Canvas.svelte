@@ -1,6 +1,6 @@
 <script lang="ts">
   import { store } from '../store.svelte.js';
-  import { autofocus, composerKeys } from '../actions';
+  import { autofocus, autoGrow, composerKeys } from '../actions';
   import { rankFuzzy } from '../fuzzy.js';
   import Icon from './Icon.svelte';
   import type { CanvasEdge, CanvasNode, CanvasStroke } from '../types';
@@ -1370,6 +1370,7 @@
             bind:value={addQuery}
             placeholder="Escreva a nota… (Enter cria · Shift+Enter quebra linha)"
             use:autofocus
+            use:autoGrow={addQuery}
             onkeydown={onAddKeydown}
           ></textarea>
           <div class="add-actions">
@@ -1512,7 +1513,8 @@
 
   .add-note {
     min-height: 120px;
-    resize: vertical;
+    /* Nota nova: teto maior, porque é o texto principal do modal. */
+    --textarea-max: min(50vh, 420px);
   }
 
   .add-list {
@@ -1859,8 +1861,9 @@
   .note {
     width: 100%;
     min-height: 60px;
-    /* Cresce com o conteúdo; sem alça de resize manual. */
+    /* Cresce com o conteúdo; sem alça de resize manual e sem teto. */
     resize: none;
+    max-height: none;
     overflow: hidden;
     border: none;
     background: transparent;

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { autoGrow } from '../actions';
   import { store } from '../store.svelte.js';
   import {
     ABILITIES as ABILITY_LABELS,
@@ -379,7 +380,7 @@
                       aria-label="{block.label} {index + 1} em português (nome)"
                       bind:value={entry.name}
                     />
-                    <textarea rows="3" bind:value={entry.body}></textarea>
+                    <textarea rows="3" bind:value={entry.body} use:autoGrow={entry.body}></textarea>
                   </div>
                 </div>
               {/each}
@@ -391,7 +392,13 @@
             <h3>Ações de covil</h3>
             <div class="pair">
               <div class="en">{@html html(monster.lair_actions)}</div>
-              <div class="pt"><textarea rows="4" bind:value={draft.lair_actions}></textarea></div>
+              <div class="pt">
+                <textarea
+                  rows="4"
+                  bind:value={draft.lair_actions}
+                  use:autoGrow={draft.lair_actions}
+                ></textarea>
+              </div>
             </div>
           </section>
         {/if}
@@ -401,7 +408,11 @@
             <div class="pair">
               <div class="en">{@html html(monster.regional_effects)}</div>
               <div class="pt">
-                <textarea rows="4" bind:value={draft.regional_effects}></textarea>
+                <textarea
+                  rows="4"
+                  bind:value={draft.regional_effects}
+                  use:autoGrow={draft.regional_effects}
+                ></textarea>
               </div>
             </div>
           </section>
@@ -453,6 +464,7 @@
         <textarea
           rows="3"
           bind:value={notes}
+          use:autoGrow={notes}
           placeholder="Como você narra esse monstro, ajustes, ganchos…"
           aria-label="Notas do mestre sobre {monster.name}"
         ></textarea>
@@ -732,7 +744,6 @@
   /* Notas do mestre: texto livre do mestre sobre como rodar o monstro. */
   .notes textarea {
     width: 100%;
-    resize: vertical;
     font-family: inherit;
     font-size: 12px;
     line-height: 1.4;

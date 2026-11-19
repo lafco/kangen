@@ -92,3 +92,45 @@ export const sheetField: Action<
     },
   };
 };
+
+/**
+ * Cresce um `<textarea>` conforme o conteúdo, só na vertical. O teto de altura e
+ * a rolagem vêm do CSS (`max-height` em `app.css`, ajustável por componente com
+ * `--textarea-max`); o resize manual fica desligado (`resize: none`), então a
+ * largura nunca muda. O parâmetro é o valor exibido: quando ele muda por fora do
+ * campo (`bind:value` com carregamento assíncrono), a altura é recalculada.
+ */
+export const autoGrow: Action<HTMLTextAreaElement, unknown> = (node) => {
+  const style = getComputedStyle(node);
+  /** Altura de borda: `scrollHeight` não a inclui e o CSS usa `border-box`. */
+  const border = parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth);
+  /** Altura natural (`rows`/`min-height`): o campo nunca fica menor que isso. */
+  const floor = node.offsetHeight;
+  let width = node.clientWidth;
+
+  function grow() {
+    node.style.height = 'auto';
+    const full = node.scrollHeight + (Number.isFinite(border) ? border : 0);
+    node.style.height = `${Math.max(full, floor)}px`;
+  }
+
+  grow();
+  node.addEventListener('input', grow);
+  const resizeObserver = new ResizeObserver(() => {
+    // Só a mudança de largura interessa: a altura é consequência do `grow`.
+    if (node.clientWidth === width) return;
+    width = node.clientWidth;
+    grow();
+  });
+  resizeObserver.observe(node);
+
+  return {
+    update() {
+      grow();
+    },
+    destroy() {
+      node.removeEventListener('input', grow);
+      resizeObserver.disconnect();
+    },
+  };
+};

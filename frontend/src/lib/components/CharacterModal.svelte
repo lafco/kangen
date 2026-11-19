@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { store } from '../store.svelte.js';
-  import { autofocus, sheetField } from '../actions';
+  import { autofocus, autoGrow, sheetField } from '../actions';
   import NumberField from './NumberField.svelte';
   import Icon from './Icon.svelte';
   import Select from './Select.svelte';
@@ -763,19 +763,19 @@
           </label>
           <label>
             Aparência
-            <textarea rows="2" bind:value={draft.appearance} use:sheetField={{ key: 'appearance', editable: canEdit('appearance'), onStart: () => beginField('appearance'), onEnd: () => endField('appearance') }}></textarea>
+            <textarea rows="2" bind:value={draft.appearance} use:autoGrow={draft.appearance} use:sheetField={{ key: 'appearance', editable: canEdit('appearance'), onStart: () => beginField('appearance'), onEnd: () => endField('appearance') }}></textarea>
           </label>
           <label>
             História e personalidade
-            <textarea rows="3" bind:value={draft.backstory} use:sheetField={{ key: 'backstory', editable: canEdit('backstory'), onStart: () => beginField('backstory'), onEnd: () => endField('backstory') }}></textarea>
+            <textarea rows="3" bind:value={draft.backstory} use:autoGrow={draft.backstory} use:sheetField={{ key: 'backstory', editable: canEdit('backstory'), onStart: () => beginField('backstory'), onEnd: () => endField('backstory') }}></textarea>
           </label>
           <label>
             Equipamento
-            <textarea rows="2" bind:value={draft.equipment} use:sheetField={{ key: 'equipment', editable: canEdit('equipment'), onStart: () => beginField('equipment'), onEnd: () => endField('equipment') }}></textarea>
+            <textarea rows="2" bind:value={draft.equipment} use:autoGrow={draft.equipment} use:sheetField={{ key: 'equipment', editable: canEdit('equipment'), onStart: () => beginField('equipment'), onEnd: () => endField('equipment') }}></textarea>
           </label>
           <label>
             Notas
-            <textarea rows="2" bind:value={draft.notes} use:sheetField={{ key: 'notes', editable: canEdit('notes'), onStart: () => beginField('notes'), onEnd: () => endField('notes') }}></textarea>
+            <textarea rows="2" bind:value={draft.notes} use:autoGrow={draft.notes} use:sheetField={{ key: 'notes', editable: canEdit('notes'), onStart: () => beginField('notes'), onEnd: () => endField('notes') }}></textarea>
           </label>
         </section>
 
@@ -962,6 +962,7 @@
 
   .modal textarea:read-only {
     resize: none;
+    max-height: none;
   }
 
   /* O seletor de conjuração é um componente: em leitura perde a moldura. */

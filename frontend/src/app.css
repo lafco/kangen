@@ -193,6 +193,14 @@ select {
   width: 100%;
 }
 
+/* Texto livre: cresce com o conteúdo (action `autoGrow`), nunca de lado a lado.
+   Até `--textarea-max` (240px por padrão) cresce; depois disso rola. */
+textarea {
+  resize: none;
+  max-height: var(--textarea-max, 240px);
+  overflow-y: auto;
+}
+
 input:focus,
 textarea:focus,
 select:focus {

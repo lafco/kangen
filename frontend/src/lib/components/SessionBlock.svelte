@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { autoGrow } from '../actions';
   import { store } from '../store.svelte.js';
   import Icon from './Icon.svelte';
   import DateField from './DateField.svelte';
@@ -163,6 +164,7 @@
     value={session.content}
     placeholder="O que vou trazer para a próxima sessão e, depois de jogar, o que aconteceu."
     aria-label="Notas da sessão {session.title || 'sem título'}"
+    use:autoGrow={session.content}
     oninput={scheduleContent}
     onblur={flushContent}
   ></textarea>
@@ -329,7 +331,8 @@
   }
 
   .session textarea {
-    resize: vertical;
+    /* Notas da sessão: teto maior que o padrão, porque é texto de sessão. */
+    --textarea-max: min(60vh, 520px);
     min-height: 110px;
     font-size: 13px;
     line-height: 1.5;

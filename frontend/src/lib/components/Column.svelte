@@ -1,6 +1,6 @@
 <script lang="ts">
   import { store } from '../store.svelte.js';
-  import { autofocus, composerKeys } from '../actions';
+  import { autofocus, autoGrow, composerKeys } from '../actions';
   import TaskCard from './TaskCard.svelte';
   import type { Section } from '../types';
 
@@ -112,6 +112,7 @@
           placeholder="Título da tarefa"
           rows="2"
           use:autofocus
+          use:autoGrow={title}
           use:composerKeys={cancel}
         ></textarea>
         <div class="row">
@@ -186,10 +187,6 @@
     flex-direction: column;
     gap: 8px;
     overflow-y: auto;
-  }
-
-  .composer textarea {
-    resize: vertical;
   }
 
   .row {

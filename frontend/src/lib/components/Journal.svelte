@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { autoGrow } from '../actions';
   import { store } from '../store.svelte.js';
   import TaskCard from './TaskCard.svelte';
   import Icon from './Icon.svelte';
@@ -343,6 +344,7 @@
         <article class="entry">
           <textarea
             value={entry.content}
+            use:autoGrow={entry.content}
             use:registerTextarea={entry.id}
             oninput={(event) => onInput(entry, event)}
             onkeydown={(event) => onKeydown(entry, event)}
@@ -491,8 +493,9 @@
   }
 
   .entry textarea {
+    /* Caderno: teto maior que o padrão, porque a anotação é o texto principal. */
+    --textarea-max: min(60vh, 520px);
     min-height: 160px;
-    resize: vertical;
     font-family: ui-monospace, monospace;
     font-size: 13px;
     line-height: 1.5;

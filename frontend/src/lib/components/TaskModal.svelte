@@ -1,6 +1,6 @@
 <script lang="ts">
   import { store } from '../store.svelte.js';
-  import { autofocus } from '../actions';
+  import { autofocus, autoGrow } from '../actions';
   import Icon from './Icon.svelte';
   import FuzzySelect from './FuzzySelect.svelte';
   import Select from './Select.svelte';
@@ -634,7 +634,11 @@
 
         <label>
           Notas
-          <textarea bind:value={notes} rows="3"></textarea>
+          <textarea
+            bind:value={notes}
+            rows="3"
+            use:autoGrow={notes}
+          ></textarea>
         </label>
 
         {#if store.profile !== 'dnd'}
