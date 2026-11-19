@@ -109,7 +109,7 @@
       <Column done />
     {/if}
 
-    {#if store.filters.status !== 'completed'}
+    {#if store.filters.status !== 'completed' && (!dnd || store.sectionsEditable)}
       <div class="add-section">
         {#if adding}
           <form onsubmit={submit}>

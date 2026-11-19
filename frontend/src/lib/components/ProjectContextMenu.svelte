@@ -12,7 +12,7 @@
 
   /** Dimensões aproximadas do menu, para mantê-lo dentro da viewport. */
   const MENU_WIDTH = 190;
-  const MENU_HEIGHT = 232;
+  const MENU_HEIGHT = 280;
 
   const left = $derived(Math.max(8, Math.min(x, window.innerWidth - MENU_WIDTH - 8)));
   const top = $derived(Math.max(8, Math.min(y, window.innerHeight - MENU_HEIGHT - 8)));
@@ -111,6 +111,21 @@
       <span>Compartilhado</span>
       {#if project.profile === 'shared'}<span class="check">✓</span>{/if}
     </button>
+
+    {#if project.profile === 'dnd'}
+      <button
+        role="menuitemcheckbox"
+        aria-checked={store.sectionsEditable}
+        class:chosen={store.sectionsEditable}
+        onclick={() => {
+          store.toggleSectionsEditing(project.id);
+          onclose();
+        }}
+      >
+        <Icon name="pencil" size="1em" /> Editar colunas
+        {#if store.sectionsEditable}<span class="check">✓</span>{/if}
+      </button>
+    {/if}
 
     <div class="menu-sep"></div>
 

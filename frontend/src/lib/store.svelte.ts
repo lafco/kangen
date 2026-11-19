@@ -116,6 +116,13 @@ class Store {
   view = $state<'board' | 'calendar'>('board');
 
   // --- Mapa mental (canvas) ---
+  /**
+   * Projeto de campanha com as colunas destravadas para edição. As colunas do
+   * acervo (perfil dnd) são fixas: só dá para renomear, remover ou criar depois
+   * de marcar "Editar colunas" no menu do projeto.
+   */
+  unlockedSections = $state<string | null>(null);
+
   /** Se a aba do mapa mental está ativa (acima dos projetos). */
   showCanvas = $state(false);
   /** Canvas (mapas) existentes. */
@@ -648,6 +655,7 @@ class Store {
     this.profile = profile;
     this.savePreferences();
     this.selectedTaskId = null;
+    this.unlockedSections = null;
     if (profile === 'dnd') {
       // A Mesa é o módulo do perfil: Notas e Plantas saem de cena, e a Agenda
       // não existe aqui (campanha abre no board, sem calendário).
@@ -696,6 +704,20 @@ class Store {
 
   setView(view: 'board' | 'calendar'): void {
     this.view = view;
+  }
+
+  /**
+   * Se as colunas do board podem ser renomeadas, removidas ou criadas. Fora do
+   * perfil dnd sempre podem; na campanha, só com o destrave ligado.
+   */
+  get sectionsEditable(): boolean {
+    if (this.profile !== 'dnd') return true;
+    return this.unlockedSections !== null && this.unlockedSections === this.selectedProjectId;
+  }
+
+  /** Liga/desliga a edição das colunas do projeto informado. */
+  toggleSectionsEditing(projectId: string): void {
+    this.unlockedSections = this.unlockedSections === projectId ? null : projectId;
   }
 
   /** Abre a aba da Agenda (acima dos projetos). */

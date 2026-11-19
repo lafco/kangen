@@ -83,7 +83,7 @@
     <span class="count">{tasks.length}</span>
     {#if done}
       <span class="name static">Done</span>
-    {:else if section}
+    {:else if section && store.sectionsEditable}
       <input
         class="name"
         value={section.name}
@@ -91,6 +91,8 @@
         aria-label="Nome da seção"
       />
       <button class="ghost danger" title="Remover seção" onclick={remove}>×</button>
+    {:else if section}
+      <span class="name static">{section.name}</span>
     {:else}
       <span class="name static">Inbox</span>
     {/if}
