@@ -297,6 +297,7 @@ pub enum Entity {
     PlantaCultivo,
     Character,
     CharacterEntry,
+    Monster,
 }
 
 /// Tipo de mudança.
@@ -1173,4 +1174,291 @@ pub const CHARACTER_ENTRY_KINDS: [&str; 7] = [
 
 pub fn is_valid_character_entry_kind(kind: &str) -> bool {
     CHARACTER_ENTRY_KINDS.contains(&kind)
+}
+
+// ---------------------------------------------------------------------------
+// Monster (bestiário da Mesa)
+// ---------------------------------------------------------------------------
+
+/// Tamanhos aceitos, como o livro abrevia: T (miúdo), S (pequeno), M (médio),
+/// L (grande), H (enorme), G (gigante). Vazio em homebrew não classificado.
+pub const MONSTER_SIZES: [&str; 6] = ["T", "S", "M", "L", "H", "G"];
+
+/// Tipos de criatura do livro. Vazio em homebrew não classificado.
+pub const MONSTER_KINDS: [&str; 14] = [
+    "aberration",
+    "beast",
+    "celestial",
+    "construct",
+    "dragon",
+    "elemental",
+    "fey",
+    "fiend",
+    "giant",
+    "humanoid",
+    "monstrosity",
+    "ooze",
+    "plant",
+    "undead",
+];
+
+pub fn is_valid_monster_size(size: &str) -> bool {
+    size.is_empty() || MONSTER_SIZES.contains(&size)
+}
+
+pub fn is_valid_monster_kind(kind: &str) -> bool {
+    kind.is_empty() || MONSTER_KINDS.contains(&kind)
+}
+
+/// Monstro do bestiário: o stat block do Monster Manual 2024.
+///
+/// `project_id` nulo é o bestiário global (importado do livro); preenchido, é
+/// homebrew daquela campanha. Os blocos de texto (`traits`, `actions`, …) são
+/// `[{name, body}]` em Markdown, na ordem do livro; `translation` repete a
+/// mesma forma só nos campos já traduzidos.
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+pub struct Monster {
+    pub id: Uuid,
+    /// `None` = bestiário global; `Some` = homebrew da campanha.
+    pub project_id: Option<Uuid>,
+    pub name: String,
+    /// T (miúdo) … G (gigante).
+    pub size: String,
+    /// humanoid, dragon, fiend, ooze…
+    pub kind: String,
+    /// Subtipo: `goblinoid`, `demon`, `chromatic`, `lycanthrope`…
+    pub type_tags: Vec<String>,
+    /// Códigos de alinhamento: `C`, `E`, `N`, `U` (sem alinhamento)…
+    pub alignment: Vec<String>,
+    /// Família que agrupa as variantes ("Goblins", "Chromatic Dragons").
+    pub family: String,
+    /// Livro de origem: `XMM` (Monster Manual 2024), `XPHB`, `XDMG`.
+    pub source: String,
+    pub source_page: Option<i32>,
+    /// Nível de desafio como o livro imprime ("1/8", "17").
+    pub cr: String,
+    /// O mesmo CR em número, para ordenar e filtrar faixa.
+    pub cr_value: f64,
+    pub xp: i32,
+    /// XP no covil, quando difere do normal.
+    pub xp_lair: Option<i32>,
+    pub proficiency_bonus: i32,
+    pub ac: i32,
+    pub hp_average: i32,
+    /// Dado de vida ("19d12 + 133").
+    pub hp_formula: String,
+    pub initiative_bonus: i32,
+    /// Deslocamento em pés: `{walk, fly, swim, climb, burrow, hover, note}`.
+    pub speed: serde_json::Value,
+    pub strength: i32,
+    pub dexterity: i32,
+    pub constitution: i32,
+    pub intelligence: i32,
+    pub wisdom: i32,
+    pub charisma: i32,
+    /// Bônus de resistência só dos atributos proficientes: `{"dex": 6}`.
+    pub saves: serde_json::Value,
+    /// Bônus de perícia só das treinadas: `{"perception": 13}`.
+    pub skills: serde_json::Value,
+    pub passive_perception: i32,
+    /// `[{kind, note}]`; `note` vazia quando não há exceção.
+    pub resistances: serde_json::Value,
+    pub immunities: serde_json::Value,
+    pub vulnerabilities: serde_json::Value,
+    pub condition_immunities: serde_json::Value,
+    /// `[{type, range, note}]` com alcance em pés.
+    pub senses: serde_json::Value,
+    pub languages: Vec<String>,
+    pub gear: Vec<String>,
+    pub environment: Vec<String>,
+    pub treasure: Vec<String>,
+    /// `[{name, body}]` em Markdown.
+    pub traits: serde_json::Value,
+    pub actions: serde_json::Value,
+    pub bonus_actions: serde_json::Value,
+    pub reactions: serde_json::Value,
+    pub legendary_actions: serde_json::Value,
+    /// Usos de ação lendária por rodada (0 = não tem).
+    pub legendary_uses: i32,
+    /// Usos no covil; 0 = igual a `legendary_uses`.
+    pub legendary_uses_lair: i32,
+    pub lair_actions: String,
+    pub regional_effects: String,
+    /// Campos já traduzidos para pt-BR, na mesma forma dos originais.
+    pub translation: serde_json::Value,
+    pub translated_at: Option<DateTime<Utc>>,
+    pub notes: String,
+    pub portrait_url: String,
+    pub color: String,
+    pub position: f64,
+    pub archived: bool,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+/// Monstro sem os blocos de texto, para a lista do bestiário.
+///
+/// A lista carrega centenas de monstros; o stat block inteiro (traços, ações,
+/// covil) só vem no `GET /monsters/{id}`, quando o card é aberto.
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+pub struct MonsterSummary {
+    pub id: Uuid,
+    pub project_id: Option<Uuid>,
+    pub name: String,
+    pub size: String,
+    pub kind: String,
+    pub type_tags: Vec<String>,
+    pub alignment: Vec<String>,
+    pub family: String,
+    pub source: String,
+    pub cr: String,
+    pub cr_value: f64,
+    pub xp: i32,
+    pub xp_lair: Option<i32>,
+    pub proficiency_bonus: i32,
+    pub ac: i32,
+    pub hp_average: i32,
+    pub hp_formula: String,
+    pub initiative_bonus: i32,
+    pub speed: serde_json::Value,
+    pub passive_perception: i32,
+    /// Só para os chips do card compacto.
+    pub immunities: serde_json::Value,
+    pub resistances: serde_json::Value,
+    pub vulnerabilities: serde_json::Value,
+    pub condition_immunities: serde_json::Value,
+    pub environment: Vec<String>,
+    pub legendary_uses: i32,
+    pub archived: bool,
+    pub color: String,
+    pub portrait_url: String,
+    pub position: f64,
+    pub updated_at: DateTime<Utc>,
+}
+
+/// Campos editáveis de um monstro. Ausentes são mantidos no PATCH e ficam no
+/// padrão da tabela no POST.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct MonsterPatch {
+    #[serde(default)]
+    pub size: Option<String>,
+    #[serde(default)]
+    pub kind: Option<String>,
+    #[serde(default)]
+    pub type_tags: Option<Vec<String>>,
+    #[serde(default)]
+    pub alignment: Option<Vec<String>>,
+    #[serde(default)]
+    pub family: Option<String>,
+    #[serde(default)]
+    pub source: Option<String>,
+    #[serde(default, deserialize_with = "double_option")]
+    pub source_page: Option<Option<i32>>,
+    #[serde(default)]
+    pub cr: Option<String>,
+    #[serde(default)]
+    pub cr_value: Option<f64>,
+    #[serde(default)]
+    pub xp: Option<i32>,
+    #[serde(default, deserialize_with = "double_option")]
+    pub xp_lair: Option<Option<i32>>,
+    #[serde(default)]
+    pub proficiency_bonus: Option<i32>,
+    #[serde(default)]
+    pub ac: Option<i32>,
+    #[serde(default)]
+    pub hp_average: Option<i32>,
+    #[serde(default)]
+    pub hp_formula: Option<String>,
+    #[serde(default)]
+    pub initiative_bonus: Option<i32>,
+    #[serde(default)]
+    pub speed: Option<serde_json::Value>,
+    #[serde(default)]
+    pub strength: Option<i32>,
+    #[serde(default)]
+    pub dexterity: Option<i32>,
+    #[serde(default)]
+    pub constitution: Option<i32>,
+    #[serde(default)]
+    pub intelligence: Option<i32>,
+    #[serde(default)]
+    pub wisdom: Option<i32>,
+    #[serde(default)]
+    pub charisma: Option<i32>,
+    #[serde(default)]
+    pub saves: Option<serde_json::Value>,
+    #[serde(default)]
+    pub skills: Option<serde_json::Value>,
+    #[serde(default)]
+    pub passive_perception: Option<i32>,
+    #[serde(default)]
+    pub resistances: Option<serde_json::Value>,
+    #[serde(default)]
+    pub immunities: Option<serde_json::Value>,
+    #[serde(default)]
+    pub vulnerabilities: Option<serde_json::Value>,
+    #[serde(default)]
+    pub condition_immunities: Option<serde_json::Value>,
+    #[serde(default)]
+    pub senses: Option<serde_json::Value>,
+    #[serde(default)]
+    pub languages: Option<Vec<String>>,
+    #[serde(default)]
+    pub gear: Option<Vec<String>>,
+    #[serde(default)]
+    pub environment: Option<Vec<String>>,
+    #[serde(default)]
+    pub treasure: Option<Vec<String>>,
+    #[serde(default)]
+    pub traits: Option<serde_json::Value>,
+    #[serde(default)]
+    pub actions: Option<serde_json::Value>,
+    #[serde(default)]
+    pub bonus_actions: Option<serde_json::Value>,
+    #[serde(default)]
+    pub reactions: Option<serde_json::Value>,
+    #[serde(default)]
+    pub legendary_actions: Option<serde_json::Value>,
+    #[serde(default)]
+    pub legendary_uses: Option<i32>,
+    #[serde(default)]
+    pub legendary_uses_lair: Option<i32>,
+    #[serde(default)]
+    pub lair_actions: Option<String>,
+    #[serde(default)]
+    pub regional_effects: Option<String>,
+    /// Campos traduzidos; ao gravar, `translated_at` passa a `now()`.
+    #[serde(default)]
+    pub translation: Option<serde_json::Value>,
+    #[serde(default)]
+    pub notes: Option<String>,
+    #[serde(default)]
+    pub portrait_url: Option<String>,
+    #[serde(default)]
+    pub color: Option<String>,
+    #[serde(default)]
+    pub position: Option<f64>,
+    #[serde(default)]
+    pub archived: Option<bool>,
+}
+
+/// Criação: `name` e o resto opcional. Sem `project_id`, nasce no bestiário
+/// global; com ele, é homebrew da campanha.
+#[derive(Debug, Clone, Deserialize)]
+pub struct CreateMonster {
+    pub name: String,
+    #[serde(default)]
+    pub project_id: Option<Uuid>,
+    #[serde(flatten)]
+    pub patch: MonsterPatch,
+}
+
+/// Alteração parcial de um monstro.
+pub type UpdateMonster = MonsterPatch;
+
+/// Destino de uma cópia do bestiário global para a campanha.
+#[derive(Debug, Clone, Deserialize)]
+pub struct DuplicateMonster {
+    pub project_id: Uuid,
 }

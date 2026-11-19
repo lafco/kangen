@@ -7,6 +7,7 @@ pub(crate) mod cultivos;
 mod health;
 mod ics;
 mod journal;
+mod monsters;
 mod plantas;
 mod projects;
 mod sections;
@@ -159,6 +160,20 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/characters/{character_id}",
             patch(characters::update_character).delete(characters::delete_character),
+        )
+        .route(
+            "/monsters",
+            get(monsters::list_monsters).post(monsters::create_monster),
+        )
+        .route(
+            "/monsters/{monster_id}",
+            get(monsters::get_monster)
+                .patch(monsters::update_monster)
+                .delete(monsters::delete_monster),
+        )
+        .route(
+            "/monsters/{monster_id}/duplicate",
+            axum::routing::post(monsters::duplicate_monster),
         )
         .route(
             "/characters/{character_id}/entries",
