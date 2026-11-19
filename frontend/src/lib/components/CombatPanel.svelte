@@ -343,7 +343,7 @@
               {#each attacks as attack (attack.name)}
                 <button
                   class="attack"
-                  title="Abrir o stat block de {unit.name}"
+                  title="{attack.name} · abrir o stat block de {unit.name}"
                   onclick={() => openUnit(unit)}
                 >
                   <b>{attack.name}</b>
@@ -914,6 +914,7 @@
     display: inline-flex;
     align-items: baseline;
     gap: 5px;
+    max-width: 100%;
     padding: 3px 9px;
     border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
     border-radius: 7px;
@@ -928,9 +929,19 @@
     background: color-mix(in srgb, var(--text) 8%, transparent);
   }
 
+  /* Nome do ataque pode ser longo ("Pancada Psíquica (Apenas Devorador de
+     Mentes)"): corta com reticências e deixa o bônus e os dados visíveis. */
   .attack b {
+    max-width: 17ch;
+    overflow: hidden;
     color: var(--text);
     font-weight: 600;
+    text-overflow: ellipsis;
+  }
+
+  .attack .hit,
+  .attack .dice {
+    flex: none;
   }
 
   .attack .hit {

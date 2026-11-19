@@ -303,6 +303,12 @@ export interface AttackSummary {
   damage: string;
 }
 
+/** Marcas de que a ação rola ataque, em inglês e nas traduções já vistas. */
+const ATTACK_MARKER = /(?:Attack Roll|Rolagem de Ataque|Teste de Ataque|Jogada de Ataque)[^:.!]*:/i;
+
+/** Onde começa o efeito em caso de acerto ("Hit:"/"Acerto:"). */
+const HIT_MARKER = /(?:Hit|Acerto)\s*:/i;
+
 /**
  * Dados de dano de um trecho do stat block.
  *
@@ -336,12 +342,17 @@ function damageDice(tail: string): string {
 export function attackSummaries(monster: Monster): AttackSummary[] {
   const entries = [...monsterEntries(monster, 'actions'), ...monsterEntries(monster, 'bonus_actions')];
   return entries.flatMap((entry) => {
-    const marker = /(?:Attack Roll|Rolagem de Ataque)[^:.!]*:/i.exec(entry.body);
-    if (!marker) return [];
+    const marker = ATTACK_MARKER.exec(entry.body);
+    const hitAt = entry.body.search(HIT_MARKER);
+    // Sem o marcador de ataque, ainda vale como ataque quem tem "Hit:/Acerto:"
+    // com dados de dano: a tradução muda o vocabulário ("Teste de Ataque") e
+    // a próxima variação não pode fazer a linha desaparecer.
+    const damage = hitAt >= 0 ? damageDice(entry.body.slice(hitAt)) : '';
+    if (!marker && !damage) return [];
     // O bônus, quando existe, vem logo depois do marcador: "+4, reach 5 ft.".
-    const bonus = /([+-]\d+)/.exec(entry.body.slice(marker.index + marker[0].length));
-    const hitAt = entry.body.search(/(?:Hit|Acerto)\s*:/i);
-    const tail = hitAt >= 0 ? entry.body.slice(hitAt) : entry.body;
-    return [{ name: entry.name, hit: bonus?.[1] ?? '', damage: damageDice(tail) }];
+    const bonus = marker
+      ? /([+-]\d+)/.exec(entry.body.slice(marker.index + marker[0].length))
+      : null;
+    return [{ name: entry.name, hit: bonus?.[1] ?? '', damage }];
   });
 }
