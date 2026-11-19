@@ -182,7 +182,8 @@
 
   /** Dimensões aproximadas do menu, para mantê-lo dentro da viewport. */
   const MENU_WIDTH = 168;
-  const MENU_HEIGHT = 168;
+  /** Card de campanha não tem categorias nem checklist: o menu fica com duas ações. */
+  const MENU_HEIGHT = $derived(lean ? 96 : 168);
 
   function openMenu(event: MouseEvent) {
     event.preventDefault();
@@ -672,12 +673,14 @@
     <button role="menuitem" onclick={menuEdit}>
       <Icon name="pencil" size="1em" /> Editar
     </button>
-    <button role="menuitem" onclick={menuCategories}>
-      <Icon name="tag" size="1em" /> Categorias
-    </button>
-    <button role="menuitem" onclick={menuChecklist}>
-      <Icon name="checklist" size="1em" /> Checklist
-    </button>
+    {#if !lean}
+      <button role="menuitem" onclick={menuCategories}>
+        <Icon name="tag" size="1em" /> Categorias
+      </button>
+      <button role="menuitem" onclick={menuChecklist}>
+        <Icon name="checklist" size="1em" /> Checklist
+      </button>
+    {/if}
     <button role="menuitem" class="danger" onclick={menuDelete}>
       <Icon name="trash" size="1em" /> Excluir
     </button>
