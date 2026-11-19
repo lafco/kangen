@@ -310,6 +310,17 @@ const ATTACK_MARKER = /(?:Attack Roll|Rolagem de Ataque|Teste de Ataque|Jogada d
 const HIT_MARKER = /(?:Hit|Acerto)\s*:/i;
 
 /**
+ * Variáveis que o livro escreve no dano dos convocados do PHB.
+ *
+ * `summonSpellLevel` é o nível do espaço gasto na conjuração ("1d10 + 3 + o
+ * nível da magia"): não tem número fixo, então o resumo mostra o rótulo em vez
+ * do identificador em inglês — o valor o mestre soma na hora da conta.
+ */
+const DAMAGE_VARIABLES: Record<string, string> = {
+  summonSpellLevel: 'nível da magia',
+};
+
+/**
  * Dados de dano de um trecho do stat block.
  *
  * O livro tem dois jeitos de escrever: com média e dados entre parênteses
@@ -325,7 +336,15 @@ function damageDice(tail: string): string {
       : [...tail.matchAll(/\d+d\d+(?:\s*[+-]\s*[0-9A-Za-z.]+)*/gi)].map((match) => match[0]);
   return [...grouped, ...inline]
     .slice(0, 3)
-    .map((value) => value.replace(/\s+/g, ' ').trim())
+    .map((value) =>
+      value
+        .replace(/\s+/g, ' ')
+        .trim()
+        .replace(
+          /\b([A-Za-z][A-Za-z0-9]*)\b/g,
+          (name) => DAMAGE_VARIABLES[name] ?? name,
+        ),
+    )
     .join(' + ');
 }
 
