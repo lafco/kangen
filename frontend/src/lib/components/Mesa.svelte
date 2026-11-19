@@ -10,6 +10,7 @@
   import Portrait from './Portrait.svelte';
   import TaskCard from './TaskCard.svelte';
   import { armorClass, classLabel, initiative, passivePerception, signed } from '../dnd';
+  import { NPC_ATTITUDES, NPC_STATUSES } from '../npc.js';
   import type { MesaView } from '../types';
 
   const TABS: { id: MesaView; label: string }[] = [
@@ -46,10 +47,34 @@
   const sessions = $derived(store.mesaSessions);
   const view = $derived(store.mesaView);
 
+  /** Filtros da aba NPCs: atitude e situação vindas da ficha. */
+  let npcAttitude = $state('all');
+  let npcStatus = $state('all');
+  const attitudeOptions = $derived([
+    { value: 'all', label: 'Todas as atitudes' },
+    ...NPC_ATTITUDES.map((item) => ({ value: item.value as string, label: item.label })),
+  ]);
+  const statusOptions = $derived([
+    { value: 'all', label: 'Todas as situações' },
+    ...NPC_STATUSES.map((item) => ({ value: item.value as string, label: item.label })),
+  ]);
+
   /** Aba de cards (NPCs/Encontros): a seção da campanha dá o conteúdo. */
   const cardTab = $derived(view === 'npcs' || view === 'encontros' ? view : null);
   const section = $derived((cardTab && store.campaignSection(cardTab)) || null);
-  const cards = $derived((cardTab && store.mesaCards(cardTab)) || []);
+  const allCards = $derived((cardTab && store.mesaCards(cardTab)) || []);
+  /** Na aba NPCs os filtros olham a ficha; sem ficha, o card fica fora do filtro. */
+  const cards = $derived(
+    cardTab !== 'npcs'
+      ? allCards
+      : allCards.filter((card) => {
+          const sheet = store.npcSheetOf(card.id);
+          if (npcAttitude !== 'all' && sheet?.attitude !== npcAttitude) return false;
+          if (npcStatus !== 'all' && sheet?.status !== npcStatus) return false;
+          return true;
+        }),
+  );
+  const npcFiltered = $derived(npcAttitude !== 'all' || npcStatus !== 'all');
 
   const campaignOptions = $derived(
     campaigns.map((project) => ({ value: project.id, label: project.name })),
@@ -223,10 +248,41 @@
           <button type="button" class="ghost" onclick={cancelCard}>Cancelar</button>
         </form>
       {/if}
-      {#if cards.length === 0}
+      {#if cardTab === 'npcs' && allCards.length > 0}
+        <div class="npc-filters">
+          <Select
+            bind:value={npcAttitude}
+            options={attitudeOptions}
+            ariaLabel="Filtrar por atitude"
+            compact
+          />
+          <Select
+            bind:value={npcStatus}
+            options={statusOptions}
+            ariaLabel="Filtrar por situação"
+            compact
+          />
+          {#if npcFiltered}
+            <button
+              class="ghost"
+              onclick={() => {
+                npcAttitude = 'all';
+                npcStatus = 'all';
+              }}>Limpar</button
+            >
+            <span class="count">{cards.length} de {allCards.length}</span>
+          {/if}
+        </div>
+      {/if}
+      {#if allCards.length === 0}
         <div class="empty">
           <p>Nada em {section.name} ainda.</p>
           <p class="hint">Os cards criados aqui são os mesmos do board, na coluna {section.name}.</p>
+        </div>
+      {:else if cards.length === 0}
+        <div class="empty">
+          <p>Nenhum NPC com esses filtros.</p>
+          <p class="hint">Atitude e situação vêm da ficha do NPC.</p>
         </div>
       {:else}
         <div class="cards-grid">
@@ -427,6 +483,23 @@
     grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
     gap: 8px;
     align-items: start;
+  }
+
+  /* Filtros da aba NPCs: duas listas curtas e o contador do filtro. */
+  .npc-filters {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .npc-filters :global(.select) {
+    width: 180px;
+  }
+
+  .npc-filters .count {
+    color: var(--muted);
+    font-size: 12px;
   }
 
   .sheet {

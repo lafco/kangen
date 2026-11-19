@@ -2312,7 +2312,7 @@ class Store {
     return uploaded?.url;
   }
 
-  /** Imagem de canvas: mesmo upload das fichas. */
+  /** Imagem enviada pelo canvas (nota do mapa): mesmo upload das fichas. */
   async uploadCanvasImage(file: File): Promise<string | undefined> {
     return this.uploadImage(file);
   }
