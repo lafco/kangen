@@ -81,17 +81,36 @@
     }));
   });
 
+  /** Tradução parcial do stat block: o que estiver traduzido vence o inglês. */
+  const translated = $derived(monster?.translation ?? {});
+
+  /** Bloco traduzido quando existir; senão o original do import. */
+  function blocks(key: 'traits' | 'actions' | 'bonus_actions' | 'reactions'): MonsterEntry[] {
+    const pt = translated[key];
+    if (pt && pt.length > 0) return pt;
+    return (monster?.[key] as MonsterEntry[] | undefined) ?? [];
+  }
+
+  /** Texto corrido traduzido quando existir (covil, efeitos regionais). */
+  function prose(key: 'lair_actions' | 'regional_effects'): string {
+    const pt = translated[key];
+    return (pt && pt.trim() !== '' ? pt : monster?.[key]) ?? '';
+  }
+
   /** Blocos de texto do stat block, na ordem em que o livro imprime. */
   const entries = $derived<[string, MonsterEntry[]][]>(
     monster
       ? [
-          ['Traits', monster.traits],
-          ['Actions', monster.actions],
-          ['Bonus Actions', monster.bonus_actions],
-          ['Reactions', monster.reactions],
+          ['Traits', blocks('traits')],
+          ['Actions', blocks('actions')],
+          ['Bonus Actions', blocks('bonus_actions')],
+          ['Reactions', blocks('reactions')],
         ]
       : [],
   );
+
+  /** Ficha já tem pelo menos um trecho em português? */
+  const isTranslated = $derived(monster?.translated_at !== null && monster?.translated_at !== undefined);
 
   function modifier(score: number): string {
     const value = Math.floor((score - 10) / 2);
@@ -140,6 +159,7 @@
           <p class="sub">
             {sizeLabel}{#if kindLabel} {kindLabel.toLowerCase()}{/if}{#if typeTags}
               ({typeTags}){/if}{#if alignmentLabel} · {alignmentLabel}{/if}
+            {#if isTranslated}<span class="translated">traduzido</span>{/if}
           </p>
         </div>
         <button class="ghost" title="Fechar" onclick={() => store.closeMonster()}>×</button>
@@ -251,17 +271,17 @@
         </section>
       {/if}
 
-      {#if monster.lair_actions}
+      {#if prose('lair_actions')}
         <section>
           <h3>Lair Actions</h3>
-          <p>{@html html(monster.lair_actions)}</p>
+          <p>{@html html(prose('lair_actions'))}</p>
         </section>
       {/if}
 
-      {#if monster.regional_effects}
+      {#if prose('regional_effects')}
         <section>
           <h3>Regional Effects</h3>
-          <p>{@html html(monster.regional_effects)}</p>
+          <p>{@html html(prose('regional_effects'))}</p>
         </section>
       {/if}
 
@@ -350,6 +370,19 @@
     color: var(--muted);
     font-size: 12px;
     font-style: italic;
+  }
+
+  /* Selo de ficha com trechos em português. */
+  .translated {
+    margin-left: 6px;
+    padding: 0 5px;
+    border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent);
+    border-radius: 999px;
+    color: var(--accent);
+    font-size: 10px;
+    font-style: normal;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
   }
 
   .rule {

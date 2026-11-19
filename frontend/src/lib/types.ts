@@ -279,6 +279,17 @@ export interface MonsterSense {
   note?: string;
 }
 
+/** Campos já traduzidos do stat block (mesma forma dos originais). */
+export interface MonsterTranslation {
+  traits?: MonsterEntry[];
+  actions?: MonsterEntry[];
+  bonus_actions?: MonsterEntry[];
+  reactions?: MonsterEntry[];
+  legendary_actions?: MonsterEntry[];
+  lair_actions?: string;
+  regional_effects?: string;
+}
+
 /** O monstro do bestiário com o stat block inteiro. */
 export interface Monster {
   id: string;
@@ -331,6 +342,9 @@ export interface Monster {
   lair_actions: string;
   regional_effects: string;
   notes: string;
+  /** Campos já traduzidos para pt-BR; vazio no import original. */
+  translation: MonsterTranslation;
+  translated_at: string | null;
   portrait_url: string;
   color: string;
   archived: boolean;
