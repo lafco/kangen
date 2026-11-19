@@ -13,6 +13,7 @@
     sizeText,
   } from '../bestiary.js';
   import type { MonsterSummary } from '../types';
+  import Select from './Select.svelte';
 
   /**
    * Quantos cards por vez. Montar os 565 de uma vez trava a aba por segundos;
@@ -68,6 +69,27 @@
   const hasFilters = $derived(
     q.trim() !== '' || kind !== '' || size !== '' || environment !== '' || maxCr !== '',
   );
+
+  /** Opções dos filtros: o Select do app, com o vazio como "todos". */
+  const kindOptions = $derived([
+    { value: '', label: 'Todo tipo' },
+    ...kinds.map((value) => ({ value, label: KINDS[value] ?? value })),
+  ]);
+
+  const sizeOptions = [
+    { value: '', label: 'Todo tamanho' },
+    ...SIZE_ORDER.map((value) => ({ value, label: SIZES[value] ?? value })),
+  ];
+
+  const environmentOptions = $derived([
+    { value: '', label: 'Todo ambiente' },
+    ...environments.map((value) => ({ value, label: environmentText(value) })),
+  ]);
+
+  const crOptions = [
+    { value: '', label: 'Todo ND' },
+    ...CR_STEPS.map((step) => ({ value: step.value, label: `ND ${step.label}` })),
+  ];
 
   /** Bestiário filtrado; a busca fuzzy só ordena o que sobrou. */
   const filtered = $derived.by(() => {
@@ -126,30 +148,20 @@
       placeholder="Buscar por nome…"
       aria-label="Buscar monstro por nome"
     />
-    <select bind:value={kind} aria-label="Tipo de criatura">
-      <option value="">Todo tipo</option>
-      {#each kinds as value (value)}
-        <option value={value}>{KINDS[value] ?? value}</option>
-      {/each}
-    </select>
-    <select bind:value={size} aria-label="Tamanho">
-      <option value="">Todo tamanho</option>
-      {#each SIZE_ORDER as value (value)}
-        <option value={value}>{SIZES[value]}</option>
-      {/each}
-    </select>
-    <select bind:value={environment} aria-label="Ambiente">
-      <option value="">Todo ambiente</option>
-      {#each environments as value (value)}
-        <option value={value}>{environmentText(value)}</option>
-      {/each}
-    </select>
-    <select bind:value={maxCr} aria-label="Nível de desafio máximo">
-      <option value="">Todo ND</option>
-      {#each CR_STEPS as step (step.value)}
-        <option value={step.value}>ND {step.label}</option>
-      {/each}
-    </select>
+    <Select class="auto" bind:value={kind} options={kindOptions} ariaLabel="Tipo de criatura" />
+    <Select class="auto" bind:value={size} options={sizeOptions} ariaLabel="Tamanho" />
+    <Select
+      class="auto"
+      bind:value={environment}
+      options={environmentOptions}
+      ariaLabel="Ambiente"
+    />
+    <Select
+      class="auto"
+      bind:value={maxCr}
+      options={crOptions}
+      ariaLabel="Nível de desafio máximo"
+    />
     <span class="count">
       {#if hasFilters}
         {matches.length} de {store.bestiary.length}
@@ -222,22 +234,17 @@
     min-height: 0;
   }
 
+  /* Mesma barra de filtros do board: busca, selects do app e "Limpar". */
   .toolbar {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
   }
 
   .toolbar .search {
     flex: 1 1 180px;
-    max-width: 280px;
-  }
-
-  .toolbar select {
-    flex: 0 1 auto;
-    max-width: 150px;
-    padding: 4px 6px;
-    font-size: 12px;
+    max-width: 260px;
   }
 
   .count {
