@@ -65,25 +65,28 @@ curl -I http://127.0.0.1:8787
 O `.env` da raiz é lido pelo serviço via `EnvironmentFile`. Se mudar
 `BIND_ADDR`, `DATABASE_URL` ou `APP_TOKEN`, reinicie o serviço.
 
-### Desenvolvimento x produção (não misture)
+### Desenvolvimento x produção
 
 Produção é uma coisa só: banco `lafco`, porta `8787`, binário `release` sob o
-`kangen-server.service`. Qualquer coisa de teste roda em outro banco **e** em
-outra porta — senão um `cargo run` derruba o serviço e passa a servir o banco
-de teste no lugar do de verdade (já aconteceu duas vezes):
+`kangen-server.service`. Rodar o código em desenvolvimento usa **o mesmo banco**
+(decisão do dono: uma base só, sem banco de teste para sincronizar), mas em
+**outra porta** — um `cargo run` na 8787 derruba o serviço e, pior, o app passa
+a servir o binário de debug no lugar do de produção:
 
 ```sh
-# uma vez só: banco de desenvolvimento
-createdb kangen_dev
-
-# rodar o código em desenvolvimento
-DATABASE_URL='postgres://lafco@localhost/kangen_dev?host=/run/postgresql' \
-BIND_ADDR=127.0.0.1:8788 \
-cargo run -p kangen-server
+# desenvolvimento, no mesmo banco de produção, sem derrubar o serviço
+BIND_ADDR=127.0.0.1:8788 cargo run -p kangen-server
 ```
 
-As migrações criam o schema do zero no `kangen_dev`. O servidor de debug loga
-o banco e avisa no boot quando aponta para o `lafco` ou para a porta 8787.
+Duas consequências de trabalhar assim, ambas aceitas:
+
+- as migrações da árvore em desenvolvimento são aplicadas no banco real assim
+  que o servidor de debug sobe;
+- o SPA servido em 8788 é o de `frontend/dist`, o mesmo de produção (rode
+  `scripts/build.sh` antes se quiser ver o front novo).
+
+Como o banco é único, rode `scripts/backup.sh` antes de mexer em schema ou em
+dados em massa. O servidor de debug avisa no boot se tentar a porta de produção.
 
 Para conferir quem está atendendo a porta de produção:
 

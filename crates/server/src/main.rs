@@ -38,12 +38,6 @@ async fn main() -> anyhow::Result<()> {
         if cfg!(debug_assertions) { "build de debug" } else { "release" },
         config.bind_addr
     );
-    if cfg!(debug_assertions) && database == "lafco" {
-        tracing::warn!(
-            "build de DEBUG conectado ao banco de produção (`lafco`): use \
-             DATABASE_URL=.../kangen_dev BIND_ADDR=127.0.0.1:8788 para desenvolvimento"
-        );
-    }
     if cfg!(debug_assertions) && config.bind_addr.ends_with(":8787") {
         tracing::warn!(
             "build de DEBUG na porta de produção (8787): pare o serviço \
