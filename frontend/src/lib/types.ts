@@ -224,6 +224,30 @@ export interface UpdateChecklistItem {
 // --- Notas/Diário -----------------------------------------------------------
 
 /** Uma anotação markdown de um dia (várias por data). */
+/** Um monstro dentro de um encontro, com a quantidade que entra no combate. */
+export interface EncounterMonster {
+  id: string;
+  /** Card do encontro. */
+  task_id: string;
+  monster_id: string;
+  quantity: number;
+  position: number;
+  /** Nome, CR e PV vêm do bestiário. */
+  name: string;
+  cr: string;
+  hp_average: number;
+  created_at: string;
+  updated_at: string;
+}
+
+/** Resumo do bestiário, o suficiente para escolher um monstro no encontro. */
+export interface MonsterSummary {
+  id: string;
+  name: string;
+  cr: string;
+  hp_average: number;
+}
+
 /** Aba da Mesa: NPCs, Encontros, Sessões e PCs da campanha. */
 export type MesaView = 'pcs' | 'npcs' | 'encontros' | 'sessoes';
 

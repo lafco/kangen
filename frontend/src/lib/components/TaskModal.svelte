@@ -22,8 +22,7 @@
   let completed = $state(false);
   let recurrenceFreq = $state('');
   let recurrenceInterval = $state(1);
-  /** Campos do encontro (só cards da coluna Encontros). */
-  let monsterCount = $state(0);
+  /** Loot do encontro (só cards da coluna Encontros). */
   let loot = $state('');
 
   let newChecklist = $state('');
@@ -64,6 +63,31 @@
   /** Opções do seletor de vínculo, no formato esperado pelo `FuzzySelect`. */
   const childOptions = $derived(linkableTasks.map((t) => ({ id: t.id, label: t.title })));
 
+  /** Bestiário no formato do `FuzzySelect`, com CR para diferenciar nomes iguais. */
+  const monsterOptions = $derived(
+    store.bestiary.map((monster) => ({
+      id: monster.id,
+      label: `${monster.name} (CR ${monster.cr})`,
+    })),
+  );
+
+  /** Monstros do encontro e o total que entra no combate. */
+  const encounterMonsters = $derived(store.encounterMonsters);
+  const monsterTotal = $derived(
+    encounterMonsters.reduce((sum, monster) => sum + monster.quantity, 0),
+  );
+
+  // O encontro carrega o bestiário e os monstros dele ao abrir o card.
+  let loadedFor: string | null = null;
+  $effect(() => {
+    const current = task;
+    if (!current || !encounter) return;
+    if (loadedFor === current.id) return;
+    loadedFor = current.id;
+    void store.loadBestiary();
+    void store.loadEncounterMonsters(current.id);
+  });
+
   /** Vencimento efetivo em ISO (`yyyy-mm-dd`); `null` se o dia/mês estão vazios. */
   const dueDateIso = $derived(buildIso());
 
@@ -93,7 +117,6 @@
         completed !== task.completed ||
         (recurrenceFreq === '' ? null : recurrenceFreq) !== task.recurrence_freq ||
         recurrenceInterval !== task.recurrence_interval ||
-        monsterCount !== task.monster_count ||
         loot !== task.loot),
   );
 
@@ -127,7 +150,6 @@
     completed = current.completed;
     recurrenceFreq = current.recurrence_freq ?? '';
     recurrenceInterval = current.recurrence_interval;
-    monsterCount = current.monster_count;
     loot = current.loot;
     newChecklist = '';
   });
@@ -144,7 +166,7 @@
       completed,
       recurrence_freq: recurrenceFreq === '' ? null : recurrenceFreq,
       recurrence_interval: recurrenceInterval,
-      ...(encounter ? { monster_count: Math.max(0, Number(monsterCount) || 0), loot } : {}),
+      ...(encounter ? { loot } : {}),
     });
     store.closeTask();
   }
@@ -416,16 +438,63 @@
         </div>
 
         {#if encounter}
-          <div class="encounter-row">
-            <label class="monsters">
-              Monstros
-              <input type="number" min="0" bind:value={monsterCount} />
-            </label>
-            <label>
-              Loot
-              <input bind:value={loot} placeholder="O que o grupo ganha" />
-            </label>
-          </div>
+          <section class="encounter-monsters">
+            <h3>Monstros ({monsterTotal})</h3>
+            <ul>
+              {#each encounterMonsters as monster (monster.id)}
+                <li>
+                  <span class="monster-name">{monster.name}</span>
+                  <span class="monster-meta">CR {monster.cr} · {monster.hp_average} PV</span>
+                  <div class="qty">
+                    <button
+                      type="button"
+                      class="ghost mini"
+                      title="Um a menos"
+                      aria-label="Um {monster.name} a menos"
+                      disabled={monster.quantity <= 1}
+                      onclick={() =>
+                        void store.updateEncounterMonsterQuantity(monster.id, monster.quantity - 1)}
+                    >
+                      −
+                    </button>
+                    <span class="count">{monster.quantity}</span>
+                    <button
+                      type="button"
+                      class="ghost mini"
+                      title="Um a mais"
+                      aria-label="Um {monster.name} a mais"
+                      onclick={() =>
+                        void store.updateEncounterMonsterQuantity(monster.id, monster.quantity + 1)}
+                    >
+                      +
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    class="ghost danger"
+                    title="Tirar do encontro"
+                    aria-label="Tirar {monster.name} do encontro"
+                    onclick={() => void store.removeEncounterMonster(monster.id)}
+                  >
+                    ×
+                  </button>
+                </li>
+              {:else}
+                <li class="empty">Nenhum monstro no encontro</li>
+              {/each}
+            </ul>
+            <FuzzySelect
+              options={monsterOptions}
+              placeholder="Adicionar monstro do bestiário"
+              emptyText="Nenhum monstro encontrado"
+              onSelect={(id) => void store.addEncounterMonster(task.id, id)}
+            />
+          </section>
+
+          <label>
+            Loot
+            <input bind:value={loot} placeholder="O que o grupo ganha" />
+          </label>
         {/if}
 
         {#if store.profile !== 'dnd'}
@@ -752,14 +821,68 @@
     width: auto;
   }
 
-  /* Campos do encontro: monstros e loot na mesma linha. */
-  .encounter-row {
+  /* Encontro: lista dos monstros que entram no combate. */
+  .encounter-monsters ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
     display: flex;
-    gap: 10px;
+    flex-direction: column;
+    gap: 4px;
   }
 
-  .encounter-row .monsters {
-    flex: 0 0 110px;
+  .encounter-monsters li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 6px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--panel-2);
+  }
+
+  .encounter-monsters li.empty {
+    justify-content: center;
+    border-style: dashed;
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  .monster-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13px;
+  }
+
+  .monster-meta {
+    flex: none;
+    color: var(--muted);
+    font-size: 11px;
+  }
+
+  .qty {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+
+  .qty .count {
+    min-width: 18px;
+    text-align: center;
+    font-size: 13px;
+  }
+
+  .qty .mini {
+    padding: 1px 6px;
+    line-height: 1.2;
+  }
+
+  .encounter-monsters :global(.fuzzy) {
+    margin-top: 6px;
   }
 
   .title-row {

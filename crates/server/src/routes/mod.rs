@@ -4,6 +4,7 @@ mod characters;
 mod checklist;
 mod comments;
 pub(crate) mod cultivos;
+mod encounter_monsters;
 mod health;
 mod ics;
 mod journal;
@@ -113,6 +114,16 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/checklist/{item_id}",
             patch(checklist::update_checklist_item).delete(checklist::delete_checklist_item),
+        )
+        .route(
+            "/tasks/{task_id}/monsters",
+            get(encounter_monsters::list_encounter_monsters)
+                .post(encounter_monsters::add_encounter_monster),
+        )
+        .route(
+            "/encounter-monsters/{id}",
+            patch(encounter_monsters::update_encounter_monster)
+                .delete(encounter_monsters::delete_encounter_monster),
         )
         .route(
             "/canvases",

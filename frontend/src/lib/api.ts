@@ -23,8 +23,10 @@ import type {
   CreateProject,
   CreateSection,
   CreateTask,
+  EncounterMonster,
   JournalEntry,
   JournalLink,
+  MonsterSummary,
   Planta,
   PlantaCultivo,
   PlantaFase,
@@ -188,6 +190,21 @@ export const api = {
   createJournalLink: (entryId: string, body: CreateJournalLink) =>
     request<JournalLink>('POST', `/journal/${entryId}/links`, body),
   deleteJournalLink: (id: string) => request<void>('DELETE', `/journal-links/${id}`),
+
+  // Encontro de combate (monstros do bestiário no card do encontro)
+  listEncounterMonsters: (taskId: string) =>
+    request<EncounterMonster[]>('GET', `/tasks/${taskId}/monsters`),
+  addEncounterMonster: (taskId: string, monsterId: string, quantity = 1) =>
+    request<EncounterMonster>('POST', `/tasks/${taskId}/monsters`, {
+      monster_id: monsterId,
+      quantity,
+    }),
+  updateEncounterMonster: (id: string, quantity: number) =>
+    request<EncounterMonster>('PATCH', `/encounter-monsters/${id}`, { quantity }),
+  deleteEncounterMonster: (id: string) => request<void>('DELETE', `/encounter-monsters/${id}`),
+
+  // Bestiário
+  listMonsters: (query = '') => request<MonsterSummary[]>('GET', `/monsters${query}`),
 
   // Canvas (mapa mental)
   uploadImage,

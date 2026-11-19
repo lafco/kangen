@@ -17,8 +17,10 @@ import type {
   UpdateCharacterEntry,
   UpdateJournalEntry,
   JournalEntry,
+  EncounterMonster,
   JournalLink,
   MesaView,
+  MonsterSummary,
   Planta,
   PlantaCultivo,
   PlantaFase,
@@ -167,6 +169,10 @@ class Store {
   sessions = $state<JournalEntry[]>([]);
   /** Vínculos das sessões da campanha em exibição. */
   sessionLinks = $state<JournalLink[]>([]);
+  /** Monstros do encontro aberto no modal. */
+  encounterMonsters = $state<EncounterMonster[]>([]);
+  /** Bestiário visível na campanha (global + homebrew), para montar encontros. */
+  bestiary = $state<MonsterSummary[]>([]);
 
   // --- Perfil ativo ---
   /**
@@ -857,6 +863,62 @@ class Store {
     if (!result || campaign.id !== this.mesaCampaign?.id) return;
     this.sessions = result[0];
     this.sessionLinks = result[1];
+  }
+
+  /** Monstros do encontro (carregados ao abrir o card do encontro). */
+  async loadEncounterMonsters(taskId: string): Promise<void> {
+    const list = await this.run(() => api.listEncounterMonsters(taskId));
+    if (list) this.encounterMonsters = list;
+  }
+
+  /** Bestiário da campanha: global mais o homebrew dela. */
+  async loadBestiary(): Promise<void> {
+    const campaign = this.mesaCampaign;
+    const query = campaign ? `?project_id=${campaign.id}` : '';
+    const list = await this.run(() => api.listMonsters(query));
+    if (list) this.bestiary = list;
+  }
+
+  /** Total cacheado no card: soma das quantidades dos monstros do encontro. */
+  private setMonsterTotal(taskId: string): void {
+    const total = this.encounterMonsters
+      .filter((monster) => monster.task_id === taskId)
+      .reduce((sum, monster) => sum + monster.quantity, 0);
+    this.tasks = this.tasks.map((task) =>
+      task.id === taskId ? { ...task, monster_count: total } : task,
+    );
+  }
+
+  /** Adiciona um monstro do bestiário ao encontro (soma se já estiver lá). */
+  async addEncounterMonster(taskId: string, monsterId: string): Promise<void> {
+    const created = await this.run(() => api.addEncounterMonster(taskId, monsterId));
+    if (!created) return;
+    this.encounterMonsters = [
+      ...this.encounterMonsters.filter((monster) => monster.id !== created.id),
+      created,
+    ];
+    this.setMonsterTotal(taskId);
+  }
+
+  async updateEncounterMonsterQuantity(id: string, quantity: number): Promise<void> {
+    if (quantity < 1) return;
+    const updated = await this.run(() => api.updateEncounterMonster(id, quantity));
+    if (!updated) return;
+    this.encounterMonsters = this.encounterMonsters.map((monster) =>
+      monster.id === id ? updated : monster,
+    );
+    this.setMonsterTotal(updated.task_id);
+  }
+
+  async removeEncounterMonster(id: string): Promise<void> {
+    const current = this.encounterMonsters.find((monster) => monster.id === id);
+    const done = await this.run(async () => {
+      await api.deleteEncounterMonster(id);
+      return true;
+    });
+    if (!done || !current) return;
+    this.encounterMonsters = this.encounterMonsters.filter((monster) => monster.id !== id);
+    this.setMonsterTotal(current.task_id);
   }
 
   /** Vínculos de uma sessão (cards e fichas). */

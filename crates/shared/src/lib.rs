@@ -531,6 +531,45 @@ pub struct UpdateJournalEntry {
 }
 
 // ---------------------------------------------------------------------------
+// Encontro de combate
+// ---------------------------------------------------------------------------
+
+/// Um monstro dentro de um encontro, com a quantidade que entra na iniciativa.
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+pub struct EncounterMonster {
+    pub id: Uuid,
+    /// Card do encontro (tarefa da coluna Encontros).
+    pub task_id: Uuid,
+    pub monster_id: Uuid,
+    pub quantity: i32,
+    pub position: f64,
+    /// Nome, CR e PV vêm do bestiário, para a lista do encontro.
+    pub name: String,
+    pub cr: String,
+    pub hp_average: i32,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+/// Adiciona um monstro ao encontro. Se ele já estiver lá, soma a quantidade.
+#[derive(Debug, Clone, Deserialize)]
+pub struct AddEncounterMonster {
+    pub monster_id: Uuid,
+    /// Quantidade; padrão 1.
+    #[serde(default)]
+    pub quantity: Option<i32>,
+}
+
+/// Atualiza a quantidade de um monstro já no encontro.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct UpdateEncounterMonster {
+    #[serde(default)]
+    pub quantity: Option<i32>,
+    #[serde(default)]
+    pub position: Option<f64>,
+}
+
+// ---------------------------------------------------------------------------
 // Canvas (mapa mental)
 // ---------------------------------------------------------------------------
 
