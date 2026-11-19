@@ -436,7 +436,7 @@
                   title="Abrir o local"
                   onclick={() => void store.openTask(linkedPlace.id)}
                 >
-                  {linkedPlace.title}
+                  <span class="origin-title">{linkedPlace.title}</span>
                 </button>
                 <button
                   type="button"
@@ -464,7 +464,7 @@
                   title="Abrir a facção"
                   onclick={() => void store.openTask(linkedFaction.id)}
                 >
-                  {linkedFaction.title}
+                  <span class="origin-title">{linkedFaction.title}</span>
                 </button>
                 <button
                   type="button"
@@ -501,7 +501,7 @@
                   title="Abrir a espécie"
                   onclick={() => void store.openSpecies(linkedSpecies.id)}
                 >
-                  {linkedSpecies.name}
+                  <span class="origin-title">{linkedSpecies.name}</span>
                 </button>
                 <span class="origin-meta">
                   {speciesSize(linkedSpecies.size)}{#if linkedSpecies.speed}
@@ -533,7 +533,7 @@
                   title="Abrir a classe"
                   onclick={() => void store.openClass(linkedClass.id)}
                 >
-                  {linkedClass.name}
+                  <span class="origin-title">{linkedClass.name}</span>
                 </button>
                 <label class="level-field">
                   nível
@@ -829,11 +829,15 @@
     flex: 1 1 220px;
   }
 
+  /* O vínculo escolhido toma o lugar do campo de busca: mesma altura, mesmo
+     padding lateral e mesmo corpo de texto do input, para a seção não pular de
+     tamanho quando um local ou uma facção é escolhido. */
   .origin-item {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 5px 8px;
+    gap: 4px;
+    min-height: 36px;
+    padding: 3px 4px 3px 12px;
     border: 1px solid var(--border);
     border-radius: 8px;
     background: var(--panel-2);
@@ -844,14 +848,31 @@
     --btn-bg-hover: transparent;
     --btn-border: transparent;
     --btn-fg: var(--text);
-    padding: 0;
+    flex: 1 1 auto;
+    min-width: 0;
+    justify-content: flex-start;
+    padding: 2px 0;
     font-weight: 600;
-    font-size: 12px;
+    font-size: 13px;
+  }
+
+  /* Título longo corta com reticências em vez de empurrar o botão de remover. */
+  .origin-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* O × é um ícone dentro da pílula: sem o padding largo do botão padrão. */
+  .origin-item > :global(.ghost) {
+    padding: 2px 7px;
+    font-size: 15px;
+    line-height: 1.2;
   }
 
   .origin-meta {
     color: var(--muted);
-    font-size: 11px;
+    font-size: 12px;
   }
 
   .level-field {
