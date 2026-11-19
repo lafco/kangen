@@ -425,6 +425,29 @@ pub struct JournalEntry {
     pub updated_at: DateTime<Utc>,
 }
 
+/// Vínculo de uma nota com um card ou uma ficha (nunca os dois).
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+pub struct JournalLink {
+    pub id: Uuid,
+    pub entry_id: Uuid,
+    pub task_id: Option<Uuid>,
+    /// Título do card vinculado (para exibir sem carregar as tarefas).
+    pub task_title: Option<String>,
+    pub character_id: Option<Uuid>,
+    /// Nome da ficha vinculada.
+    pub character_name: Option<String>,
+    pub created_at: DateTime<Utc>,
+}
+
+/// Cria um vínculo: informe `task_id` ou `character_id`, não os dois.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct CreateJournalLink {
+    #[serde(default)]
+    pub task_id: Option<Uuid>,
+    #[serde(default)]
+    pub character_id: Option<Uuid>,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 pub struct CreateJournalEntry {
     /// Data da anotação diária; ausente nas sessões de campanha.

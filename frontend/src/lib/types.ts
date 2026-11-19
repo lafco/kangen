@@ -226,6 +226,25 @@ export interface JournalEntry {
   updated_at: string;
 }
 
+/** Vínculo de uma sessão com um card ou uma ficha da campanha. */
+export interface JournalLink {
+  id: string;
+  entry_id: string;
+  task_id: string | null;
+  /** Título do card vinculado. */
+  task_title: string | null;
+  character_id: string | null;
+  /** Nome da ficha vinculada. */
+  character_name: string | null;
+  created_at: string;
+}
+
+/** Informe `task_id` ou `character_id`, não os dois. */
+export interface CreateJournalLink {
+  task_id?: string;
+  character_id?: string;
+}
+
 export interface CreateJournalEntry {
   /** Data da anotação diária; ausente nas sessões de campanha. */
   entry_date?: string;

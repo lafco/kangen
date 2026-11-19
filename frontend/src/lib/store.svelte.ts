@@ -17,6 +17,7 @@ import type {
   UpdateCharacterEntry,
   UpdateJournalEntry,
   JournalEntry,
+  JournalLink,
   Planta,
   PlantaCultivo,
   PlantaFase,
@@ -144,6 +145,8 @@ class Store {
   mesaView = $state<'fichas' | 'sessoes'>('fichas');
   /** Sessões (notas) da campanha em exibição. */
   sessions = $state<JournalEntry[]>([]);
+  /** Vínculos das sessões da campanha em exibição. */
+  sessionLinks = $state<JournalLink[]>([]);
 
   // --- Perfil ativo ---
   /**
@@ -729,15 +732,51 @@ class Store {
     this.selectedCampaignId = campaign?.id ?? null;
   }
 
-  /** Sessões da campanha em exibição, na ordem da lista. */
+  /** Sessões da campanha em exibição (e os vínculos delas). */
   async loadSessions(): Promise<void> {
     const campaign = this.mesaCampaign;
     if (!campaign) {
       this.sessions = [];
+      this.sessionLinks = [];
       return;
     }
-    const list = await this.run(() => api.listJournal(`?project_id=${campaign.id}`));
-    if (list && campaign.id === this.mesaCampaign?.id) this.sessions = list;
+    const result = await this.run(() =>
+      Promise.all([
+        api.listJournal(`?project_id=${campaign.id}`),
+        api.listJournalLinks(campaign.id),
+      ]),
+    );
+    if (!result || campaign.id !== this.mesaCampaign?.id) return;
+    this.sessions = result[0];
+    this.sessionLinks = result[1];
+  }
+
+  /** Vínculos de uma sessão (cards e fichas). */
+  linksOfSession(entryId: string): JournalLink[] {
+    return this.sessionLinks.filter((link) => link.entry_id === entryId);
+  }
+
+  async linkSessionTask(entryId: string, taskId: string): Promise<void> {
+    const link = await this.run(() => api.createJournalLink(entryId, { task_id: taskId }));
+    if (!link) return;
+    this.sessionLinks = [...this.sessionLinks.filter((l) => l.id !== link.id), link];
+  }
+
+  async linkSessionCharacter(entryId: string, characterId: string): Promise<void> {
+    const link = await this.run(() =>
+      api.createJournalLink(entryId, { character_id: characterId }),
+    );
+    if (!link) return;
+    this.sessionLinks = [...this.sessionLinks.filter((l) => l.id !== link.id), link];
+  }
+
+  async unlinkSession(linkId: string): Promise<void> {
+    const done = await this.run(async () => {
+      await api.deleteJournalLink(linkId);
+      return true;
+    });
+    if (!done) return;
+    this.sessionLinks = this.sessionLinks.filter((l) => l.id !== linkId);
   }
 
   async createSession(title: string): Promise<JournalEntry | undefined> {

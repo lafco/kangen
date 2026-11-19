@@ -22,6 +22,32 @@
   const campaigns = $derived(store.campaigns);
   const characters = $derived(store.campaignCharacters);
   const sessions = $derived(store.sessions);
+  /** Cards e fichas da campanha em exibição, para vincular às sessões. */
+  const campaignCards = $derived(
+    campaign
+      ? store.visibleCalendarTasks
+          .filter((task) => task.project_id === campaign.id)
+          .map((task) => ({ value: task.id, label: task.title }))
+      : [],
+  );
+  const campaignCharactersOptions = $derived(
+    characters.map((character) => ({ value: character.id, label: character.name })),
+  );
+  /** Última escolha de cada seletor de vínculo, por sessão. */
+  let cardPick = $state<Record<string, string | null>>({});
+  let characterPick = $state<Record<string, string | null>>({});
+
+  async function pickCard(session: JournalEntry, taskId: string | null) {
+    if (!taskId) return;
+    cardPick = { ...cardPick, [session.id]: null };
+    await store.linkSessionTask(session.id, taskId);
+  }
+
+  async function pickCharacter(session: JournalEntry, characterId: string | null) {
+    if (!characterId) return;
+    characterPick = { ...characterPick, [session.id]: null };
+    await store.linkSessionCharacter(session.id, characterId);
+  }
   const view = $derived(store.mesaView);
 
   const campaignOptions = $derived(
@@ -225,6 +251,43 @@
               oninput={(event) => scheduleContent(session, event)}
               onblur={(event) => flushContent(session, event)}
             ></textarea>
+
+            <div class="links">
+              {#each store.linksOfSession(session.id) as link (link.id)}
+                <button
+                  type="button"
+                  class="chip"
+                  title="Remover vínculo"
+                  aria-label="Remover vínculo com {link.task_title ?? link.character_name}"
+                  onclick={() => void store.unlinkSession(link.id)}
+                >
+                  <Icon name={link.task_id ? 'card' : 'shield'} size="0.8em" />
+                  <span class="label">{link.task_title ?? link.character_name}</span>
+                  <span class="x" aria-hidden="true">×</span>
+                </button>
+              {/each}
+
+              {#if campaignCards.length > 0}
+                <Select
+                  compact
+                  value={cardPick[session.id] ?? null}
+                  options={campaignCards}
+                  placeholder="Vincular card…"
+                  ariaLabel="Vincular card à sessão {session.title || 'sem título'}"
+                  onchange={(taskId) => void pickCard(session, taskId)}
+                />
+              {/if}
+              {#if campaignCharactersOptions.length > 0}
+                <Select
+                  compact
+                  value={characterPick[session.id] ?? null}
+                  options={campaignCharactersOptions}
+                  placeholder="Vincular ficha…"
+                  ariaLabel="Vincular ficha à sessão {session.title || 'sem título'}"
+                  onchange={(characterId) => void pickCharacter(session, characterId)}
+                />
+              {/if}
+            </div>
           </article>
         {/each}
       </div>
@@ -562,5 +625,45 @@
 
   .remove {
     padding: 4px;
+  }
+
+  /* Vínculos da sessão: cards e fichas como etiquetas removíveis. */
+  .links {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .chip {
+    --btn-bg: var(--panel-2);
+    --btn-bg-hover: color-mix(in srgb, var(--text) 12%, transparent);
+    --btn-border: var(--border);
+    --btn-fg: var(--text);
+    max-width: 220px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 500;
+  }
+
+  /* Título longo não estica a linha: corta com reticências. */
+  .chip .label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .chip .x {
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  .chip:hover .x {
+    color: var(--text);
+  }
+
+  .links :global(.select) {
+    width: 150px;
   }
 </style>

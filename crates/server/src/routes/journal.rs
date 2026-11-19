@@ -3,7 +3,8 @@ use axum::http::StatusCode;
 use axum::Json;
 use chrono::NaiveDate;
 use kangen_shared::{
-    Action, ChangeEvent, CreateJournalEntry, Entity, JournalEntry, UpdateJournalEntry,
+    Action, ChangeEvent, CreateJournalEntry, CreateJournalLink, Entity, JournalEntry, JournalLink,
+    UpdateJournalEntry,
 };
 use serde::Deserialize;
 use sqlx::{Postgres, QueryBuilder};
@@ -175,4 +176,155 @@ pub async fn delete_entry(
     state.publish(ChangeEvent::new(Entity::Journal, Action::Deleted, None, id));
 
     Ok(StatusCode::NO_CONTENT)
+}
+
+// ---------------------------------------------------------------------------
+// Vínculos da nota (cards e fichas)
+// ---------------------------------------------------------------------------
+
+/// Filtro dos vínculos por campanha (todas as sessões dela de uma vez).
+#[derive(Debug, Default, Deserialize)]
+pub struct LinkFilter {
+    #[serde(default)]
+    pub project_id: Option<Uuid>,
+}
+
+/// Lista os vínculos de uma campanha, com o título do card e o nome da ficha.
+pub async fn list_links(
+    State(state): State<AppState>,
+    Query(filter): Query<LinkFilter>,
+) -> AppResult<Json<Vec<JournalLink>>> {
+    let project_id = filter
+        .project_id
+        .ok_or_else(|| AppError::BadRequest("informe `project_id`".into()))?;
+
+    let links = sqlx::query_as::<_, JournalLink>(
+        "SELECT l.id, l.entry_id, l.task_id, t.title AS task_title, \
+                l.character_id, c.name AS character_name, l.created_at \
+         FROM journal_links l \
+         JOIN journal_entries e ON e.id = l.entry_id \
+         LEFT JOIN tasks t ON t.id = l.task_id \
+         LEFT JOIN characters c ON c.id = l.character_id \
+         WHERE e.project_id = $1 \
+         ORDER BY l.created_at",
+    )
+    .bind(project_id)
+    .fetch_all(&state.pool)
+    .await?;
+
+    Ok(Json(links))
+}
+
+/// Vincula uma nota a um card ou a uma ficha da mesma campanha.
+pub async fn create_link(
+    State(state): State<AppState>,
+    Path(entry_id): Path<Uuid>,
+    Json(payload): Json<CreateJournalLink>,
+) -> AppResult<(StatusCode, Json<JournalLink>)> {
+    let project_id = sqlx::query_scalar::<_, Option<Uuid>>(
+        "SELECT project_id FROM journal_entries WHERE id = $1",
+    )
+    .bind(entry_id)
+    .fetch_optional(&state.pool)
+    .await?
+    .ok_or(AppError::NotFound)?
+    .ok_or_else(|| AppError::BadRequest("só sessões de campanha aceitam vínculos".into()))?;
+
+    match (payload.task_id, payload.character_id) {
+        (Some(task_id), None) => {
+            ensure_same_project(&state, "SELECT project_id FROM tasks", task_id, project_id)
+                .await?;
+        }
+        (None, Some(character_id)) => {
+            ensure_same_project(
+                &state,
+                "SELECT project_id FROM characters",
+                character_id,
+                project_id,
+            )
+            .await?;
+        }
+        _ => {
+            return Err(AppError::BadRequest(
+                "informe `task_id` ou `character_id`, não os dois".into(),
+            ))
+        }
+    }
+
+    let link = sqlx::query_as::<_, JournalLink>(
+        "WITH novo AS ( \
+            INSERT INTO journal_links (id, entry_id, task_id, character_id) \
+            VALUES ($1, $2, $3, $4) RETURNING * \
+         ) \
+         SELECT n.id, n.entry_id, n.task_id, t.title AS task_title, \
+                n.character_id, c.name AS character_name, n.created_at \
+         FROM novo n \
+         LEFT JOIN tasks t ON t.id = n.task_id \
+         LEFT JOIN characters c ON c.id = n.character_id",
+    )
+    .bind(Uuid::new_v4())
+    .bind(entry_id)
+    .bind(payload.task_id)
+    .bind(payload.character_id)
+    .fetch_one(&state.pool)
+    .await?;
+
+    state.publish(ChangeEvent::new(
+        Entity::Journal,
+        Action::Updated,
+        Some(project_id),
+        entry_id,
+    ));
+
+    Ok((StatusCode::CREATED, Json(link)))
+}
+
+/// Remove um vínculo.
+pub async fn delete_link(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+) -> AppResult<StatusCode> {
+    let entry_id =
+        sqlx::query_scalar::<_, Uuid>("DELETE FROM journal_links WHERE id = $1 RETURNING entry_id")
+            .bind(id)
+            .fetch_optional(&state.pool)
+            .await?
+            .ok_or(AppError::NotFound)?;
+
+    let project_id = sqlx::query_scalar::<_, Option<Uuid>>(
+        "SELECT project_id FROM journal_entries WHERE id = $1",
+    )
+    .bind(entry_id)
+    .fetch_optional(&state.pool)
+    .await?
+    .flatten();
+
+    state.publish(ChangeEvent::new(
+        Entity::Journal,
+        Action::Updated,
+        project_id,
+        entry_id,
+    ));
+
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Garante que o alvo do vínculo pertence à mesma campanha da nota.
+async fn ensure_same_project(
+    state: &AppState,
+    source: &str,
+    id: Uuid,
+    project_id: Uuid,
+) -> AppResult<()> {
+    let own = sqlx::query_scalar::<_, Uuid>(&format!("{source} WHERE id = $1"))
+        .bind(id)
+        .fetch_optional(&state.pool)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    if own != project_id {
+        return Err(AppError::BadRequest(
+            "o vínculo precisa ser da mesma campanha da sessão".into(),
+        ));
+    }
+    Ok(())
 }

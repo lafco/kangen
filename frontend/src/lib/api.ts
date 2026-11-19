@@ -16,6 +16,7 @@ import type {
   CreateCharacter,
   CreateCharacterEntry,
   CreateJournalEntry,
+  CreateJournalLink,
   CreatePlanta,
   CreatePlantaCultivo,
   CreatePlantaFase,
@@ -23,6 +24,7 @@ import type {
   CreateSection,
   CreateTask,
   JournalEntry,
+  JournalLink,
   Planta,
   PlantaCultivo,
   PlantaFase,
@@ -181,6 +183,11 @@ export const api = {
   updateJournal: (id: string, body: UpdateJournalEntry) =>
     request<JournalEntry>('PATCH', `/journal/${id}`, body),
   deleteJournal: (id: string) => request<void>('DELETE', `/journal/${id}`),
+  listJournalLinks: (projectId: string) =>
+    request<JournalLink[]>('GET', `/journal-links?project_id=${projectId}`),
+  createJournalLink: (entryId: string, body: CreateJournalLink) =>
+    request<JournalLink>('POST', `/journal/${entryId}/links`, body),
+  deleteJournalLink: (id: string) => request<void>('DELETE', `/journal-links/${id}`),
 
   // Canvas (mapa mental)
   uploadImage,
