@@ -145,7 +145,11 @@ export interface UpdateTask {
   parent_id?: string | null;
   /** Planta do card; `null` remove o vínculo. */
   plant_id?: string | null;
-  /** Move a tarefa para outro projeto (vai para a Inbox do destino). */
+  /**
+   * Move a tarefa para outro projeto: vai para a coluna do destino com o
+   * mesmo nome da coluna atual (Encontros -> Encontros); sem equivalente, cai
+   * na Inbox. Planta e local do card são perdidos (são do projeto de origem).
+   */
   project_id?: string;
   section_id?: string | null;
 }

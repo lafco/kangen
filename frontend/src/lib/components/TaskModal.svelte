@@ -22,6 +22,11 @@
   let plantId = $state<string | null>(null);
   /** Local do encontro (`place_id`); `null` = encontro sem local. */
   let placeId = $state<string | null>(null);
+  /**
+   * Campanha do card (`project_id`). Diferente da campanha atual = migração: o
+   * encontro muda de acervo ao salvar (vai para a coluna Encontros de destino).
+   */
+  let campaignId = $state<string | null>(null);
   let completed = $state(false);
   let recurrenceFreq = $state('');
   let recurrenceInterval = $state(1);
@@ -53,6 +58,12 @@
   const sectionBlocked = $derived(task !== null && store.completionBlockedId === task.id);
   /** Encontro: modal com poucos campos (título, monstros, loot e notas). */
   const encounter = $derived(task !== null && store.isEncounter(task));
+  /** Campanhas do perfil dnd: destinos possíveis de um encontro migrado. */
+  const campaigns = $derived(store.campaigns);
+  /** Encontro marcado para outra campanha (o local sai na migração). */
+  const movingCampaign = $derived(
+    task !== null && campaignId !== null && campaignId !== task.project_id,
+  );
   /** Card da coluna NPCs: tem ficha própria (resumo, história e stat block). */
   const npcCard = $derived(task !== null && store.isNpcCard(task));
   const npc = $derived(npcCard && task ? store.npcSheetOf(task.id) : null);
@@ -211,6 +222,7 @@
         sectionId !== task.section_id ||
         plantId !== task.plant_id ||
         placeId !== task.place_id ||
+        campaignId !== task.project_id ||
         completed !== task.completed ||
         (recurrenceFreq === '' ? null : recurrenceFreq) !== task.recurrence_freq ||
         recurrenceInterval !== task.recurrence_interval),
@@ -244,6 +256,7 @@
     sectionId = current.section_id;
     plantId = current.plant_id;
     placeId = current.place_id;
+    campaignId = current.project_id;
     completed = current.completed;
     recurrenceFreq = current.recurrence_freq ?? '';
     recurrenceInterval = current.recurrence_interval;
@@ -260,6 +273,11 @@
       ...(isPlantasTask ? {} : { section_id: sectionId }),
       plant_id: plantId,
       ...(encounter ? { place_id: placeId } : {}),
+      // Migração de campanha (só encontro por enquanto): o servidor leva o
+      // card para a coluna de mesmo nome no destino (Encontros -> Encontros).
+      ...(encounter && campaignId && campaignId !== task.project_id
+        ? { project_id: campaignId }
+        : {}),
       completed,
       recurrence_freq: recurrenceFreq === '' ? null : recurrenceFreq,
       recurrence_interval: recurrenceInterval,
@@ -572,6 +590,29 @@
         {/if}
 
         {#if encounter}
+          {#if campaigns.length > 1}
+            <section class="encounter-place">
+              <h3>Campanha</h3>
+              <label>
+                Onde o encontro mora
+                <Select
+                  bind:value={campaignId}
+                  ariaLabel="Campanha do encontro"
+                  options={campaigns.map((campaign) => ({
+                    value: campaign.id,
+                    label: campaign.name,
+                  }))}
+                />
+              </label>
+              {#if movingCampaign}
+                <small class="hint">
+                  Ao salvar, o encontro vai para a coluna Encontros da campanha escolhida e
+                  perde o local (o card de local é da campanha antiga).
+                </small>
+              {/if}
+            </section>
+          {/if}
+
           <section class="encounter-place">
             <h3>Local</h3>
             <label>
@@ -579,10 +620,13 @@
               <Select
                 bind:value={placeId}
                 ariaLabel="Local do encontro"
+                disabled={movingCampaign}
                 options={placeOptions}
               />
             </label>
-            {#if selectedRegion}
+            {#if movingCampaign}
+              <small class="hint">O local sai na migração de campanha.</small>
+            {:else if selectedRegion}
               <small class="hint">Região: {selectedRegion.title}</small>
             {:else if selectedPlace}
               <small class="hint">

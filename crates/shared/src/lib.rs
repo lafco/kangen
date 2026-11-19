@@ -293,7 +293,9 @@ pub struct UpdateTask {
     /// Planta do card; `null` remove o vínculo.
     #[serde(default, deserialize_with = "double_option")]
     pub plant_id: Option<Option<Uuid>>,
-    /// Move a tarefa para outro projeto (vai para a Inbox do destino).
+    /// Move a tarefa para outro projeto: vai para a coluna do destino com o
+    /// mesmo nome da coluna atual (Encontros -> Encontros); sem equivalente, cai
+    /// na Inbox. Planta e local do card são perdidos (são do projeto de origem).
     #[serde(default)]
     pub project_id: Option<Uuid>,
     #[serde(default, deserialize_with = "double_option")]

@@ -324,18 +324,37 @@ pub async fn update_task(
         }
     }
 
-    // Migração entre projetos: move para a Inbox do destino.
+    // Migração entre projetos: o card leva a coluna junto. Se o destino tem uma
+    // coluna com o mesmo nome (Encontros -> Encontros, NPCs -> NPCs), o card
+    // entra nela; sem equivalente, cai na Inbox. É o que mantém um encontro
+    // migrado entre campanhas na aba Encontros da Mesa, em vez de virar um card
+    // solto na Inbox. Planta e local pertencem ao projeto de origem: saem.
     if let Some(project_id) = moving_project {
         super::ensure_project(&state.pool, project_id).await?;
+        let section_id = match current.section_id {
+            Some(section_id) => sqlx::query_scalar::<_, Uuid>(
+                "SELECT destino.id FROM sections origem \
+                 JOIN sections destino ON lower(destino.name) = lower(origem.name) \
+                 WHERE origem.id = $1 AND destino.project_id = $2 \
+                 ORDER BY destino.position \
+                 LIMIT 1",
+            )
+            .bind(section_id)
+            .bind(project_id)
+            .fetch_optional(&state.pool)
+            .await?,
+            None => None,
+        };
         let position = sqlx::query_scalar::<_, f64>(
             "SELECT COALESCE(MAX(position), 0) + 1 FROM tasks \
-             WHERE project_id = $1 AND section_id IS NULL",
+             WHERE project_id = $1 AND section_id IS NOT DISTINCT FROM $2",
         )
         .bind(project_id)
+        .bind(section_id)
         .fetch_one(&state.pool)
         .await?;
         qb.push(", project_id = ").push_bind(project_id);
-        qb.push(", section_id = ").push_bind(Option::<Uuid>::None);
+        qb.push(", section_id = ").push_bind(section_id);
         qb.push(", plant_id = ").push_bind(Option::<Uuid>::None);
         qb.push(", place_id = ").push_bind(Option::<Uuid>::None);
         qb.push(", position = ").push_bind(position);
