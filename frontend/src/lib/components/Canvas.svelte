@@ -954,7 +954,7 @@
         <button
           class="ghost mini"
           class:active={tool === 'hand'}
-          title="Mão: selecionar e mover"
+          title="Mão: selecionar e mover (H)"
           aria-label="Ferramenta mão"
           onclick={() => setTool('hand')}
         >
@@ -963,7 +963,7 @@
         <button
           class="ghost mini"
           class:active={tool === 'pencil'}
-          title="Lápis: desenhar"
+          title="Lápis: desenhar (W)"
           aria-label="Ferramenta lápis"
           onclick={() => setTool('pencil')}
         >
@@ -972,7 +972,7 @@
         <button
           class="ghost mini"
           class:active={tool === 'eraser'}
-          title="Borracha"
+          title="Borracha (E)"
           aria-label="Ferramenta borracha"
           onclick={() => setTool('eraser')}
         >
