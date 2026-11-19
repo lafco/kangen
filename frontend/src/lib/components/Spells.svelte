@@ -9,6 +9,7 @@
     schoolText,
   } from '../spells.js';
   import type { SpellSummary } from '../types';
+  import Select from './Select.svelte';
 
   /**
    * Quantas magias por vez. As 393 do livro numa página só deixam a aba lenta
@@ -37,6 +38,17 @@
   const hasFilters = $derived(
     q.trim() !== '' || level !== '' || school !== '' || concentration || ritual,
   );
+
+  /** Opções dos filtros: o Select do app, com o vazio como "todos". */
+  const levelOptions = $derived([
+    { value: '', label: 'Todo nível' },
+    ...levels.map((value) => ({ value: String(value), label: levelShort(value) })),
+  ]);
+
+  const schoolOptions = [
+    { value: '', label: 'Toda escola' },
+    ...SCHOOL_ORDER.map((value) => ({ value, label: schoolText(value) })),
+  ];
 
   /** Catálogo filtrado; a busca fuzzy só ordena o que sobrou. */
   const filtered = $derived.by(() =>
@@ -87,18 +99,8 @@
       placeholder="Buscar por nome…"
       aria-label="Buscar magia por nome"
     />
-    <select bind:value={level} aria-label="Nível da magia">
-      <option value="">Todo nível</option>
-      {#each levels as value (value)}
-        <option value={String(value)}>{levelShort(value)}</option>
-      {/each}
-    </select>
-    <select bind:value={school} aria-label="Escola de magia">
-      <option value="">Toda escola</option>
-      {#each SCHOOL_ORDER as value (value)}
-        <option value={value}>{schoolText(value)}</option>
-      {/each}
-    </select>
+    <Select class="auto" bind:value={level} options={levelOptions} ariaLabel="Nível da magia" />
+    <Select class="auto" bind:value={school} options={schoolOptions} ariaLabel="Escola de magia" />
     <label class="toggle">
       <input type="checkbox" bind:checked={concentration} />
       Concentração
@@ -188,22 +190,17 @@
     min-height: 0;
   }
 
+  /* Mesma barra de filtros do board: busca, selects do app e "Limpar". */
   .toolbar {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
   }
 
   .toolbar .search {
     flex: 1 1 180px;
-    max-width: 280px;
-  }
-
-  .toolbar select {
-    flex: 0 1 auto;
-    max-width: 150px;
-    padding: 4px 6px;
-    font-size: 12px;
+    max-width: 260px;
   }
 
   .toggle {
