@@ -1,27 +1,12 @@
 <script lang="ts">
   import { store } from '../store.svelte.js';
-  import {
-    armorText,
-    abilityShort,
-    skillLabel,
-    spellcastingText,
-    subclassText,
-  } from '../classes.js';
+  import { abilityShort, spellcastingText, subclassText } from '../classes.js';
   import type { DndClass } from '../types';
 
   let { item }: { item: DndClass } = $props();
 
   const spell = $derived(spellcastingText(item.spellcasting));
   const detail = $derived(spell ? `Conjuração: ${spell}` : subclassText(item));
-
-  /** Perícias à escolha, resumidas na última linha. */
-  const skills = $derived(
-    item.skill_count > 0
-      ? item.skill_options.length > 0
-        ? `${item.skill_count} entre ${item.skill_options.map(skillLabel).join(', ')}`
-        : `${item.skill_count} à escolha`
-      : '',
-  );
 </script>
 
 <!-- Card do catálogo de classes na coluna Classes do board: os campos que a
@@ -48,16 +33,6 @@
   {#if detail}
     <span class="detail">{detail}</span>
   {/if}
-
-  <span class="hint-line">
-    {#if item.armor_training.length > 0}
-      armaduras {armorText(item.armor_training).toLowerCase()}
-    {/if}
-    {#if skills}
-      {#if item.armor_training.length > 0}·{/if}
-      {skills}
-    {/if}
-  </span>
 </button>
 
 <style>
@@ -130,14 +105,6 @@
   .detail {
     color: var(--text);
     font-size: 11px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .hint-line {
-    color: var(--muted);
-    font-size: 10px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
