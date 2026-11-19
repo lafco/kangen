@@ -56,6 +56,8 @@
     hp_temp: number;
     hit_dice_spent: number;
     hit_dice_max: number;
+    death_saves_successes: number;
+    death_saves_failures: number;
     initiative_bonus: number;
     heroic_inspiration: boolean;
     strength: number;
@@ -117,6 +119,8 @@
       hp_max: character.hp_max,
       hp_temp: character.hp_temp,
       hit_dice_spent: character.hit_dice_spent,
+      death_saves_successes: character.death_saves_successes,
+      death_saves_failures: character.death_saves_failures,
       hit_dice_max: character.hit_dice_max,
       initiative_bonus: character.initiative_bonus,
       heroic_inspiration: character.heroic_inspiration,
@@ -175,6 +179,8 @@
       hp_temp: 0,
       hit_dice_spent: 0,
       hit_dice_max: 0,
+      death_saves_successes: 0,
+      death_saves_failures: 0,
       initiative_bonus: 0,
       heroic_inspiration: false,
       strength: 10,
@@ -551,6 +557,9 @@
             <NumberField label="Escudo" bind:value={draft.shield_bonus} fieldKey="shield_bonus" ariaLabel="Escudo" editable={canEdit('shield_bonus')} onStart={() => beginField('shield_bonus')} onEnd={() => endField('shield_bonus')} clickStep={mode === 'view' && fieldEditing === 'shield_bonus'} />
             <NumberField label="Dados de vida gastos" bind:value={draft.hit_dice_spent} fieldKey="hit_dice_spent" ariaLabel="Dados de vida gastos" editable={canEdit('hit_dice_spent')} onStart={() => beginField('hit_dice_spent')} onEnd={() => endField('hit_dice_spent')} clickStep={mode === 'view' && fieldEditing === 'hit_dice_spent'} min={0} />
             <NumberField label="Dados de vida máx" bind:value={draft.hit_dice_max} fieldKey="hit_dice_max" ariaLabel="Dados de vida máx" editable={canEdit('hit_dice_max')} onStart={() => beginField('hit_dice_max')} onEnd={() => endField('hit_dice_max')} clickStep={mode === 'view' && fieldEditing === 'hit_dice_max'} min={0} />
+            <!-- Testes de morte: o mesmo par da ficha oficial (3 de cada). -->
+            <NumberField label="Morte: sucessos" bind:value={draft.death_saves_successes} fieldKey="death_saves_successes" ariaLabel="Testes de morte: sucessos" editable={canEdit('death_saves_successes')} onStart={() => beginField('death_saves_successes')} onEnd={() => endField('death_saves_successes')} clickStep={mode === 'view' && fieldEditing === 'death_saves_successes'} min={0} max={3} />
+            <NumberField label="Morte: falhas" bind:value={draft.death_saves_failures} fieldKey="death_saves_failures" ariaLabel="Testes de morte: falhas" editable={canEdit('death_saves_failures')} onStart={() => beginField('death_saves_failures')} onEnd={() => endField('death_saves_failures')} clickStep={mode === 'view' && fieldEditing === 'death_saves_failures'} min={0} max={3} />
             <NumberField label="Iniciativa (bônus)" bind:value={draft.initiative_bonus} fieldKey="initiative_bonus" ariaLabel="Iniciativa (bônus)" editable={canEdit('initiative_bonus')} onStart={() => beginField('initiative_bonus')} onEnd={() => endField('initiative_bonus')} clickStep={mode === 'view' && fieldEditing === 'initiative_bonus'} />
             <label class="inline">
               <input type="checkbox" bind:checked={draft.heroic_inspiration} use:sheetField={{ key: 'heroic_inspiration', editable: canEdit('heroic_inspiration'), onStart: () => beginField('heroic_inspiration'), onEnd: () => endField('heroic_inspiration') }} />

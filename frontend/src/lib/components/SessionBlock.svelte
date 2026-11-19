@@ -27,6 +27,21 @@
   /** Combates já encerrados nesta sessão, para o resumo da noite. */
   const pastCombats = $derived(store.combatsOfSession(session.id));
 
+  /** Última entrega de loot (aviso passageiro da tela, não é estado salvo). */
+  let lootNotice = $state<string | null>(null);
+
+  /** Dá o loot do encontro ao PC escolhido: um clique, sem marcar item. */
+  async function giveLoot(combatId: string, characterId: string, name: string) {
+    const transfer = await store.giveCombatLoot(combatId, characterId);
+    if (!transfer) return;
+    const parts = [
+      `${transfer.total_items} ${transfer.total_items === 1 ? 'item' : 'itens'}`,
+      transfer.gold > 0 ? `${transfer.gold} PO` : '',
+    ].filter(Boolean);
+    lootNotice = `${name}: ${parts.join(' · ')}`;
+    setTimeout(() => (lootNotice = null), 6000);
+  }
+
   /** Rótulo do combate: nome, rodadas e XP dos derrotados. */
   function combatLine(id: string): string {
     const xp = store.xpOfCombat(id);
@@ -236,12 +251,32 @@
             <span class="past-meta">
               {combat.round} {combat.round === 1 ? 'rodada' : 'rodadas'} ·
               {combatLine(combat.id)}
+              {#if store.pcsOf(combat.id).length > 0 && store.xpOfCombat(combat.id) > 0}
+                · {store.xpPerPc(combat.id)} XP por PC
+              {/if}
               {#if combat.finished_at}
                 · {combatDuration(combat.started_at, combat.finished_at)}
               {/if}
             </span>
+            {#if store.pcsOf(combat.id).length > 0}
+              <span class="loot-give" aria-label="Entregar o loot do combate">
+                <span class="loot-label">Loot:</span>
+                {#each store.pcsOf(combat.id) as pc (pc.id)}
+                  <button
+                    class="loot-pc"
+                    title="Entregar o loot do encontro a {pc.name}"
+                    onclick={() => void giveLoot(combat.id, pc.character_id!, pc.name)}
+                  >
+                    {pc.name}
+                  </button>
+                {/each}
+              </span>
+            {/if}
           </div>
         {/each}
+        {#if lootNotice}
+          <p class="loot-notice">Loot entregue — {lootNotice}</p>
+        {/if}
       </div>
     {/if}
   </div>
@@ -535,6 +570,32 @@
 
   .past-meta {
     font-variant-numeric: tabular-nums;
+  }
+
+  /* Entrega do loot: um botão por PC do combate, um clique cada. */
+  .loot-give {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: auto;
+  }
+
+  .loot-label {
+    color: var(--muted);
+    font-size: 11px;
+  }
+
+  .loot-pc {
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 500;
+  }
+
+  .loot-notice {
+    margin: 2px 0 0;
+    color: var(--muted);
+    font-size: 11.5px;
   }
 
   .remove {

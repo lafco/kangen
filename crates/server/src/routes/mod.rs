@@ -161,6 +161,10 @@ pub fn router(state: AppState) -> Router {
             patch(combat::update_combatant).delete(combat::delete_combatant),
         )
         .route(
+            "/combats/{id}/loot",
+            axum::routing::post(combat::give_loot_to_character),
+        )
+        .route(
             "/combatants/{id}/damage",
             axum::routing::post(combat::damage_combatant),
         )

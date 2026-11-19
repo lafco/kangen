@@ -12,7 +12,7 @@ use crate::state::AppState;
 
 /// Colunas do item de loot, já com o título do card de equipamento.
 const COLUMNS: &str = "li.id, li.task_id, li.item_id, li.quantity, li.position, \
-     t.title AS name, t.completed AS taken, li.created_at, li.updated_at";
+     t.title AS name, li.created_at, li.updated_at";
 
 /// Lista o loot do encontro, na ordem em que foi montado.
 pub async fn list_loot_items(

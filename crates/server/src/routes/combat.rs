@@ -2,8 +2,9 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::Json;
 use kangen_shared::{
-    is_valid_condition, Action, ApplyDamage, ChangeEvent, Combat, Combatant, CreateCombat,
-    CreateCombatant, Entity, InitiativeRoll, RollInitiative, UpdateCombat, UpdateCombatant,
+    is_valid_condition, Action, ApplyDamage, ChangeEvent, Character, Combat, Combatant,
+    CreateCombat, CreateCombatant, Entity, GiveLootToCharacter, InitiativeRoll, LootTransfer,
+    RollInitiative, UpdateCombat, UpdateCombatant,
 };
 use serde::Deserialize;
 use sqlx::{Postgres, QueryBuilder, Transaction};
@@ -573,6 +574,125 @@ pub async fn damage_combatant(
     let combat = fetch_combat(&state, current.combat_id).await?;
     publish_combat(&state, &combat);
     Ok(Json(updated))
+}
+
+/// Entrega o loot do encontro a um PC: itens viram equipamento da ficha e o
+/// ouro cai nas moedas dela.
+///
+/// O combate aponta para o card do encontro (`encounter_id`), que guarda os
+/// itens (`loot_items`) e o ouro (`loot_gold`). Não existe estado de "pego": o
+/// item é uma entidade só, e quem controla o que já foi entregue é o mestre.
+pub async fn give_loot_to_character(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+    Json(payload): Json<GiveLootToCharacter>,
+) -> AppResult<Json<LootTransfer>> {
+    let combat = fetch_combat(&state, id).await?;
+    let encounter_id = combat.encounter_id.ok_or_else(|| {
+        AppError::BadRequest("este combate não veio de um encontro".into())
+    })?;
+
+    let character: Option<(String, Uuid)> =
+        sqlx::query_as("SELECT name, project_id FROM characters WHERE id = $1")
+            .bind(payload.character_id)
+            .fetch_optional(&state.pool)
+            .await?;
+    let (character_name, character_project) = character.ok_or(AppError::NotFound)?;
+    if character_project != combat.project_id {
+        return Err(AppError::BadRequest(
+            "o personagem é de outra campanha".into(),
+        ));
+    }
+
+    let items = sqlx::query_as::<_, (String, i32)>(
+        "SELECT t.title, li.quantity FROM loot_items li \
+         JOIN tasks t ON t.id = li.item_id WHERE li.task_id = $1 ORDER BY li.position",
+    )
+    .bind(encounter_id)
+    .fetch_all(&state.pool)
+    .await?;
+    let gold: i32 = sqlx::query_scalar("SELECT loot_gold FROM tasks WHERE id = $1")
+        .bind(encounter_id)
+        .fetch_optional(&state.pool)
+        .await?
+        .unwrap_or(0);
+
+    if items.is_empty() && gold == 0 {
+        return Err(AppError::BadRequest("o encontro não tem loot".into()));
+    }
+
+    let mut tx = state.pool.begin().await?;
+    let mut position: i32 = sqlx::query_scalar(
+        "SELECT COALESCE(MAX(position), 0) FROM character_entries WHERE character_id = $1",
+    )
+    .bind(payload.character_id)
+    .fetch_one(&mut *tx)
+    .await?;
+
+    let mut total_items = 0i64;
+    for (title, quantity) in &items {
+        position += 1;
+        sqlx::query(
+            "INSERT INTO character_entries (character_id, kind, name, quantity, position) \
+             VALUES ($1, 'equipment', $2, $3, $4)",
+        )
+        .bind(payload.character_id)
+        .bind(title)
+        .bind(quantity.max(&1))
+        .bind(position)
+        .execute(&mut *tx)
+        .await?;
+        total_items += i64::from(*quantity);
+    }
+
+    if gold > 0 {
+        // O ouro do encontro entra em PO, somado ao que a ficha já tem.
+        sqlx::query(
+            "UPDATE characters SET coins = jsonb_set( \
+                 coins, '{gp}', \
+                 to_jsonb(COALESCE((coins->>'gp')::int, 0) + $2)), \
+             updated_at = now() \
+             WHERE id = $1",
+        )
+        .bind(payload.character_id)
+        .bind(gold)
+        .execute(&mut *tx)
+        .await?;
+    }
+
+    tx.commit().await?;
+
+    let updated = sqlx::query_as::<_, Character>("SELECT * FROM characters WHERE id = $1")
+        .bind(payload.character_id)
+        .fetch_one(&state.pool)
+        .await?;
+
+    state.publish(ChangeEvent::new(
+        Entity::Character,
+        Action::Updated,
+        Some(combat.project_id),
+        updated.id,
+    ));
+    state.publish(ChangeEvent::new(
+        Entity::CharacterEntry,
+        Action::Created,
+        Some(combat.project_id),
+        updated.id,
+    ));
+
+    tracing::info!(
+        "loot de {} entregue a {}: {} itens, {} PO",
+        combat.name,
+        character_name,
+        total_items,
+        gold
+    );
+
+    Ok(Json(LootTransfer {
+        items: items.len() as i64,
+        total_items,
+        gold,
+    }))
 }
 
 /// Tira a criatura do combate (a ficha e o monstro do bestiário ficam).

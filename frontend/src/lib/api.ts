@@ -34,6 +34,7 @@ import type {
   EncounterMonster,
   InitiativeRoll,
   LootItem,
+  LootTransfer,
   JournalEntry,
   JournalLink,
   Monster,
@@ -234,6 +235,9 @@ export const api = {
   updateLootItem: (id: string, body: UpdateLootItem) =>
     request<LootItem>('PATCH', `/loot-items/${id}`, body),
   deleteLootItem: (id: string) => request<void>('DELETE', `/loot-items/${id}`),
+  /** Entrega o loot do encontro a um PC (itens + ouro). */
+  giveCombatLoot: (combatId: string, characterId: string) =>
+    request<LootTransfer>('POST', `/combats/${combatId}/loot`, { character_id: characterId }),
 
   // Combate (encontro ativo)
   listCombats: (projectId: string) =>

@@ -20,6 +20,7 @@ import type {
   JournalEntry,
   EncounterMonster,
   LootItem,
+  LootTransfer,
   JournalLink,
   Combat,
   Combatant,
@@ -290,6 +291,12 @@ class Store {
   accentColor = $state('#f97316');
   /** Combate: painel lateral (a mesa continua visível) ou tela cheia. */
   combatLayout = $state<'panel' | 'fullscreen'>('panel');
+  /**
+   * Papel do painel neste aparelho: o mestre edita (dano, condições, turno) e
+   * o jogador só lê (iniciativa, PV, quem está no turno). Fica por aparelho,
+   * então o celular da mesa pode ficar em modo leitura.
+   */
+  combatRole = $state<'master' | 'player'>('master');
 
   // --- Aba Notas (diário) ---
   /** Se a aba "Notas" está ativa. */
@@ -377,6 +384,8 @@ class Store {
       v === 'month' || v === 'week' ? v : null;
     const combatLayoutChoice = (v: unknown): 'panel' | 'fullscreen' | null =>
       v === 'panel' || v === 'fullscreen' ? v : null;
+    const combatRoleChoice = (v: unknown): 'master' | 'player' | null =>
+      v === 'master' || v === 'player' ? v : null;
     const hexColor = (v: unknown): string | null =>
       typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v : null;
     const profile = (v: unknown): ProjectProfile | null =>
@@ -449,6 +458,8 @@ class Store {
     if (accent) this.accentColor = accent;
     const combatLayout = combatLayoutChoice(saved.combatLayout);
     if (combatLayout) this.combatLayout = combatLayout;
+    const combatRole = combatRoleChoice(saved.combatRole);
+    if (combatRole) this.combatRole = combatRole;
   }
 
   /** Persiste as preferências no localStorage. */
@@ -486,6 +497,7 @@ class Store {
           theme: this.theme,
           accentColor: this.accentColor,
           combatLayout: this.combatLayout,
+          combatRole: this.combatRole,
         }),
       );
     } catch {
@@ -524,6 +536,7 @@ class Store {
     this.theme = 'graphite';
     this.accentColor = '#f97316';
     this.combatLayout = 'panel';
+    this.combatRole = 'master';
     this.savePreferences();
   }
 
@@ -1222,6 +1235,32 @@ class Store {
       .sort((a, b) => a.started_at.localeCompare(b.started_at));
   }
 
+  /** PCs que entraram no combate (quem divide o XP e recebe o loot). */
+  pcsOf(combatId: string): Combatant[] {
+    return this.combatantsOf(combatId)
+      .filter((combatant) => combatant.kind === 'pc' && !!combatant.character_id)
+      .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+  }
+
+  /** XP por personagem: o total dividido pelo número de PCs do combate. */
+  xpPerPc(combatId: string): number {
+    const pcs = this.pcsOf(combatId).length;
+    if (pcs === 0) return 0;
+    return Math.floor(this.xpOfCombat(combatId) / pcs);
+  }
+
+  /**
+   * Entrega o loot do encontro a um PC: os itens viram equipamento da ficha e
+   * o ouro cai nas moedas dela. Devolve o que foi entregue para a mesa
+   * confirmar; o loot do encontro não muda (item é entidade, não "pego").
+   */
+  async giveCombatLoot(combatId: string, characterId: string): Promise<LootTransfer | undefined> {
+    const transfer = await this.run(() => api.giveCombatLoot(combatId, characterId));
+    if (!transfer) return undefined;
+    await this.loadCharacters();
+    return transfer;
+  }
+
   /** XP que os derrotados do combate valem (monstros e NPCs, não fichas). */
   xpOfCombat(combatId: string): number {
     return this.combatantsOf(combatId)
@@ -1377,9 +1416,36 @@ class Store {
 
   /** Dano (ou cura) com o PV temporário absorvendo primeiro, no servidor. */
   async changeCombatantHp(id: string, amount: number, heal = false): Promise<void> {
+    const before = this.combatants.find((unit) => unit.id === id) ?? null;
     const updated = await this.run(() => api.damageCombatant(id, { amount, heal }));
     if (!updated) return;
     this.replaceCombatant(updated);
+    // Recuperar PV acima de 0 encerra os testes de morte do PC.
+    if (updated.kind === 'pc' && updated.character_id && updated.hp_current > 0 && before && before.hp_current <= 0) {
+      if (this.deathSavesOf(updated.character_id).successes || this.deathSavesOf(updated.character_id).failures) {
+        await this.setDeathSaves(updated.character_id, { successes: 0, failures: 0 });
+      }
+    }
+  }
+
+  /** Testes de morte da ficha do PC (o combate só mostra e edita). */
+  deathSavesOf(characterId: string): { successes: number; failures: number } {
+    const character = this.characters.find((item) => item.id === characterId);
+    return {
+      successes: character?.death_saves_successes ?? 0,
+      failures: character?.death_saves_failures ?? 0,
+    };
+  }
+
+  /** Grava os testes de morte na ficha (0 a 3 de cada). */
+  async setDeathSaves(
+    characterId: string,
+    saves: { successes?: number; failures?: number },
+  ): Promise<void> {
+    const patch: UpdateCharacter = {};
+    if (saves.successes !== undefined) patch.death_saves_successes = saves.successes;
+    if (saves.failures !== undefined) patch.death_saves_failures = saves.failures;
+    await this.updateCharacter(characterId, patch);
   }
 
   async updateCombatant(id: string, patch: UpdateCombatant): Promise<void> {

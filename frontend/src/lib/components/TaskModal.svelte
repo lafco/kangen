@@ -647,9 +647,6 @@
                   >
                     {item.name}
                   </button>
-                  {#if item.taken}
-                    <span class="taken">pego</span>
-                  {/if}
                   <div class="qty">
                     <button
                       type="button"
@@ -1202,15 +1199,6 @@
     font-size: 12px;
   }
 
-  .encounter-loot .taken {
-    flex: none;
-    padding: 1px 5px;
-    border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
-    border-radius: 5px;
-    color: var(--accent);
-    font-size: 10px;
-    font-weight: 600;
-  }
 
   .encounter-monsters :global(.fuzzy) {
     margin-top: 6px;

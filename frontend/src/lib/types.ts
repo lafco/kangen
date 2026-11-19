@@ -53,8 +53,6 @@ export interface Task {
   cultivo_item_id: string | null;
   /** Monstros no combate (encontros da campanha); 0 nos demais cards. */
   monster_count: number;
-  /** Loot do encontro em texto livre; vazio nos demais cards. */
-  loot: string;
   /** Ouro disponível no encontro (peças de ouro); 0 nos demais cards. */
   loot_gold: number;
   /** Itens de loot no encontro (soma das quantidades). */
@@ -304,8 +302,6 @@ export interface LootItem {
   position: number;
   /** Título do card de equipamento. */
   name: string;
-  /** O card de equipamento já foi marcado como pego no board. */
-  taken: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -344,6 +340,18 @@ export interface AddLootItem {
 export interface UpdateLootItem {
   quantity?: number;
   position?: number;
+}
+
+/** Entrega o loot do encontro a um PC. */
+export interface GiveLootToCharacter {
+  character_id: string;
+}
+
+/** O que a entrega do loot fez (para a mesa confirmar). */
+export interface LootTransfer {
+  items: number;
+  total_items: number;
+  gold: number;
 }
 
 // --- Combate (encontro ativo) -----------------------------------------------

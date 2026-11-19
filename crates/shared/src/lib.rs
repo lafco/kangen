@@ -196,8 +196,6 @@ pub struct Task {
     pub position: f64,
     /// Monstros no combate (encontros da campanha); 0 nos demais cards.
     pub monster_count: i32,
-    /// Loot do encontro em texto livre; vazio nos demais cards.
-    pub loot: String,
     /// Ouro disponível no encontro (peças de ouro); 0 nos demais cards.
     pub loot_gold: i32,
     /// Itens de loot no encontro (soma das quantidades); 0 nos demais cards.
@@ -240,9 +238,6 @@ pub struct CreateTask {
     /// Monstros no combate (encontros da campanha).
     #[serde(default)]
     pub monster_count: Option<i32>,
-    /// Loot do encontro.
-    #[serde(default)]
-    pub loot: Option<String>,
     /// Ouro disponível no encontro (peças de ouro).
     #[serde(default)]
     pub loot_gold: Option<i32>,
@@ -271,9 +266,6 @@ pub struct UpdateTask {
     /// Monstros no combate (encontros da campanha).
     #[serde(default)]
     pub monster_count: Option<i32>,
-    /// Loot do encontro.
-    #[serde(default)]
-    pub loot: Option<String>,
     /// Ouro disponível no encontro (peças de ouro).
     #[serde(default)]
     pub loot_gold: Option<i32>,
@@ -658,8 +650,6 @@ pub struct LootItem {
     pub position: f64,
     /// Título do card de equipamento, para a lista do encontro.
     pub name: String,
-    /// O card de equipamento já foi "pego"/concluído no board.
-    pub taken: bool,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -714,6 +704,24 @@ pub struct AddLootItem {
     /// Quantidade; padrão 1.
     #[serde(default)]
     pub quantity: Option<i32>,
+}
+
+/// Entrega o loot do encontro a um PC: os itens viram equipamento da ficha e
+/// o ouro vai para as moedas dela.
+#[derive(Debug, Clone, Deserialize)]
+pub struct GiveLootToCharacter {
+    pub character_id: Uuid,
+}
+
+/// O que a entrega fez, para a mesa confirmar sem abrir a ficha.
+#[derive(Debug, Clone, Serialize)]
+pub struct LootTransfer {
+    /// Itens criados na ficha (um por linha do loot).
+    pub items: i64,
+    /// Quantidade total de itens (soma das quantidades).
+    pub total_items: i64,
+    /// Peças de ouro somadas às moedas do personagem.
+    pub gold: i32,
 }
 
 /// Atualiza a quantidade/ordem de um item do loot.

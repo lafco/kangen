@@ -28,6 +28,8 @@
   const units = $derived(store.combatantsByInitiative);
   const standing = $derived(store.combatStanding);
   const fullscreen = $derived(store.combatLayout === 'fullscreen');
+  /** Modo leitura: o aparelho dos jogadores só olha a mesa. */
+  const readOnly = $derived(store.combatRole === 'player');
 
   /** Dano digitado por combatente (o campo é a fonte da verdade até o Enter). */
   let drafts = $state<Record<string, string>>({});
@@ -80,6 +82,41 @@
   function summonOf(unit: Combatant) {
     const monster = monsterOf(unit);
     return !!monster && isSummon(monster);
+  }
+
+  /** Ficha do PC da linha (`null` em monstro e NPC). */
+  function sheetOf(unit: Combatant) {
+    return unit.character_id
+      ? (store.characters.find((item) => item.id === unit.character_id) ?? null)
+      : null;
+  }
+
+  /** PC caído: 0 PV ou menos. É quando os testes de morte aparecem. */
+  function isDown(unit: Combatant): boolean {
+    return unit.kind === 'pc' && unit.hp_current <= 0;
+  }
+
+  /** Clique no ponto N grava N+1; clicar no último preenchido volta um. */
+  function bumpSave(unit: Combatant, kind: 'successes' | 'failures', index: number) {
+    if (!unit.character_id) return;
+    const current = store.deathSavesOf(unit.character_id);
+    const value = current[kind] === index + 1 ? index : index + 1;
+    void store.setDeathSaves(unit.character_id, {
+      [kind]: value,
+    } as { successes?: number; failures?: number });
+  }
+
+  /** Estabilizado: zera os dois marcadores. */
+  function stabilize(unit: Combatant) {
+    if (!unit.character_id) return;
+    void store.setDeathSaves(unit.character_id, { successes: 0, failures: 0 });
+  }
+
+  /** Concentração: grava o nome da magia (vazio limpa). */
+  function saveConcentration(unit: Combatant, event: Event) {
+    const value = (event.currentTarget as HTMLInputElement).value.trim();
+    if (value === unit.concentrating) return;
+    void store.updateCombatant(unit.id, { concentrating: value });
   }
 
   function openAdjust(unit: Combatant) {
@@ -280,7 +317,7 @@
 </script>
 
 {#if combat && store.combatOpen}
-  <aside class="combat" class:full={fullscreen} aria-label="Combate {combat.name}">
+  <aside class="combat" class:full={fullscreen} class:player={readOnly} aria-label="Combate {combat.name}">
     <header>
       <span class="round" title="Rodada atual">Rodada {combat.round}</span>
       <span class="title">
@@ -293,13 +330,24 @@
         </small>
       </span>
       <button
-        class="ghost icon"
-        title="Ações do combate"
-        aria-label="Ações do combate"
-        onclick={() => (menuOpen = !menuOpen)}
+        class="ghost swap"
+        title={readOnly
+          ? 'Voltar ao modo mestre (edita dano, condições e turno)'
+          : 'Modo jogadores: só leitura, para o celular da mesa'}
+        onclick={() => (store.combatRole = readOnly ? 'master' : 'player')}
       >
-        ⋯
+        {readOnly ? 'Mestre' : 'Jogadores'}
       </button>
+      {#if !readOnly}
+        <button
+          class="ghost icon"
+          title="Ações do combate"
+          aria-label="Ações do combate"
+          onclick={() => (menuOpen = !menuOpen)}
+        >
+          ⋯
+        </button>
+      {/if}
       <button
         class="ghost icon"
         title="Fechar o painel (o combate continua)"
@@ -340,6 +388,9 @@
                 {#if unit.kind === 'pc'}
                   <span class="tag">PC</span>
                 {/if}
+                {#if unit.concentrating}
+                  <span class="tag conc" title="Concentração">conc: {unit.concentrating}</span>
+                {/if}
                 {#if unit.summon_level > 0}
                   <span class="tag summon" title="Nível da magia que convocou">magia {unit.summon_level}</span>
                 {/if}
@@ -377,7 +428,7 @@
               {unit.ac}
             </span>
 
-            {#if canOpenUnit(unit)}
+            {#if canOpenUnit(unit) && !readOnly}
               <button
                 class="ghost tool"
                 title="Abrir a ficha"
@@ -387,6 +438,7 @@
                 <Icon name={unit.kind === 'pc' ? 'shield' : 'card'} size="1.15em" />
               </button>
             {/if}
+            {#if !readOnly}
             <button
               class="ghost tool"
               class:on={conditionsFor === unit.id}
@@ -397,6 +449,7 @@
             >
               <Icon name="plus" size="1.15em" />
             </button>
+            {/if}
           </div>
 
           {#if attacks.length > 0}
@@ -417,6 +470,44 @@
             </div>
           {/if}
 
+          {#if isDown(unit) && sheetOf(unit)}
+            {@const saves = store.deathSavesOf(unit.character_id!)}
+            <div class="saves" class:dead={saves.failures >= 3}>
+              <span class="saves-label">Morte</span>
+              {#each [0, 1, 2] as index (index)}
+                <button
+                  class="dot ok"
+                  class:on={saves.successes > index}
+                  title="Sucesso {index + 1} de 3"
+                  aria-label="Sucesso {index + 1} de 3"
+                  aria-pressed={saves.successes > index}
+                  disabled={readOnly}
+                  onclick={() => bumpSave(unit, 'successes', index)}
+                >✓</button>
+              {/each}
+              {#each [0, 1, 2] as index (index)}
+                <button
+                  class="dot bad"
+                  class:on={saves.failures > index}
+                  title="Falha {index + 1} de 3"
+                  aria-label="Falha {index + 1} de 3"
+                  aria-pressed={saves.failures > index}
+                  disabled={readOnly}
+                  onclick={() => bumpSave(unit, 'failures', index)}
+                >✗</button>
+              {/each}
+              {#if saves.failures >= 3}
+                <span class="saves-state dead">morto</span>
+              {:else if saves.successes >= 3}
+                <span class="saves-state stable">estável</span>
+              {:else if !readOnly}
+                <button class="mini" title="Estabilizar (zera os testes)" onclick={() => stabilize(unit)}>
+                  estabilizar
+                </button>
+              {/if}
+            </div>
+          {/if}
+
           <div class="vitals">
             <span
               class="bar"
@@ -429,10 +520,12 @@
             {#if unit.hp_temp > 0}
               <span class="temp" title="PV temporário">+{unit.hp_temp}</span>
             {/if}
-            {#if unit.defeated}
+            {#if unit.defeated && unit.kind !== 'pc'}
               <button class="back" title="Voltar ao combate" onclick={() => toggleDefeated(unit)}>
                 voltar
               </button>
+            {:else if readOnly}
+              <span class="dmg-readonly" aria-hidden="true"></span>
             {:else}
               <input
                 class="dmg"
@@ -475,6 +568,16 @@
                     min="0"
                     value={unit.hp_max}
                     onchange={(event) => saveNumber(unit, 'hp_max', event)}
+                  />
+                </label>
+                <label>
+                  Concentração
+                  <input
+                    type="text"
+                    value={unit.concentrating}
+                    placeholder="magia"
+                    aria-label="Magia em concentração de {unit.name}"
+                    onchange={(event) => saveConcentration(unit, event)}
                   />
                 </label>
                 {#if summonOf(unit)}
@@ -575,16 +678,22 @@
       </div>
     {/if}
 
-    <footer>
-      <button class="primary big" onclick={() => void store.advanceTurn()} disabled={standing.standing === 0}>
-        Próximo <Icon name="chevron-right" size="0.95em" />
-      </button>
-      <button class="big" onclick={() => void store.nextRound()}>Nova rodada</button>
-      <span class="spacer"></span>
-      <button class="ghost tool" class:on={adding} title="Adicionar criatura" onclick={toggleAdding}>
-        <Icon name="plus" size="1.15em" />
-      </button>
-    </footer>
+    {#if readOnly}
+      <footer class="readonly-foot">
+        <span>Rodada {combat.round} · {standing.standing} de {standing.total} em pé</span>
+      </footer>
+    {:else}
+      <footer>
+        <button class="primary big" onclick={() => void store.advanceTurn()} disabled={standing.standing === 0}>
+          Próximo <Icon name="chevron-right" size="0.95em" />
+        </button>
+        <button class="big" onclick={() => void store.nextRound()}>Nova rodada</button>
+        <span class="spacer"></span>
+        <button class="ghost tool" class:on={adding} title="Adicionar criatura" onclick={toggleAdding}>
+          <Icon name="plus" size="1.15em" />
+        </button>
+      </footer>
+    {/if}
   </aside>
 {/if}
 
@@ -822,6 +931,133 @@
   .tag.down {
     border-color: var(--border);
     color: var(--muted);
+  }
+
+  /* Alternador mestre/jogadores: discreto, mas sempre à mão. */
+  .swap {
+    flex: none;
+    padding: 3px 9px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  .swap:hover {
+    color: var(--text);
+    border-color: color-mix(in srgb, var(--border) 55%, var(--text) 35%);
+  }
+
+  .tag.conc {
+    border-color: color-mix(in srgb, #38bdf8 45%, var(--border));
+    color: #38bdf8;
+    text-transform: none;
+  }
+
+  /* Testes de morte do PC caído: três sucessos, três falhas. */
+  .saves {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    font-size: 11px;
+  }
+
+  .saves-label {
+    margin-right: 2px;
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  .dot {
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--panel-2);
+    color: transparent;
+    font-size: 11px;
+    line-height: 1;
+  }
+
+  .dot:disabled {
+    opacity: 0.6;
+  }
+
+  .dot.ok.on {
+    border-color: color-mix(in srgb, var(--ok) 60%, transparent);
+    background: color-mix(in srgb, var(--ok) 22%, transparent);
+    color: var(--ok);
+  }
+
+  .dot.bad {
+    margin-left: 0;
+  }
+
+  .dot.bad:first-of-type {
+    margin-left: 6px;
+  }
+
+  .dot.bad.on {
+    border-color: color-mix(in srgb, var(--danger) 60%, transparent);
+    background: color-mix(in srgb, var(--danger) 22%, transparent);
+    color: var(--danger);
+  }
+
+  .saves-state {
+    margin-left: 6px;
+    padding: 1px 6px;
+    border-radius: 5px;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+  }
+
+  .saves-state.dead {
+    border: 1px solid color-mix(in srgb, var(--danger) 55%, transparent);
+    color: var(--danger);
+  }
+
+  .saves-state.stable {
+    border: 1px solid color-mix(in srgb, var(--ok) 55%, transparent);
+    color: var(--ok);
+  }
+
+  .saves .mini {
+    margin-left: 4px;
+    padding: 2px 7px;
+    font-size: 11px;
+  }
+
+  /* Modo leitura: espaço reservado no lugar dos controles de dano. */
+  .dmg-readonly {
+    display: none;
+  }
+
+  .readonly-foot {
+    justify-content: center;
+    color: var(--muted);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* No modo leitura a linha ganha respiro: nada de controles, só a mesa. */
+  .combat.player .unit {
+    padding: 10px 12px;
+    gap: 6px;
+  }
+
+  .combat.player .nm {
+    font-size: 15px;
+  }
+
+  .combat.player .hp b {
+    font-size: 16px;
   }
 
   .tag.summon {
@@ -1122,6 +1358,10 @@
     color: var(--text);
     font: inherit;
     font-size: 13px;
+  }
+
+  .adjust-grid input[type='text'] {
+    width: 150px;
   }
 
   .adjust-grid input:focus {
