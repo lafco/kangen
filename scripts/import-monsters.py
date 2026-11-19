@@ -34,12 +34,10 @@ import argparse
 import json
 import re
 import sys
-import urllib.request
 from pathlib import Path
 
-DATA_URL = "https://5e.tools/data/bestiary"
-# 5e.tools responde 403 para clientes sem User-Agent de navegador.
-HEADERS = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/126"}
+from dnd5e import array, download, quote, render, render_entries, render_entry, warn
+
 SOURCES = ["xmm", "xphb", "gos"]
 
 # Rótulo de cada livro no cabeçalho do SQL gerado.
@@ -97,16 +95,6 @@ ABILITIES = {
     "cha": "charisma",
 }
 
-# Nomes completos usados nas linhas "@actSave"/"@atkr" do livro.
-ABILITY_NAMES = {
-    "str": "Strength",
-    "dex": "Dexterity",
-    "con": "Constitution",
-    "int": "Intelligence",
-    "wis": "Wisdom",
-    "cha": "Charisma",
-}
-
 SKILL_KEYS = {
     "sleight of hand": "sleight_of_hand",
     "animal handling": "animal_handling",
@@ -114,136 +102,38 @@ SKILL_KEYS = {
 
 SPEED_KEYS = ["walk", "fly", "swim", "climb", "burrow"]
 
-# Tags da marcação 5e.tools que não são "mostre o primeiro segmento".
-INLINE_MARKERS = {
-    "h": "Hit: ",
-    "actSaveFail": "Failure:",
-    "actSaveSuccess": "Success:",
-    "actSaveSuccessOrFail": "Success or Failure:",
-    "actSaveFailBy": "Failure by 5 or More:",
-    "actTrigger": "Trigger:",
-    "actResponse": "Response:",
-}
-
-TAG_RE = re.compile(r"\{@(\w+)((?:[^{}]|\{[^{}]*\})*)\}")
+# Rótulo do nível na lista de magias preparadas, como o livro imprime:
+# "Cantrips (at will):", "1st level (4 slots):".
+LEVEL_LABELS = {1: "1st", 2: "2nd", 3: "3rd", 4: "4th", 5: "5th", 6: "6th", 7: "7th", 8: "8th", 9: "9th"}
 
 
-def warn(message: str) -> None:
-    print(f"aviso: {message}", file=sys.stderr)
+def spell_level_label(level: int, slots) -> str:
+    """Cabeçalho de um nível na lista de preparadas."""
+    if level == 0:
+        return "Cantrips (at will)"
+    label = f"{LEVEL_LABELS.get(level, f'{level}th')} level"
+    if not slots:
+        return label
+    return f"{label} ({slots} slot{'s' if int(slots) != 1 else ''})"
 
 
-def download(cache_dir: Path, name: str, force: bool) -> dict:
-    """Baixa (ou lê do cache) um JSON do 5e.tools."""
-    cache_dir.mkdir(parents=True, exist_ok=True)
-    path = cache_dir / name
-    if force or not path.exists():
-        url = f"{DATA_URL}/{name}"
-        request = urllib.request.Request(url, headers=HEADERS)
-        with urllib.request.urlopen(request, timeout=60) as response:
-            path.write_bytes(response.read())
-    return json.loads(path.read_text(encoding="utf-8"))
+def render_spells_by_level(spells: dict) -> list[str]:
+    """Listas preparadas por nível (`spells`), do truque ao 9º.
 
-
-# ---------------------------------------------------------------------------
-# Marcação 5e.tools -> Markdown
-# ---------------------------------------------------------------------------
-
-
-def render(text: str) -> str:
-    """Troca a marcação inline do livro pelo texto que ele imprime."""
-
-    def replace(match: re.Match[str]) -> str:
-        tag = match.group(1)
-        args = match.group(2).strip()
-
-        if tag == "hit":
-            return f"+{args}"
-        if tag == "atkr":
-            # "m" = corpo a corpo, "r" = à distância, "m,r" = os dois.
-            modes = args.split(",")
-            names = {"m": "Melee", "r": "Ranged"}
-            if len(modes) == 2:
-                return "Melee or Ranged Attack Roll:"
-            return f"{names.get(modes[0].strip(), 'Melee')} Attack Roll:"
-        if tag == "hitYourSpellAttack":
-            return "Bonus equals your spell attack modifier"
-        if tag == "damage" or tag == "dice":
-            return args
-        if tag == "dc":
-            return f"DC {args}"
-        if tag == "recharge":
-            return f"(Recharge {args or '6'}\u20136)"
-        if tag == "actSave":
-            ability = args.split("|")[0].strip().lower()
-            return f"{ABILITY_NAMES.get(ability, ability.title())} Saving Throw:"
-        if tag in INLINE_MARKERS:
-            return INLINE_MARKERS[tag]
-        if tag == "spell":
-            name = args.split("|")[0]
-            return f"*{name}*"
-        if tag in ("condition", "status"):
-            return args.split("|")[0].title() if args[:1].isupper() else args.split("|")[0]
-        # Demais tags: o livro imprime só o nome. Quando a tag traz três
-        # segmentos (`{@variantrule Cone [Area of Effect]|XPHB|Cone}`), o
-        # último é o texto que o livro imprime.
-        parts = args.split("|")
-        return parts[2] if len(parts) >= 3 and parts[2] else parts[0]
-
-    return TAG_RE.sub(replace, text)
-
-
-def render_entries(entries) -> str:
-    """Converte a lista de entradas de um bloco em Markdown."""
-    parts: list[str] = []
-    for entry in entries:
-        parts.append(render_entry(entry).strip())
-    return "\n\n".join(part for part in parts if part)
-
-
-def render_entry(entry) -> str:
-    if isinstance(entry, str):
-        return render(entry)
-    if isinstance(entry, list):
-        return render_entries(entry)
-    if not isinstance(entry, dict):
-        return str(entry)
-
-    kind = entry.get("type")
-    if kind == "list":
-        items = entry.get("items", [])
-        lines = []
-        for index, item in enumerate(items):
-            text = render_entry(item).strip().replace("\n\n", " ")
-            if entry.get("style") in ("list-decimal", "list-alpha"):
-                marker = f"{index + 1}." if entry["style"] == "list-decimal" else f"{chr(97 + index)}."
-                lines.append(f"{marker} {text}")
-            else:
-                lines.append(f"- {text}")
-        head = render_entries(
-            [e for e in entry.get("entries", []) if isinstance(e, str)]
-        )
-        return f"{head}\n" + "\n".join(lines) if head else "\n".join(lines)
-    if kind == "item":
-        name = entry.get("name", "").strip()
-        body = render_entries(entry.get("entries", []))
-        return f"**{name}.** {body}" if name else body
-    if kind in ("inset", "insetReadaloud"):
-        body = render_entries(entry.get("entries", []))
-        return "\n".join(f"> {line}" for line in body.splitlines())
-    if kind == "table":
-        rows = entry.get("rows", [])
-        head = entry.get("colLabels", [])
-        lines = ["| " + " | ".join(render(str(cell)) for cell in head) + " |"]
-        lines.append("|" + " --- |" * len(head))
-        for row in rows:
-            cells = [render(str(cell)) if not isinstance(cell, dict) else render_entry(cell) for cell in row]
-            lines.append("| " + " | ".join(cells) + " |")
-        return "\n".join(lines)
-    # Bloco só com `entries` (ou tipo desconhecido): desce um nível.
-    if "entries" in entry:
-        return render_entries(entry["entries"])
-    warn(f"entrada de bloco não tratada: {kind}")
-    return ""
+    É o formato do 5e clássico: cada nível traz as magias e, quando existe,
+    quantos espaços o conjurador tem. Sem este ramo, o import perdia a lista
+    inteira e sobrava só o cabeçalho ("It has the following wizard spells
+    prepared:") — acontecia com 5 monstros do Ghosts of Saltmarsh.
+    """
+    lines: list[str] = []
+    for key in sorted(spells, key=lambda k: int(k)):
+        level = int(key)
+        group = spells[key] or {}
+        names = ", ".join(render(spell) for spell in group.get("spells", []))
+        if not names:
+            continue
+        lines.append(f"{spell_level_label(level, group.get('slots'))}: {names}")
+    return lines
 
 
 def render_spellcasting(entry: dict) -> dict:
@@ -273,6 +163,13 @@ def render_spellcasting(entry: dict) -> dict:
             continue
         names = ", ".join(render(spell) for spell in spells)
         lines.append(f"(Recharge {minimum}\u20136): {names}")
+
+    # Listas preparadas por nível (formato do 5e clássico).
+    lines.extend(render_spells_by_level(entry.get("spells") or {}))
+
+    footer = render_entries(entry.get("footerEntries", []))
+    if footer:
+        lines.append(footer)
 
     return {"name": render(entry.get("name", "Spellcasting")), "body": "\n\n".join(lines)}
 
@@ -467,6 +364,29 @@ def senses(raw: list | None) -> list[dict]:
     return out
 
 
+def gear_items(monster: dict) -> list[str]:
+    """Equipamento que o monstro carrega, sem a marcação do 5e.tools.
+
+    O JSON traz a referência com a fonte (`dagger|xphb`) e, quando há mais de
+    um, um objeto `{item, quantity}`. A UI mostra a lista crua, então o nome
+    sai limpo e capitalizado, com a quantidade entre parênteses: `Dagger (3)`.
+    """
+    out: list[str] = []
+    for entry in monster.get("gear", []) or []:
+        if isinstance(entry, dict):
+            name = str(entry.get("item", ""))
+            quantity = entry.get("quantity")
+        else:
+            name = str(entry)
+            quantity = None
+        name = render(name).split("|")[0].strip()
+        if not name:
+            continue
+        name = name[:1].upper() + name[1:]
+        out.append(f"{name} ({quantity})" if quantity and int(quantity) > 1 else name)
+    return out
+
+
 def monster_row(monster: dict, lairs: dict) -> dict:
     cr, cr_value = cr_parts(monster.get("cr"))
     pb = proficiency_bonus(cr_value)
@@ -536,7 +456,7 @@ def monster_row(monster: dict, lairs: dict) -> dict:
         "condition_immunities": defenses(monster.get("conditionImmune")),
         "senses": senses(monster.get("senses")),
         "languages": monster.get("languages", []) or [],
-        "gear": monster.get("gear", []) or [],
+        "gear": gear_items(monster),
         "environment": [env.strip().lower() for env in monster.get("environment", []) or []],
         "treasure": [item.strip().lower() for item in monster.get("treasure", []) or []],
         "traits": traits,
@@ -609,26 +529,6 @@ COLUMNS = [
 PRESERVED = {"notes", "translation", "translated_at", "portrait_url", "color", "position", "archived"}
 
 
-def quote(value) -> str:
-    if value is None:
-        return "NULL"
-    if isinstance(value, bool):
-        return "TRUE" if value else "FALSE"
-    if isinstance(value, (int, float)):
-        return str(value)
-    if isinstance(value, (dict, list)):
-        text = json.dumps(value, ensure_ascii=False)
-    else:
-        text = str(value)
-    return "'" + text.replace("'", "''") + "'"
-
-
-def array(values: list) -> str:
-    if not values:
-        return "'{}'"
-    return "ARRAY[" + ", ".join(quote(value) for value in values) + "]::text[]"
-
-
 def sql_value(column: str, value) -> str:
     if column in ("type_tags", "alignment", "languages", "gear", "environment", "treasure"):
         return array(list(value or []))
@@ -693,6 +593,8 @@ def preview(row: dict) -> str:
         lines.append("**Sentidos** " + ", ".join(f"{s['type']} {s['range']} ft." for s in row["senses"]))
     if row["languages"]:
         lines.append("**Idiomas** " + ", ".join(row["languages"]))
+    if row["gear"]:
+        lines.append("**Equipamento** " + ", ".join(row["gear"]))
     for label, key in [
         ("Traços", "traits"),
         ("Ações", "actions"),
@@ -729,7 +631,7 @@ def main() -> int:
     chosen = args.source or SOURCES
 
     cache = Path(args.cache_dir)
-    lair_data = download(cache, "legendarygroups.json", args.fetch)
+    lair_data = download(cache, "legendarygroups.json", args.fetch, "bestiary")
     lairs = {
         group["name"]: group
         for group in lair_data.get("legendaryGroup", [])
@@ -739,7 +641,7 @@ def main() -> int:
     monsters: list[dict] = []
     without_block: list[str] = []
     for source in chosen:
-        data = download(cache, f"bestiary-{source}.json", args.fetch)
+        data = download(cache, f"bestiary-{source}.json", args.fetch, "bestiary")
         for monster in data.get("monster", []):
             # Sem bloco de estatística não há o que importar: esses NPCs
             # nomeados viram card, não ficha do bestiário.

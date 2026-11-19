@@ -21,3 +21,6 @@ data/
 
 # backups locais (pg_dump)
 backups/
+
+# Python
+__pycache__/

@@ -2,6 +2,7 @@ mod canvas;
 mod categories;
 mod characters;
 mod checklist;
+mod classes;
 mod combat;
 mod comments;
 pub(crate) mod cultivos;
@@ -10,9 +11,11 @@ mod health;
 mod ics;
 mod journal;
 mod monsters;
+mod npcs;
 mod plantas;
 mod projects;
 mod sections;
+mod species;
 mod tasks;
 mod uploads;
 
@@ -216,6 +219,24 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/monsters/{monster_id}/translate",
             axum::routing::post(monsters::translate_monster),
+        )
+        .route("/classes", get(classes::list_classes))
+        .route(
+            "/classes/{class_id}",
+            get(classes::get_class).patch(classes::update_class),
+        )
+        .route("/species", get(species::list_species))
+        .route(
+            "/species/{species_id}",
+            get(species::get_species).patch(species::update_species),
+        )
+        .route(
+            "/npcs",
+            get(npcs::list_sheets),
+        )
+        .route(
+            "/npcs/{task_id}",
+            get(npcs::get_sheet).put(npcs::upsert_sheet),
         )
         .route(
             "/characters/{character_id}/entries",

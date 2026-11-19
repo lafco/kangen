@@ -1,0 +1,482 @@
+<script lang="ts">
+  import { autoGrow } from '../actions';
+  import { store } from '../store.svelte.js';
+  import { richText } from '../bestiary.js';
+  import {
+    abilitiesText,
+    armorText,
+    levelRows,
+    progressionText,
+    skillsText,
+    spellcastingText,
+    subclassText,
+  } from '../classes.js';
+  import type { DndFeature } from '../types';
+
+  const cls = $derived(store.classInView);
+
+  /** Características agrupadas por nível, na ordem do livro. */
+  const featuresByLevel = $derived.by(() => {
+    const groups: { level: number; features: DndFeature[] }[] = [];
+    for (const feature of cls?.features ?? []) {
+      const last = groups[groups.length - 1];
+      if (last && last.level === feature.level) last.features.push(feature);
+      else groups.push({ level: feature.level, features: [feature] });
+    }
+    return groups;
+  });
+
+  const spell = $derived(spellcastingText(cls?.spellcasting ?? {}));
+  const progression = $derived(progressionText(cls?.spellcasting ?? {}));
+  const subclass = $derived(cls ? subclassText(cls) : '');
+
+  /** Esc fecha o card. */
+  $effect(() => {
+    if (!cls) return;
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      store.closeClass();
+    };
+    window.addEventListener('keydown', onEscape);
+    return () => window.removeEventListener('keydown', onEscape);
+  });
+
+  /** Notas do mestre sobre a classe. */
+  let notes = $state('');
+  let savingNotes = $state(false);
+  let savedNotes = $state(false);
+  let notesSyncedId: string | null = null;
+
+  $effect(() => {
+    const current = cls;
+    if (!current || current.id === notesSyncedId) return;
+    notesSyncedId = current.id;
+    notes = current.notes;
+    savedNotes = false;
+  });
+
+  async function saveNotes() {
+    const current = cls;
+    if (!current) return;
+    savingNotes = true;
+    await store.saveClassNotes(current.id, notes);
+    savingNotes = false;
+    savedNotes = true;
+  }
+</script>
+
+{#if cls}
+  <div class="overlay">
+    <button class="backdrop" aria-label="Fechar" onclick={() => store.closeClass()}></button>
+
+    <div
+      class="modal"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Classe {cls.name}"
+      style="--c-color: {cls.color || 'var(--accent)'}"
+    >
+      <header>
+        <div class="titles">
+          <h2>{cls.name}</h2>
+          <p class="sub">
+            {cls.source} 2024{#if cls.source_page} · p. {cls.source_page}{/if} · dado de vida
+            d{cls.hit_die}
+            {#if subclass}· {subclass}{/if}
+          </p>
+        </div>
+        <button class="ghost" title="Fechar" onclick={() => store.closeClass()}>×</button>
+      </header>
+
+      <div class="rule"></div>
+
+      {#if cls.description}
+        <section class="body">{@html richText(cls.description)}</section>
+      {/if}
+
+      <dl class="traits">
+        <div>
+          <dt>Atributos principais</dt>
+          <dd>{abilitiesText(cls.primary_abilities)}</dd>
+        </div>
+        <div>
+          <dt>Resistências</dt>
+          <dd>{abilitiesText(cls.saving_throws)}</dd>
+        </div>
+        <div>
+          <dt>Perícias</dt>
+          <dd>
+            {cls.skill_count === 0
+              ? '—'
+              : `${cls.skill_count} à escolha${cls.skill_options.length > 0
+                  ? ` (${skillsText(cls.skill_options)})`
+                  : ''}`}
+          </dd>
+        </div>
+        <div>
+          <dt>Armaduras</dt>
+          <dd>{cls.armor_training.length > 0 ? armorText(cls.armor_training) : '—'}</dd>
+        </div>
+        <div>
+          <dt>Armas</dt>
+          <dd>{cls.weapon_proficiencies.length > 0 ? cls.weapon_proficiencies.join(', ') : '—'}</dd>
+        </div>
+        <div>
+          <dt>Ferramentas</dt>
+          <dd>{cls.tool_proficiencies.length > 0 ? cls.tool_proficiencies.join(', ') : '—'}</dd>
+        </div>
+        {#if spell}
+          <div>
+            <dt>Conjuração</dt>
+            <dd>{spell}{#if progression}<small> ({progression})</small>{/if}</dd>
+          </div>
+        {/if}
+      </dl>
+
+      {#if cls.starting_equipment}
+        <section class="equipment">
+          <h3>Equipamento inicial</h3>
+          <div class="body">{@html richText(cls.starting_equipment)}</div>
+        </section>
+      {/if}
+
+      {#if cls.level_table.groups.length > 0}
+        <section class="levels">
+          <h3>Tabela de níveis</h3>
+          {#each cls.level_table.groups as group, index (index)}
+            {#if group.title}
+              <h4>{group.title}</h4>
+            {/if}
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Nível</th>
+                    {#each group.columns as column, columnIndex (columnIndex)}
+                      <th>{column}</th>
+                    {/each}
+                  </tr>
+                </thead>
+                <tbody>
+                  {#each levelRows(group.rows) as row (row.level)}
+                    <tr>
+                      <th scope="row">{row.level}</th>
+                      {#each row.cells as cell, cellIndex (cellIndex)}
+                        <td>{cell}</td>
+                      {/each}
+                    </tr>
+                  {/each}
+                </tbody>
+              </table>
+            </div>
+          {/each}
+        </section>
+      {/if}
+
+      {#if featuresByLevel.length > 0}
+        <section class="features">
+          <h3>Características de classe</h3>
+          {#each featuresByLevel as group (group.level)}
+            <div class="level">
+              <h4>Nível {group.level}</h4>
+              {#each group.features as feature (feature.name + feature.level)}
+                <article class="feature">
+                  <h5>{feature.name}</h5>
+                  <div class="body">{@html richText(feature.body)}</div>
+                </article>
+              {/each}
+            </div>
+          {/each}
+        </section>
+      {/if}
+
+      {#if cls.subclasses.length > 0}
+        <section class="subclasses">
+          <h3>{cls.subclass_title || 'Subclasses'}</h3>
+          {#each cls.subclasses as item (item.name)}
+            <details class="subclass">
+              <summary>
+                <span class="sub-name">{item.name}</span>
+                {#if item.page}<small>p. {item.page}</small>{/if}
+                <span class="sub-count">{item.features.length} características</span>
+              </summary>
+              {#if item.description}
+                <div class="body">{@html richText(item.description)}</div>
+              {/if}
+              {#each item.features as feature (feature.name + feature.level)}
+                <article class="feature">
+                  <h5>{feature.name} <small>nível {feature.level}</small></h5>
+                  <div class="body">{@html richText(feature.body)}</div>
+                </article>
+              {/each}
+            </details>
+          {/each}
+        </section>
+      {/if}
+
+      <section class="notes">
+        <h3>Notas do mestre</h3>
+        <textarea
+          rows="3"
+          bind:value={notes}
+          use:autoGrow={notes}
+          placeholder="Como você usa esta classe na campanha, ajustes, combinações…"
+        ></textarea>
+        <div class="notes-actions">
+          {#if savedNotes}<span class="saved">Salvo</span>{/if}
+          <button
+            class="primary"
+            disabled={savingNotes || notes === cls.notes}
+            onclick={() => void saveNotes()}
+          >
+            {savingNotes ? 'Salvando…' : 'Salvar notas'}
+          </button>
+        </div>
+      </section>
+    </div>
+  </div>
+{/if}
+
+<style>
+  .overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+
+  .backdrop {
+    position: absolute;
+    inset: 0;
+    background: color-mix(in srgb, #000 55%, transparent);
+    border: 0;
+  }
+
+  .modal {
+    position: relative;
+    width: min(820px, 100%);
+    max-height: calc(100vh - 48px);
+    overflow: auto;
+    padding: 18px 22px 22px;
+    border: 1px solid var(--border);
+    border-top: 3px solid var(--c-color);
+    border-radius: 12px;
+    background: var(--panel);
+    box-shadow: 0 24px 60px color-mix(in srgb, #000 40%, transparent);
+  }
+
+  header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .titles {
+    min-width: 0;
+  }
+
+  h2 {
+    margin: 0;
+    font-size: 20px;
+  }
+
+  .sub {
+    margin: 2px 0 0;
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  .rule {
+    height: 2px;
+    margin: 10px 0 14px;
+    background: var(--c-color);
+    opacity: 0.5;
+  }
+
+  h3 {
+    margin: 18px 0 8px;
+    font-size: 13px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+
+  h4 {
+    margin: 12px 0 6px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  h5 {
+    margin: 10px 0 3px;
+    font-size: 13px;
+  }
+
+  h5 small {
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 400;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  .body {
+    font-size: 13px;
+    line-height: 1.5;
+  }
+
+  .body :global(p) {
+    margin: 0 0 8px;
+  }
+
+  .body :global(ul) {
+    margin: 0 0 8px;
+    padding-left: 20px;
+  }
+
+  .body :global(table) {
+    width: 100%;
+    margin: 6px 0 10px;
+    border-collapse: collapse;
+    font-size: 12px;
+  }
+
+  .body :global(th),
+  .body :global(td) {
+    padding: 3px 6px;
+    border: 1px solid var(--border);
+    text-align: left;
+  }
+
+  .body :global(th) {
+    background: color-mix(in srgb, var(--text) 6%, transparent);
+    font-weight: 600;
+  }
+
+  .traits {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 6px 18px;
+    margin: 0;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--panel-2);
+  }
+
+  .traits div {
+    display: flex;
+    gap: 6px;
+    font-size: 12px;
+  }
+
+  .traits dt {
+    flex: none;
+    color: var(--muted);
+  }
+
+  .traits dd {
+    margin: 0;
+  }
+
+  .levels .table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+
+  .levels table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+
+  .levels th,
+  .levels td {
+    padding: 3px 8px;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+  }
+
+  .levels thead th {
+    position: sticky;
+    top: 0;
+    background: var(--panel-2);
+    font-weight: 600;
+  }
+
+  .levels tbody th {
+    color: var(--muted);
+    font-weight: 600;
+    text-align: center;
+  }
+
+  .levels tbody tr:last-child th,
+  .levels tbody tr:last-child td {
+    border-bottom: 0;
+  }
+
+  .feature {
+    padding: 0 0 4px;
+  }
+
+  .feature + .feature {
+    margin-top: 4px;
+  }
+
+  .subclass {
+    margin-bottom: 6px;
+    padding: 8px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--panel-2);
+  }
+
+  .subclass summary {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    cursor: pointer;
+    font-size: 13px;
+  }
+
+  .sub-name {
+    font-weight: 600;
+  }
+
+  .subclass summary small {
+    color: var(--muted);
+    font-size: 11px;
+  }
+
+  .sub-count {
+    margin-left: auto;
+    color: var(--muted);
+    font-size: 11px;
+  }
+
+  .notes textarea {
+    width: 100%;
+    resize: vertical;
+    font-size: 13px;
+  }
+
+  .notes-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 6px;
+  }
+
+  .saved {
+    color: var(--muted);
+    font-size: 11px;
+  }
+</style>

@@ -1,0 +1,676 @@
+<script lang="ts">
+  import { store } from '../store.svelte.js';
+  import { autoGrow } from '../actions';
+  import Icon from './Icon.svelte';
+  import Select from './Select.svelte';
+  import FuzzySelect from './FuzzySelect.svelte';
+  import type { NpcSheet, UpdateNpcSheet } from '../types';
+  import { NPC_ATTITUDES, NPC_STATUSES } from '../npc.js';
+  import { speciesSize, speedLabel } from '../species.js';
+
+  /** Rótulos das atitudes: é o que o mestre lê no card. */
+  const ATTITUDES = NPC_ATTITUDES;
+
+  /** Rótulos da situação na ficção. */
+  const STATUSES = NPC_STATUSES;
+
+  /** Ficha vazia: o card abre antes de existir linha em `npc_sheets`. */
+  function emptySheet(taskId: string): NpcSheet {
+    return {
+      id: '',
+      task_id: taskId,
+      alias: '',
+      portrait_url: '',
+      color: '',
+      occupation: '',
+      faction: '',
+      location: '',
+      attitude: 'unknown',
+      status: 'alive',
+      summary: '',
+      appearance: '',
+      personality: '',
+      motivation: '',
+      history: '',
+      hooks: '',
+      monster_id: null,
+      species_id: null,
+      class_id: null,
+      class_level: null,
+      created_at: '',
+      updated_at: '',
+    };
+  }
+
+  const task = $derived(store.editingNpcTask);
+  const sheet = $derived(store.editingNpcSheet);
+
+  let draft = $state<NpcSheet>(emptySheet(''));
+  let title = $state('');
+  /** Card da última sincronização: trocar de NPC recarrega o rascunho. */
+  let syncedTaskId: string | null = null;
+
+  $effect(() => {
+    const current = task;
+    if (!current) {
+      syncedTaskId = null;
+      return;
+    }
+    if (current.id === syncedTaskId) return;
+    syncedTaskId = current.id;
+    title = current.title;
+    draft = sheet ? { ...sheet } : emptySheet(current.id);
+  });
+
+  // A lista de monstros só é carregada quando a ficha abre (o bestiário é
+  // grande e nem toda campanha tem NPC). Os catálogos de espécies e classes
+  // são pequenos e alimentam os vínculos de origem.
+  let loadedCatalogs = false;
+  $effect(() => {
+    if (!task || loadedCatalogs) return;
+    loadedCatalogs = true;
+    void store.loadBestiary();
+    void store.loadClasses();
+    void store.loadSpecies();
+  });
+
+  const speciesOptions = $derived(
+    store.species.map((species) => ({ id: species.id, label: species.name })),
+  );
+  const classOptions = $derived(
+    store.classes.map((item) => ({ id: item.id, label: item.name })),
+  );
+  const linkedSpecies = $derived(
+    draft.species_id ? (store.species.find((item) => item.id === draft.species_id) ?? null) : null,
+  );
+  const linkedClass = $derived(
+    draft.class_id ? (store.classes.find((item) => item.id === draft.class_id) ?? null) : null,
+  );
+
+  function setSpecies(id: string) {
+    draft.species_id = id;
+    save('species_id', id);
+  }
+
+  function clearSpecies() {
+    draft.species_id = null;
+    save('species_id', null);
+  }
+
+  function setClass(id: string) {
+    draft.class_id = id;
+    save('class_id', id);
+  }
+
+  function clearClass() {
+    draft.class_id = null;
+    draft.class_level = null;
+    save('class_id', null);
+  }
+
+  /** Nível na classe: vazio desfaz o nível, sem tirar a classe. */
+  function saveClassLevel(event: Event) {
+    const raw = (event.currentTarget as HTMLInputElement).value.trim();
+    const value = raw === '' ? null : Number(raw);
+    draft.class_level = value;
+    save('class_level', value);
+  }
+
+  const monsterOptions = $derived(
+    store.bestiary.map((monster) => ({
+      id: monster.id,
+      label: `${monster.name} (CR ${monster.cr})`,
+    })),
+  );
+  const monster = $derived(
+    draft.monster_id
+      ? (store.bestiary.find((item) => item.id === draft.monster_id) ?? null)
+      : null,
+  );
+
+  /** Grava o campo que saiu de foco; a ficha nasce na primeira gravação. */
+  function save<K extends keyof UpdateNpcSheet>(key: K, value: UpdateNpcSheet[K]) {
+    if (!task) return;
+    void store.updateNpcSheet({ [key]: value } as UpdateNpcSheet, task.id);
+  }
+
+  function saveTitle() {
+    if (!task) return;
+    const value = title.trim();
+    if (value === '' || value === task.title) {
+      title = task.title;
+      return;
+    }
+    void store.updateTask(task.id, { title: value });
+  }
+
+  function close() {
+    store.closeNpcSheet();
+  }
+
+  function setMonster(id: string) {
+    draft.monster_id = id;
+    save('monster_id', id);
+  }
+
+  function clearMonster() {
+    draft.monster_id = null;
+    save('monster_id', null);
+  }
+
+  // Esc fecha só a ficha: o listener em captura impede que o modal do card
+  // (aberto por baixo) também trate a tecla e feche junto.
+  $effect(() => {
+    if (!task) return;
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      close();
+    };
+    window.addEventListener('keydown', onEscape, true);
+    return () => window.removeEventListener('keydown', onEscape, true);
+  });
+</script>
+
+{#if task}
+  <div class="overlay">
+    <button class="backdrop" aria-label="Fechar" onclick={close}></button>
+
+    <div class="modal" role="dialog" aria-modal="true" aria-label="Ficha de NPC">
+      <header>
+        <div class="heading">
+          <input
+            class="title"
+            bind:value={title}
+            placeholder="Nome do NPC"
+            aria-label="Nome do NPC"
+            onblur={saveTitle}
+            onkeydown={(event) => {
+              if (event.key === 'Enter') event.currentTarget.blur();
+            }}
+          />
+          <span class="hint">
+            {draft.alias.trim() || 'Sem apelido'}
+            {#if monster}· usa o stat block de {monster.name}{/if}
+          </span>
+        </div>
+        <button class="ghost" aria-label="Fechar ficha" onclick={close}>×</button>
+      </header>
+
+      <div class="body">
+        <section>
+          <h3>Identidade</h3>
+          <div class="grid">
+            <label>
+              Apelido
+              <input
+                bind:value={draft.alias}
+                placeholder="o Ferreiro, Capitã…"
+                onblur={() => save('alias', draft.alias)}
+              />
+            </label>
+            <label>
+              Ocupação
+              <input
+                bind:value={draft.occupation}
+                placeholder="Ferreiro, capitã da guarda…"
+                onblur={() => save('occupation', draft.occupation)}
+              />
+            </label>
+            <label>
+              Facção
+              <input
+                bind:value={draft.faction}
+                placeholder="Guilda, reino, culto…"
+                onblur={() => save('faction', draft.faction)}
+              />
+            </label>
+            <label>
+              Onde é encontrado
+              <input
+                bind:value={draft.location}
+                placeholder="Taverna, porto, floresta…"
+                onblur={() => save('location', draft.location)}
+              />
+            </label>
+            <label>
+              Atitude
+              <Select
+                bind:value={draft.attitude}
+                ariaLabel="Atitude com o grupo"
+                options={ATTITUDES}
+                onchange={(value) => save('attitude', value)}
+              />
+            </label>
+            <label>
+              Situação
+              <Select
+                bind:value={draft.status}
+                ariaLabel="Situação do NPC"
+                options={STATUSES}
+                onchange={(value) => save('status', value)}
+              />
+            </label>
+            <label class="color-field">
+              Cor
+              <input
+                type="color"
+                class="swatch"
+                value={draft.color || '#8f8f98'}
+                aria-label="Cor do NPC"
+                onchange={(event) => {
+                  draft.color = event.currentTarget.value;
+                  save('color', draft.color);
+                }}
+              />
+            </label>
+          </div>
+        </section>
+
+        <section>
+          <h3>Origem</h3>
+          <div class="origin">
+            {#if linkedSpecies}
+              <div class="origin-item">
+                <button
+                  type="button"
+                  class="origin-name"
+                  title="Abrir a espécie"
+                  onclick={() => void store.openSpecies(linkedSpecies.id)}
+                >
+                  {linkedSpecies.name}
+                </button>
+                <span class="origin-meta">
+                  {speciesSize(linkedSpecies.size)}{#if linkedSpecies.speed}
+                    · {speedLabel(linkedSpecies.speed)}{/if}
+                </span>
+                <button
+                  type="button"
+                  class="ghost danger"
+                  title="Desfazer o vínculo com a espécie"
+                  onclick={clearSpecies}
+                >
+                  ×
+                </button>
+              </div>
+            {:else}
+              <FuzzySelect
+                options={speciesOptions}
+                placeholder="Espécie (PHB 2024)"
+                emptyText="Nenhuma espécie encontrada"
+                onSelect={setSpecies}
+              />
+            {/if}
+
+            {#if linkedClass}
+              <div class="origin-item">
+                <button
+                  type="button"
+                  class="origin-name"
+                  title="Abrir a classe"
+                  onclick={() => void store.openClass(linkedClass.id)}
+                >
+                  {linkedClass.name}
+                </button>
+                <label class="level-field">
+                  nível
+                  <input
+                    type="number"
+                    class="level"
+                    min="1"
+                    max="20"
+                    value={draft.class_level ?? ''}
+                    aria-label="Nível na classe"
+                    onchange={saveClassLevel}
+                  />
+                </label>
+                <button
+                  type="button"
+                  class="ghost danger"
+                  title="Desfazer o vínculo com a classe"
+                  onclick={clearClass}
+                >
+                  ×
+                </button>
+              </div>
+            {:else}
+              <FuzzySelect
+                options={classOptions}
+                placeholder="Classe (PHB 2024)"
+                emptyText="Nenhuma classe encontrada"
+                onSelect={setClass}
+              />
+            {/if}
+          </div>
+          <small class="hint">
+            A espécie e a classe vêm dos catálogos do PHB 2024; o nível na classe vai de 1 a 20.
+          </small>
+        </section>
+
+        <section>
+          <h3>Resumo</h3>
+          <label>
+            Quem é, em uma linha (aparece no card)
+            <textarea
+              rows="2"
+              maxlength="200"
+              bind:value={draft.summary}
+              placeholder="O que o grupo precisa lembrar sobre ele"
+              use:autoGrow={draft.summary}
+              onblur={() => save('summary', draft.summary)}
+            ></textarea>
+          </label>
+        </section>
+
+        <section>
+          <h3>História</h3>
+          <label>
+            Aparência e primeira impressão
+            <textarea
+              rows="2"
+              bind:value={draft.appearance}
+              use:autoGrow={draft.appearance}
+              onblur={() => save('appearance', draft.appearance)}
+            ></textarea>
+          </label>
+          <label>
+            Personalidade e voz
+            <textarea
+              rows="2"
+              bind:value={draft.personality}
+              placeholder="Como fala, o que gesticula, o que evita"
+              use:autoGrow={draft.personality}
+              onblur={() => save('personality', draft.personality)}
+            ></textarea>
+          </label>
+          <label>
+            Motivação e medo
+            <textarea
+              rows="2"
+              bind:value={draft.motivation}
+              placeholder="O que ele quer e do que tem medo"
+              use:autoGrow={draft.motivation}
+              onblur={() => save('motivation', draft.motivation)}
+            ></textarea>
+          </label>
+          <label>
+            História
+            <textarea
+              rows="4"
+              bind:value={draft.history}
+              use:autoGrow={draft.history}
+              onblur={() => save('history', draft.history)}
+            ></textarea>
+          </label>
+          <label>
+            Ganchos e notas do mestre
+            <textarea
+              rows="3"
+              bind:value={draft.hooks}
+              placeholder="Vínculos, segredos, o que só o mestre sabe"
+              use:autoGrow={draft.hooks}
+              onblur={() => save('hooks', draft.hooks)}
+            ></textarea>
+          </label>
+        </section>
+
+        <section>
+          <h3>Combatente</h3>
+          {#if monster}
+            <div class="monster">
+              <button
+                type="button"
+                class="monster-name"
+                title="Abrir o stat block"
+                onclick={() => void store.openMonster(monster.id)}
+              >
+                {monster.name}
+              </button>
+              <span class="monster-meta">CR {monster.cr} · {monster.hp_average} PV</span>
+              <button
+                type="button"
+                class="ghost danger"
+                title="Desfazer o vínculo com o stat block"
+                onclick={clearMonster}
+              >
+                ×
+              </button>
+            </div>
+            <small class="hint">
+              Quando este NPC entrar no combate, os números vêm deste monstro do bestiário.
+            </small>
+          {:else}
+            <FuzzySelect
+              options={monsterOptions}
+              placeholder="Usar um monstro do bestiário como stat block"
+              emptyText="Nenhum monstro encontrado"
+              onSelect={setMonster}
+            />
+            <small class="hint">
+              Opcional. O NPC não guarda CA, PV ou ataques próprios: a ficha aponta para o
+              monstro que serve de base.
+            </small>
+          {/if}
+        </section>
+      </div>
+
+      <footer>
+        <Icon name="card" size="0.95em" />
+        <span>Mesmo card do board · salvo ao sair do campo</span>
+      </footer>
+    </div>
+  </div>
+{/if}
+
+<style>
+  .overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 110;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 32px 16px;
+    overflow-y: auto;
+  }
+
+  .backdrop {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    background: rgba(0, 0, 0, 0.55);
+    cursor: default;
+  }
+
+  .backdrop:hover {
+    border: none;
+  }
+
+  .modal {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-width: 620px;
+    max-height: calc(100vh - 64px);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--panel);
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+  }
+
+  header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 16px 18px 0;
+  }
+
+  .heading {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .title {
+    border-color: transparent;
+    background: transparent;
+    padding: 0;
+    font-size: 17px;
+    font-weight: 600;
+  }
+
+  .title:hover {
+    border-color: var(--border);
+  }
+
+  .hint {
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  .body {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 14px 18px;
+    overflow-y: auto;
+  }
+
+  section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  section h3 {
+    margin: 0;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .origin {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .origin > :global(*) {
+    flex: 1 1 220px;
+  }
+
+  .origin-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 8px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--panel-2);
+  }
+
+  .origin-name {
+    --btn-bg: transparent;
+    --btn-bg-hover: transparent;
+    --btn-border: transparent;
+    --btn-fg: var(--text);
+    padding: 0;
+    font-weight: 600;
+    font-size: 12px;
+  }
+
+  .origin-meta {
+    color: var(--muted);
+    font-size: 11px;
+  }
+
+  .level-field {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: auto;
+    color: var(--muted);
+    font-size: 11px;
+  }
+
+  .level {
+    width: 48px;
+    padding: 2px 4px;
+    font-size: 12px;
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 8px;
+  }
+
+  .color-field {
+    max-width: 90px;
+  }
+
+  .swatch {
+    width: 100%;
+    height: 30px;
+    padding: 2px;
+    cursor: pointer;
+  }
+
+  .monster {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--panel-2);
+  }
+
+  .monster-name {
+    --btn-bg: transparent;
+    --btn-border: transparent;
+    --btn-fg: var(--text);
+    padding: 0;
+    font-size: 13px;
+    text-align: left;
+  }
+
+  .monster-name:hover {
+    color: var(--accent);
+  }
+
+  .monster-meta {
+    flex: 1;
+    color: var(--muted);
+    font-size: 11px;
+  }
+
+  footer {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 18px 12px;
+    border-top: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 11px;
+  }
+</style>

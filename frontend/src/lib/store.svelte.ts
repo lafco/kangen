@@ -27,10 +27,14 @@ import type {
   InitiativeRoll,
   UpdateCombat,
   UpdateCombatant,
+  DndClass,
+  DndSpecies,
   Monster,
   MonsterSummary,
   MonsterTranslation,
   MesaView,
+  NpcSheet,
+  UpdateNpcSheet,
   Planta,
   PlantaCultivo,
   PlantaFase,
@@ -192,6 +196,10 @@ class Store {
   characterEntries = $state<CharacterEntry[]>([]);
   /** Ficha recém-criada: abre direto no modo de edição. */
   startEditingCharacter = $state(false);
+  /** Card de NPC aberto na ficha, e a ficha em edição. */
+  editingNpcTaskId = $state<string | null>(null);
+  /** Fichas de NPC da campanha em exibição. */
+  npcSheets = $state<NpcSheet[]>([]);
   /** Visão da Mesa: NPCs, encontros, sessões ou fichas dos PCs. */
   mesaView = $state<MesaView>('pcs');
   /** Sessões (notas) da campanha em exibição. */
@@ -202,6 +210,14 @@ class Store {
   encounterMonsters = $state<EncounterMonster[]>([]);
   /** Bestiário visível na campanha (global + homebrew), para montar encontros. */
   bestiary = $state<MonsterSummary[]>([]);
+  /** Classes do PHB 2024 (catálogo global da aba Classes). */
+  classes = $state<DndClass[]>([]);
+  /** Classe aberta no card completo (subclasses, features, tabela). */
+  classInView = $state<DndClass | null>(null);
+  /** Espécies do PHB 2024 (catálogo global da coluna Species). */
+  species = $state<DndSpecies[]>([]);
+  /** Espécie aberta no card completo (traços, resistências). */
+  speciesInView = $state<DndSpecies | null>(null);
   /** Monstro aberto na ficha completa (stat block). */
   monsterInView = $state<Monster | null>(null);
   /** Combates da campanha: o ativo e o histórico das sessões. */
@@ -714,6 +730,22 @@ class Store {
     return this.characters.find((c) => c.id === this.editingCharacterId) ?? null;
   }
 
+  /** Ficha de NPC de um card (vazio enquanto o card não tiver ficha). */
+  npcSheetOf(taskId: string): NpcSheet | null {
+    return this.npcSheets.find((sheet) => sheet.task_id === taskId) ?? null;
+  }
+
+  /** Ficha de NPC aberta no modal (o card em edição). */
+  get editingNpcSheet(): NpcSheet | null {
+    return this.editingNpcTaskId ? this.npcSheetOf(this.editingNpcTaskId) : null;
+  }
+
+  /** Card da ficha de NPC aberta. */
+  get editingNpcTask(): Task | null {
+    if (!this.editingNpcTaskId) return null;
+    return this.tasks.find((t) => t.id === this.editingNpcTaskId) ?? null;
+  }
+
   /**
    * Troca o perfil ativo. Se o projeto selecionado não pertence ao novo perfil,
    * seleciona o primeiro projeto visível (ou limpa a seleção).
@@ -767,6 +799,11 @@ class Store {
     this.selectedTaskId = null;
     this.showPlantas = false;
     this.showMesa = false;
+    // As colunas Classes e Species do board mostram os catálogos do PHB 2024.
+    if (this.profile === 'dnd') {
+      void this.loadClasses();
+      void this.loadSpecies();
+    }
     await this.refresh();
   }
 
@@ -847,7 +884,11 @@ class Store {
     }
     await this.refresh();
     await this.loadCharacters();
+    await this.loadNpcSheets();
     await this.loadCombats(true);
+    // Os catálogos são globais e as colunas Classes/Species do board os mostram.
+    void this.loadClasses();
+    void this.loadSpecies();
     if (this.mesaView === 'sessoes') await this.loadSessions();
     if (this.mesaView === 'bestiario') await this.loadBestiary();
   }
@@ -867,6 +908,16 @@ class Store {
     if (this.profile !== 'dnd') return false;
     const section = this.sections.find((item) => item.id === task.section_id);
     return !!section && normalizeName(section.name) === 'encontros';
+  }
+
+  /**
+   * Card de NPC: o que mora na coluna NPCs da campanha. É o único card com
+   * ficha de NPC (resumo, história e stat block opcional).
+   */
+  isNpcCard(task: Task): boolean {
+    if (this.profile !== 'dnd') return false;
+    const section = this.sections.find((item) => item.id === task.section_id);
+    return !!section && normalizeName(section.name) === 'npcs';
   }
 
   /**
@@ -1004,6 +1055,58 @@ class Store {
     const query = campaign ? `?project_id=${campaign.id}` : '';
     const list = await this.run(() => api.listMonsters(query));
     if (list) this.bestiary = list;
+  }
+
+  /** Catálogo de classes do PHB 2024 (global, sem campanha). */
+  async loadClasses(): Promise<void> {
+    const list = await this.run(() => api.listClasses());
+    if (list) this.classes = list;
+  }
+
+  /** Abre o card completo da classe, com a tabela e as subclasses. */
+  async openClass(id: string): Promise<void> {
+    const found = this.classes.find((item) => item.id === id);
+    if (found) this.classInView = found;
+    const fresh = await this.run(() => api.getClass(id));
+    if (fresh) this.classInView = fresh;
+  }
+
+  closeClass(): void {
+    this.classInView = null;
+  }
+
+  /** Notas do mestre sobre a classe (como rodar, casa com a campanha). */
+  async saveClassNotes(id: string, notes: string): Promise<void> {
+    const updated = await this.run(() => api.updateClass(id, { notes }));
+    if (!updated) return;
+    this.classInView = updated;
+    this.classes = this.classes.map((item) => (item.id === updated.id ? updated : item));
+  }
+
+  /** Catálogo de espécies do PHB 2024 (global, sem campanha). */
+  async loadSpecies(): Promise<void> {
+    const list = await this.run(() => api.listSpecies());
+    if (list) this.species = list;
+  }
+
+  /** Abre o card completo da espécie. */
+  async openSpecies(id: string): Promise<void> {
+    const found = this.species.find((item) => item.id === id);
+    if (found) this.speciesInView = found;
+    const fresh = await this.run(() => api.getSpecies(id));
+    if (fresh) this.speciesInView = fresh;
+  }
+
+  closeSpecies(): void {
+    this.speciesInView = null;
+  }
+
+  /** Notas do mestre sobre a espécie. */
+  async saveSpeciesNotes(id: string, notes: string): Promise<void> {
+    const updated = await this.run(() => api.updateSpecies(id, { notes }));
+    if (!updated) return;
+    this.speciesInView = updated;
+    this.species = this.species.map((item) => (item.id === updated.id ? updated : item));
   }
 
   /** Total cacheado no card: soma das quantidades dos monstros do encontro. */
@@ -1427,6 +1530,7 @@ class Store {
     this.mesaView = view;
     if (view === 'sessoes') void this.loadSessions();
     if (view === 'bestiario') void this.loadBestiary();
+    if (view === 'npcs') void this.loadNpcSheets();
   }
 
   async loadCharacters(): Promise<void> {
@@ -1434,17 +1538,50 @@ class Store {
     if (list) this.characters = list;
   }
 
+  /** Fichas de NPC da campanha em exibição (vazio fora da Mesa). */
+  async loadNpcSheets(): Promise<void> {
+    const campaign = this.mesaCampaign;
+    if (!campaign) {
+      this.npcSheets = [];
+      return;
+    }
+    const list = await this.run(() => api.listNpcSheets(campaign.id));
+    if (list) this.npcSheets = list;
+  }
+
+  /** Abre a ficha do card de NPC; a ficha nasce no primeiro campo editado. */
+  openNpcSheet(taskId: string): void {
+    this.editingNpcTaskId = taskId;
+  }
+
+  closeNpcSheet(): void {
+    this.editingNpcTaskId = null;
+  }
+
+  /** Salva a ficha de NPC (parcial) e avisa os clientes pelo WebSocket. */
+  async updateNpcSheet(
+    patch: UpdateNpcSheet,
+    taskId: string | null = this.editingNpcTaskId,
+  ): Promise<void> {
+    if (!taskId) return;
+    const saved = await this.run(() => api.updateNpcSheet(taskId, patch));
+    if (!saved) return;
+    this.npcSheets = [...this.npcSheets.filter((sheet) => sheet.task_id !== taskId), saved];
+  }
+
   /** Campanha em exibição na Mesa: troca também o projeto carregado. */
   selectCampaign(id: string): void {
     this.selectedCampaignId = id;
     this.selectedProjectId = id;
     this.editingCharacterId = null;
+    this.editingNpcTaskId = null;
     // O acervo da campanha é exibido sem filtros do board.
     if (this.filters.q.trim() !== '' || this.filters.status !== 'all') {
       this.filters = { q: '', status: 'all' };
     }
     void this.refresh();
     void this.loadCombats(true);
+    void this.loadNpcSheets();
     if (this.mesaView === 'sessoes') void this.loadSessions();
   }
 
@@ -2361,6 +2498,17 @@ class Store {
       void this.loadCharacters();
       return;
     }
+    // Catálogos globais: recarrega só eles, não o board.
+    if (event.entity === 'dnd_class') {
+      void this.loadClasses();
+      if (this.classInView?.id === event.id) void this.openClass(event.id);
+      return;
+    }
+    if (event.entity === 'dnd_species') {
+      void this.loadSpecies();
+      if (this.speciesInView?.id === event.id) void this.openSpecies(event.id);
+      return;
+    }
 
     // O calendário global depende de eventos de todos os projetos, então
     // qualquer mudança relevante agenda uma recarga.
@@ -2377,6 +2525,7 @@ class Store {
       event.entity === 'character' ||
       event.entity === 'character_entry' ||
       event.entity === 'monster' ||
+      event.entity === 'npc_sheet' ||
       event.project_id !== null
     ) {
       this.scheduleRefresh();
@@ -2453,6 +2602,7 @@ class Store {
     }
     if (this.showMesa) {
       await this.loadCharacters();
+      await this.loadNpcSheets();
       await this.loadCombats();
       const campaign = this.mesaCampaign;
       this.selectedCampaignId = campaign?.id ?? null;

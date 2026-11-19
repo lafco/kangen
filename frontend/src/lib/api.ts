@@ -28,6 +28,8 @@ import type {
   Combatant,
   CreateCombat,
   CreateCombatant,
+  DndClass,
+  DndSpecies,
   EncounterMonster,
   InitiativeRoll,
   JournalEntry,
@@ -35,6 +37,7 @@ import type {
   Monster,
   MonsterSummary,
   MonsterTranslation,
+  NpcSheet,
   Planta,
   PlantaCultivo,
   PlantaFase,
@@ -51,7 +54,10 @@ import type {
   UpdateCanvasNode,
   UpdateCategory,
   UpdateChecklistItem,
+  UpdateDndClass,
+  UpdateDndSpecies,
   UpdateJournalEntry,
+  UpdateNpcSheet,
   UpdatePlanta,
   UpdatePlantaCultivo,
   UpdatePlantaFase,
@@ -248,6 +254,18 @@ export const api = {
   translateMonster: (id: string) =>
     request<MonsterTranslation>('POST', `/monsters/${id}/translate`, undefined, 180_000),
 
+  // Classes (catálogo do PHB 2024)
+  listClasses: () => request<DndClass[]>('GET', '/classes'),
+  getClass: (id: string) => request<DndClass>('GET', `/classes/${id}`),
+  updateClass: (id: string, body: UpdateDndClass) =>
+    request<DndClass>('PATCH', `/classes/${id}`, body),
+
+  // Espécies (catálogo do PHB 2024)
+  listSpecies: () => request<DndSpecies[]>('GET', '/species'),
+  getSpecies: (id: string) => request<DndSpecies>('GET', `/species/${id}`),
+  updateSpecies: (id: string, body: UpdateDndSpecies) =>
+    request<DndSpecies>('PATCH', `/species/${id}`, body),
+
   // Canvas (mapa mental)
   uploadImage,
   listCanvases: () => request<Canvas[]>('GET', '/canvases'),
@@ -285,6 +303,12 @@ export const api = {
     request<CharacterEntry>('PATCH', `/character-entries/${id}`, body),
   deleteCharacterEntry: (id: string) =>
     request<void>('DELETE', `/character-entries/${id}`),
+
+  // Ficha de NPC (cards da coluna NPCs da campanha)
+  listNpcSheets: (projectId: string) =>
+    request<NpcSheet[]>('GET', `/npcs?project_id=${projectId}`),
+  updateNpcSheet: (taskId: string, body: UpdateNpcSheet) =>
+    request<NpcSheet>('PUT', `/npcs/${taskId}`, body),
 
   // Plantas (linha do tempo)
   listPlantas: () => request<Planta[]>('GET', '/plantas'),
