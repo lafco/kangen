@@ -26,6 +26,7 @@ import type {
   EncounterMonster,
   JournalEntry,
   JournalLink,
+  Monster,
   MonsterSummary,
   Planta,
   PlantaCultivo,
@@ -205,6 +206,7 @@ export const api = {
 
   // Bestiário
   listMonsters: (query = '') => request<MonsterSummary[]>('GET', `/monsters${query}`),
+  getMonster: (id: string) => request<Monster>('GET', `/monsters/${id}`),
 
   // Canvas (mapa mental)
   uploadImage,

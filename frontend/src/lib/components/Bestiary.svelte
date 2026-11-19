@@ -53,7 +53,12 @@
   {:else}
     <ul class="list">
       {#each rows as match (match.item.id)}
-        <li class="monster">
+        <li>
+          <button
+            class="monster"
+            title="Abrir a ficha de {match.item.name}"
+            onclick={() => void store.openMonster(match.item.id)}
+          >
           <div class="top">
             <span class="name">
               {#each segments(match.item.name, match.indices) as part}{#if part.hit}<mark
@@ -71,6 +76,7 @@
             <span title="Pontos de vida">{match.item.hp_average} PV</span>
             {#if match.item.xp > 0}<span>{match.item.xp} XP</span>{/if}
           </div>
+          </button>
         </li>
       {/each}
     </ul>
@@ -111,14 +117,21 @@
   }
 
   .monster {
+    --btn-bg: var(--panel-2);
+    --btn-bg-hover: color-mix(in srgb, var(--text) 8%, var(--panel-2));
+    --btn-border: var(--border);
+    --btn-fg: var(--text);
     display: flex;
     flex-direction: column;
+    align-items: stretch;
     gap: 3px;
+    width: 100%;
     padding: 8px 10px;
-    border: 1px solid var(--border);
     border-radius: 8px;
-    background: var(--panel-2);
     font-size: 12px;
+    font-weight: 400;
+    text-align: left;
+    white-space: normal;
   }
 
   .top {

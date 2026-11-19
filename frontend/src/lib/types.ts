@@ -260,6 +260,82 @@ export interface MonsterSummary {
   archived: boolean;
 }
 
+/** Uma entrada de stat block (traço, ação): nome e texto em Markdown. */
+export interface MonsterEntry {
+  name: string;
+  body: string;
+}
+
+/** Resistência/imunidade: o tipo e a exceção que o livro anota. */
+export interface MonsterSource {
+  kind: string;
+  note: string;
+}
+
+/** Sentido com alcance em pés. */
+export interface MonsterSense {
+  type: string;
+  range: number;
+  note?: string;
+}
+
+/** O monstro do bestiário com o stat block inteiro. */
+export interface Monster {
+  id: string;
+  project_id: string | null;
+  name: string;
+  size: string;
+  kind: string;
+  type_tags: string[];
+  alignment: string[];
+  family: string;
+  source: string;
+  source_page: number | null;
+  cr: string;
+  cr_value: number;
+  xp: number;
+  xp_lair: number | null;
+  proficiency_bonus: number;
+  ac: number;
+  /** CA que não é um número ("11 + o nível da magia"). */
+  ac_note?: string;
+  hp_average: number;
+  hp_formula: string;
+  initiative_bonus: number;
+  /** Deslocamento em pés: `{walk, fly, swim, climb, burrow, hover, note}`. */
+  speed: Record<string, number | string>;
+  strength: number;
+  dexterity: number;
+  constitution: number;
+  intelligence: number;
+  wisdom: number;
+  charisma: number;
+  saves: Record<string, number>;
+  skills: Record<string, number>;
+  passive_perception: number;
+  resistances: MonsterSource[];
+  immunities: MonsterSource[];
+  vulnerabilities: MonsterSource[];
+  condition_immunities: MonsterSource[];
+  senses: MonsterSense[];
+  languages: string[];
+  gear: string[];
+  environment: string[];
+  treasure: string[];
+  traits: MonsterEntry[];
+  actions: MonsterEntry[];
+  bonus_actions: MonsterEntry[];
+  reactions: MonsterEntry[];
+  legendary_actions: MonsterEntry[];
+  legendary_uses: number;
+  lair_actions: string;
+  regional_effects: string;
+  notes: string;
+  portrait_url: string;
+  color: string;
+  archived: boolean;
+}
+
 /** Aba da Mesa: NPCs, Encontros, Sessões e PCs da campanha. */
 export type MesaView = 'pcs' | 'npcs' | 'encontros' | 'sessoes' | 'bestiario';
 

@@ -11,6 +11,7 @@
   import Plantas from './lib/components/Plantas.svelte';
   import Mesa from './lib/components/Mesa.svelte';
   import TaskModal from './lib/components/TaskModal.svelte';
+  import MonsterModal from './lib/components/MonsterModal.svelte';
   import CategoryManager from './lib/components/CategoryManager.svelte';
   import Settings from './lib/components/Settings.svelte';
   import Shortcuts from './lib/components/Shortcuts.svelte';
@@ -166,6 +167,7 @@
 </div>
 
 <TaskModal />
+<MonsterModal />
 <CategoryManager />
 <Settings />
 <Shortcuts />

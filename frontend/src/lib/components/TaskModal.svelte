@@ -443,7 +443,14 @@
             <ul>
               {#each encounterMonsters as monster (monster.id)}
                 <li>
-                  <span class="monster-name">{monster.name}</span>
+                  <button
+                    type="button"
+                    class="monster-name"
+                    title="Abrir a ficha de {monster.name}"
+                    onclick={() => void store.openMonster(monster.monster_id)}
+                  >
+                    {monster.name}
+                  </button>
                   <span class="monster-meta">CR {monster.cr} · {monster.hp_average} PV</span>
                   <div class="qty">
                     <button
@@ -851,10 +858,20 @@
   .monster-name {
     flex: 1;
     min-width: 0;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: var(--text);
+    font-size: 13px;
+    text-align: left;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 13px;
+  }
+
+  .monster-name:hover {
+    color: var(--accent);
+    background: transparent;
   }
 
   .monster-meta {
