@@ -4,7 +4,7 @@
   import Select from './Select.svelte';
   import FuzzySelect from './FuzzySelect.svelte';
   import { CONDITIONS, attackSummaries, conditionColor, conditionLabel } from '../dnd';
-  import type { CombatCondition, Combatant } from '../types';
+  import type { Combatant } from '../types';
 
   /**
    * Painel do combate: a lista de iniciativa com PV, o turno e a rodada.
@@ -136,24 +136,51 @@
     void store.removeCombatant(unit.id);
   }
 
-  /** Liga/desliga uma condição do combatente. */
-  function toggleCondition(unit: Combatant, key: string) {
+  /**
+   * Soma (ou tira) uma rodada de uma condição.
+   *
+   * Clique no chip soma uma rodada, botão direito tira uma; ao chegar a zero a
+   * condição sai. Condição sem prazo ("até tirar") não tem número para baixar,
+   * então o botão direito remove de vez — é o único jeito de tirá-la, já que o
+   * chip não tem mais o "×".
+   */
+  function bumpCondition(unit: Combatant, key: string, delta: 1 | -1) {
     const current = unit.conditions ?? [];
-    const has = current.some((condition) => condition.key === key);
-    // Campo de número vazio chega como `null`: a condição fica sem prazo.
-    const rounds =
-      conditionRounds !== null && Number.isFinite(conditionRounds) && conditionRounds > 0
-        ? Math.round(conditionRounds)
-        : null;
-    const next: CombatCondition[] = has
-      ? current.filter((condition) => condition.key !== key)
-      : [...current, { key, rounds }];
-    void store.updateCombatant(unit.id, { conditions: next });
-  }
+    const index = current.findIndex((condition) => condition.key === key);
 
-  function removeCondition(unit: Combatant, key: string) {
+    if (index === -1) {
+      // Só o clique cria: a rodada inicial vem do campo do seletor.
+      if (delta < 0) return;
+      const rounds =
+        conditionRounds !== null && Number.isFinite(conditionRounds) && conditionRounds > 0
+          ? Math.round(conditionRounds)
+          : null;
+      void store.updateCombatant(unit.id, { conditions: [...current, { key, rounds }] });
+      return;
+    }
+
+    if (delta > 0) {
+      const next = current.map((condition, position) =>
+        position === index
+          ? { ...condition, rounds: (condition.rounds ?? 0) + 1 }
+          : condition,
+      );
+      void store.updateCombatant(unit.id, { conditions: next });
+      return;
+    }
+
+    const condition = current[index];
+    const rounds = condition.rounds ?? null;
+    if (rounds === null || rounds <= 1) {
+      void store.updateCombatant(unit.id, {
+        conditions: current.filter((_, position) => position !== index),
+      });
+      return;
+    }
     void store.updateCombatant(unit.id, {
-      conditions: (unit.conditions ?? []).filter((condition) => condition.key !== key),
+      conditions: current.map((item, position) =>
+        position === index ? { ...item, rounds: rounds - 1 } : item,
+      ),
     });
   }
 
@@ -268,20 +295,23 @@
               {#if (unit.conditions ?? []).length > 0}
                 <div class="statuses">
                   {#each unit.conditions ?? [] as condition (condition.key)}
-                    <span class="status" style="--c: {conditionColor(condition.key)}">
+                    <button
+                      class="status"
+                      style="--c: {conditionColor(condition.key)}"
+                      title="Clique: +1 rodada · Botão direito: −1 rodada (remove ao chegar a zero)"
+                      aria-label="Somar uma rodada de {conditionLabel(condition.key)} em {unit.name}"
+                      onclick={() => bumpCondition(unit, condition.key, 1)}
+                      oncontextmenu={(event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        bumpCondition(unit, condition.key, -1);
+                      }}
+                    >
                       {conditionLabel(condition.key)}
                       {#if condition.rounds !== null && condition.rounds !== undefined}
                         <em>{condition.rounds}</em>
                       {/if}
-                      <button
-                        class="status-x"
-                        title="Tirar {conditionLabel(condition.key)}"
-                        aria-label="Tirar {conditionLabel(condition.key)} de {unit.name}"
-                        onclick={() => removeCondition(unit, condition.key)}
-                      >
-                        ×
-                      </button>
-                    </span>
+                    </button>
                   {/each}
                 </div>
               {/if}
@@ -389,7 +419,13 @@
                     class:on={active}
                     style="--c: {condition.color}"
                     aria-pressed={active}
-                    onclick={() => toggleCondition(unit, condition.key)}
+                    title="Clique: aplica (ou soma uma rodada) · Botão direito: −1 rodada"
+                    onclick={() => bumpCondition(unit, condition.key, 1)}
+                    oncontextmenu={(event) => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      bumpCondition(unit, condition.key, -1);
+                    }}
                   >
                     {condition.label}
                   </button>
@@ -705,38 +741,29 @@
   .status {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
-    padding: 1px 3px 1px 7px;
+    gap: 5px;
+    padding: 2px 9px;
     border: 1px solid color-mix(in srgb, var(--c) 55%, transparent);
     border-radius: 999px;
     background: color-mix(in srgb, var(--c) 16%, transparent);
     color: var(--c);
-    font-size: 11px;
+    font-size: 11.5px;
     font-weight: 600;
-    line-height: 1.45;
+    line-height: 1.5;
+    white-space: nowrap;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .status:hover {
+    border-color: color-mix(in srgb, var(--c) 85%, transparent);
+    background: color-mix(in srgb, var(--c) 26%, transparent);
   }
 
   .status em {
     font-style: normal;
     opacity: 0.85;
     font-variant-numeric: tabular-nums;
-  }
-
-  .status-x {
-    padding: 0 3px;
-    border: none;
-    border-radius: 999px;
-    background: transparent;
-    color: inherit;
-    font-size: 12px;
-    line-height: 1;
-    opacity: 0.7;
-  }
-
-  .status-x:hover {
-    border: none;
-    background: color-mix(in srgb, var(--c) 30%, transparent);
-    opacity: 1;
   }
 
   /* CA: número grande, do lado do nome. */
