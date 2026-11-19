@@ -30,8 +30,6 @@
   let menuOpen = $state(false);
   /** Combatente com o seletor de condições aberto. */
   let conditionsFor = $state<string | null>(null);
-  /** Rodadas da condição que será adicionada (vazio = até tirar). */
-  let conditionRounds = $state<number | null>(null);
   /** Adicionar criatura ao combate. */
   let adding = $state(false);
   let addKind = $state<'monster' | 'character' | 'npc'>('monster');
@@ -149,13 +147,10 @@
     const index = current.findIndex((condition) => condition.key === key);
 
     if (index === -1) {
-      // Só o clique cria: a rodada inicial vem do campo do seletor.
+      // Só o clique cria, e a condição nasce "até tirar": as rodadas são
+      // contadas a cada clique no chip, não digitadas.
       if (delta < 0) return;
-      const rounds =
-        conditionRounds !== null && Number.isFinite(conditionRounds) && conditionRounds > 0
-          ? Math.round(conditionRounds)
-          : null;
-      void store.updateCombatant(unit.id, { conditions: [...current, { key, rounds }] });
+      void store.updateCombatant(unit.id, { conditions: [...current, { key, rounds: null }] });
       return;
     }
 
@@ -186,7 +181,6 @@
 
   function openConditions(unit: Combatant) {
     conditionsFor = conditionsFor === unit.id ? null : unit.id;
-    conditionRounds = null;
   }
 
   async function addMonster(id: string) {
@@ -344,6 +338,24 @@
             </button>
           </div>
 
+          {#if attacks.length > 0}
+            <div class="attacks" aria-label="Ataques de {unit.name}">
+              {#each attacks as attack (attack.name)}
+                <button
+                  class="attack"
+                  title="Abrir o stat block de {unit.name}"
+                  onclick={() => openUnit(unit)}
+                >
+                  <b>{attack.name}</b>
+                  <span class="hit">{attack.hit}</span>
+                  {#if attack.damage}
+                    <span class="dice">{attack.damage}</span>
+                  {/if}
+                </button>
+              {/each}
+            </div>
+          {/if}
+
           <div class="vitals">
             <span
               class="bar"
@@ -381,36 +393,8 @@
             {/if}
           </div>
 
-          {#if attacks.length > 0}
-            <div class="attacks" aria-label="Ataques de {unit.name}">
-              {#each attacks as attack (attack.name)}
-                <button
-                  class="attack"
-                  title="Abrir o stat block de {unit.name}"
-                  onclick={() => openUnit(unit)}
-                >
-                  <b>{attack.name}</b>
-                  <span class="hit">{attack.hit}</span>
-                  {#if attack.damage}
-                    <span class="dice">{attack.damage}</span>
-                  {/if}
-                </button>
-              {/each}
-            </div>
-          {/if}
-
           {#if conditionsFor === unit.id}
             <div class="conditions">
-              <label class="rounds">
-                Rodadas
-                <input
-                  type="number"
-                  min="1"
-                  placeholder="sem prazo"
-                  bind:value={conditionRounds}
-                  aria-label="Rodadas da nova condição"
-                />
-              </label>
               <div class="cond-grid">
                 {#each CONDITIONS as condition (condition.key)}
                   {@const active = (unit.conditions ?? []).some((item) => item.key === condition.key)}
@@ -960,7 +944,7 @@
   }
 
   /* Separador entre o bônus de ataque e os dados de dano. */
-  .attack .dice::before {
+  .attack .hit + .dice::before {
     content: '· ';
     opacity: 0.55;
   }
@@ -975,26 +959,6 @@
     border: 1px solid var(--border);
     border-radius: 10px;
     background: var(--panel-2);
-  }
-
-  .rounds {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    color: var(--muted);
-    font-size: 11.5px;
-  }
-
-  .rounds input {
-    width: 96px;
-    height: 28px;
-    padding: 0 8px;
-    border: 1px solid var(--border);
-    border-radius: 7px;
-    background: var(--panel);
-    color: var(--text);
-    font: inherit;
-    font-size: 12px;
   }
 
   .cond-grid {

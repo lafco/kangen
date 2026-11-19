@@ -297,10 +297,30 @@ export function monsterEntries(
 /** Um ataque do monstro, reduzido ao que o mestre lê no meio do turno. */
 export interface AttackSummary {
   name: string;
-  /** Bônus de ataque ("+5"); vazio quando a ação não rola ataque. */
+  /** Bônus de ataque ("+5"); vazio quando o livro não imprime um número. */
   hit: string;
   /** Dados de dano ("1d8+3 + 2d10"), na ordem em que o livro imprime. */
   damage: string;
+}
+
+/**
+ * Dados de dano de um trecho do stat block.
+ *
+ * O livro tem dois jeitos de escrever: com média e dados entre parênteses
+ * ("7 (1d8 + 3) Slashing damage") e só os dados, direto no texto
+ * ("1d10 + 3 + summonSpellLevel Slashing damage"). O primeiro tem prioridade;
+ * o segundo cobre os convocados do PHB, que usam variáveis de nível.
+ */
+function damageDice(tail: string): string {
+  const grouped = [...tail.matchAll(/\(([^)]*?\d*d\d+[^)]*)\)/gi)].map((match) => match[1]);
+  const inline =
+    grouped.length > 0
+      ? []
+      : [...tail.matchAll(/\d+d\d+(?:\s*[+-]\s*[0-9A-Za-z.]+)*/gi)].map((match) => match[0]);
+  return [...grouped, ...inline]
+    .slice(0, 3)
+    .map((value) => value.replace(/\s+/g, ' ').trim())
+    .join(' + ');
 }
 
 /**
@@ -310,18 +330,18 @@ export interface AttackSummary {
  * Bludgeoning damage"); aqui só se extrai bônus e dados, que é o que se
  * consulta durante a luta — o texto inteiro fica a um clique, no stat block.
  * Funciona com o original em inglês e com a tradução (Attack Roll/Rolagem de
- * Ataque, Hit/Acerto).
+ * Ataque, Hit/Acerto) e com ataques sem bônus numérico ("Bonus equals your
+ * spell attack modifier"), que aparecem só com os dados.
  */
 export function attackSummaries(monster: Monster): AttackSummary[] {
   const entries = [...monsterEntries(monster, 'actions'), ...monsterEntries(monster, 'bonus_actions')];
   return entries.flatMap((entry) => {
-    const hit = /(?:Attack Roll|Rolagem de Ataque)[^:]*:\s*([+-]\d+)/i.exec(entry.body);
-    if (!hit) return [];
+    const marker = /(?:Attack Roll|Rolagem de Ataque)[^:.!]*:/i.exec(entry.body);
+    if (!marker) return [];
+    // O bônus, quando existe, vem logo depois do marcador: "+4, reach 5 ft.".
+    const bonus = /([+-]\d+)/.exec(entry.body.slice(marker.index + marker[0].length));
     const hitAt = entry.body.search(/(?:Hit|Acerto)\s*:/i);
-    const tail = hitAt >= 0 ? entry.body.slice(hitAt) : '';
-    const damage = [...tail.matchAll(/\(([^)]*\d[^)]*d[^)]*)\)/gi)]
-      .map((match) => match[1].replace(/\s+/g, ''))
-      .join(' + ');
-    return [{ name: entry.name, hit: hit[1], damage }];
+    const tail = hitAt >= 0 ? entry.body.slice(hitAt) : entry.body;
+    return [{ name: entry.name, hit: bonus?.[1] ?? '', damage: damageDice(tail) }];
   });
 }
