@@ -19,6 +19,7 @@ import type {
   JournalEntry,
   EncounterMonster,
   JournalLink,
+  Monster,
   MesaView,
   MonsterSummary,
   Planta,
@@ -173,6 +174,8 @@ class Store {
   encounterMonsters = $state<EncounterMonster[]>([]);
   /** Bestiário visível na campanha (global + homebrew), para montar encontros. */
   bestiary = $state<MonsterSummary[]>([]);
+  /** Monstro aberto na ficha completa (stat block). */
+  monsterInView = $state<Monster | null>(null);
 
   // --- Perfil ativo ---
   /**
@@ -204,6 +207,8 @@ class Store {
   badgePlacement = $state<'below' | 'side'>('below');
   /** Largura das seções (colunas do Board). */
   sectionWidth = $state<'compact' | 'normal' | 'wide'>('compact');
+  /** Espaçamento entre as colunas do Board. */
+  sectionColumnGap = $state<'none' | 'tight' | 'compact' | 'normal' | 'wide'>('compact');
   /** Fundo das seções: com painel ou sem fundo (minimal). */
   sectionSurface = $state<'panel' | 'transparent'>('panel');
   /** Largura da barra lateral. */
@@ -293,6 +298,12 @@ class Store {
       v === 'line' || v === 'emoji' || v === 'none' ? v : null;
     const sectionSize = (v: unknown): 'compact' | 'normal' | 'wide' | null =>
       v === 'compact' || v === 'normal' || v === 'wide' ? v : null;
+    const columnGap = (
+      v: unknown,
+    ): 'none' | 'tight' | 'compact' | 'normal' | 'wide' | null =>
+      v === 'none' || v === 'tight' || v === 'compact' || v === 'normal' || v === 'wide'
+        ? v
+        : null;
     const surface = (v: unknown): 'panel' | 'transparent' | null =>
       v === 'panel' || v === 'transparent' ? v : null;
     /** Largura equivalente no formato antigo (sectionDisplay/sidebarDisplay). */
@@ -338,6 +349,8 @@ class Store {
     if (badgeP) this.badgePlacement = badgeP;
     const sectionW = sectionSize(saved.sectionWidth);
     if (sectionW) this.sectionWidth = sectionW;
+    const columnGapChoice = columnGap(saved.sectionColumnGap);
+    if (columnGapChoice) this.sectionColumnGap = columnGapChoice;
     const sectionS = surface(saved.sectionSurface);
     if (sectionS) this.sectionSurface = sectionS;
     const sidebarW = sectionSize(saved.sidebarWidth);
@@ -397,6 +410,7 @@ class Store {
           badgeIcon: this.badgeIcon,
           badgePlacement: this.badgePlacement,
           sectionWidth: this.sectionWidth,
+          sectionColumnGap: this.sectionColumnGap,
           sectionSurface: this.sectionSurface,
           sidebarWidth: this.sidebarWidth,
           sidebarSurface: this.sidebarSurface,
@@ -432,6 +446,7 @@ class Store {
     this.badgeIcon = 'line';
     this.badgePlacement = 'below';
     this.sectionWidth = 'compact';
+    this.sectionColumnGap = 'compact';
     this.sectionSurface = 'panel';
     this.sidebarWidth = 'compact';
     this.sidebarSurface = 'panel';
@@ -870,6 +885,16 @@ class Store {
   async loadEncounterMonsters(taskId: string): Promise<void> {
     const list = await this.run(() => api.listEncounterMonsters(taskId));
     if (list) this.encounterMonsters = list;
+  }
+
+  /** Abre a ficha completa do monstro (stat block). */
+  async openMonster(id: string): Promise<void> {
+    const monster = await this.run(() => api.getMonster(id));
+    if (monster) this.monsterInView = monster;
+  }
+
+  closeMonster(): void {
+    this.monsterInView = null;
   }
 
   /** Bestiário da campanha: global mais o homebrew dela. */

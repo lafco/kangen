@@ -4,6 +4,7 @@
   import {
     ACCENT_PRESETS,
     CALENDAR_DENSITIES,
+    SECTION_COLUMN_GAPS,
     SECTION_WIDTHS,
     SIDEBAR_WIDTHS,
     THEMES,
@@ -49,6 +50,14 @@
     { id: 'normal', label: 'Normal' },
     { id: 'wide', label: 'Larga' },
   ].filter((width) => width.id in SECTION_WIDTHS);
+
+  const columnGaps = [
+    { id: 'none', label: 'Sem espaço' },
+    { id: 'tight', label: 'Mínimo (4px)' },
+    { id: 'compact', label: 'Pequeno (8px)' },
+    { id: 'normal', label: 'Médio (14px)' },
+    { id: 'wide', label: 'Grande (22px)' },
+  ].filter((gap) => gap.id in SECTION_COLUMN_GAPS);
 
   const surfaces = [
     { id: 'panel', label: 'Com fundo (painel)' },
@@ -208,6 +217,15 @@
               bind:value={store.sectionWidth}
               ariaLabel="Largura das seções"
               options={widths.map((width) => ({ value: width.id, label: width.label }))}
+            />
+          </label>
+
+          <label>
+            Espaço entre colunas
+            <Select
+              bind:value={store.sectionColumnGap}
+              ariaLabel="Espaço entre as colunas do board"
+              options={columnGaps.map((gap) => ({ value: gap.id, label: gap.label }))}
             />
           </label>
 

@@ -76,6 +76,7 @@
       fontSize: store.fontSize,
       fontWeight: store.fontWeight,
       sectionWidth: store.sectionWidth,
+      sectionColumnGap: store.sectionColumnGap,
       sectionSurface: store.sectionSurface,
       sidebarWidth: store.sidebarWidth,
       sidebarSurface: store.sidebarSurface,
@@ -103,6 +104,7 @@
     void store.categoryRadius;
     void store.badgeIcon;
     void store.sectionWidth;
+    void store.sectionColumnGap;
     void store.sectionSurface;
     void store.sidebarWidth;
     void store.sidebarSurface;

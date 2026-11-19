@@ -173,7 +173,7 @@
     flex: 1;
     min-height: 0;
     display: flex;
-    gap: 14px;
+    gap: var(--section-column-gap, 8px);
     align-items: stretch;
     overflow-x: auto;
     overflow-y: hidden;

@@ -567,6 +567,7 @@
       fontSize: store.fontSize,
       fontWeight: store.fontWeight,
       sectionWidth: store.sectionWidth,
+      sectionColumnGap: store.sectionColumnGap,
       sectionSurface: store.sectionSurface,
       sidebarWidth: store.sidebarWidth,
       sidebarSurface: store.sidebarSurface,

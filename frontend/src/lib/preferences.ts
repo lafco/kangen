@@ -44,6 +44,19 @@ export const SECTION_WIDTHS: Record<string, SectionWidth> = {
   wide: { width: '340px', pad: '12px', gap: '10px' },
 };
 
+/** Espaçamento entre as colunas (seções) do Board, em px. */
+export interface ColumnGap {
+  gap: string;
+}
+
+export const SECTION_COLUMN_GAPS: Record<string, ColumnGap> = {
+  none: { gap: '0px' },
+  tight: { gap: '4px' },
+  compact: { gap: '8px' },
+  normal: { gap: '14px' },
+  wide: { gap: '22px' },
+};
+
 /** Fundo das seções: com painel ou sem fundo (minimal). */
 export interface SectionSurface {
   surface: string;
@@ -124,6 +137,7 @@ export interface Preferences {
   fontSize: number;
   fontWeight: number;
   sectionWidth: string;
+  sectionColumnGap: string;
   sectionSurface: string;
   sidebarWidth: string;
   sidebarSurface: string;
@@ -163,6 +177,10 @@ export function applyPreferences(root: HTMLElement, prefs: Preferences): void {
   root.style.setProperty('--section-width', sectionWidth.width);
   root.style.setProperty('--section-pad', sectionWidth.pad);
   root.style.setProperty('--section-gap', sectionWidth.gap);
+  // Espaçamento entre as colunas do Board.
+  const columnGap =
+    SECTION_COLUMN_GAPS[prefs.sectionColumnGap] ?? SECTION_COLUMN_GAPS.compact;
+  root.style.setProperty('--section-column-gap', columnGap.gap);
   const sectionSurface = SECTION_SURFACES[prefs.sectionSurface] ?? SECTION_SURFACES.panel;
   root.style.setProperty('--section-surface', sectionSurface.surface);
   root.style.setProperty('--section-outline', sectionSurface.outline);
