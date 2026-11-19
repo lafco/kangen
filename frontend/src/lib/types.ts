@@ -305,6 +305,8 @@ export interface Combatant {
   defeated: boolean;
   /** XP que a criatura vale. */
   xp: number;
+  /** Nível da magia que convocou a criatura; 0 = não é convocado. */
+  summon_level: number;
   created_at: string;
   updated_at: string;
 }
@@ -357,6 +359,8 @@ export interface UpdateCombatant {
   notes?: string;
   position?: number;
   defeated?: boolean;
+  /** Nível da magia do convocado (`0` = não é convocado). */
+  summon_level?: number;
 }
 
 /** Dano (`amount` positivo) ou cura (`heal: true`). */

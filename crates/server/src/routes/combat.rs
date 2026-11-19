@@ -499,6 +499,9 @@ pub async fn update_combatant(
     if let Some(value) = payload.defeated {
         qb.push(", defeated = ").push_bind(value);
     }
+    if let Some(value) = payload.summon_level {
+        qb.push(", summon_level = ").push_bind(value.clamp(0, 9));
+    }
     qb.push(" WHERE id = ").push_bind(id);
 
     qb.build().execute(&state.pool).await?;

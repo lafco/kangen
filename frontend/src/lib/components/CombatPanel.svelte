@@ -3,7 +3,14 @@
   import Icon from './Icon.svelte';
   import Select from './Select.svelte';
   import FuzzySelect from './FuzzySelect.svelte';
-  import { CONDITIONS, attackSummaries, conditionColor, conditionLabel } from '../dnd';
+  import {
+    CONDITIONS,
+    attackSummaries,
+    conditionColor,
+    conditionLabel,
+    isSummon,
+    summonStats,
+  } from '../dnd';
   import type { Combatant } from '../types';
 
   /**
@@ -30,6 +37,8 @@
   let menuOpen = $state(false);
   /** Combatente com o seletor de condições aberto. */
   let conditionsFor = $state<string | null>(null);
+  /** Combatente com os números (CA, PV, nível da magia) abertos para ajuste. */
+  let adjustFor = $state<string | null>(null);
   /** Adicionar criatura ao combate. */
   let adding = $state(false);
   let addKind = $state<'monster' | 'character' | 'npc'>('monster');
@@ -58,8 +67,56 @@
 
   /** Resumo dos ataques do monstro (vazio em PC e NPC). */
   function attacksOf(unit: Combatant) {
-    const monster = unit.monster_id ? store.combatMonsters[unit.monster_id] : null;
-    return monster ? attackSummaries(monster) : [];
+    const monster = monsterOf(unit);
+    return monster ? attackSummaries(monster, unit.summon_level) : [];
+  }
+
+  /** Stat block do monstro da linha (`null` em PC e NPC). */
+  function monsterOf(unit: Combatant) {
+    return unit.monster_id ? (store.combatMonsters[unit.monster_id] ?? null) : null;
+  }
+
+  /** Se a linha é um convocado (CA/PV e dano dependem do nível da magia). */
+  function summonOf(unit: Combatant) {
+    const monster = monsterOf(unit);
+    return !!monster && isSummon(monster);
+  }
+
+  function openAdjust(unit: Combatant) {
+    rowMenu = null;
+    adjustFor = adjustFor === unit.id ? null : unit.id;
+    conditionsFor = null;
+  }
+
+  function saveNumber(unit: Combatant, field: 'ac' | 'hp_max', event: Event) {
+    const value = Number.parseInt((event.currentTarget as HTMLInputElement).value, 10);
+    if (!Number.isFinite(value) || value < 0) return;
+    if (field === 'ac' && value === unit.ac) return;
+    if (field === 'hp_max' && value === unit.hp_max) return;
+    const patch = field === 'ac' ? { ac: value } : { hp_max: value };
+    // Baixar o PV máximo não deixa o PV atual acima do teto.
+    const current = field === 'hp_max' && unit.hp_current > value ? { hp_current: value } : {};
+    void store.updateCombatant(unit.id, { ...patch, ...current });
+  }
+
+  /**
+   * Nível da magia do convocado: resolve o dano ("summonSpellLevel") e, quando
+   * a fórmula do livro é simples, também CA e PV. Se o mestre já ajustou CA ou
+   * PV na mão, o nível não passa por cima.
+   */
+  function saveSummonLevel(unit: Combatant, event: Event) {
+    const value = Number.parseInt((event.currentTarget as HTMLInputElement).value, 10);
+    if (!Number.isFinite(value) || value < 0 || value > 9) return;
+    const monster = monsterOf(unit);
+    if (!monster) return;
+    const stats = summonStats(monster, value);
+    const filled = {
+      ...(stats.ac !== null ? { ac: stats.ac } : {}),
+      ...(stats.hp !== null
+        ? { hp_max: stats.hp, hp_current: unit.hp_current === unit.hp_max ? stats.hp : unit.hp_current }
+        : {}),
+    };
+    void store.updateCombatant(unit.id, { summon_level: value, ...filled });
   }
 
   function percent(unit: Combatant): number {
@@ -181,6 +238,7 @@
 
   function openConditions(unit: Combatant) {
     conditionsFor = conditionsFor === unit.id ? null : unit.id;
+    adjustFor = null;
   }
 
   async function addMonster(id: string) {
@@ -281,6 +339,9 @@
                 <span class="nm" title={unit.name}>{unit.name}</span>
                 {#if unit.kind === 'pc'}
                   <span class="tag">PC</span>
+                {/if}
+                {#if unit.summon_level > 0}
+                  <span class="tag summon" title="Nível da magia que convocou">magia {unit.summon_level}</span>
                 {/if}
                 {#if unit.defeated}
                   <span class="tag down">fora</span>
@@ -392,6 +453,51 @@
               />
             {/if}
           </div>
+
+          {#if adjustFor === unit.id}
+            <div class="conditions adjust">
+              <span class="adjust-title">Ajustar os números</span>
+              <div class="adjust-grid">
+                <label>
+                  CA
+                  <input
+                    type="number"
+                    min="0"
+                    max="40"
+                    value={unit.ac}
+                    onchange={(event) => saveNumber(unit, 'ac', event)}
+                  />
+                </label>
+                <label>
+                  PV máx.
+                  <input
+                    type="number"
+                    min="0"
+                    value={unit.hp_max}
+                    onchange={(event) => saveNumber(unit, 'hp_max', event)}
+                  />
+                </label>
+                {#if summonOf(unit)}
+                  <label>
+                    Nível da magia
+                    <input
+                      type="number"
+                      min="0"
+                      max="9"
+                      value={unit.summon_level}
+                      title="Nível do espaço usado na conjuração: entra no dano e, quando o livro dá a fórmula, na CA e no PV"
+                      onchange={(event) => saveSummonLevel(unit, event)}
+                    />
+                  </label>
+                {/if}
+              </div>
+              {#if summonOf(unit)}
+                <p class="adjust-hint">
+                  O convocado não tem CA e PV fixos no livro: eles saem do nível da magia.
+                </p>
+              {/if}
+            </div>
+          {/if}
 
           {#if conditionsFor === unit.id}
             <div class="conditions">
@@ -505,6 +611,9 @@
     aria-label="Ações de {rowMenu.unit.name}"
     style="left: {rowMenu.x}px; top: {rowMenu.y}px"
   >
+    <button role="menuitem" onclick={() => openAdjust(rowMenu!.unit)}>
+      <Icon name="gear" size="1em" /> Ajustar CA e PV
+    </button>
     <button role="menuitem" onclick={() => toggleDefeated(rowMenu!.unit)}>
       <Icon name="restore" size="1em" />
       {rowMenu.unit.defeated ? 'Voltar ao combate' : 'Tirar do turno'}
@@ -712,6 +821,11 @@
 
   .tag.down {
     border-color: var(--border);
+    color: var(--muted);
+  }
+
+  .tag.summon {
+    border-color: color-mix(in srgb, var(--accent) 35%, var(--border));
     color: var(--muted);
   }
 
@@ -970,6 +1084,56 @@
     border: 1px solid var(--border);
     border-radius: 10px;
     background: var(--panel-2);
+  }
+
+  .adjust-title {
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  .adjust-grid {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  /* Campos lado a lado, cada um no tamanho do conteúdo (o rótulo do app é
+     `label` em bloco; aqui vira coluna curta). */
+  .adjust-grid label {
+    display: flex;
+    flex: 0 0 auto;
+    flex-direction: column;
+    gap: 3px;
+    color: var(--muted);
+    font-size: 11.5px;
+  }
+
+  .adjust-grid input {
+    width: 88px;
+    height: 32px;
+    padding: 0 8px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: var(--panel);
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
+  }
+
+  .adjust-grid input:focus {
+    border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+    outline: none;
+  }
+
+  .adjust-hint {
+    margin: 0;
+    color: var(--muted);
+    font-size: 11px;
+    opacity: 0.85;
   }
 
   .cond-grid {

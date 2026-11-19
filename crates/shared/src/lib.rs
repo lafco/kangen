@@ -648,6 +648,9 @@ pub struct Combatant {
     pub defeated: bool,
     /// XP da criatura, somado no resumo do fim do combate.
     pub xp: i32,
+    /// Nível da magia que convocou esta criatura (0 = não é convocado).
+    /// Resolve CA, PV e o dano "summonSpellLevel" do stat block.
+    pub summon_level: i32,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -750,6 +753,9 @@ pub struct UpdateCombatant {
     pub position: Option<f64>,
     #[serde(default)]
     pub defeated: Option<bool>,
+    /// Nível da magia do convocado; `0` = não é convocado.
+    #[serde(default)]
+    pub summon_level: Option<i32>,
 }
 
 /// Dano ou cura rápida. `amount` é sempre positivo; `heal` inverte o sentido.
