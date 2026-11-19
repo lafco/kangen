@@ -85,7 +85,11 @@
       );
   });
 
-  const rows = $derived(rankFuzzy(q, filtered, (monster) => monster.name, shown));
+  /** Tudo que casa com a busca (a busca olha o bestiário inteiro, não a página). */
+  const matches = $derived(rankFuzzy(q, filtered, (monster) => monster.name, 0));
+
+  /** Só a página que está na tela. */
+  const rows = $derived(matches.slice(0, shown));
 
   function clearFilters() {
     q = '';
@@ -148,11 +152,11 @@
     </select>
     <span class="count">
       {#if hasFilters}
-        {filtered.length} de {store.bestiary.length}
+        {matches.length} de {store.bestiary.length}
       {:else}
         {store.bestiary.length} no bestiário
       {/if}
-      {#if rows.length < filtered.length}· {rows.length} na tela{/if}
+      {#if rows.length < matches.length}· {rows.length} na tela{/if}
     </span>
     {#if hasFilters}
       <button class="ghost" onclick={clearFilters}>Limpar</button>
@@ -201,9 +205,9 @@
         </li>
       {/each}
     </ul>
-    {#if rows.length < filtered.length}
+    {#if rows.length < matches.length}
       <button class="ghost load-more" onclick={() => (shown += PAGE)}>
-        Mostrar mais {Math.min(PAGE, filtered.length - rows.length)} de {filtered.length -
+        Mostrar mais {Math.min(PAGE, matches.length - rows.length)} de {matches.length -
           rows.length}
       </button>
     {/if}
