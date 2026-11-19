@@ -22,18 +22,21 @@ pub const DEFAULT_PROJECT_PROFILE: &str = "me";
 
 /// Seções criadas junto com uma campanha (projeto do perfil `dnd`).
 ///
-/// São os tipos de card do acervo da campanha: as abas da Mesa (NPCs e
-/// Encontros) filtram os cards pela seção de mesmo nome, então renomear uma
-/// delas esvazia a aba correspondente.
-pub const DND_SECTION_NAMES: [&str; 7] = [
-    "Monstros",
-    "Regras",
-    "Magias",
+/// São as colunas do acervo. As duas últimas (NPCs e Encontros) não aparecem
+/// no board: a Mesa mostra cada uma na própria aba, e a aba filtra os cards
+/// pela seção de mesmo nome — por isso elas existem mesmo sem aparecer.
+pub const DND_SECTION_NAMES: [&str; 9] = [
+    "Background",
+    "Species",
     "Classes",
-    "Raças",
+    "Feats",
+    "Equipment",
+    "Spells",
+    "Misc",
     "NPCs",
     "Encontros",
 ];
+
 
 /// `true` se a string é uma frequência de recorrência válida.
 pub fn is_valid_recurrence_freq(freq: &str) -> bool {
