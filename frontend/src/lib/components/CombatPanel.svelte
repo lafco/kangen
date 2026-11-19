@@ -616,8 +616,8 @@
   .unit {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    padding: 9px 12px;
+    gap: 5px;
+    padding: 8px 12px;
     border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
   }
 
@@ -808,7 +808,6 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    padding-left: 50px;
     min-width: 0;
   }
 
@@ -906,21 +905,20 @@
   .attacks {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
-    padding-left: 50px;
+    gap: 4px;
   }
 
   .attack {
     display: inline-flex;
     align-items: baseline;
-    gap: 5px;
+    gap: 4px;
     max-width: 100%;
-    padding: 3px 9px;
+    padding: 2px 7px;
     border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
     border-radius: 7px;
     background: color-mix(in srgb, var(--text) 4%, transparent);
     color: var(--muted);
-    font-size: 11.5px;
+    font-size: 11px;
     white-space: nowrap;
   }
 
@@ -932,7 +930,7 @@
   /* Nome do ataque pode ser longo ("Pancada Psíquica (Apenas Devorador de
      Mentes)"): corta com reticências e deixa o bônus e os dados visíveis. */
   .attack b {
-    max-width: 17ch;
+    max-width: 22ch;
     overflow: hidden;
     color: var(--text);
     font-weight: 600;
@@ -965,7 +963,6 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
-    margin-left: 50px;
     padding: 9px;
     border: 1px solid var(--border);
     border-radius: 10px;
