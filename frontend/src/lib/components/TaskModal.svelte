@@ -397,12 +397,15 @@
             Título
             <input bind:value={title} use:autofocus={focusTitle} />
           </label>
-          <label class="inline">
-            <input type="checkbox" checked={completed} onchange={toggleCompleted} />
-            Concluída
-          </label>
+          {#if store.profile !== 'dnd'}
+            <label class="inline">
+              <input type="checkbox" checked={completed} onchange={toggleCompleted} />
+              Concluída
+            </label>
+          {/if}
         </div>
 
+        {#if store.profile !== 'dnd'}
         <label>
           Vencimento
           <div class="due-row">
@@ -503,12 +506,14 @@
             {/if}
           </label>
         {/if}
+        {/if}
 
         <label>
           Notas
           <textarea bind:value={notes} rows="3"></textarea>
         </label>
 
+        {#if store.profile !== 'dnd'}
         <div class="categories-field">
           <span class="field-label">Categorias</span>
           {#if categories.length > 0 && task}
@@ -531,6 +536,7 @@
             </small>
           {/if}
         </div>
+        {/if}
 
         {#if !isPlantasTask}
           <section>

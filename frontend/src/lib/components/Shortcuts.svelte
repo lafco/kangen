@@ -379,7 +379,8 @@
         break;
       }
       case 'x': {
-        if (store.showCanvas) break;
+        // Card de campanha não se conclui: o acervo não tem coluna Done.
+        if (store.showCanvas || store.profile === 'dnd') break;
         const task = selectedTask();
         if (task) {
           event.preventDefault();

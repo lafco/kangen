@@ -58,12 +58,16 @@
     title = '';
   }
 
-  // Atalho `n`: abre o composer de nova tarefa no Inbox.
+  // Atalho `n`: abre o composer de nova tarefa. Pessoal usa o Inbox; no
+  // acervo da campanha (sem Inbox) usa a seção pedida — a primeira.
   $effect(() => {
-    if (!done && store.pendingNewTask && sectionId === null) {
-      store.pendingNewTask = false;
-      adding = true;
-    }
+    if (done || !store.pendingNewTask) return;
+    const target = store.pendingNewSectionId;
+    const isTarget = sectionId === null ? target === null : sectionId === target;
+    if (!isTarget) return;
+    store.pendingNewTask = false;
+    store.pendingNewSectionId = null;
+    adding = true;
   });
 </script>
 

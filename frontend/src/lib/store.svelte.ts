@@ -17,6 +17,7 @@ import type {
   UpdateCharacterEntry,
   UpdateJournalEntry,
   JournalEntry,
+  MesaView,
   Planta,
   PlantaCultivo,
   PlantaFase,
@@ -47,6 +48,18 @@ const PREFS_KEY = 'kangen.preferences';
 function dateKey(date = new Date()): string {
   const pad = (n: number) => (n < 10 ? `0${n}` : String(n));
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/**
+ * Nome comparável de seção ("NPCs" -> "npcs", "Raças" -> "racas"): é assim que
+ * as abas da Mesa acham a seção de cada tipo de card da campanha.
+ */
+function normalizeName(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase();
 }
 
 /**
@@ -140,8 +153,8 @@ class Store {
   characterEntries = $state<CharacterEntry[]>([]);
   /** Ficha recém-criada: abre direto no modo de edição. */
   startEditingCharacter = $state(false);
-  /** Visão da Mesa: fichas ou notas de sessão. */
-  mesaView = $state<'fichas' | 'sessoes'>('fichas');
+  /** Visão da Mesa: NPCs, encontros, sessões ou fichas dos PCs. */
+  mesaView = $state<MesaView>('pcs');
   /** Sessões (notas) da campanha em exibição. */
   sessions = $state<JournalEntry[]>([]);
 
@@ -219,6 +232,8 @@ class Store {
   pendingDeletions = $state<PendingDeletion[]>([]);
   /** Pedido do atalho `n`: abrir o composer de nova tarefa no Inbox. */
   pendingNewTask = $state(false);
+  /** Seção que deve abrir o composer de novo card (campanha: a primeira). */
+  pendingNewSectionId = $state<string | null>(null);
   /** Pedido do atalho `t`: abrir o checklist do card selecionado. */
   pendingChecklist = $state(false);
   /** Tarefa cujo balão de checklist está aberto (coordena o keymap global). */
@@ -490,8 +505,11 @@ class Store {
     // O filtro "Concluídas" carrega só cards concluídos: as colunas normais
     // ficam vazias até o card ser reaberto (e a lista, recarregada).
     if (this.filters.status === 'completed') return [];
+    // No acervo da campanha (perfil dnd) não existe coluna Done: um card
+    // concluído antigo continuaria na coluna dele em vez de sumir.
+    const keepCompleted = this.profile === 'dnd';
     return this.tasks
-      .filter((t) => t.section_id === sectionId && !t.completed)
+      .filter((t) => t.section_id === sectionId && (keepCompleted || !t.completed))
       .sort((a, b) => a.position - b.position);
   }
 
@@ -710,8 +728,8 @@ class Store {
   }
 
   /**
-   * Abre a aba Mesa: fichas da campanha em exibição. A campanha é o projeto
-   * comum selecionado, ou a primeira visível no perfil.
+   * Abre a aba Mesa: a campanha em exibição vira o projeto selecionado, para
+   * que seções e cards dela (o acervo) fiquem carregados.
    */
   async openMesa(): Promise<void> {
     this.showMesa = true;
@@ -720,15 +738,94 @@ class Store {
     this.showCanvas = false;
     this.showPlantas = false;
     this.editingCharacterId = null;
-    await this.loadCharacters();
-    if (this.mesaView === 'sessoes') await this.loadSessions();
-    const selected = this.selectedProject;
     const campaign =
       this.campaigns.find((p) => p.id === this.selectedCampaignId) ??
-      this.campaigns.find((p) => p.id === selected?.id) ??
+      this.campaigns.find((p) => p.id === this.selectedProjectId) ??
       this.campaigns[0] ??
       null;
     this.selectedCampaignId = campaign?.id ?? null;
+    if (campaign && this.selectedProjectId !== campaign.id) {
+      this.selectedProjectId = campaign.id;
+    }
+    // As abas da Mesa mostram o acervo inteiro da campanha: o filtro de busca
+    // do board (aplicado pelo servidor) esconderia cards aqui.
+    if (this.filters.q.trim() !== '' || this.filters.status !== 'all') {
+      this.filters = { q: '', status: 'all' };
+    }
+    await this.refresh();
+    await this.loadCharacters();
+    if (this.mesaView === 'sessoes') await this.loadSessions();
+  }
+
+  /** Seção usada por uma aba de cards da Mesa (`NPCs`/`Encontros`), pelo nome. */
+  campaignSection(type: 'npcs' | 'encontros'): Section | null {
+    const campaign = this.mesaCampaign;
+    if (!campaign) return null;
+    return this.sectionsFor(campaign.id).find((s) => normalizeName(s.name) === type) ?? null;
+  }
+
+  /**
+   * Seções que a Mesa já mostra nas próprias abas (NPCs e Encontros). Elas
+   * ficam fora do board da campanha, que é o acervo de referência.
+   */
+  isMesaSection(section: Section): boolean {
+    const name = normalizeName(section.name);
+    return name === 'npcs' || name === 'encontros';
+  }
+
+  /**
+   * Cards de uma aba da Mesa: os da seção correspondente, abertos primeiro e
+   * depois os concluídos, na ordem do board.
+   */
+  mesaCards(type: 'npcs' | 'encontros'): Task[] {
+    const section = this.campaignSection(type);
+    if (!section) return [];
+    return this.tasks
+      .filter((t) => t.section_id === section.id)
+      .sort((a, b) => Number(a.completed) - Number(b.completed) || a.position - b.position);
+  }
+
+  /** Cards criados numa sessão, na ordem do board. */
+  sessionCards(sessionId: string): Task[] {
+    return this.tasks
+      .filter((t) => t.session_id === sessionId)
+      .sort((a, b) => Number(a.completed) - Number(b.completed) || a.position - b.position);
+  }
+
+  /**
+   * Sessões na ordem de uso: primeiro as que ainda vão acontecer (a mais
+   * próxima antes), depois as já jogadas (a mais recente antes).
+   */
+  get mesaSessions(): JournalEntry[] {
+    const today = dateKey();
+    const upcoming = this.sessions
+      .filter((s) => !s.entry_date || s.entry_date >= today)
+      .sort((a, b) => (a.entry_date ?? '9999-12-31').localeCompare(b.entry_date ?? '9999-12-31'));
+    const played = this.sessions
+      .filter((s) => !!s.entry_date && s.entry_date < today)
+      .sort((a, b) => (b.entry_date ?? '').localeCompare(a.entry_date ?? ''));
+    return [...upcoming, ...played];
+  }
+
+  /** Próxima sessão a jogar (sem data conta como a próxima). */
+  get nextSession(): JournalEntry | null {
+    return this.mesaSessions[0] ?? null;
+  }
+
+  /** Cria um card já vinculado à sessão (aparece nela e no board). */
+  async createCardInSession(
+    sessionId: string,
+    title: string,
+    sectionId: string | null,
+  ): Promise<Task | null> {
+    const campaign = this.mesaCampaign;
+    const value = title.trim();
+    if (!campaign || !value) return null;
+    return this.createTaskInProject(campaign.id, {
+      title: value,
+      section_id: sectionId,
+      session_id: sessionId,
+    });
   }
 
   /** Sessões da campanha em exibição, na ordem da lista. */
@@ -738,7 +835,9 @@ class Store {
       this.sessions = [];
       return;
     }
-    const list = await this.run(() => api.listJournal(`?project_id=${campaign.id}`));
+    const list = await this.run(() =>
+      api.listJournal(`?project_id=${campaign.id}&kind=session`),
+    );
     if (list && campaign.id === this.mesaCampaign?.id) this.sessions = list;
   }
 
@@ -749,7 +848,7 @@ class Store {
       return undefined;
     }
     const entry = await this.run(() =>
-      api.createJournal({ project_id: campaign.id, title: title.trim() }),
+      api.createJournal({ project_id: campaign.id, kind: 'session', title: title.trim() }),
     );
     if (!entry) return undefined;
     this.sessions = [...this.sessions.filter((e) => e.id !== entry.id), entry];
@@ -771,8 +870,8 @@ class Store {
     this.sessions = this.sessions.filter((e) => e.id !== id);
   }
 
-  /** Troca entre fichas e sessões na Mesa; sessões carregam ao abrir. */
-  setMesaView(view: 'fichas' | 'sessoes'): void {
+  /** Troca de aba na Mesa; sessões carregam ao abrir. */
+  setMesaView(view: MesaView): void {
     this.mesaView = view;
     if (view === 'sessoes') void this.loadSessions();
   }
@@ -782,10 +881,16 @@ class Store {
     if (list) this.characters = list;
   }
 
-  /** Campanha em exibição na Mesa. */
+  /** Campanha em exibição na Mesa: troca também o projeto carregado. */
   selectCampaign(id: string): void {
     this.selectedCampaignId = id;
+    this.selectedProjectId = id;
     this.editingCharacterId = null;
+    // O acervo da campanha é exibido sem filtros do board.
+    if (this.filters.q.trim() !== '' || this.filters.status !== 'all') {
+      this.filters = { q: '', status: 'all' };
+    }
+    void this.refresh();
     if (this.mesaView === 'sessoes') void this.loadSessions();
   }
 
@@ -1584,6 +1689,11 @@ class Store {
   /** Atalho `n`: vai para o Board e pede o composer de nova tarefa. */
   requestNewTask(): void {
     this.setView('board');
+    // Sem Inbox no acervo da campanha: o card novo vai para a primeira seção.
+    this.pendingNewSectionId =
+      this.profile === 'dnd' && this.selectedProjectId
+        ? (this.sectionsFor(this.selectedProjectId)[0]?.id ?? null)
+        : null;
     this.pendingNewTask = true;
   }
 
@@ -1928,6 +2038,7 @@ class Store {
       section_id: string | null;
       due_date?: string | null;
       parent_id?: string | null;
+      session_id?: string | null;
       plant_id?: string | null;
     },
   ): Promise<Task | null> {

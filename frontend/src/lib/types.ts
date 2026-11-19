@@ -43,6 +43,8 @@ export interface Task {
   recurrence_interval: number;
   /** Card pai (vínculo pai/filho); `null` = card raiz. */
   parent_id: string | null;
+  /** Sessão que originou o card (campanha); `null` = card avulso. */
+  session_id: string | null;
   /** Planta a que o card pertence (módulo Plantas); `null` = sem vínculo. */
   plant_id: string | null;
   /** Fase do cultivo que gerou o card (`null` em cards manuais). */
@@ -98,6 +100,8 @@ export interface CreateTask {
   recurrence_interval?: number;
   /** Cria o card já como filho deste card. */
   parent_id?: string | null;
+  /** Sessão de origem do card (campanha). */
+  session_id?: string | null;
   /** Planta a que o card pertence (módulo Plantas). */
   plant_id?: string | null;
   position?: number;
@@ -120,6 +124,8 @@ export interface UpdateTask {
   recurrence_interval?: number;
   /** Card pai; `null` remove o vínculo (torna raiz). */
   parent_id?: string | null;
+  /** Sessão de origem do card; `null` remove o vínculo. */
+  session_id?: string | null;
   /** Planta do card; `null` remove o vínculo. */
   plant_id?: string | null;
   /** Move a tarefa para outro projeto (vai para a Inbox do destino). */
@@ -212,14 +218,21 @@ export interface UpdateChecklistItem {
 // --- Notas/Diário -----------------------------------------------------------
 
 /** Uma anotação markdown de um dia (várias por data). */
+/** Aba da Mesa: NPCs, Encontros, Sessões e PCs da campanha. */
+export type MesaView = 'pcs' | 'npcs' | 'encontros' | 'sessoes';
+
+/** Tipo de anotação: sessão de campanha ou nota de mundo. */
+export type JournalKind = 'session' | 'note';
+
 export interface JournalEntry {
   id: string;
-  /** Data da anotação diária; `null` nas sessões de campanha. */
+  /** Data da anotação diária e da sessão; `null` nas notas de mundo. */
   entry_date: string | null;
-  /** Campanha da sessão; `null` na anotação diária. */
+  /** Campanha da sessão/nota; `null` na anotação diária. */
   project_id: string | null;
-  /** Título da sessão (vazio na anotação diária). */
+  /** Título da sessão/nota (vazio na anotação diária). */
   title: string;
+  kind: JournalKind;
   position: number;
   content: string;
   created_at: string;
@@ -227,11 +240,13 @@ export interface JournalEntry {
 }
 
 export interface CreateJournalEntry {
-  /** Data da anotação diária; ausente nas sessões de campanha. */
+  /** Data da anotação diária ou da sessão. */
   entry_date?: string;
-  /** Quando presente, a nota é uma sessão da campanha. */
+  /** Quando presente, a nota pertence à campanha. */
   project_id?: string;
   title?: string;
+  /** `session` (padrão na campanha) ou `note`. */
+  kind?: JournalKind;
   content?: string;
   position?: number;
 }
@@ -240,6 +255,9 @@ export interface UpdateJournalEntry {
   title?: string;
   content?: string;
   position?: number;
+  /** Data da sessão; `null` deixa a sessão sem data (a planejar). */
+  entry_date?: string | null;
+  kind?: JournalKind;
 }
 
 // --- Canvas (mapa mental) ---------------------------------------------------
@@ -250,6 +268,8 @@ export interface Canvas {
   name: string;
   /** Perfil dono do mapa. */
   profile: ProjectProfile;
+  /** Campanha do mapa (perfil dnd); `null` = mapa solto no perfil. */
+  project_id: string | null;
   position: number;
   created_at: string;
   updated_at: string;
@@ -313,12 +333,16 @@ export interface CanvasGraph {
 export interface CreateCanvas {
   name: string;
   profile?: ProjectProfile;
+  /** Campanha do mapa (perfil dnd). */
+  project_id?: string;
   position?: number;
 }
 
 export interface UpdateCanvas {
   name?: string;
   position?: number;
+  /** Campanha do mapa; `null` desliga o vínculo. */
+  project_id?: string | null;
 }
 
 export interface CreateCanvasNode {

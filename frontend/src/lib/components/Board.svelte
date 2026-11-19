@@ -13,7 +13,20 @@
   let projectMenu = $state<{ x: number; y: number } | null>(null);
 
   const project = $derived(store.selectedProject);
-  const sections = $derived(project ? store.sectionsFor(project.id) : []);
+  /**
+   * Campanha de RPG não tem Inbox nem Done: o acervo são as seções do tipo,
+   * o card não se conclui e não há filtro de status.
+   */
+  const dnd = $derived(store.profile === 'dnd');
+  /**
+   * Colunas do board: na campanha, NPCs e Encontros saem daqui porque a Mesa
+   * tem aba própria para cada um.
+   */
+  const sections = $derived(
+    project
+      ? store.sectionsFor(project.id).filter((section) => !dnd || !store.isMesaSection(section))
+      : [],
+  );
   const hasFilters = $derived(
     store.filters.q.trim() !== '' || store.filters.status !== 'all',
   );
@@ -65,31 +78,34 @@
       placeholder="Buscar tarefas…"
       aria-label="Buscar tarefas"
     />
-    <Select
-      class="auto"
-      bind:value={store.filters.status}
-      onchange={() => store.applyFilters()}
-      ariaLabel="Status das tarefas"
-      options={[
-        { value: 'all', label: 'Todas as tarefas' },
-        { value: 'open', label: 'Abertas' },
-        { value: 'completed', label: 'Concluídas' },
-      ]}
-    />
-    {#if hasFilters}
+    {#if !dnd}
+      <Select
+        class="auto"
+        bind:value={store.filters.status}
+        onchange={() => store.applyFilters()}
+        ariaLabel="Status das tarefas"
+        options={[
+          { value: 'all', label: 'Todas as tarefas' },
+          { value: 'open', label: 'Abertas' },
+          { value: 'completed', label: 'Concluídas' },
+        ]}
+      />
+    {/if}    {#if hasFilters}
       <button class="ghost" onclick={() => store.clearFilters()}>Limpar filtros</button>
     {/if}
   </div>
 
-  <div class="board">
+  <div class="board" class:rpg={dnd}>
     {#if store.filters.status !== 'completed'}
-      <Column section={null} />
+      {#if !dnd}
+        <Column section={null} />
+      {/if}
       {#each sections as section (section.id)}
         <Column {section} />
       {/each}
     {/if}
 
-    {#if store.filters.status !== 'open'}
+    {#if !dnd && store.filters.status !== 'open'}
       <Column done />
     {/if}
 
@@ -166,6 +182,23 @@
 
   .board::-webkit-scrollbar {
     display: none; /* Chromium / WebKit */
+  }
+
+  /* Acervo da campanha: as colunas passam da tela com facilidade, então a
+     barra horizontal fica visível (diferente do board pessoal). */
+  .board.rpg {
+    padding-bottom: 6px;
+    scrollbar-width: thin;
+  }
+
+  .board.rpg::-webkit-scrollbar {
+    display: block;
+    height: 8px;
+  }
+
+  .board.rpg::-webkit-scrollbar-thumb {
+    background: var(--border);
+    border-radius: 999px;
   }
 
   .toolbar {

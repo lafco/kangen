@@ -80,12 +80,19 @@
     task.recurrence_freq ? (recurrenceLabels[task.recurrence_freq] ?? '') : '',
   );
 
+  /**
+   * Card de campanha (perfil dnd): mostra só o título. O acervo é uma lista de
+   * referência, não uma tarefa com prazo, repetição ou categoria.
+   */
+  const lean = $derived(store.profile === 'dnd');
+
   /** Se há algum balão (data, repetição, checklist, filhos) a exibir. */
   const hasMeta = $derived(
-    (mode !== 'calendar' && !!task.due_date) ||
-      !!task.recurrence_freq ||
-      (!isPlantas && checklist.length > 0) ||
-      (!isPlantas && children.length > 0),
+    !lean &&
+      ((mode !== 'calendar' && !!task.due_date) ||
+        !!task.recurrence_freq ||
+        (!isPlantas && checklist.length > 0) ||
+        (!isPlantas && children.length > 0)),
   );
 
   function onDragStart(event: DragEvent) {
@@ -478,6 +485,7 @@
   class="card"
   class:compact={mode === 'calendar'}
   class:completed={task.completed}
+  class:lean
   class:dragover={dragOver}
   class:drop-before={dragOver && dropPlace === 'before'}
   class:drop-after={dragOver && dropPlace === 'after'}
@@ -497,16 +505,18 @@
   oncontextmenu={openMenu}
 >
   <div class="top">
-    <button
-      class="check"
-      class:done={task.completed}
-      title={task.completed ? 'Reabrir' : 'Concluir'}
-      onclick={() => store.toggleComplete(task)}
-    >
-      {task.completed ? '✓' : ''}
-    </button>
+    {#if !lean}
+      <button
+        class="check"
+        class:done={task.completed}
+        title={task.completed ? 'Reabrir' : 'Concluir'}
+        onclick={() => store.toggleComplete(task)}
+      >
+        {task.completed ? '✓' : ''}
+      </button>
+    {/if}
     <span class="title">{task.title}</span>
-    {#if categories.length > 0}
+    {#if !lean && categories.length > 0}
       <div
         class="cats"
         title={categories.map((category) => category.name).join(', ')}
@@ -524,7 +534,7 @@
     {/if}
   </div>
 
-  {#if showProject && project}
+  {#if showProject && project && !lean}
     <span class="project" style="--c: {projectColor}">{projectLabel}</span>
   {/if}
 
@@ -688,6 +698,12 @@
 
   .card:active {
     cursor: grabbing;
+  }
+
+  /* Card de campanha: só o título, sem checklist, balões nem chips. */
+  .card.lean {
+    gap: 0;
+    padding: 8px 10px;
   }
 
   /* No calendário o card fica mais enxuto: a data já é a sua posição no grid. */

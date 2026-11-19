@@ -5,8 +5,25 @@
   import Icon from './Icon.svelte';
   import Select from './Select.svelte';
   import CharacterModal from './CharacterModal.svelte';
+  import SessionBlock from './SessionBlock.svelte';
+  import TaskCard from './TaskCard.svelte';
   import { armorClass, classLabel, initiative, passivePerception, signed } from '../dnd';
-  import type { Character, JournalEntry } from '../types';
+  import type { Character, MesaView } from '../types';
+
+  const TABS: { id: MesaView; label: string }[] = [
+    { id: 'npcs', label: 'NPCs' },
+    { id: 'encontros', label: 'Encontros' },
+    { id: 'sessoes', label: 'Sessões' },
+    { id: 'pcs', label: 'PCs' },
+  ];
+
+  /** Rótulo do botão principal de cada aba. */
+  const NEW_LABEL: Record<MesaView, string> = {
+    npcs: 'Novo NPC',
+    encontros: 'Novo encontro',
+    sessoes: 'Nova sessão',
+    pcs: 'Nova ficha',
+  };
 
   let adding = $state(false);
   let saving = $state(false);
@@ -15,14 +32,20 @@
 
   let addingSession = $state(false);
   let sessionTitle = $state('');
-  /** Sessão com a remoção em confirmação (evita perder texto por engano). */
-  let confirmingDeleteId = $state<string | null>(null);
+
+  let addingCard = $state(false);
+  let cardTitle = $state('');
 
   const campaign = $derived(store.mesaCampaign);
   const campaigns = $derived(store.campaigns);
   const characters = $derived(store.campaignCharacters);
-  const sessions = $derived(store.sessions);
+  const sessions = $derived(store.mesaSessions);
   const view = $derived(store.mesaView);
+
+  /** Aba de cards (NPCs/Encontros): a seção da campanha dá o conteúdo. */
+  const cardTab = $derived(view === 'npcs' || view === 'encontros' ? view : null);
+  const section = $derived((cardTab && store.campaignSection(cardTab)) || null);
+  const cards = $derived((cardTab && store.mesaCards(cardTab)) || []);
 
   const campaignOptions = $derived(
     campaigns.map((project) => ({ value: project.id, label: project.name })),
@@ -57,6 +80,12 @@
       await tick();
       return;
     }
+    if (cardTab) {
+      addingCard = true;
+      cardTitle = '';
+      await tick();
+      return;
+    }
     adding = true;
     await tick();
   }
@@ -78,49 +107,21 @@
     sessionTitle = '';
   }
 
-  // --- Notas de sessão: salvamento com respiro ------------------------------
-
-  const timers = new Map<string, ReturnType<typeof setTimeout>>();
-
-  function saveContent(session: JournalEntry, content: string) {
-    if (content === session.content) return;
-    void store.updateSession(session.id, { content });
+  /** Card da aba NPCs/Encontros: cai na seção do tipo, já no acervo. */
+  async function submitCard(event: SubmitEvent) {
+    event.preventDefault();
+    const title = cardTitle.trim();
+    if (!title || saving || !section) return;
+    saving = true;
+    await store.createTask({ title, section_id: section.id });
+    saving = false;
+    cardTitle = '';
+    addingCard = false;
   }
 
-  function scheduleContent(session: JournalEntry, event: Event) {
-    const content = (event.currentTarget as HTMLTextAreaElement).value;
-    const pending = timers.get(session.id);
-    if (pending) clearTimeout(pending);
-    timers.set(
-      session.id,
-      setTimeout(() => {
-        timers.delete(session.id);
-        saveContent(session, content);
-      }, 600),
-    );
-  }
-
-  /** Ao sair do campo, grava na hora em vez de esperar o respiro. */
-  function flushContent(session: JournalEntry, event: Event) {
-    const pending = timers.get(session.id);
-    if (!pending) return;
-    clearTimeout(pending);
-    timers.delete(session.id);
-    saveContent(session, (event.currentTarget as HTMLTextAreaElement).value);
-  }
-
-  function saveTitle(session: JournalEntry, event: Event) {
-    const title = (event.currentTarget as HTMLInputElement).value.trim();
-    if (title && title !== session.title) void store.updateSession(session.id, { title });
-  }
-
-  async function removeSession(session: JournalEntry) {
-    if (confirmingDeleteId !== session.id) {
-      confirmingDeleteId = session.id;
-      return;
-    }
-    confirmingDeleteId = null;
-    await store.deleteSession(session.id);
+  function cancelCard() {
+    addingCard = false;
+    cardTitle = '';
   }
 
   /** Iniciais do nome, usadas como retrato enquanto não há imagem. */
@@ -149,29 +150,29 @@
     {/if}
 
     <div class="view-switch" role="group" aria-label="Visão da mesa">
-      <button
-        class:active={view === 'fichas'}
-        aria-pressed={view === 'fichas'}
-        onclick={() => store.setMesaView('fichas')}>Fichas</button
-      >
-      <button
-        class:active={view === 'sessoes'}
-        aria-pressed={view === 'sessoes'}
-        onclick={() => store.setMesaView('sessoes')}>Sessões</button
-      >
+      {#each TABS as tab (tab.id)}
+        <button
+          class:active={view === tab.id}
+          aria-pressed={view === tab.id}
+          onclick={() => store.setMesaView(tab.id)}>{tab.label}</button
+        >
+      {/each}
     </div>
 
     <div class="spacer"></div>
     <button class="primary" onclick={openComposer} disabled={!campaign || saving}>
       <Icon name="plus" size="1em" />
-      <span>{view === 'sessoes' ? 'Nova sessão' : 'Nova ficha'}</span>
+      <span>{NEW_LABEL[view]}</span>
     </button>
   </header>
 
   {#if !campaign}
     <div class="empty">
       <p>Nenhuma campanha neste perfil.</p>
-      <p class="hint">Crie uma campanha na barra lateral: no perfil Mesa todo projeto novo é uma campanha.</p>
+      <p class="hint">
+        Crie uma campanha na barra lateral: no perfil Mesa todo projeto novo é uma campanha,
+        e ela já nasce com as colunas do acervo.
+      </p>
     </div>
   {:else if view === 'sessoes'}
     {#if addingSession}
@@ -189,45 +190,51 @@
     {#if sessions.length === 0}
       <div class="empty">
         <p>Nenhuma sessão em {campaign.name}.</p>
-        <p class="hint">Cada sessão é uma nota da campanha, com título e o texto que você quiser.</p>
+        <p class="hint">
+          A sessão é o planejamento da próxima noite e, depois de jogar, o histórico dela.
+          A história corrida da campanha fica nas notas de mundo.
+        </p>
       </div>
     {:else}
       <div class="sessions">
         {#each sessions as session (session.id)}
-          <article class="session">
-            <div class="session-head">
-              <input
-                class="session-title"
-                value={session.title}
-                placeholder="Título da sessão"
-                aria-label="Título da sessão"
-                onchange={(event) => saveTitle(session, event)}
-              />
-              {#if confirmingDeleteId === session.id}
-                <button class="ghost danger" onclick={() => removeSession(session)}>Remover mesmo</button>
-                <button class="ghost" onclick={() => (confirmingDeleteId = null)}>Cancelar</button>
-              {:else}
-                <button
-                  class="ghost remove"
-                  title="Remover sessão"
-                  aria-label="Remover sessão {session.title || 'sem título'}"
-                  onclick={() => removeSession(session)}
-                >
-                  <Icon name="trash" size="0.9em" />
-                </button>
-              {/if}
-            </div>
-            <textarea
-              rows="7"
-              value={session.content}
-              placeholder="O que aconteceu, o que preparar para a próxima..."
-              aria-label="Notas da sessão {session.title || 'sem título'}"
-              oninput={(event) => scheduleContent(session, event)}
-              onblur={(event) => flushContent(session, event)}
-            ></textarea>
-          </article>
+          <SessionBlock {session} />
         {/each}
       </div>
+    {/if}
+  {:else if cardTab}
+    {#if !section}
+      <div class="empty">
+        <p>A campanha não tem a coluna {cardTab === 'npcs' ? 'NPCs' : 'Encontros'}.</p>
+        <p class="hint">
+          Crie a coluna no board de {campaign.name} para esta aba listar os cards dela.
+        </p>
+      </div>
+    {:else}
+      {#if addingCard}
+        <form class="composer" onsubmit={submitCard}>
+          <input
+            bind:value={cardTitle}
+            placeholder={cardTab === 'npcs' ? 'Nome do NPC' : 'Nome do encontro'}
+            use:autofocus
+            use:composerKeys={cancelCard}
+          />
+          <button type="submit" class="primary" disabled={!cardTitle.trim() || saving}>Criar</button>
+          <button type="button" class="ghost" onclick={cancelCard}>Cancelar</button>
+        </form>
+      {/if}
+      {#if cards.length === 0}
+        <div class="empty">
+          <p>Nada em {section.name} ainda.</p>
+          <p class="hint">Os cards criados aqui são os mesmos do board, na coluna {section.name}.</p>
+        </div>
+      {:else}
+        <div class="cards-grid">
+          {#each cards as card (card.id)}
+            <TaskCard task={card} draggable={false} />
+          {/each}
+        </div>
+      {/if}
     {/if}
   {:else}
     {#if adding}
@@ -344,7 +351,7 @@
     flex: 1;
   }
 
-  /* Alternador fichas/sessões. */
+  /* Alternador de abas da Mesa. */
   .view-switch {
     display: flex;
     gap: 2px;
@@ -413,6 +420,14 @@
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
     gap: 10px;
+  }
+
+  /* NPCs e encontros são cards do acervo: grade mais estreita, como no board. */
+  .cards-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 8px;
+    align-items: start;
   }
 
   .sheet {
@@ -515,52 +530,10 @@
     text-align: center;
   }
 
-  /* Notas de sessão. */
+  /* Sessões: cada uma é um bloco com data, notas e os cards criados nela. */
   .sessions {
     display: flex;
     flex-direction: column;
     gap: 10px;
-  }
-
-  .session {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    padding: 10px;
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    background: var(--panel);
-  }
-
-  .session-head {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-
-  .session-title {
-    flex: 1;
-    border-color: transparent;
-    background: transparent;
-    padding: 4px 6px;
-    font-size: 14px;
-    font-weight: 600;
-  }
-
-  .session-title:hover,
-  .session-title:focus {
-    background: var(--panel-2);
-    border-color: var(--border);
-  }
-
-  .session textarea {
-    resize: vertical;
-    min-height: 120px;
-    font-size: 13px;
-    line-height: 1.5;
-  }
-
-  .remove {
-    padding: 4px;
   }
 </style>
