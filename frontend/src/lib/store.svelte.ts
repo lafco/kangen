@@ -339,6 +339,8 @@ class Store {
   journalMode = $state<'day' | 'notes'>('day');
   /** Notas soltas: sem dia e sem campanha. */
   journalNotes = $state<JournalEntry[]>([]);
+  /** Todas as anotações diárias (com data), para a aba Notas da Mesa. */
+  dailyNotes = $state<JournalEntry[]>([]);
   /** Dias (YYYY-MM-DD) com anotação no intervalo carregado (marcadores do calendário). */
   journalDates = $state<string[]>([]);
   /** Incrementado para pedir foco na anotação diária (observado pelo Journal). */
@@ -742,8 +744,9 @@ class Store {
   }
 
   /**
-   * Notas e Plantas são módulos pessoais: no perfil `dnd` a Mesa é o módulo,
-   * sem nada dos outros dois perfis.
+   * Agenda e Plantas são módulos pessoais: no perfil `dnd` a Mesa é o módulo,
+   * sem os dois. As Notas valem em todos os perfis (o container é a exceção
+   * em `isVisibleInProfile`).
    */
   get personalModules(): boolean {
     return this.profile !== 'dnd';
@@ -822,8 +825,9 @@ class Store {
     this.selectedTaskId = null;
     this.unlockedSections = null;
     if (profile === 'dnd') {
-      // A Mesa é o módulo do perfil: Notas e Plantas saem de cena, e a Agenda
-      // não existe aqui (campanha abre no board, sem calendário).
+      // A Mesa é o módulo do perfil: Plantas e a Agenda saem de cena (campanha
+      // abre no board, sem calendário). As Notas ficam: sem agenda, elas são
+      // alcançadas pela sidebar e pela aba Notas da Mesa.
       this.showJournal = false;
       this.showPlantas = false;
       this.showGlobalCalendar = false;
@@ -959,6 +963,7 @@ class Store {
     void this.loadBackgrounds();
     void this.loadFeats();
     if (this.mesaView === 'sessoes') await this.loadSessions();
+    if (this.mesaView === 'notas') await this.loadDailyNotes();
     if (this.mesaView === 'bestiario') await this.loadBestiary();
     if (this.mesaView === 'magias') await this.loadSpells();
     if (this.mesaView === 'itens') await this.loadItems();
@@ -1082,6 +1087,43 @@ class Store {
   /** Próxima sessão a jogar (sem data conta como a próxima). */
   get nextSession(): JournalEntry | null {
     return this.mesaSessions[0] ?? null;
+  }
+
+  /**
+   * Notas diárias agrupadas por dia, da mais recente para a mais antiga: é o
+   * acervo da aba Notas da Mesa. Os blocos de um mesmo dia viram um texto só,
+   * que o card resume. A nota diária é global (sem campanha), como no diário.
+   */
+  get dailyNotesByDay(): { date: string; entries: JournalEntry[]; content: string }[] {
+    const byDate = new Map<string, JournalEntry[]>();
+    for (const entry of this.dailyNotes) {
+      if (!entry.entry_date) continue;
+      const list = byDate.get(entry.entry_date) ?? [];
+      list.push(entry);
+      byDate.set(entry.entry_date, list);
+    }
+    return [...byDate.entries()]
+      .sort(([a], [b]) => b.localeCompare(a))
+      .map(([date, entries]) => {
+        const ordered = entries.slice().sort((a, b) => a.position - b.position);
+        return {
+          date,
+          entries: ordered,
+          content: ordered
+            .map((entry) => entry.content.trim())
+            .filter(Boolean)
+            .join('\n\n'),
+        };
+      });
+  }
+
+  /** Carrega todas as anotações diárias para a aba Notas da Mesa. */
+  async loadDailyNotes(): Promise<void> {
+    // Sem filtro o servidor devolve as anotações diárias e as notas soltas;
+    // a aba Notas da Mesa só quer as que têm dia.
+    const entries = await this.run(() => api.listJournal());
+    if (!entries) return;
+    this.dailyNotes = entries.filter((entry) => entry.entry_date !== null);
   }
 
   /** Sessões da campanha em exibição (e os vínculos delas). */
@@ -1907,10 +1949,11 @@ class Store {
     this.sessions = this.sessions.filter((e) => e.id !== id);
   }
 
-  /** Troca de aba na Mesa; sessões e bestiário carregam ao abrir. */
+  /** Troca de aba na Mesa; sessões, notas e catálogos carregam ao abrir. */
   setMesaView(view: MesaView): void {
     this.mesaView = view;
     if (view === 'sessoes') void this.loadSessions();
+    if (view === 'notas') void this.loadDailyNotes();
     if (view === 'bestiario') void this.loadBestiary();
     if (view === 'magias') void this.loadSpells();
     if (view === 'itens') void this.loadItems();
@@ -2269,9 +2312,7 @@ class Store {
   // --- Aba Notas (diário) ---------------------------------------------------
 
   /** Prepara a aba "Notas": mostra, seleciona o container e ajusta o dia. */
-  /** Abre a aba Notas; devolve `false` quando o perfil não tem módulos pessoais. */
   private activateJournal(date?: string): boolean {
-    if (!this.personalModules) return false;
     this.showJournal = true;
     this.showGlobalCalendar = false;
     this.showCanvas = false;
@@ -3077,6 +3118,7 @@ class Store {
         await this.loadCharacterEntries();
       }
       if (this.mesaView === 'sessoes') await this.loadSessions();
+      if (this.mesaView === 'notas') await this.loadDailyNotes();
     }
     if (this.showCanvas) {
       await this.loadCanvases();

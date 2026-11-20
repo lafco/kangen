@@ -762,8 +762,16 @@ export interface MonsterSpell {
   translated_name: string | null;
 }
 
-/** Aba da Mesa: NPCs, Encontros, Sessões e PCs da campanha. */
-export type MesaView = 'pcs' | 'npcs' | 'encontros' | 'sessoes' | 'magias' | 'itens' | 'bestiario';
+/** Aba da Mesa: campanha (NPCs, Encontros, Sessões, PCs), catálogos e notas. */
+export type MesaView =
+  | 'pcs'
+  | 'npcs'
+  | 'encontros'
+  | 'sessoes'
+  | 'notas'
+  | 'magias'
+  | 'itens'
+  | 'bestiario';
 
 /** Uma característica de classe ou de subclasse, com o texto do livro. */
 export interface DndFeature {

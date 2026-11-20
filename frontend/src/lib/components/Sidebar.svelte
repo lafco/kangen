@@ -90,16 +90,18 @@
             <span>Plantas</span>
           </button>
         {/if}
-
-        <button
-          class="item agenda"
-          class:active={store.showJournal}
-          onclick={() => void store.openDailyNote()}
-        >
-          <Icon name="notes" size="1.05em" />
-          <span>Notas</span>
-        </button>
       {/if}
+
+      <!-- Notas valem em todos os perfis; no RPG não há Agenda, então esta é a
+           porta de entrada do diário (e a aba Notas da Mesa lista os dias). -->
+      <button
+        class="item agenda"
+        class:active={store.showJournal}
+        onclick={() => void store.openDailyNote()}
+      >
+        <Icon name="notes" size="1.05em" />
+        <span>Notas</span>
+      </button>
 
       {#if store.profile === 'dnd'}
         <button

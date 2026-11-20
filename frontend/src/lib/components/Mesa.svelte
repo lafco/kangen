@@ -20,17 +20,19 @@
     { id: 'npcs', label: 'NPCs' },
     { id: 'encontros', label: 'Encontros' },
     { id: 'sessoes', label: 'Sessões' },
+    { id: 'notas', label: 'Notas' },
     { id: 'pcs', label: 'PCs' },
     { id: 'magias', label: 'Magias' },
     { id: 'itens', label: 'Itens' },
     { id: 'bestiario', label: 'Bestiário' },
   ];
 
-  /** Texto do campo de busca de cada aba (Magias e Bestiário têm o próprio). */
+  /** Texto do campo de busca de cada aba (Magias, Itens e Bestiário têm o próprio). */
   const SEARCH_PLACEHOLDER: Record<MesaView, string> = {
     npcs: 'Buscar NPC por nome…',
     encontros: 'Buscar encontro por nome…',
     sessoes: 'Buscar sessão por título ou notas…',
+    notas: 'Buscar nota pelo texto ou pela data…',
     pcs: 'Buscar ficha por nome, classe ou espécie…',
     magias: 'Buscar magia por nome…',
     itens: 'Buscar item por nome…',
@@ -42,11 +44,48 @@
     npcs: 'Novo NPC',
     encontros: 'Novo encontro',
     sessoes: 'Nova sessão',
+    notas: 'Nova nota',
     pcs: 'Nova ficha',
     magias: 'Nova magia',
     itens: 'Novo item',
     bestiario: 'Novo monstro',
   };
+
+  /** Rótulos da data das notas (o diário tem os seus, na própria aba Notas). */
+  const WEEKDAYS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+  const MONTHS = [
+    'janeiro',
+    'fevereiro',
+    'março',
+    'abril',
+    'maio',
+    'junho',
+    'julho',
+    'agosto',
+    'setembro',
+    'outubro',
+    'novembro',
+    'dezembro',
+  ];
+
+  function noteDateLabel(iso: string): string {
+    const [year, month, day] = iso.split('-').map(Number);
+    const weekday = WEEKDAYS[new Date(year, month - 1, day).getDay()];
+    return `${weekday}, ${day} de ${MONTHS[month - 1]} de ${year}`;
+  }
+
+  function todayKey(): string {
+    const now = new Date();
+    const pad = (n: number) => (n < 10 ? `0${n}` : String(n));
+    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  }
+
+  /** Texto do card: um trecho da nota, sem o resto ocupar o DOM. */
+  function excerpt(content: string): string {
+    const text = content.trim();
+    if (!text) return 'Nota vazia.';
+    return text.length > 600 ? `${text.slice(0, 600).trimEnd()}…` : text;
+  }
 
   let adding = $state(false);
   let saving = $state(false);
@@ -110,8 +149,28 @@
 
   /** Busca livre nas abas que não têm campo próprio. */
   const searchable = $derived(
-    view === 'npcs' || view === 'encontros' || view === 'sessoes' || view === 'pcs',
+    view === 'npcs' ||
+      view === 'encontros' ||
+      view === 'sessoes' ||
+      view === 'notas' ||
+      view === 'pcs',
   );
+
+  /** Notas diárias da aba Notas: um card por dia, do mais recente ao mais antigo. */
+  const noteDays = $derived(store.dailyNotesByDay);
+
+  /** Notas: o texto e a data (por extenso ou ISO) casam a busca. */
+  const notesShown = $derived.by(() => {
+    const term = query.trim();
+    if (!term) return noteDays;
+    const needle = fold(term);
+    return noteDays.filter(
+      (day) =>
+        fold(day.content).includes(needle) ||
+        fold(noteDateLabel(day.date)).includes(needle) ||
+        day.date.includes(term),
+    );
+  });
 
   /** Cards da aba (já filtrados por atitude/situação) que casam com a busca. */
   const cardsShown = $derived(rankFuzzy(query, cards, (card) => card.title, 0).map((m) => m.item));
@@ -146,14 +205,22 @@
 
   /** Contador do campo de busca: quantos sobraram do que a aba tem. */
   const searchTotal = $derived(
-    view === 'sessoes' ? sessions.length : view === 'pcs' ? characters.length : cards.length,
+    view === 'sessoes'
+      ? sessions.length
+      : view === 'notas'
+        ? noteDays.length
+        : view === 'pcs'
+          ? characters.length
+          : cards.length,
   );
   const searchFound = $derived(
     view === 'sessoes'
       ? sessionsShown.length
-      : view === 'pcs'
-        ? charactersShown.length
-        : cardsShown.length,
+      : view === 'notas'
+        ? notesShown.length
+        : view === 'pcs'
+          ? charactersShown.length
+          : cardsShown.length,
   );
 
   const campaignOptions = $derived(
@@ -183,6 +250,12 @@
   }
 
   async function openComposer() {
+    // Nota não tem formulário próprio: o botão abre o dia de hoje no diário,
+    // criando a anotação quando o dia ainda está vazio.
+    if (view === 'notas') {
+      void store.openDailyNote();
+      return;
+    }
     if (view === 'sessoes') {
       addingSession = true;
       sessionTitle = '';
@@ -336,6 +409,43 @@
       <div class="sessions">
         {#each sessionsShown as session (session.id)}
           <SessionBlock {session} />
+        {/each}
+      </div>
+    {/if}
+  {:else if view === 'notas'}
+    {#if noteDays.length === 0}
+      <div class="empty">
+        <p>Nenhuma anotação diária ainda.</p>
+        <p class="hint">
+          A anotação diária é global, fora da campanha: vale no RPG e nos outros perfis. Ao
+          escrever um dia nas Notas, ele aparece aqui em card.
+        </p>
+      </div>
+    {:else if notesShown.length === 0}
+      <div class="empty">
+        <p>Nenhuma nota com "{query.trim()}".</p>
+        <p class="hint">A busca olha o texto da nota e a data.</p>
+      </div>
+    {:else}
+      <div class="notes-grid">
+        {#each notesShown as day (day.date)}
+          <button
+            class="note-card"
+            title="Abrir a nota de {noteDateLabel(day.date)}"
+            onclick={() => void store.openDailyNote(day.date)}
+          >
+            <span class="note-head">
+              <span class="note-date">{noteDateLabel(day.date)}</span>
+              {#if day.date === todayKey()}
+                <span class="note-tag">hoje</span>
+              {/if}
+            </span>
+            <span class="note-body">{excerpt(day.content)}</span>
+            <span class="note-foot">
+              {day.entries.length}
+              {day.entries.length === 1 ? 'bloco' : 'blocos'} · abrir e editar
+            </span>
+          </button>
         {/each}
       </div>
     {/if}
@@ -623,6 +733,68 @@
     grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
     gap: 8px;
     align-items: start;
+  }
+
+  /* Notas do dia: cards maiores, com o resumo do texto inteiro do dia. */
+  .notes-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: 10px;
+    align-items: stretch;
+  }
+
+  .note-card {
+    --btn-bg: var(--panel);
+    --btn-bg-hover: var(--panel-2);
+    --btn-border: var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-height: 168px;
+    padding: 14px;
+    white-space: normal;
+    font-weight: 400;
+    text-align: left;
+  }
+
+  .note-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .note-date {
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .note-tag {
+    padding: 0 6px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--accent) 18%, transparent);
+    color: var(--accent);
+    font-size: 11px;
+    line-height: 1.6;
+  }
+
+  .note-body {
+    display: -webkit-box;
+    flex: 1;
+    overflow: hidden;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    line-clamp: 8;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 8;
+  }
+
+  .note-foot {
+    color: var(--muted);
+    font-size: 11px;
+    opacity: 0.8;
   }
 
   /* Filtros da aba NPCs: duas listas curtas e o contador do filtro. */

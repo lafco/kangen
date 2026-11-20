@@ -59,7 +59,7 @@
 
   /** Entradas da fase inicial do modo em exibição. */
   const ENTRIES: Entry[] = $derived(
-    rpg ? [...RPG_SCOPES, ...SCOPES] : [...SCOPES, ...COMMANDS],
+    rpg ? [...RPG_SCOPES, ...SCOPES, ...COMMANDS] : [...SCOPES, ...COMMANDS],
   );
 
   /** Máximo de itens exibidos por escopo. */
