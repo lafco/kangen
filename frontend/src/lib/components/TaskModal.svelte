@@ -67,6 +67,20 @@
   /** Card da coluna NPCs: tem ficha própria (resumo, história e stat block). */
   const npcCard = $derived(task !== null && store.isNpcCard(task));
   const npc = $derived(npcCard && task ? store.npcSheetOf(task.id) : null);
+  /**
+   * Card do acervo (local, facção, equipamento…): mostra os NPCs que apontam
+   * para ele. É o outro lado do vínculo da ficha.
+   */
+  const linkedNpcs = $derived(
+    store.profile === 'dnd' && !npcCard && !encounter && task ? store.npcsLinkedTo(task.id) : [],
+  );
+  /** Seção do card aberto: separa um local ("NPCs aqui") de uma facção. */
+  const cardSectionName = $derived(
+    task ? (store.sections.find((s) => s.id === task.section_id)?.name ?? '') : '',
+  );
+  const linkedTitle = $derived(
+    cardSectionName.toLowerCase().startsWith('misc') ? 'Quem responde a esta facção' : 'NPCs aqui',
+  );
   /** Itens no loot do encontro (soma das quantidades). */
   const lootTotal = $derived(
     store.lootItems.reduce((sum, item) => sum + item.quantity, 0),
@@ -898,6 +912,30 @@
               use:autoGrow={notes}
             ></textarea>
           </label>
+        {/if}
+
+        {#if linkedNpcs.length > 0}
+          <section>
+            <h3>{linkedTitle} ({linkedNpcs.length})</h3>
+            <ul>
+              {#each linkedNpcs as linked (linked.id)}
+                <li>
+                  <button
+                    type="button"
+                    class="check-row"
+                    title="Abrir a ficha"
+                    onclick={() => store.openNpcSheet(linked.id)}
+                  >
+                    <span class="check-label">{linked.title}</span>
+                  </button>
+                </li>
+              {/each}
+            </ul>
+            <small class="hint">
+              Vem do vínculo da ficha do NPC: local é o card de "Locais e regiões" e facção é o
+              card da coluna Misc.
+            </small>
+          </section>
         {/if}
 
         {#if store.profile !== 'dnd'}

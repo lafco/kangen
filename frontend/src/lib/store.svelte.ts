@@ -767,6 +767,21 @@ class Store {
     return this.npcSheets.find((sheet) => sheet.task_id === taskId) ?? null;
   }
 
+  /**
+   * NPCs cuja ficha aponta para este card: por local (`place_id`) ou por facção
+   * (`faction_id`). É o lado que o card do local ou da facção mostra ao abrir.
+   */
+  npcsLinkedTo(cardId: string): Task[] {
+    const taskIds = new Set(
+      this.npcSheets
+        .filter((sheet) => sheet.place_id === cardId || sheet.faction_id === cardId)
+        .map((sheet) => sheet.task_id),
+    );
+    return this.tasks
+      .filter((task) => taskIds.has(task.id))
+      .sort((a, b) => a.title.localeCompare(b.title, 'pt-BR'));
+  }
+
   /** Ficha de NPC aberta no modal (o card em edição). */
   get editingNpcSheet(): NpcSheet | null {
     return this.editingNpcTaskId ? this.npcSheetOf(this.editingNpcTaskId) : null;
