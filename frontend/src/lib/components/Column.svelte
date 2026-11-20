@@ -4,6 +4,8 @@
   import TaskCard from './TaskCard.svelte';
   import ClassCard from './ClassCard.svelte';
   import SpeciesCard from './SpeciesCard.svelte';
+  import BackgroundCard from './BackgroundCard.svelte';
+  import FeatCard from './FeatCard.svelte';
   import type { Section } from '../types';
 
   let { section = null, done = false }: { section?: Section | null; done?: boolean } = $props();
@@ -28,8 +30,23 @@
   const isSpeciesSection = $derived(
     !!section && store.profile === 'dnd' && section.name.trim().toLowerCase() === 'species',
   );
+  /** Background e Feats também: são dados do livro, não do acervo. */
+  const isBackgroundSection = $derived(
+    !!section && store.profile === 'dnd' && section.name.trim().toLowerCase() === 'background',
+  );
+  const isFeatSection = $derived(
+    !!section && store.profile === 'dnd' && section.name.trim().toLowerCase() === 'feats',
+  );
   const catalogCount = $derived(
-    isClassSection ? store.classes.length : isSpeciesSection ? store.species.length : 0,
+    isClassSection
+      ? store.classes.length
+      : isSpeciesSection
+        ? store.species.length
+        : isBackgroundSection
+          ? store.backgrounds.length
+          : isFeatSection
+            ? store.feats.length
+            : 0,
   );
 
   function onDragOver(event: DragEvent) {
@@ -137,6 +154,28 @@
       {:else}
         {#each store.species as item (item.id)}
           <SpeciesCard {item} />
+        {/each}
+      {/if}
+    {:else if isBackgroundSection}
+      {#if store.backgrounds.length === 0}
+        <p class="catalog-empty">
+          Nenhum antecedente importado. Rode <code>scripts/import-backgrounds.py</code> para
+          carregar os 16 antecedentes do PHB 2024.
+        </p>
+      {:else}
+        {#each store.backgrounds as item (item.id)}
+          <BackgroundCard {item} />
+        {/each}
+      {/if}
+    {:else if isFeatSection}
+      {#if store.feats.length === 0}
+        <p class="catalog-empty">
+          Nenhum talento importado. Rode <code>scripts/import-feats.py</code> para carregar os
+          77 talentos do PHB 2024.
+        </p>
+      {:else}
+        {#each store.feats as item (item.id)}
+          <FeatCard {item} />
         {/each}
       {/if}
     {/if}

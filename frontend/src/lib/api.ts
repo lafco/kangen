@@ -30,6 +30,10 @@ import type {
   CreateCombatant,
   DndClass,
   DndSpecies,
+  DndBackground,
+  DndFeat,
+  DndItem,
+  DndItemSummary,
   AddLootItem,
   EncounterMonster,
   InitiativeRoll,
@@ -63,6 +67,9 @@ import type {
   UpdateChecklistItem,
   UpdateDndClass,
   UpdateDndSpecies,
+  UpdateDndBackground,
+  UpdateDndFeat,
+  UpdateDndItem,
   UpdateJournalEntry,
   UpdateNpcSheet,
   UpdateLootItem,
@@ -305,6 +312,24 @@ export const api = {
   getSpecies: (id: string) => request<DndSpecies>('GET', `/species/${id}`),
   updateSpecies: (id: string, body: UpdateDndSpecies) =>
     request<DndSpecies>('PATCH', `/species/${id}`, body),
+
+  // Antecedentes (catálogo do PHB 2024)
+  listBackgrounds: () => request<DndBackground[]>('GET', '/backgrounds'),
+  getBackground: (id: string) => request<DndBackground>('GET', `/backgrounds/${id}`),
+  updateBackground: (id: string, body: UpdateDndBackground) =>
+    request<DndBackground>('PATCH', `/backgrounds/${id}`, body),
+
+  // Talentos (catálogo do PHB 2024)
+  listFeats: () => request<DndFeat[]>('GET', '/feats'),
+  getFeat: (id: string) => request<DndFeat>('GET', `/feats/${id}`),
+  updateFeat: (id: string, body: UpdateDndFeat) =>
+    request<DndFeat>('PATCH', `/feats/${id}`, body),
+
+  // Itens (equipamento do PHB 2024 + itens mágicos do DMG 2024)
+  listItems: () => request<DndItemSummary[]>('GET', '/items'),
+  getItem: (id: string) => request<DndItem>('GET', `/items/${id}`),
+  updateItem: (id: string, body: UpdateDndItem) =>
+    request<DndItem>('PATCH', `/items/${id}`, body),
 
   // Canvas (mapa mental)
   uploadImage,

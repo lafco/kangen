@@ -9,6 +9,7 @@
   import Bestiary from './Bestiary.svelte';
   import Portrait from './Portrait.svelte';
   import Spells from './Spells.svelte';
+  import Items from './Items.svelte';
   import TaskCard from './TaskCard.svelte';
   import { fold, fuzzyScore, rankFuzzy } from '../fuzzy';
   import { armorClass, classLabel, initiative, passivePerception, signed } from '../dnd';
@@ -21,6 +22,7 @@
     { id: 'sessoes', label: 'Sessões' },
     { id: 'pcs', label: 'PCs' },
     { id: 'magias', label: 'Magias' },
+    { id: 'itens', label: 'Itens' },
     { id: 'bestiario', label: 'Bestiário' },
   ];
 
@@ -31,6 +33,7 @@
     sessoes: 'Buscar sessão por título ou notas…',
     pcs: 'Buscar ficha por nome, classe ou espécie…',
     magias: 'Buscar magia por nome…',
+    itens: 'Buscar item por nome…',
     bestiario: 'Buscar monstro por nome…',
   };
 
@@ -41,6 +44,7 @@
     sessoes: 'Nova sessão',
     pcs: 'Nova ficha',
     magias: 'Nova magia',
+    itens: 'Novo item',
     bestiario: 'Novo monstro',
   };
 
@@ -257,7 +261,7 @@
     </div>
 
     <div class="spacer"></div>
-    {#if view !== 'bestiario' && view !== 'magias'}
+    {#if view !== 'bestiario' && view !== 'magias' && view !== 'itens'}
       <button class="primary" onclick={openComposer} disabled={!campaign || saving}>
         <Icon name="plus" size="1em" />
         <span>{NEW_LABEL[view]}</span>
@@ -300,6 +304,8 @@
     <Bestiary />
   {:else if view === 'magias'}
     <Spells />
+  {:else if view === 'itens'}
+    <Items />
   {:else if view === 'sessoes'}
     {#if addingSession}
       <form class="composer" onsubmit={submitSession}>

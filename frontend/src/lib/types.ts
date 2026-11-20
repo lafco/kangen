@@ -176,6 +176,9 @@ export type Entity =
   | 'npc_sheet'
   | 'dnd_class'
   | 'dnd_species'
+  | 'dnd_background'
+  | 'dnd_feat'
+  | 'dnd_item'
   | 'combat';
 export type Action = 'created' | 'updated' | 'deleted';
 
@@ -760,7 +763,7 @@ export interface MonsterSpell {
 }
 
 /** Aba da Mesa: NPCs, Encontros, Sessões e PCs da campanha. */
-export type MesaView = 'pcs' | 'npcs' | 'encontros' | 'sessoes' | 'magias' | 'bestiario';
+export type MesaView = 'pcs' | 'npcs' | 'encontros' | 'sessoes' | 'magias' | 'itens' | 'bestiario';
 
 /** Uma característica de classe ou de subclasse, com o texto do livro. */
 export interface DndFeature {
@@ -869,6 +872,131 @@ export interface DndSpecies {
 
 /** O que o mestre pode editar numa espécie; o resto é do livro. */
 export interface UpdateDndSpecies {
+  notes?: string;
+  color?: string;
+  position?: number;
+  archived?: boolean;
+}
+
+/** Um bloco de aumento de atributo do antecedente (`+2/+1` ou `+1/+1/+1`). */
+export interface DndAbilityBlock {
+  from: string[];
+  weights: number[];
+}
+
+/** Antecedente do PHB 2024: catálogo global, como as classes e espécies. */
+export interface DndBackground {
+  id: string;
+  source: string;
+  name: string;
+  source_page: number | null;
+  /** Aumentos de atributo, com os dois blocos do livro. */
+  abilities: DndAbilityBlock[];
+  /** União dos atributos possíveis, para busca. */
+  ability_options: string[];
+  /** Talento de origem, com a escolha: "Magic Initiate (Cleric)". */
+  feat: string;
+  /** Perícias e ferramentas fixas. */
+  skills: string[];
+  tools: string[];
+  /** Equipamento inicial em Markdown, com as opções A/B do livro. */
+  equipment: string;
+  description: string;
+  /** A lista de traços do livro em Markdown. */
+  body: string;
+  notes: string;
+  color: string;
+  position: number;
+  archived: boolean;
+}
+
+/** O que o mestre pode editar num antecedente; o resto é do livro. */
+export interface UpdateDndBackground {
+  notes?: string;
+  color?: string;
+  position?: number;
+  archived?: boolean;
+}
+
+/** Categoria de talento, no código do livro. */
+export type FeatCategory = '' | 'O' | 'G' | 'FS' | 'EB';
+
+/** Talento do PHB 2024: catálogo global, como as classes. */
+export interface DndFeat {
+  id: string;
+  source: string;
+  name: string;
+  source_page: number | null;
+  category: FeatCategory;
+  /** Pré-requisito como o livro imprime ("Level 4, Charisma 13"). */
+  prerequisite: string;
+  repeatable: boolean;
+  body: string;
+  notes: string;
+  color: string;
+  position: number;
+  archived: boolean;
+}
+
+/** O que o mestre pode editar num talento; o resto é do livro. */
+export interface UpdateDndFeat {
+  notes?: string;
+  color?: string;
+  position?: number;
+  archived?: boolean;
+}
+
+/** `gear` = equipamento do PHB 2024; `magic` = item mágico do DMG 2024. */
+export type ItemKind = 'gear' | 'magic';
+
+/**
+ * Item do catálogo sem o texto do livro, para a lista da aba Itens.
+ *
+ * São 682 fichas e o texto é o grosso delas: o `body` só vem no `getItem`,
+ * quando o card é aberto.
+ */
+export interface DndItemSummary {
+  id: string;
+  source: string;
+  name: string;
+  source_page: number | null;
+  kind: ItemKind;
+  /** Código do tipo no livro (`M`, `MA`, `WD`…). */
+  type_code: string;
+  /** Rótulo do tipo por extenso ("Melee Weapon", "Wand"). */
+  item_type: string;
+  /** Raridade do livro; vazio no equipamento mundano. */
+  rarity: string;
+  /** Sintonização impressa; vazio quando não pede. */
+  attunement: string;
+  /** Peso em libras; `null` quando o livro não imprime. */
+  weight: number | null;
+  /** Preço em moedas de cobre (1500 = 15 PO). */
+  value_cp: number | null;
+  /** Dano da arma: "1d8 slashing" (com "1d10 versatile" quando há). */
+  damage: string;
+  /** Alcance da arma à distância: "150/600". */
+  range: string;
+  properties: string[];
+  mastery: string[];
+  /** CA da armadura/escudo: "11 + Dex modifier", "16", "+2". */
+  armor_class: string;
+  strength_req: number | null;
+  stealth_disadvantage: boolean;
+  color: string;
+  position: number;
+  archived: boolean;
+  updated_at: string;
+}
+
+/** Item com o texto do livro. */
+export interface DndItem extends DndItemSummary {
+  body: string;
+  notes: string;
+}
+
+/** O que o mestre pode editar num item; o resto é do livro. */
+export interface UpdateDndItem {
   notes?: string;
   color?: string;
   position?: number;

@@ -1,3 +1,4 @@
+mod backgrounds;
 mod canvas;
 mod categories;
 mod characters;
@@ -7,8 +8,10 @@ mod combat;
 mod comments;
 pub(crate) mod cultivos;
 mod encounter_monsters;
+mod feats;
 mod health;
 mod ics;
+mod items;
 mod journal;
 mod loot;
 mod monsters;
@@ -244,6 +247,21 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/species/{species_id}",
             get(species::get_species).patch(species::update_species),
+        )
+        .route("/backgrounds", get(backgrounds::list_backgrounds))
+        .route(
+            "/backgrounds/{background_id}",
+            get(backgrounds::get_background).patch(backgrounds::update_background),
+        )
+        .route("/feats", get(feats::list_feats))
+        .route(
+            "/feats/{feat_id}",
+            get(feats::get_feat).patch(feats::update_feat),
+        )
+        .route("/items", get(items::list_items))
+        .route(
+            "/items/{item_id}",
+            get(items::get_item).patch(items::update_item),
         )
         .route(
             "/npcs",

@@ -15,6 +15,9 @@
   import SpellModal from './lib/components/SpellModal.svelte';
   import ClassModal from './lib/components/ClassModal.svelte';
   import SpeciesModal from './lib/components/SpeciesModal.svelte';
+  import BackgroundModal from './lib/components/BackgroundModal.svelte';
+  import FeatModal from './lib/components/FeatModal.svelte';
+  import ItemModal from './lib/components/ItemModal.svelte';
   import NpcSheet from './lib/components/NpcSheet.svelte';
   import CombatPanel from './lib/components/CombatPanel.svelte';
   import CategoryManager from './lib/components/CategoryManager.svelte';
@@ -177,6 +180,9 @@
 <SpellModal />
 <ClassModal />
 <SpeciesModal />
+<BackgroundModal />
+<FeatModal />
+<ItemModal />
 <NpcSheet />
 <CombatPanel />
 <CategoryManager />

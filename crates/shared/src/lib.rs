@@ -337,6 +337,9 @@ pub enum Entity {
     NpcSheet,
     DndClass,
     DndSpecies,
+    DndBackground,
+    DndFeat,
+    DndItem,
     Spell,
     Combat,
 }
@@ -2219,6 +2222,218 @@ pub struct DndSpeciesPatch {
     pub position: Option<f64>,
     #[serde(default)]
     pub archived: Option<bool>,
+}
+
+// ---------------------------------------------------------------------------
+// Antecedente (catálogo do PHB 2024)
+// ---------------------------------------------------------------------------
+
+/// Antecedente do Player's Handbook 2024, com os traços e o texto do livro.
+///
+/// Catálogo global, como as classes e as espécies: o import preenche e a
+/// campanha só acrescenta `notes`, cor, ordem e arquivamento. A coluna
+/// Background do board mostra este catálogo.
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+pub struct DndBackground {
+    pub id: Uuid,
+    /// Livro de origem; hoje só `XPHB`.
+    pub source: String,
+    pub name: String,
+    pub source_page: Option<i32>,
+    /// Aumentos de atributo: `[{from: ["int","wis","cha"], weights: [2,1]}]`.
+    pub abilities: serde_json::Value,
+    /// União dos atributos possíveis, para busca.
+    pub ability_options: Vec<String>,
+    /// Talento de origem, com a escolha: "Magic Initiate (Cleric)".
+    pub feat: String,
+    /// Perícias e ferramentas fixas do antecedente.
+    pub skills: Vec<String>,
+    pub tools: Vec<String>,
+    /// Equipamento inicial em Markdown, com as opções A/B do livro.
+    pub equipment: String,
+    /// Texto de apresentação (o "fluff" do livro).
+    pub description: String,
+    /// A lista de traços do livro em Markdown.
+    pub body: String,
+    pub notes: String,
+    pub color: String,
+    pub position: f64,
+    pub archived: bool,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+/// Campos editáveis de um antecedente. O resto é do livro: reimportar
+/// sobrescreve.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct DndBackgroundPatch {
+    #[serde(default)]
+    pub notes: Option<String>,
+    #[serde(default)]
+    pub color: Option<String>,
+    #[serde(default)]
+    pub position: Option<f64>,
+    #[serde(default)]
+    pub archived: Option<bool>,
+}
+
+// ---------------------------------------------------------------------------
+// Talento (catálogo do PHB 2024)
+// ---------------------------------------------------------------------------
+
+/// Categorias de talento do livro: O origem, G geral, FS estilo de luta e EB
+/// dádiva épica. Vazio em talento de casa ainda não classificado.
+pub const FEAT_CATEGORIES: [&str; 4] = ["O", "G", "FS", "EB"];
+
+pub fn is_valid_feat_category(category: &str) -> bool {
+    category.is_empty() || FEAT_CATEGORIES.contains(&category)
+}
+
+/// Talento do Player's Handbook 2024.
+///
+/// Catálogo global, como as classes: o import preenche e a campanha só
+/// acrescenta `notes`, cor, ordem e arquivamento. A coluna Feats do board
+/// mostra este catálogo.
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+pub struct DndFeat {
+    pub id: Uuid,
+    /// Livro de origem; hoje só `XPHB`.
+    pub source: String,
+    pub name: String,
+    pub source_page: Option<i32>,
+    /// Código da categoria (`O`, `G`, `FS`, `EB`).
+    pub category: String,
+    /// Pré-requisito como o livro imprime ("Level 4, Charisma 13").
+    pub prerequisite: String,
+    /// "Repeatable": pode ser escolhido mais de uma vez.
+    pub repeatable: bool,
+    /// Benefícios do talento em Markdown.
+    pub body: String,
+    pub notes: String,
+    pub color: String,
+    pub position: f64,
+    pub archived: bool,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+/// Campos editáveis de um talento. O resto é do livro: reimportar sobrescreve.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct DndFeatPatch {
+    #[serde(default)]
+    pub notes: Option<String>,
+    #[serde(default)]
+    pub color: Option<String>,
+    #[serde(default)]
+    pub position: Option<f64>,
+    #[serde(default)]
+    pub archived: Option<bool>,
+}
+
+// ---------------------------------------------------------------------------
+// Item (catálogo de equipamento e itens mágicos da Mesa)
+// ---------------------------------------------------------------------------
+
+/// Tipos de item do catálogo: `gear` (equipamento do PHB 2024) e `magic`
+/// (item mágico do DMG 2024).
+pub const ITEM_KINDS: [&str; 2] = ["gear", "magic"];
+
+pub fn is_valid_item_kind(kind: &str) -> bool {
+    ITEM_KINDS.contains(&kind)
+}
+
+/// Equipamento ou item mágico do livro.
+///
+/// Mesma forma dos outros catálogos: global, vem do import e a campanha só
+/// acrescenta `notes`, cor, ordem e arquivamento. Aparece na aba Itens da
+/// Mesa; a coluna Equipment do board continua sendo o acervo da campanha.
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+pub struct DndItem {
+    pub id: Uuid,
+    /// Livro de origem: `XPHB` (equipamento) ou `XDMG` (item mágico).
+    pub source: String,
+    pub name: String,
+    pub source_page: Option<i32>,
+    /// `gear` ou `magic`.
+    pub kind: String,
+    /// Código do tipo no livro (`M`, `MA`, `WD`, `RG`…).
+    pub type_code: String,
+    /// Rótulo do tipo por extenso ("Melee Weapon", "Wand").
+    pub item_type: String,
+    /// Raridade como o livro imprime; vazio no equipamento mundano.
+    pub rarity: String,
+    /// Sintonização impressa ("Requires Attunement by a Spellcaster"); vazio
+    /// quando o item não pede sintonização.
+    pub attunement: String,
+    /// Peso em libras; `None` quando o livro não imprime.
+    pub weight: Option<f64>,
+    /// Preço em moedas de cobre (1500 = 15 PO); `None` no item sem preço.
+    pub value_cp: Option<i32>,
+    /// Dano da arma: "1d8 slashing" (com "1d10 versatile" quando há).
+    pub damage: String,
+    /// Alcance da arma à distância: "150/600 feet".
+    pub range: String,
+    /// Propriedades da arma por extenso: Finesse, Light, Two-Handed…
+    pub properties: Vec<String>,
+    /// Maestria de arma do PHB 2024: Cleave, Graze, Nick, Push, Sap…
+    pub mastery: Vec<String>,
+    /// CA da armadura/escudo: "11 + Dex modifier", "16", "+2".
+    pub armor_class: String,
+    /// Força mínima da armadura pesada.
+    pub strength_req: Option<i32>,
+    /// Desvantagem em Furtividade com a armadura.
+    pub stealth_disadvantage: bool,
+    /// Texto do livro em Markdown.
+    pub body: String,
+    pub notes: String,
+    pub color: String,
+    pub position: f64,
+    pub archived: bool,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+/// Campos editáveis de um item. O resto é do livro: reimportar sobrescreve.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct DndItemPatch {
+    #[serde(default)]
+    pub notes: Option<String>,
+    #[serde(default)]
+    pub color: Option<String>,
+    #[serde(default)]
+    pub position: Option<f64>,
+    #[serde(default)]
+    pub archived: Option<bool>,
+}
+
+/// Item sem o texto, para a lista da aba Itens.
+///
+/// São 682 fichas e o texto do livro é o grosso delas: o `body` só vem no
+/// `GET /items/{id}`, quando o card é aberto — como no bestiário.
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+pub struct DndItemSummary {
+    pub id: Uuid,
+    pub source: String,
+    pub name: String,
+    pub source_page: Option<i32>,
+    pub kind: String,
+    pub type_code: String,
+    pub item_type: String,
+    pub rarity: String,
+    pub attunement: String,
+    pub weight: Option<f64>,
+    pub value_cp: Option<i32>,
+    pub damage: String,
+    pub range: String,
+    pub properties: Vec<String>,
+    pub mastery: Vec<String>,
+    pub armor_class: String,
+    pub strength_req: Option<i32>,
+    pub stealth_disadvantage: bool,
+    pub color: String,
+    pub position: f64,
+    pub archived: bool,
+    pub updated_at: DateTime<Utc>,
 }
 
 // ---------------------------------------------------------------------------

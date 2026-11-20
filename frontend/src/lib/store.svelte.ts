@@ -31,6 +31,10 @@ import type {
   UpdateCombatant,
   DndClass,
   DndSpecies,
+  DndBackground,
+  DndFeat,
+  DndItem,
+  DndItemSummary,
   Monster,
   MonsterSpell,
   MonsterSummary,
@@ -228,6 +232,20 @@ class Store {
   species = $state<DndSpecies[]>([]);
   /** Espécie aberta no card completo (traços, resistências). */
   speciesInView = $state<DndSpecies | null>(null);
+  /** Antecedentes do PHB 2024 (catálogo global da coluna Background). */
+  backgrounds = $state<DndBackground[]>([]);
+  /** Antecedente aberto no card completo. */
+  backgroundInView = $state<DndBackground | null>(null);
+  /** Talentos do PHB 2024 (catálogo global da coluna Feats). */
+  feats = $state<DndFeat[]>([]);
+  /** Talento aberto no card completo. */
+  featInView = $state<DndFeat | null>(null);
+  /** Itens do catálogo (equipamento e item mágico), sem o texto do livro. */
+  items = $state<DndItemSummary[]>([]);
+  /** Item aberto na ficha completa, com o texto. */
+  itemInView = $state<DndItem | null>(null);
+  /** Se a lista de itens já foi carregada (são 682 fichas: carga sob demanda). */
+  itemsLoaded = $state(false);
   /** Monstro aberto na ficha completa (stat block). */
   monsterInView = $state<Monster | null>(null);
   /** Magias que o monstro aberto conjura. */
@@ -850,6 +868,8 @@ class Store {
     if (this.profile === 'dnd') {
       void this.loadClasses();
       void this.loadSpecies();
+      void this.loadBackgrounds();
+      void this.loadFeats();
     }
     await this.refresh();
   }
@@ -936,9 +956,12 @@ class Store {
     // Os catálogos são globais e as colunas Classes/Species do board os mostram.
     void this.loadClasses();
     void this.loadSpecies();
+    void this.loadBackgrounds();
+    void this.loadFeats();
     if (this.mesaView === 'sessoes') await this.loadSessions();
     if (this.mesaView === 'bestiario') await this.loadBestiary();
     if (this.mesaView === 'magias') await this.loadSpells();
+    if (this.mesaView === 'itens') await this.loadItems();
   }
 
   /** Seção usada por uma aba de cards da Mesa (`NPCs`/`Encontros`), pelo nome. */
@@ -1286,6 +1309,87 @@ class Store {
     if (!updated) return;
     this.speciesInView = updated;
     this.species = this.species.map((item) => (item.id === updated.id ? updated : item));
+  }
+
+  /** Catálogo de antecedentes do PHB 2024 (global, sem campanha). */
+  async loadBackgrounds(): Promise<void> {
+    const list = await this.run(() => api.listBackgrounds());
+    if (list) this.backgrounds = list;
+  }
+
+  /** Abre o card completo do antecedente. */
+  async openBackground(id: string): Promise<void> {
+    const found = this.backgrounds.find((item) => item.id === id);
+    if (found) this.backgroundInView = found;
+    const fresh = await this.run(() => api.getBackground(id));
+    if (fresh) this.backgroundInView = fresh;
+  }
+
+  closeBackground(): void {
+    this.backgroundInView = null;
+  }
+
+  /** Notas do mestre sobre o antecedente. */
+  async saveBackgroundNotes(id: string, notes: string): Promise<void> {
+    const updated = await this.run(() => api.updateBackground(id, { notes }));
+    if (!updated) return;
+    this.backgroundInView = updated;
+    this.backgrounds = this.backgrounds.map((item) => (item.id === updated.id ? updated : item));
+  }
+
+  /** Catálogo de talentos do PHB 2024 (global, sem campanha). */
+  async loadFeats(): Promise<void> {
+    const list = await this.run(() => api.listFeats());
+    if (list) this.feats = list;
+  }
+
+  /** Abre o card completo do talento. */
+  async openFeat(id: string): Promise<void> {
+    const found = this.feats.find((item) => item.id === id);
+    if (found) this.featInView = found;
+    const fresh = await this.run(() => api.getFeat(id));
+    if (fresh) this.featInView = fresh;
+  }
+
+  closeFeat(): void {
+    this.featInView = null;
+  }
+
+  /** Notas do mestre sobre o talento. */
+  async saveFeatNotes(id: string, notes: string): Promise<void> {
+    const updated = await this.run(() => api.updateFeat(id, { notes }));
+    if (!updated) return;
+    this.featInView = updated;
+    this.feats = this.feats.map((item) => (item.id === updated.id ? updated : item));
+  }
+
+  /** Catálogo de itens (equipamento do PHB e item mágico do DMG). */
+  async loadItems(): Promise<void> {
+    const list = await this.run(() => api.listItems());
+    if (!list) return;
+    this.items = list;
+    this.itemsLoaded = true;
+  }
+
+  /** Abre a ficha completa do item, com o texto do livro. */
+  async openItem(id: string): Promise<void> {
+    const summary = this.items.find((item) => item.id === id);
+    if (summary) {
+      // A ficha completa chega em seguida; o card abre sem esperar a rede.
+      this.itemInView = { ...summary, body: '', notes: '' };
+    }
+    const fresh = await this.run(() => api.getItem(id));
+    if (fresh) this.itemInView = fresh;
+  }
+
+  closeItem(): void {
+    this.itemInView = null;
+  }
+
+  /** Notas do mestre sobre o item ("quem carrega", "onde foi achado"). */
+  async saveItemNotes(id: string, notes: string): Promise<void> {
+    const updated = await this.run(() => api.updateItem(id, { notes }));
+    if (updated) this.itemInView = updated;
   }
 
   /** Total cacheado no card: soma das quantidades dos monstros do encontro. */
@@ -1808,6 +1912,8 @@ class Store {
     this.mesaView = view;
     if (view === 'sessoes') void this.loadSessions();
     if (view === 'bestiario') void this.loadBestiary();
+    if (view === 'magias') void this.loadSpells();
+    if (view === 'itens') void this.loadItems();
     if (view === 'npcs') void this.loadNpcSheets();
   }
 
@@ -2847,6 +2953,21 @@ class Store {
     if (event.entity === 'dnd_species') {
       void this.loadSpecies();
       if (this.speciesInView?.id === event.id) void this.openSpecies(event.id);
+      return;
+    }
+    if (event.entity === 'dnd_background') {
+      void this.loadBackgrounds();
+      if (this.backgroundInView?.id === event.id) void this.openBackground(event.id);
+      return;
+    }
+    if (event.entity === 'dnd_feat') {
+      void this.loadFeats();
+      if (this.featInView?.id === event.id) void this.openFeat(event.id);
+      return;
+    }
+    if (event.entity === 'dnd_item') {
+      if (this.itemsLoaded) void this.loadItems();
+      if (this.itemInView?.id === event.id) void this.openItem(event.id);
       return;
     }
 
