@@ -15,22 +15,19 @@ use crate::state::AppState;
 /// Filtro da listagem de fichas de NPC.
 #[derive(Debug, Default, Deserialize)]
 pub struct NpcFilter {
-    /// Campanha cujas fichas serão listadas. Obrigatório.
+    /// Campanha cujas fichas serão listadas (etiqueta do card). Sem ele, lista
+    /// as fichas de todas as campanhas.
     #[serde(default)]
     pub project_id: Option<Uuid>,
 }
 
-/// Lista as fichas de NPC de uma campanha, na ordem dos cards.
+/// Lista as fichas de NPC da Mesa (opcionalmente de uma campanha), na ordem
+/// dos cards.
 pub async fn list_sheets(
     State(state): State<AppState>,
     Query(filter): Query<NpcFilter>,
 ) -> AppResult<Json<Vec<NpcSheet>>> {
-    let project_id = filter.project_id.ok_or_else(|| {
-        AppError::BadRequest("project_id é obrigatório para listar fichas de NPC".into())
-    })?;
-    super::ensure_project(&state.pool, project_id).await?;
-
-    let rows = sqlx::query_as::<_, NpcSheet>(
+    let mut qb = QueryBuilder::<Postgres>::new(
         "SELECT n.*, m.name AS monster_name, m.cr AS monster_cr, \
                 local.title AS place_title, faccao.title AS faction_title \
          FROM npc_sheets n \
@@ -38,12 +35,17 @@ pub async fn list_sheets(
          LEFT JOIN monsters m ON m.id = n.monster_id \
          LEFT JOIN tasks local ON local.id = n.place_id \
          LEFT JOIN tasks faccao ON faccao.id = n.faction_id \
-         WHERE t.project_id = $1 \
-         ORDER BY t.completed, t.position, t.created_at",
-    )
-    .bind(project_id)
-    .fetch_all(&state.pool)
-    .await?;
+         WHERE true",
+    );
+    if let Some(project_id) = filter.project_id {
+        qb.push(" AND t.campaign_id = ").push_bind(project_id);
+    }
+    qb.push(" ORDER BY t.completed, t.position, t.created_at");
+
+    let rows = qb
+        .build_query_as::<NpcSheet>()
+        .fetch_all(&state.pool)
+        .await?;
 
     Ok(Json(rows))
 }

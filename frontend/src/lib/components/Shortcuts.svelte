@@ -1,5 +1,6 @@
 <script lang="ts">
   import { store } from '../store.svelte.js';
+  import { MESA_SEARCH_IDS, MESA_TAB_GROUPS, nextMesaTab } from '../mesa.js';
   import type { MesaView } from '../types';
   import CommandPalette from './CommandPalette.svelte';
 
@@ -9,114 +10,134 @@
    * Abas da Mesa que dividem uma tecla: a tecla foca o grupo e alterna as abas
    * dentro dele, na ordem da lista.
    */
-  const MESA_GROUPS: Record<string, MesaView[]> = {
-    p: ['pcs', 'npcs'],
-    m: ['itens', 'bestiario'],
-  };
+  const MESA_GROUPS = Object.fromEntries(
+    MESA_TAB_GROUPS.filter((group) => group.key && group.tabs.length > 1).map((group) => [
+      group.key,
+      group.tabs.map((tab) => tab.id),
+    ]),
+  ) as Record<string, MesaView[]>;
 
   /** Abas da Mesa sem par: a tecla foca a aba direto. */
-  const MESA_TABS: Record<string, MesaView> = {
-    e: 'encontros',
-    s: 'sessoes',
-    g: 'magias',
+  const MESA_TABS = Object.fromEntries(
+    MESA_TAB_GROUPS.filter((group) => group.key && group.tabs.length === 1).map((group) => [
+      group.key,
+      group.tabs[0].id,
+    ]),
+  ) as Record<string, MesaView>;
+
+  type HelpItem = [string, string];
+  type HelpGroup = { title: string; items: HelpItem[] };
+
+  /** Atalhos da Agenda: só existe fora do RPG (módulo pessoal). */
+  const AGENDA_GROUP: HelpGroup = {
+    title: 'Agenda',
+    items: [
+      ['j / k', 'Card seguinte / anterior no dia'],
+      ['h / l', 'Dia anterior / seguinte'],
+      ['Enter', 'Abrir'],
+      ['x', 'Concluir / reabrir'],
+    ],
   };
 
-  type HelpGroup = { title: string; items: [string, string][] };
+  /** Atalhos da Mesa: só existem no perfil do RPG. */
+  const MESA_HELP_GROUP: HelpGroup = {
+    title: 'Mesa (RPG)',
+    items: [
+      ['h / l', 'Item à esquerda / direita na lista'],
+      ['j / k', 'Item abaixo / acima'],
+      ['Enter', 'Abrir o item focado'],
+      ['[ / ]', 'Aba anterior / seguinte'],
+      ['p', 'PCs e NPCs (alterna)'],
+      ['e', 'Encontros'],
+      ['s', 'Sessões'],
+      ['m', 'Itens, Magias e Bestiário (alterna)'],
+      ['n', 'Novo item da aba'],
+      ['/', 'Buscar na aba (Enter foca o 1o resultado)'],
+      ['Esc', 'Sair da busca'],
+      ['Ctrl+K', 'Busca global da campanha'],
+    ],
+  };
 
-  /** Layout do modal em 2 colunas x 2 linhas; o canto inferior direito
-   *  empilha os dois grupos menores. */
-  const cells: HelpGroup[][] = [
-    [
-      {
-        title: 'Global',
-        items: [
-          ['Ctrl+K', 'Command palette'],
-          ['?', 'Ajuda'],
-          ['/', 'Buscar'],
-          ['b', 'Visão Board'],
-          ['c', 'Canvas'],
-          ['a', 'Visão Agenda (fora do RPG)'],
-          ['p', 'Plantas (fora do RPG)'],
-          ['f', 'Abrir as notas'],
-          ['n', 'Nova tarefa / anotação'],
-          ['J / K', 'Projeto seguinte / anterior'],
-          ['Ctrl+Z', 'Desfazer remoção'],
-        ],
-      },
+  const CANVAS_GROUP: HelpGroup = {
+    title: 'Canvas',
+    items: [
+      ['C', 'Abrir o Canvas'],
+      ['H / W / E', 'Mão / Lápis (write) / Borracha'],
+      ['V', 'Vincular nó sob o cursor (mão)'],
+      ['N', 'Adicionar nota'],
+      ['G', 'Adicionar card'],
+      ['+ / −', 'Zoom'],
+      ['0', 'Restaurar zoom'],
+      ['Del', 'Remover seleção'],
+      ['Esc', 'Cancelar / fechar'],
     ],
-    [
-      {
-        title: 'Card selecionado',
-        items: [
-          ['j / k', 'Próximo / anterior'],
-          ['h / l', 'Coluna anterior / próxima'],
-          ['Enter', 'Abrir'],
-          ['x', 'Concluir / reabrir'],
-          ['t', 'Checklist'],
-          ['[ / ]', 'Seção anterior / próxima'],
-          ['Delete', 'Remover'],
-        ],
-      },
-      {
-        title: 'Agenda',
-        items: [
-          ['j / k', 'Card seguinte / anterior no dia'],
-          ['h / l', 'Dia anterior / seguinte'],
-          ['Enter', 'Abrir'],
-          ['x', 'Concluir / reabrir'],
-        ],
-      },
+  };
+
+  const CHECKLIST_GROUP: HelpGroup = {
+    title: 'Checklist aberto (t)',
+    items: [
+      ['j / k', 'Item seguinte / anterior'],
+      ['a', 'Novo item'],
+      ['x', 'Marcar / desmarcar item'],
+      ['Esc / t', 'Fechar checklist'],
     ],
-    [
-      {
-        title: 'Canvas',
-        items: [
-          ['C', 'Abrir o Canvas'],
-          ['H / W / E', 'Mão / Lápis (write) / Borracha'],
-          ['V', 'Vincular nó sob o cursor (mão)'],
-          ['N', 'Adicionar nota'],
-          ['G', 'Adicionar card'],
-          ['+ / −', 'Zoom'],
-          ['0', 'Restaurar zoom'],
-          ['Del', 'Remover seleção'],
-          ['Esc', 'Cancelar / fechar'],
-        ],
-      },
+  };
+
+  const MODAL_GROUP: HelpGroup = {
+    title: 'Modal e compositores',
+    items: [
+      ['Enter', 'Próximo campo / confirmar'],
+      ['Ctrl+Enter', 'Campo anterior (modal)'],
+      ['Shift+Enter', 'Quebra de linha'],
+      ['Esc', 'Fechar / salvar e fechar'],
     ],
-    [
-      {
-        title: 'Checklist aberto (t)',
-        items: [
-          ['j / k', 'Item seguinte / anterior'],
-          ['a', 'Novo item'],
-          ['x', 'Marcar / desmarcar item'],
-          ['Esc / t', 'Fechar checklist'],
-        ],
-      },
-      {
-        title: 'Mesa (RPG)',
-        items: [
-          ['p', 'PCs e NPCs (alterna)'],
-          ['m', 'Itens e Bestiário (alterna)'],
-          ['e', 'Encontros'],
-          ['s', 'Sessões'],
-          ['g', 'Magias'],
-          ['/', 'Buscar na aba atual'],
-          ['Esc', 'Sair da busca'],
-          ['Ctrl+K', 'Busca global da campanha'],
-        ],
-      },
-      {
-        title: 'Modal e compositores',
-        items: [
-          ['Enter', 'Próximo campo / confirmar'],
-          ['Ctrl+Enter', 'Campo anterior (modal)'],
-          ['Shift+Enter', 'Quebra de linha'],
-          ['Esc', 'Fechar / salvar e fechar'],
-        ],
-      },
-    ],
-  ];
+  };
+
+  /**
+   * Layout do modal em 2 colunas x 2 linhas; o canto inferior direito empilha
+   * os grupos menores. Só entram os atalhos do perfil em exibição: fora do RPG
+   * não há Mesa, e no RPG não há Agenda nem Plantas.
+   */
+  function helpCells(rpg: boolean): HelpGroup[][] {
+    const global: HelpGroup = {
+      title: 'Global',
+      items: [
+        ['Ctrl+K', 'Command palette'],
+        ['?', 'Ajuda'],
+        ['/', 'Buscar'],
+        ['b', 'Visão Board'],
+        ['c', 'Canvas'],
+        ...(rpg ? [] : ([['a', 'Visão Agenda'], ['p', 'Plantas']] as HelpItem[])),
+        ['f', 'Abrir as notas'],
+        ['n', 'Nova tarefa / anotação'],
+        ['J / K', 'Projeto seguinte / anterior'],
+        ['Ctrl+Z', 'Desfazer remoção'],
+      ],
+    };
+
+    const card: HelpGroup = {
+      title: 'Card selecionado',
+      items: [
+        ['j / k', 'Próximo / anterior'],
+        ['h / l', 'Coluna anterior / próxima'],
+        ['Enter', 'Abrir'],
+        // Card de campanha não se conclui: o acervo não tem coluna Done.
+        ...(rpg ? [] : ([['x', 'Concluir / reabrir']] as HelpItem[])),
+        ['t', 'Checklist'],
+        ['[ / ]', 'Seção anterior / próxima'],
+        ['Delete', 'Remover'],
+      ],
+    };
+
+    return [
+      [global],
+      rpg ? [card] : [card, AGENDA_GROUP],
+      [CANVAS_GROUP],
+      rpg ? [CHECKLIST_GROUP, MESA_HELP_GROUP, MODAL_GROUP] : [CHECKLIST_GROUP, MODAL_GROUP],
+    ];
+  }
+
+  const cells = $derived(helpCells(store.profile === 'dnd'));
 
   function isTyping(target: EventTarget | null): boolean {
     const el = target as HTMLElement | null;
@@ -253,6 +274,106 @@
     else navigateBoard(dCol, dRow);
   }
 
+  /** Itens da aba da Mesa, na ordem do DOM (já filtrados pela busca da aba). */
+  function mesaItems(): HTMLElement[] {
+    return Array.from(document.querySelectorAll<HTMLElement>('[data-mesa-item]'));
+  }
+
+  /**
+   * Itens da aba agrupados em linhas visuais, cada linha da esquerda para a
+   * direita. A posição na tela é o que vale: as abas de grade (fichas, cards,
+   * notas) quebram em colunas conforme a largura, então a ordem do DOM não diz
+   * quem está ao lado de quem.
+   */
+  function mesaRows(items: HTMLElement[]): HTMLElement[][] {
+    const rows: { top: number; items: HTMLElement[] }[] = [];
+    for (const item of items) {
+      const top = item.getBoundingClientRect().top;
+      const row = rows.find((candidate) => Math.abs(candidate.top - top) < 8);
+      if (row) row.items.push(item);
+      else rows.push({ top, items: [item] });
+    }
+    return rows
+      .sort((a, b) => a.top - b.top)
+      .map((row) =>
+        row.items.sort(
+          (a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left,
+        ),
+      );
+  }
+
+  /** Item focado na aba, se ele ainda estiver na lista em exibição. */
+  function mesaActiveItem(): HTMLElement | null {
+    const id = store.mesaActiveId;
+    if (!id) return null;
+    return mesaItems().find((item) => item.dataset.mesaItem === id) ?? null;
+  }
+
+  /** Foca um item da aba e rola a Mesa até ele. */
+  function focusMesaItem(item: HTMLElement | undefined): void {
+    if (!item) return;
+    store.mesaActiveId = item.dataset.mesaItem ?? null;
+    item.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+
+  /**
+   * Anda na lista da aba: `h`/`l` trocam de coluna na mesma linha e `j`/`k`
+   * descem/sobem mantendo a coluna (na linha de baixo mais curta, cai no último
+   * item dela). Sem seleção, começa no primeiro item.
+   */
+  function navigateMesa(dCol: number, dRow: number): void {
+    const rows = mesaRows(mesaItems());
+    if (rows.length === 0) return;
+    const active = mesaActiveItem();
+    const row = active
+      ? rows.findIndex((items) => items.includes(active))
+      : -1;
+    if (row === -1) {
+      focusMesaItem(rows[0][0]);
+      return;
+    }
+    const col = rows[row].indexOf(active as HTMLElement);
+    if (dCol !== 0) {
+      focusMesaItem(rows[row][col + dCol]);
+      return;
+    }
+    const next = rows[row + dRow];
+    if (!next) return;
+    focusMesaItem(next[Math.min(col, next.length - 1)]);
+  }
+
+  /** Sai da busca da aba com o primeiro resultado focado. */
+  function focusFirstMesaItem(): void {
+    focusMesaItem(mesaRows(mesaItems())[0]?.[0]);
+  }
+
+  /**
+   * Abre o item focado. Sessão não tem modal: o Enter põe o cursor no título,
+   * direto na edição. O resto é botão e recebe o clique; card do acervo abre
+   * como no duplo clique, que é o gesto dele.
+   */
+  function openMesaItem(): void {
+    const item = mesaActiveItem();
+    if (!item) return;
+    const focus = item.dataset.mesaFocus;
+    if (focus) {
+      item.querySelector<HTMLElement>(focus)?.focus();
+      return;
+    }
+    if (item instanceof HTMLButtonElement) item.click();
+    else item.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+  }
+
+  /** Menu do `Select` aberto: ele é que cuida das teclas enquanto está aberto. */
+  function selectMenuOpen(): boolean {
+    return document.querySelector('.select .menu') !== null;
+  }
+
+  /** Troca de aba na Mesa pela ordem visual (com ciclo). */
+  function switchMesaTab(direction: number): void {
+    store.setMesaView(nextMesaTab(store.mesaView, direction));
+  }
+
   function selectedTask() {
     return (
       store.tasks.find((t) => t.id === store.selectedTaskId) ??
@@ -279,15 +400,11 @@
     store.moveTaskBefore(task.id, cols[target], null);
   }
 
+  /** Campo de busca de cada aba (Itens, Magias e Bestiário têm o próprio). */
   function focusSearch(): void {
-    // Na Mesa a busca é a da aba em exibição (Magias e Bestiário têm a própria).
+    // Na Mesa a busca é a da aba em exibição (Itens, Magias e Bestiário têm a própria).
     if (store.showMesa) {
-      const id =
-        store.mesaView === 'bestiario'
-          ? 'bestiary-search'
-          : store.mesaView === 'magias'
-            ? 'spell-search'
-            : 'mesa-search';
+      const id = MESA_SEARCH_IDS[store.mesaView] ?? 'mesa-search';
       document.getElementById(id)?.focus();
       return;
     }
@@ -353,6 +470,21 @@
       event.target.blur();
       return;
     }
+    // Na busca da aba da Mesa: Enter sai do campo com o primeiro resultado
+    // focado e as setas andam pela lista sem tirar o foco de onde se digita.
+    if (store.showMesa && isPageSearch(event.target)) {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        event.target.blur();
+        if (!mesaActiveItem()) focusFirstMesaItem();
+        return;
+      }
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        navigateMesa(0, event.key === 'ArrowDown' ? 1 : -1);
+        return;
+      }
+    }
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     // O modal de edição tem os próprios atalhos.
     if (store.editingTaskId) return;
@@ -360,6 +492,16 @@
     if (store.editingCharacterId) return;
     // O balão de checklist aberto tem os próprios atalhos (j/k, `a`, ...).
     if (store.checklistTaskId) return;
+    // O menu de um `Select` aberto responde às setas e ao Enter sozinho.
+    if (selectMenuOpen()) return;
+    // Na Mesa, o Enter abre a sessão pondo o cursor no título: `Esc` sai do
+    // campo e devolve o foco para a navegação. Nos modais o `Esc` é deles, e
+    // os guards acima já saíram.
+    if (store.showMesa && event.key === 'Escape' && isTyping(event.target)) {
+      event.preventDefault();
+      (event.target as HTMLElement).blur();
+      return;
+    }
     if (isTyping(event.target)) return;
 
     switch (event.key) {
@@ -391,15 +533,14 @@
         else void store.openPlantas();
         break;
       case 'm':
-        // No RPG o `m` é o grupo Itens/Bestiário; fora dele não há Canvas aqui.
+        // No RPG o `m` é o grupo Itens/Magias/Bestiário; fora dele não há nada aqui.
         if (store.profile !== 'dnd') break;
         event.preventDefault();
         void store.focusMesaTabs(MESA_GROUPS.m);
         break;
       case 'e':
-      case 's':
-      case 'g': {
-        // O Canvas usa `e` (borracha) e `g` (card): lá as teclas ficam com ele.
+      case 's': {
+        // O Canvas usa `e` (borracha): lá a tecla fica com ele.
         if (store.profile !== 'dnd' || store.showCanvas) break;
         const view = MESA_TABS[event.key];
         if (!view) break;
@@ -409,7 +550,7 @@
       }
       case 'f':
         event.preventDefault();
-        void store.openNotesForWriting();
+        void store.openNotes();
         break;
       case 'n':
         if (store.showCanvas) break;
@@ -427,22 +568,43 @@
         break;
       case 'j':
         event.preventDefault();
-        navigate(1, 0);
+        if (store.showMesa) navigateMesa(0, 1);
+        else navigate(1, 0);
         break;
       case 'k':
         event.preventDefault();
-        navigate(-1, 0);
+        if (store.showMesa) navigateMesa(0, -1);
+        else navigate(-1, 0);
+        break;
+      // Setas são alias de j/k só na Mesa: fora dela rolam a página.
+      case 'ArrowDown':
+        if (!store.showMesa) break;
+        event.preventDefault();
+        navigateMesa(0, 1);
+        break;
+      case 'ArrowUp':
+        if (!store.showMesa) break;
+        event.preventDefault();
+        navigateMesa(0, -1);
         break;
       case 'h':
+        // Na Mesa `h`/`l` andam nas colunas da lista, não nas abas.
         event.preventDefault();
-        navigate(0, -1);
+        if (store.showMesa) navigateMesa(-1, 0);
+        else navigate(0, -1);
         break;
       case 'l':
         event.preventDefault();
-        navigate(0, 1);
+        if (store.showMesa) navigateMesa(1, 0);
+        else navigate(0, 1);
         break;
       case 'Enter': {
         if (store.showCanvas) break;
+        if (store.showMesa) {
+          event.preventDefault();
+          openMesaItem();
+          break;
+        }
         const task = selectedTask();
         if (task) {
           event.preventDefault();
@@ -467,12 +629,22 @@
         }
         break;
       case '[':
+        if (store.showMesa) {
+          event.preventDefault();
+          switchMesaTab(-1);
+          break;
+        }
         if (!store.showCanvas && store.selectedTaskId) {
           event.preventDefault();
           moveSelectedSection(-1);
         }
         break;
       case ']':
+        if (store.showMesa) {
+          event.preventDefault();
+          switchMesaTab(1);
+          break;
+        }
         if (!store.showCanvas && store.selectedTaskId) {
           event.preventDefault();
           moveSelectedSection(1);

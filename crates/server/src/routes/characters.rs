@@ -25,7 +25,8 @@ pub async fn list_characters(State(state): State<AppState>) -> AppResult<Json<Ve
     Ok(Json(characters))
 }
 
-/// Cria uma ficha na campanha (`project_id`). Sem `position`, vai para o fim.
+/// Cria uma ficha na Mesa. `campaign_id` é a etiqueta opcional de campanha.
+/// Sem `position`, vai para o fim.
 pub async fn create_character(
     State(state): State<AppState>,
     Json(payload): Json<CreateCharacter>,
@@ -39,18 +40,18 @@ pub async fn create_character(
 
     let position = sqlx::query_scalar::<_, f64>(
         "SELECT COALESCE(MAX(position), 0) + 1 FROM characters \
-         WHERE project_id = $1 AND NOT archived",
+         WHERE campaign_id IS NOT DISTINCT FROM $1 AND NOT archived",
     )
-    .bind(payload.project_id)
+    .bind(payload.campaign_id)
     .fetch_one(&state.pool)
     .await?;
 
     let character = sqlx::query_as::<_, Character>(
-        "INSERT INTO characters (id, project_id, name, class, level, position) \
+        "INSERT INTO characters (id, campaign_id, name, class, level, position) \
          VALUES ($1, $2, $3, $4, $5, $6) RETURNING *",
     )
     .bind(Uuid::new_v4())
-    .bind(payload.project_id)
+    .bind(payload.campaign_id)
     .bind(name)
     .bind(payload.class.unwrap_or_default().trim())
     .bind(level)
@@ -61,7 +62,7 @@ pub async fn create_character(
     state.publish(ChangeEvent::new(
         Entity::Character,
         Action::Created,
-        Some(character.project_id),
+        character.campaign_id,
         character.id,
     ));
 
@@ -238,7 +239,7 @@ pub async fn update_character(
     state.publish(ChangeEvent::new(
         Entity::Character,
         Action::Updated,
-        Some(character.project_id),
+        character.campaign_id,
         character.id,
     ));
 
@@ -250,17 +251,18 @@ pub async fn delete_character(
     State(state): State<AppState>,
     Path(id): Path<Uuid>,
 ) -> AppResult<StatusCode> {
-    let project_id =
-        sqlx::query_scalar::<_, Uuid>("DELETE FROM characters WHERE id = $1 RETURNING project_id")
-            .bind(id)
-            .fetch_optional(&state.pool)
-            .await?
-            .ok_or(AppError::NotFound)?;
+    let campaign_id = sqlx::query_scalar::<_, Option<Uuid>>(
+        "DELETE FROM characters WHERE id = $1 RETURNING campaign_id",
+    )
+    .bind(id)
+    .fetch_optional(&state.pool)
+    .await?
+    .ok_or(AppError::NotFound)?;
 
     state.publish(ChangeEvent::new(
         Entity::Character,
         Action::Deleted,
-        Some(project_id),
+        campaign_id,
         id,
     ));
 
@@ -555,31 +557,31 @@ pub async fn delete_entry(
     .await?
     .ok_or(AppError::NotFound)?;
 
-    let project_id = character_project(&state, character_id).await?;
+    let campaign_id = character_campaign(&state, character_id).await?;
     state.publish(ChangeEvent::new(
         Entity::CharacterEntry,
         Action::Deleted,
-        Some(project_id),
+        campaign_id,
         id,
     ));
 
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Publica a mudança do bloco com o projeto da ficha, para a Mesa recarregar.
+/// Publica a mudança do bloco com a campanha da ficha, para a Mesa recarregar.
 async fn publish_entry(state: &AppState, entry: &CharacterEntry, action: Action) {
-    if let Ok(project_id) = character_project(state, entry.character_id).await {
+    if let Ok(campaign_id) = character_campaign(state, entry.character_id).await {
         state.publish(ChangeEvent::new(
             Entity::CharacterEntry,
             action,
-            Some(project_id),
+            campaign_id,
             entry.id,
         ));
     }
 }
 
-async fn character_project(state: &AppState, character_id: Uuid) -> AppResult<Uuid> {
-    sqlx::query_scalar::<_, Uuid>("SELECT project_id FROM characters WHERE id = $1")
+async fn character_campaign(state: &AppState, character_id: Uuid) -> AppResult<Option<Uuid>> {
+    sqlx::query_scalar::<_, Option<Uuid>>("SELECT campaign_id FROM characters WHERE id = $1")
         .bind(character_id)
         .fetch_optional(&state.pool)
         .await?
@@ -587,7 +589,7 @@ async fn character_project(state: &AppState, character_id: Uuid) -> AppResult<Uu
 }
 
 async fn ensure_character(state: &AppState, character_id: Uuid) -> AppResult<()> {
-    character_project(state, character_id).await.map(|_| ())
+    character_campaign(state, character_id).await.map(|_| ())
 }
 
 /// Texto opcional sem espaços nas pontas; vazio vira `NULL`.

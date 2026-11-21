@@ -16,8 +16,6 @@ use crate::state::AppState;
 /// Filtros da listagem de combates.
 #[derive(Debug, Deserialize)]
 pub struct CombatFilters {
-    #[serde(default)]
-    project_id: Option<Uuid>,
     /// `active` (em andamento), `finished` (histórico) ou ausente (todos).
     #[serde(default)]
     status: Option<String>,
@@ -26,15 +24,12 @@ pub struct CombatFilters {
     session_id: Option<Uuid>,
 }
 
-/// Lista os combates da campanha (mais recentes primeiro).
+/// Lista os combates (mais recentes primeiro).
 pub async fn list_combats(
     State(state): State<AppState>,
     Query(filters): Query<CombatFilters>,
 ) -> AppResult<Json<Vec<Combat>>> {
     let mut qb = QueryBuilder::<Postgres>::new("SELECT * FROM combats WHERE true");
-    if let Some(project_id) = filters.project_id {
-        qb.push(" AND project_id = ").push_bind(project_id);
-    }
     if let Some(status) = filters.status {
         qb.push(" AND status = ").push_bind(status);
     }
@@ -51,50 +46,32 @@ pub async fn list_combats(
 ///
 /// Cada monstro vira uma instância por criatura ("Goblin 1", "Goblin 2"…),
 /// com PV individual. Os PCs vêm dos vínculos da sessão quando ela existe;
-/// sem vínculos, entram as fichas ativas da campanha. Uma é removida da tela
-/// se o jogador faltou — errar para mais é menos custoso que esquecer alguém.
+/// sem vínculos, entram as fichas ativas. Uma é removida da tela se o jogador
+/// faltou — errar para mais é menos custoso que esquecer alguém.
 pub async fn create_combat(
     State(state): State<AppState>,
     Json(payload): Json<CreateCombat>,
 ) -> AppResult<(StatusCode, Json<Combat>)> {
-    let exists: Option<Uuid> = sqlx::query_scalar("SELECT id FROM projects WHERE id = $1")
-        .bind(payload.project_id)
-        .fetch_optional(&state.pool)
-        .await?;
-    if exists.is_none() {
-        return Err(AppError::NotFound);
-    }
-
     let active: Option<Uuid> =
-        sqlx::query_scalar("SELECT id FROM combats WHERE project_id = $1 AND status = 'active'")
-            .bind(payload.project_id)
+        sqlx::query_scalar("SELECT id FROM combats WHERE status = 'active'")
             .fetch_optional(&state.pool)
             .await?;
     if active.is_some() {
         return Err(AppError::Conflict(
-            "já existe um combate ativo nesta campanha".into(),
+            "já existe um combate ativo".into(),
         ));
     }
 
     let encounter = match payload.encounter_id {
         Some(id) => Some(
-            sqlx::query_as::<_, (String, Uuid)>(
-                "SELECT title, project_id FROM tasks WHERE id = $1",
-            )
-            .bind(id)
-            .fetch_optional(&state.pool)
-            .await?
-            .ok_or(AppError::NotFound)?,
+            sqlx::query_scalar::<_, String>("SELECT title FROM tasks WHERE id = $1")
+                .bind(id)
+                .fetch_optional(&state.pool)
+                .await?
+                .ok_or(AppError::NotFound)?,
         ),
         None => None,
     };
-    if let Some((_, project_id)) = &encounter {
-        if *project_id != payload.project_id {
-            return Err(AppError::BadRequest(
-                "o encontro é de outra campanha".into(),
-            ));
-        }
-    }
 
     let name = payload
         .name
@@ -102,18 +79,17 @@ pub async fn create_combat(
         .map(str::trim)
         .filter(|name| !name.is_empty())
         .map(str::to_string)
-        .or_else(|| encounter.as_ref().map(|(title, _)| title.clone()))
+        .or_else(|| encounter.clone())
         .unwrap_or_else(|| "Combate".to_string());
 
     let combat_id = Uuid::new_v4();
     let mut tx = state.pool.begin().await?;
 
     sqlx::query(
-        "INSERT INTO combats (id, project_id, session_id, encounter_id, name) \
-         VALUES ($1, $2, $3, $4, $5)",
+        "INSERT INTO combats (id, session_id, encounter_id, name) \
+         VALUES ($1, $2, $3, $4)",
     )
     .bind(combat_id)
-    .bind(payload.project_id)
     .bind(payload.session_id)
     .bind(payload.encounter_id)
     .bind(&name)
@@ -165,7 +141,7 @@ pub async fn create_combat(
     }
 
     for (character_id, pc_name, hp_current, hp_max, hp_temp, ac, shield_bonus) in
-        session_characters(&state, payload.project_id, payload.session_id).await?
+        session_characters(&state, payload.session_id).await?
     {
         position += 1.0;
         insert_combatant(
@@ -196,7 +172,7 @@ pub async fn create_combat(
     state.publish(ChangeEvent::new(
         Entity::Combat,
         Action::Created,
-        Some(combat.project_id),
+        None,
         combat.id,
     ));
     Ok((StatusCode::CREATED, Json(combat)))
@@ -240,15 +216,14 @@ pub async fn update_combat(
         }
         if status == "active" && current.status != "active" {
             let other: Option<Uuid> = sqlx::query_scalar(
-                "SELECT id FROM combats WHERE project_id = $1 AND status = 'active' AND id <> $2",
+                "SELECT id FROM combats WHERE status = 'active' AND id <> $1",
             )
-            .bind(current.project_id)
             .bind(id)
             .fetch_optional(&state.pool)
             .await?;
             if other.is_some() {
                 return Err(AppError::Conflict(
-                    "já existe um combate ativo nesta campanha".into(),
+                    "já existe um combate ativo".into(),
                 ));
             }
         }
@@ -275,16 +250,15 @@ pub async fn delete_combat(
     State(state): State<AppState>,
     Path(id): Path<Uuid>,
 ) -> AppResult<StatusCode> {
-    let project_id: Option<Uuid> =
-        sqlx::query_scalar("DELETE FROM combats WHERE id = $1 RETURNING project_id")
-            .bind(id)
-            .fetch_optional(&state.pool)
-            .await?;
-    let project_id = project_id.ok_or(AppError::NotFound)?;
+    let deleted: Option<Uuid> = sqlx::query_scalar("DELETE FROM combats WHERE id = $1 RETURNING id")
+        .bind(id)
+        .fetch_optional(&state.pool)
+        .await?;
+    let id = deleted.ok_or(AppError::NotFound)?;
     state.publish(ChangeEvent::new(
         Entity::Combat,
         Action::Deleted,
-        Some(project_id),
+        None,
         id,
     ));
     Ok(StatusCode::NO_CONTENT)
@@ -361,10 +335,9 @@ pub async fn create_combatant(
         let (name, hp_current, hp_max, hp_temp, ac, shield_bonus) =
             sqlx::query_as::<_, (String, i32, i32, i32, i32, i32)>(
                 "SELECT name, hp_current, hp_max, hp_temp, ac, shield_bonus \
-             FROM characters WHERE id = $1 AND project_id = $2",
+             FROM characters WHERE id = $1",
             )
             .bind(character_id)
-            .bind(combat.project_id)
             .fetch_optional(&state.pool)
             .await?
             .ok_or(AppError::NotFound)?;
@@ -596,17 +569,12 @@ pub async fn give_loot_to_character(
         AppError::BadRequest("este combate não veio de um encontro".into())
     })?;
 
-    let character: Option<(String, Uuid)> =
-        sqlx::query_as("SELECT name, project_id FROM characters WHERE id = $1")
+    let character: Option<(String, Option<Uuid>)> =
+        sqlx::query_as("SELECT name, campaign_id FROM characters WHERE id = $1")
             .bind(payload.character_id)
             .fetch_optional(&state.pool)
             .await?;
-    let (character_name, character_project) = character.ok_or(AppError::NotFound)?;
-    if character_project != combat.project_id {
-        return Err(AppError::BadRequest(
-            "o personagem é de outra campanha".into(),
-        ));
-    }
+    let (character_name, character_campaign) = character.ok_or(AppError::NotFound)?;
 
     let items = sqlx::query_as::<_, (String, i32)>(
         "SELECT t.title, li.quantity FROM loot_items li \
@@ -674,13 +642,13 @@ pub async fn give_loot_to_character(
     state.publish(ChangeEvent::new(
         Entity::Character,
         Action::Updated,
-        Some(combat.project_id),
+        character_campaign,
         updated.id,
     ));
     state.publish(ChangeEvent::new(
         Entity::CharacterEntry,
         Action::Created,
-        Some(combat.project_id),
+        character_campaign,
         updated.id,
     ));
 
@@ -775,12 +743,11 @@ async fn insert_combatant(
 }
 
 /// Fichas que entram no combate: as da sessão (se houver vínculos) ou as
-/// ativas da campanha.
+/// fichas ativas da Mesa inteira.
 type CharacterRow = (Uuid, String, i32, i32, i32, i32, i32);
 
 async fn session_characters(
     state: &AppState,
-    project_id: Uuid,
     session_id: Option<Uuid>,
 ) -> AppResult<Vec<CharacterRow>> {
     if let Some(session_id) = session_id {
@@ -799,9 +766,8 @@ async fn session_characters(
 
     let rows = sqlx::query_as::<_, CharacterRow>(
         "SELECT id, name, hp_current, hp_max, hp_temp, ac, shield_bonus FROM characters \
-         WHERE project_id = $1 AND NOT archived ORDER BY position, name",
+         WHERE NOT archived ORDER BY position, name",
     )
-    .bind(project_id)
     .fetch_all(&state.pool)
     .await?;
     Ok(rows)
@@ -814,9 +780,9 @@ async fn sync_character(
     hp_current: i32,
     hp_temp: i32,
 ) -> AppResult<()> {
-    let project_id: Option<Uuid> = sqlx::query_scalar(
+    let campaign_id: Option<Uuid> = sqlx::query_scalar(
         "UPDATE characters SET hp_current = $2, hp_temp = $3, updated_at = now() \
-         WHERE id = $1 RETURNING project_id",
+         WHERE id = $1 RETURNING campaign_id",
     )
     .bind(character_id)
     .bind(hp_current)
@@ -824,11 +790,11 @@ async fn sync_character(
     .fetch_optional(&state.pool)
     .await?;
 
-    if let Some(project_id) = project_id {
+    if let Some(campaign_id) = campaign_id {
         state.publish(ChangeEvent::new(
             Entity::Character,
             Action::Updated,
-            Some(project_id),
+            Some(campaign_id),
             character_id,
         ));
     }
@@ -855,7 +821,7 @@ fn publish_combat(state: &AppState, combat: &Combat) {
     state.publish(ChangeEvent::new(
         Entity::Combat,
         Action::Updated,
-        Some(combat.project_id),
+        None,
         combat.id,
     ));
 }

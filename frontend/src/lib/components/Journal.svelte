@@ -37,6 +37,8 @@
 
   const textareas = new Map<string, HTMLTextAreaElement>();
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
+  /** Coluna das notas gerais: recebe o foco quando as Notas abrem na lista. */
+  let listEl = $state<HTMLElement | null>(null);
   /** Último foco aplicado (token do store + dia) para não repetir a cada render. */
   let focused = { token: -1, date: '' };
   let charWidth = 0;
@@ -109,18 +111,24 @@
     const date = store.journalDate;
     const entries = store.journalEntries;
     const notes = store.journalNotes;
+    if (focused.token === token && focused.date === date) return;
+    // No RPG o `f` abre a lista: o foco vai para a coluna das notas (as setas
+    // rolam a lista), sem entrar em nenhuma nota.
+    if (!targetId && store.journalNotesOnly) {
+      if (!listEl) return;
+      focused = { token, date };
+      listEl.focus();
+      return;
+    }
     // `null` = primeira do modo em exibição: a anotação diária do dia ou a
     // primeira nota geral. Senão, a anotação pedida (que pode ser uma nota).
     const target = targetId
       ? (entries.find((e) => e.id === targetId) ?? notes.find((n) => n.id === targetId))
-      : store.journalMode === 'notes'
-        ? notes[0]
-        : entries[0];
+      : entries[0];
     // Aguarda as anotações em exibição serem carregadas.
     if (!target) return;
     // A nota solta não tem dia: só a anotação diária depende do dia em exibição.
     if (target.entry_date !== null && target.entry_date !== date) return;
-    if (focused.token === token && focused.date === date) return;
     const el = textareas.get(target.id);
     if (!el) return;
     focused = { token, date };
@@ -409,8 +417,8 @@
   </header>
 
   {#if mode === 'notes'}
-    <!-- Notas soltas: sem dia, sem cards e sem campanha. -->
-    <section class="editor-col">
+    <!-- Notas gerais: sem dia, sem cards e sem campanha. -->
+    <section class="editor-col" bind:this={listEl} tabindex="-1">
       {#each notes as note (note.id)}
         <article class="entry">
           <input

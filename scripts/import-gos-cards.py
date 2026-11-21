@@ -19,12 +19,16 @@ nada): rodar de novo duplica os cards. Para atualizar um card, edite o texto
 aqui e recarregue depois de apagar os antigos da coluna.
 
 Seções e colunas: backgrounds -> Background, items -> Equipment, npcs -> NPCs,
-factions -> Misc, locations e region -> Locais e regiões.
+factions -> Misc, locations -> Locais, region -> Regiões. As duas colunas de
+lugar são separadas: os locais mantêm o número do livro ("12 Torre Hoolwatch")
+e as regiões ganham número próprio, com as sub-áreas numeradas pela região
+("03 Ilha da Abadia", "03.1 Dunas de Crânios").
 """
 
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 
 CAMPAIGN = "89b8f3b2-b9cf-42d6-afe5-468e6ee10036"  # projeto Ghost of Saltmarsh
@@ -34,7 +38,7 @@ SECTIONS = {
     "npcs": "c81775db-32c6-45be-9e0a-73de05496b46",
     "factions": "972cf68f-aa1b-413a-9709-f36122f6c1e8",
     "locations": "65ec075d-efe4-4d78-8f89-8f0e32b14549",
-    "region": "65ec075d-efe4-4d78-8f89-8f0e32b14549",
+    "region": "fef1b083-ab0c-4722-b2da-3c4893f27691",
 }
 
 # Posição inicial de cada grupo na coluna, para os cards ficarem agrupados.
@@ -1403,6 +1407,41 @@ def cards_of(kind: str) -> list[dict]:
     raise ValueError(f"grupo desconhecido: {kind}")
 
 
+LOCATION_TITLE = re.compile(r"^Local (\d+): (.*)$")
+REGION_TITLE = re.compile(r"^Região: (.*)$")
+SUBAREA_TITLE = re.compile(r"^([^:]+): (.*)$")
+
+
+def board_titles(kind: str, cards: list[dict]) -> list[str]:
+    """Título do card no board, já no formato da coluna separada.
+
+    Os títulos do livro trazem o tipo no prefixo ("Local 01:", "Região:") e a
+    sub-área repete o nome da região ("Ilha da Abadia: Dunas de Crânios"). Com
+    as colunas separadas o prefixo sai; o local fica com o número do livro e a
+    região com o número dela, que a sub-área segue ("03.1").
+    """
+    if kind == "locations":
+        return [LOCATION_TITLE.sub(r"\1 \2", card["title"]) for card in cards]
+    if kind != "region":
+        return [card["title"] for card in cards]
+
+    titles: list[str] = []
+    region = 0
+    subarea = 0
+    for card in cards:
+        title = card["title"]
+        match = REGION_TITLE.match(title)
+        if match:
+            region += 1
+            subarea = 0
+            titles.append(f"{region:02d} {match.group(1)}")
+            continue
+        subarea += 1
+        name = SUBAREA_TITLE.match(title)
+        titles.append(f"{region:02d}.{subarea} {name.group(2) if name else title}")
+    return titles
+
+
 def quote(text: str) -> str:
     """Dollar-quoting: o texto dos cards tem aspas de todo tipo."""
     tag = "$card$"
@@ -1431,12 +1470,13 @@ def main() -> int:
     total = 0
     for kind in kinds:
         cards = cards_of(kind)
+        titles = board_titles(kind, cards)
         base = POSITIONS[kind]
         for index, card in enumerate(cards):
             notes = f"Livro: Ghosts of Saltmarsh, {card['page']}\n\n" + card["notes"]
             lines.append(
                 "INSERT INTO tasks (project_id, section_id, title, notes, position) VALUES ("
-                f"'{CAMPAIGN}', '{SECTIONS[kind]}', {quote(card['title'])}, {quote(notes)}, "
+                f"'{CAMPAIGN}', '{SECTIONS[kind]}', {quote(titles[index])}, {quote(notes)}, "
                 f"{base + index * 10}) ON CONFLICT DO NOTHING;"
             )
             total += 1

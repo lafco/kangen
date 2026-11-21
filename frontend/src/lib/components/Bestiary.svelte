@@ -192,6 +192,8 @@
           <button
             class="monster"
             title="Abrir a ficha de {match.item.name}"
+            data-mesa-item={match.item.id}
+            data-mesa-active={store.mesaActiveId === match.item.id ? '' : undefined}
             onclick={() => void store.openMonster(match.item.id)}
           >
           <div class="top">

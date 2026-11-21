@@ -29,6 +29,10 @@ pub struct SpellFilter {
     /// só o global.
     #[serde(default)]
     pub project_id: Option<Uuid>,
+    /// Sem campanha, lista tudo: o global mais o homebrew de todas as campanhas
+    /// (é o que a Mesa mostra no filtro "Todas as campanhas").
+    #[serde(default)]
+    pub all: bool,
     /// `true` (ou `1`) restringe ao homebrew da campanha, sem o global.
     #[serde(default, deserialize_with = "flag_option")]
     pub homebrew: Option<bool>,
@@ -75,6 +79,7 @@ pub async fn list_spells(
                 .push_bind(project_id)
                 .push(")");
         }
+        None if filter.all => {}
         None => {
             qb.push(" AND project_id IS NULL");
         }

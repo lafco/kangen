@@ -222,8 +222,11 @@ export const api = {
   updateJournal: (id: string, body: UpdateJournalEntry) =>
     request<JournalEntry>('PATCH', `/journal/${id}`, body),
   deleteJournal: (id: string) => request<void>('DELETE', `/journal/${id}`),
-  listJournalLinks: (projectId: string) =>
-    request<JournalLink[]>('GET', `/journal-links?project_id=${projectId}`),
+  listJournalLinks: (projectId?: string) =>
+    request<JournalLink[]>(
+      'GET',
+      projectId ? `/journal-links?project_id=${projectId}` : '/journal-links',
+    ),
   createJournalLink: (entryId: string, body: CreateJournalLink) =>
     request<JournalLink>('POST', `/journal/${entryId}/links`, body),
   deleteJournalLink: (id: string) => request<void>('DELETE', `/journal-links/${id}`),
@@ -252,8 +255,7 @@ export const api = {
     request<LootTransfer>('POST', `/combats/${combatId}/loot`, { character_id: characterId }),
 
   // Combate (encontro ativo)
-  listCombats: (projectId: string) =>
-    request<Combat[]>('GET', `/combats?project_id=${projectId}`),
+  listCombats: () => request<Combat[]>('GET', '/combats'),
   getCombat: (id: string) => request<Combat>('GET', `/combats/${id}`),
   createCombat: (body: CreateCombat) => request<Combat>('POST', '/combats', body),
   updateCombat: (id: string, body: UpdateCombat) =>
@@ -378,9 +380,12 @@ export const api = {
   deleteCharacterEntry: (id: string) =>
     request<void>('DELETE', `/character-entries/${id}`),
 
-  // Ficha de NPC (cards da coluna NPCs da campanha)
-  listNpcSheets: (projectId: string) =>
-    request<NpcSheet[]>('GET', `/npcs?project_id=${projectId}`),
+  // Ficha de NPC (cards da coluna NPCs da Mesa)
+  listNpcSheets: (campaignId?: string) =>
+    request<NpcSheet[]>(
+      'GET',
+      campaignId ? `/npcs?project_id=${campaignId}` : '/npcs',
+    ),
   updateNpcSheet: (taskId: string, body: UpdateNpcSheet) =>
     request<NpcSheet>('PUT', `/npcs/${taskId}`, body),
 

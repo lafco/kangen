@@ -141,7 +141,14 @@
   }
 </script>
 
-<article class="session" class:played data-session-id={session.id}>
+<article
+  class="session"
+  class:played
+  data-session-id={session.id}
+  data-mesa-item={session.id}
+  data-mesa-active={store.mesaActiveId === session.id ? '' : undefined}
+  data-mesa-focus=".session-title"
+>
   <div class="session-head">
     <input
       class="session-title"
@@ -228,7 +235,7 @@
           <button
             class="ghost"
             disabled
-            title="Já existe um combate ativo nesta campanha"
+            title="Já existe um combate ativo"
           >
             Ativar
           </button>

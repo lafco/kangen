@@ -91,6 +91,13 @@ function normalizeName(value: string): string {
 }
 
 /**
+ * Colunas de lugar do acervo da campanha, na ordem do board: a cidade
+ * ("Locais", numerada como no livro) e o entorno ("Regiões"). O local de um
+ * encontro e o da ficha de NPC saem das duas.
+ */
+const PLACE_SECTIONS = ['locais', 'regioes'] as const;
+
+/**
  * Condições que perdem uma rodada no início do turno do afetado.
  *
  * Condição sem `rounds` é "até o mestre tirar" e fica como está; as demais
@@ -139,6 +146,8 @@ interface PendingDeletion {
 class Store {
   projects = $state<Project[]>([]);
   sections = $state<Section[]>([]);
+  /** Seções lidas de outros projetos (a Mesa precisa das colunas das campanhas). */
+  sectionCache = $state<Record<string, Section[]>>({});
   tasks = $state<Task[]>([]);
   /** Tarefas de todos os projetos (Agenda). */
   calendarTasks = $state<Task[]>([]);
@@ -199,7 +208,7 @@ class Store {
   showMesa = $state(false);
   /** Fichas de todas as campanhas. */
   characters = $state<Character[]>([]);
-  /** Campanha em exibição na Mesa (projeto do perfil dnd). */
+  /** Campanha usada como filtro nas abas da Mesa (`null` = todas). */
   selectedCampaignId = $state<string | null>(null);
   /** Ficha aberta no modal de edição. */
   editingCharacterId = $state<string | null>(null);
@@ -211,10 +220,10 @@ class Store {
   editingNpcTaskId = $state<string | null>(null);
   /** Fichas de NPC da campanha em exibição. */
   npcSheets = $state<NpcSheet[]>([]);
-  /** Campanha cujas fichas estão em `npcSheets` (evita recarregar a cada ficha aberta). */
-  npcSheetsProject = $state<string | null>(null);
-  /** Visão da Mesa: NPCs, encontros, sessões ou fichas dos PCs. */
-  mesaView = $state<MesaView>('pcs');
+  /** Seções do projeto interno da Mesa (NPCs e Encontros), mesmo fora dele. */
+  mesaSections = $state<Section[]>([]);
+  /** Visão da Mesa: sessões (a inicial), PCs, NPCs, encontros e catálogos. */
+  mesaView = $state<MesaView>('sessoes');
   /** Sessões (notas) da campanha em exibição. */
   sessions = $state<JournalEntry[]>([]);
   /** Vínculos das sessões da campanha em exibição. */
@@ -358,6 +367,13 @@ class Store {
   pendingNewSectionId = $state<string | null>(null);
   /** Pedido do atalho `t`: abrir o checklist do card selecionado. */
   pendingChecklist = $state(false);
+  /**
+   * Item focado pela navegação hjkl dentro da aba da Mesa (id do card, da
+   * ficha, da sessão, da nota ou do item de catálogo). Zera ao trocar de aba.
+   */
+  mesaActiveId = $state<string | null>(null);
+  /** Pedido do atalho `n` na Mesa: abrir o composer da aba em exibição. */
+  pendingMesaComposer = $state(false);
   /** Tarefa cujo balão de checklist está aberto (coordena o keymap global). */
   checklistTaskId = $state<string | null>(null);
   loading = $state(false);
@@ -604,10 +620,15 @@ class Store {
     return this.canvases.filter((canvas) => this.isVisibleInProfile(canvas.profile));
   }
 
-  /** Tarefas do calendário global restritas aos projetos visíveis no perfil. */
+  /**
+   * Tarefas do calendário global restritas aos projetos visíveis no perfil. O
+   * acervo da Mesa fica fora: ele não tem data nem entra na Agenda.
+   */
   get visibleCalendarTasks(): Task[] {
     const ids = new Set(this.visibleProjects.map((project) => project.id));
-    return this.calendarTasks.filter((task) => ids.has(task.project_id));
+    return this.calendarTasks.filter(
+      (task) => ids.has(task.project_id) && task.project_id !== this.mesaProject?.id,
+    );
   }
 
   /** Canvas (mapa) em exibição. */
@@ -629,6 +650,11 @@ class Store {
     return this.projects.find((p) => p.name.trim().toLowerCase() === 'plantas') ?? null;
   }
 
+  /** Projeto interno da Mesa: guarda NPCs e encontros, fora da sidebar e do board. */
+  get mesaProject(): Project | null {
+    return this.projects.find((p) => p.is_mesa) ?? null;
+  }
+
   /** Cards do dia em exibição (tarefas do container Notas com esse vencimento). */
   get journalDayTasks(): Task[] {
     return this.tasks.filter((t) => t.due_date === this.journalDate);
@@ -643,6 +669,27 @@ class Store {
     return this.sections
       .filter((s) => s.project_id === projectId)
       .sort((a, b) => a.position - b.position);
+  }
+
+  /**
+   * Seções de qualquer projeto já visitado (o projeto carregado mais os que a
+   * Mesa leu): as abas da Mesa precisam das colunas das campanhas para achar
+   * locais, facções e equipamento.
+   */
+  sectionsOf(projectId: string): Section[] {
+    const list = this.sectionCache[projectId] ?? (projectId === this.selectedProjectId ? this.sections : []);
+    return [...list].sort((a, b) => a.position - b.position);
+  }
+
+  /**
+   * Todos os cards conhecidos: o projeto carregado mais o acervo da Agenda. É a
+   * fonte dos seletores de local, facção e equipamento da Mesa.
+   */
+  get knownTasks(): Task[] {
+    const map = new Map<string, Task>();
+    for (const task of this.calendarTasks) map.set(task.id, task);
+    for (const task of this.tasks) map.set(task.id, task);
+    return [...map.values()];
   }
 
   /** Tarefas abertas numa seção (`null` = Inbox). */
@@ -725,7 +772,11 @@ class Store {
     void this.loadCharacters();
     await this.loadCategories();
     const first = projects.find(
-      (p) => !p.is_journal && this.isProjectVisible(p) && p.id !== this.plantasProject?.id,
+      (p) =>
+        !p.is_journal &&
+        !p.is_mesa &&
+        this.isProjectVisible(p) &&
+        p.id !== this.plantasProject?.id,
     );
     if (first) {
       await this.selectProject(first.id);
@@ -757,22 +808,27 @@ class Store {
    */
   get campaigns(): Project[] {
     return this.visibleProjects.filter(
-      (p) => !p.is_journal && p.id !== this.plantasProject?.id && p.profile === 'dnd',
+      (p) =>
+        !p.is_journal &&
+        !p.is_mesa &&
+        p.id !== this.plantasProject?.id &&
+        p.profile === 'dnd',
     );
   }
 
-  /** Campanha em exibição na Mesa. */
+  /**
+   * Campanha filtrada nas abas da Mesa (`null` = todas). No código antigo era a
+   * "campanha em exibição"; hoje é só a etiqueta que filtra o acervo.
+   */
   get mesaCampaign(): Project | null {
-    const campaigns = this.campaigns;
-    return campaigns.find((p) => p.id === this.selectedCampaignId) ?? campaigns[0] ?? null;
+    return this.campaigns.find((p) => p.id === this.selectedCampaignId) ?? null;
   }
 
-  /** Fichas da campanha em exibição: ativas por posição, arquivadas no fim. */
-  get campaignCharacters(): Character[] {
-    const campaign = this.mesaCampaign;
-    if (!campaign) return [];
+  /** Fichas da Mesa (da campanha filtrada, ou todas): ativas antes, arquivadas no fim. */
+  get mesaCharacters(): Character[] {
+    const campaignId = this.selectedCampaignId;
     return this.characters
-      .filter((c) => c.project_id === campaign.id)
+      .filter((c) => !campaignId || c.campaign_id === campaignId)
       .sort((a, b) => Number(a.archived) - Number(b.archived) || a.position - b.position);
   }
 
@@ -797,7 +853,7 @@ class Store {
         .filter((sheet) => sheet.place_id === cardId || sheet.faction_id === cardId)
         .map((sheet) => sheet.task_id),
     );
-    return this.tasks
+    return this.knownTasks
       .filter((task) => taskIds.has(task.id))
       .sort((a, b) => a.title.localeCompare(b.title, 'pt-BR'));
   }
@@ -854,7 +910,9 @@ class Store {
     if (selected && this.isProjectVisible(selected)) return;
 
     const next =
-      this.visibleProjects.find((p) => !p.is_journal && p.id !== this.plantasProject?.id) ?? null;
+      this.visibleProjects.find(
+        (p) => !p.is_journal && !p.is_mesa && p.id !== this.plantasProject?.id,
+      ) ?? null;
     if (next) {
       await this.selectProject(next.id);
     } else {
@@ -942,21 +1000,19 @@ class Store {
     this.showCanvas = false;
     this.showPlantas = false;
     this.editingCharacterId = null;
-    const campaign =
-      this.campaigns.find((p) => p.id === this.selectedCampaignId) ??
-      this.campaigns.find((p) => p.id === this.selectedProjectId) ??
-      this.campaigns[0] ??
-      null;
-    this.selectedCampaignId = campaign?.id ?? null;
-    if (campaign && this.selectedProjectId !== campaign.id) {
-      this.selectedProjectId = campaign.id;
+    // A Mesa carrega o próprio projeto (NPCs e encontros); a campanha é filtro.
+    const mesa = this.mesaProject;
+    if (mesa && this.selectedProjectId !== mesa.id) {
+      this.selectedProjectId = mesa.id;
     }
-    // As abas da Mesa mostram o acervo inteiro da campanha: o filtro de busca
-    // do board (aplicado pelo servidor) esconderia cards aqui.
+    // As abas da Mesa mostram o acervo inteiro: o filtro de busca do board
+    // (aplicado pelo servidor) esconderia cards aqui.
     if (this.filters.q.trim() !== '' || this.filters.status !== 'all') {
       this.filters = { q: '', status: 'all' };
     }
     await this.refresh();
+    await this.loadMesaSections();
+    await this.loadCampaignSections();
     await this.loadCharacters();
     await this.loadNpcSheets();
     await this.loadCombats(true);
@@ -973,48 +1029,109 @@ class Store {
   }
 
   /** Seção usada por uma aba de cards da Mesa (`NPCs`/`Encontros`), pelo nome. */
-  campaignSection(type: 'npcs' | 'encontros'): Section | null {
-    const campaign = this.mesaCampaign;
-    if (!campaign) return null;
-    return this.sectionsFor(campaign.id).find((s) => normalizeName(s.name) === type) ?? null;
+  mesaSection(type: 'npcs' | 'encontros'): Section | null {
+    const sections = this.mesaSections.length > 0
+      ? this.mesaSections
+      : this.mesaProject
+        ? this.sectionsOf(this.mesaProject.id)
+        : [];
+    return sections.find((s) => normalizeName(s.name) === type) ?? null;
+  }
+
+  /** Carrega as seções do projeto interno da Mesa (NPCs e Encontros). */
+  async loadMesaSections(): Promise<void> {
+    const mesa = this.mesaProject;
+    if (!mesa) return;
+    const list = await this.run(() => api.listSections(mesa.id));
+    if (!list) return;
+    this.mesaSections = list;
+    this.sectionCache = { ...this.sectionCache, [mesa.id]: list };
+  }
+
+  /** Lê as seções de todas as campanhas (locais, facções e equipamento da Mesa). */
+  async loadCampaignSections(): Promise<void> {
+    const campaigns = this.campaigns;
+    if (campaigns.length === 0) return;
+    const lists = await this.run(() => Promise.all(campaigns.map((c) => api.listSections(c.id))));
+    if (!lists) return;
+    const next = { ...this.sectionCache };
+    campaigns.forEach((campaign, index) => {
+      next[campaign.id] = lists[index];
+    });
+    this.sectionCache = next;
   }
 
   /**
-   * Cards da coluna Equipment da campanha: é deles que sai o loot dos
+   * Campanha cujos locais e equipamento alimentam o card aberto: para um
+   * encontro/NPC da Mesa, a campanha etiquetada; senão, a campanha filtrada.
+   */
+  get cardCampaignId(): string | null {
+    const task = this.editingTask;
+    if (task && this.mesaSection('encontros')?.id === task.section_id) return task.campaign_id;
+    if (task && this.mesaSection('npcs')?.id === task.section_id) return task.campaign_id;
+    return this.selectedCampaignId;
+  }
+
+  /**
+   * Cards da coluna Equipment de uma campanha: é deles que sai o loot dos
    * encontros (o card do equipamento é o item).
    */
-  get equipmentCards(): Task[] {
-    const campaign = this.mesaCampaign;
-    if (!campaign) return [];
-    const section = this.sectionsFor(campaign.id).find(
-      (item) => normalizeName(item.name) === 'equipment',
+  equipmentCardsOf(campaignId: string): Task[] {
+    if (!campaignId) return [];
+    return this.cardsOfSection('equipment', campaignId, (a, b) =>
+      a.title.localeCompare(b.title, 'pt-BR'),
     );
-    if (!section) return [];
-    return this.tasks
-      .filter((task) => task.section_id === section.id && !task.completed)
-      .sort((a, b) => a.title.localeCompare(b.title, 'pt-BR'));
+  }
+
+  /** Cards de equipamento da campanha do card aberto (ou do filtro). */
+  get equipmentCards(): Task[] {
+    const campaignId = this.cardCampaignId;
+    return campaignId ? this.equipmentCardsOf(campaignId) : [];
   }
 
   /**
-   * Cards da coluna "Locais e regiões" da campanha: locais e regiões, na
-   * ordem alfabética (é uma lista longa de consulta, não uma fila).
+   * Cards das colunas de lugar da campanha, na ordem do board: "Locais" (a
+   * cidade, numerada como no livro) e depois "Regiões" (o entorno). É a lista
+   * do seletor de local do encontro e da ficha de NPC.
    */
   get placeCards(): Task[] {
-    const campaign = this.mesaCampaign;
-    if (!campaign) return [];
-    return this.cardsOfSectionNamed(campaign.id, 'locais e regioes');
+    const campaignId = this.cardCampaignId;
+    return campaignId ? this.placeCardsOfProject(campaignId) : [];
+  }
+
+  /** Cards das colunas de lugar de um projeto, na ordem das colunas e do board. */
+  placeCardsOfProject(projectId: string): Task[] {
+    return PLACE_SECTIONS.flatMap((name) => this.cardsOfSectionInOrder(projectId, name));
   }
 
   /** Cards abertos de uma coluna do projeto, pelo nome (sem acento e caixa). */
   cardsOfSectionNamed(projectId: string, sectionName: string): Task[] {
+    return this.cardsOfSection(sectionName, projectId, (a, b) =>
+      a.title.localeCompare(b.title, 'pt-BR'),
+    );
+  }
+
+  /**
+   * Cards abertos de uma coluna, na ordem do board (`position`): num acervo
+   * numerado é a ordem do livro, não a alfabética.
+   */
+  cardsOfSectionInOrder(projectId: string, sectionName: string): Task[] {
+    return this.cardsOfSection(sectionName, projectId, (a, b) => a.position - b.position);
+  }
+
+  private cardsOfSection(
+    sectionName: string,
+    projectId: string,
+    order: (a: Task, b: Task) => number,
+  ): Task[] {
     const wanted = normalizeName(sectionName);
-    const section = this.sectionsFor(projectId).find(
+    const section = this.sectionsOf(projectId).find(
       (item) => normalizeName(item.name) === wanted,
     );
     if (!section) return [];
-    return this.tasks
+    return this.knownTasks
       .filter((task) => task.section_id === section.id && !task.completed)
-      .sort((a, b) => a.title.localeCompare(b.title, 'pt-BR'));
+      .sort(order);
   }
 
   /**
@@ -1023,32 +1140,31 @@ class Store {
    */
   encounterPlace(task: Task): { place: Task; region: Task | null } | null {
     if (!task.place_id) return null;
-    const place = this.tasks.find((item) => item.id === task.place_id);
+    const pool = this.knownTasks;
+    const place = pool.find((item) => item.id === task.place_id);
     if (!place) return null;
     const region = place.parent_id
-      ? (this.tasks.find((item) => item.id === place.parent_id) ?? null)
+      ? (pool.find((item) => item.id === place.parent_id) ?? null)
       : null;
     return { place, region };
   }
 
   /**
-   * Card de encontro: o que mora na coluna Encontros da campanha. É o único
-   * card com os campos de combate (monstros e loot) no modal.
+   * Card de encontro: o que mora na coluna Encontros da Mesa. É o único card
+   * com os campos de combate (monstros e loot) no modal.
    */
   isEncounter(task: Task): boolean {
     if (this.profile !== 'dnd') return false;
-    const section = this.sections.find((item) => item.id === task.section_id);
-    return !!section && normalizeName(section.name) === 'encontros';
+    return task.section_id !== null && task.section_id === this.mesaSection('encontros')?.id;
   }
 
   /**
-   * Card de NPC: o que mora na coluna NPCs da campanha. É o único card com
-   * ficha de NPC (resumo, história e stat block opcional).
+   * Card de NPC: o que mora na coluna NPCs da Mesa. É o único card com ficha de
+   * NPC (resumo, história e stat block opcional).
    */
   isNpcCard(task: Task): boolean {
     if (this.profile !== 'dnd') return false;
-    const section = this.sections.find((item) => item.id === task.section_id);
-    return !!section && normalizeName(section.name) === 'npcs';
+    return task.section_id !== null && task.section_id === this.mesaSection('npcs')?.id;
   }
 
   /**
@@ -1065,7 +1181,7 @@ class Store {
    * depois os concluídos, na ordem do board.
    */
   mesaCards(type: 'npcs' | 'encontros'): Task[] {
-    const section = this.campaignSection(type);
+    const section = this.mesaSection(type);
     if (!section) return [];
     return this.tasks
       .filter((t) => t.section_id === section.id)
@@ -1092,21 +1208,12 @@ class Store {
     return this.mesaSessions[0] ?? null;
   }
 
-  /** Sessões da campanha em exibição (e os vínculos delas). */
+  /** Todas as sessões da Mesa (e os vínculos delas). A campanha é filtro na tela. */
   async loadSessions(): Promise<void> {
-    const campaign = this.mesaCampaign;
-    if (!campaign) {
-      this.sessions = [];
-      this.sessionLinks = [];
-      return;
-    }
     const result = await this.run(() =>
-      Promise.all([
-        api.listJournal(`?project_id=${campaign.id}&kind=session`),
-        api.listJournalLinks(campaign.id),
-      ]),
+      Promise.all([api.listJournal('?kind=session&all=true'), api.listJournalLinks()]),
     );
-    if (!result || campaign.id !== this.mesaCampaign?.id) return;
+    if (!result) return;
     this.sessions = result[0];
     this.sessionLinks = result[1];
 
@@ -1146,7 +1253,7 @@ class Store {
   /** Catálogo de magias da campanha: global mais o homebrew dela. */
   async loadSpells(): Promise<void> {
     const campaign = this.mesaCampaign;
-    const query = campaign ? `?project_id=${campaign.id}` : '';
+    const query = campaign ? `?project_id=${campaign.id}` : '?all=true';
     const list = await this.run(() => api.listSpells(query));
     if (list) this.spells = list;
   }
@@ -1262,7 +1369,7 @@ class Store {
   /** Bestiário da campanha: global mais o homebrew dela. */
   async loadBestiary(): Promise<void> {
     const campaign = this.mesaCampaign;
-    const query = campaign ? `?project_id=${campaign.id}` : '';
+    const query = campaign ? `?project_id=${campaign.id}` : '?all=true';
     const list = await this.run(() => api.listMonsters(query));
     if (list) this.bestiary = list;
   }
@@ -1444,15 +1551,9 @@ class Store {
 
   // --- Combate (encontro ativo) ---------------------------------------------
 
-  /** Combate ativo da campanha em exibição (`null` = nenhum em andamento). */
+  /** Combate ativo (`null` = nenhum em andamento). Uma luta por vez, sem campanha. */
   get activeCombat(): Combat | null {
-    const campaign = this.mesaCampaign;
-    if (!campaign) return null;
-    return (
-      this.combats.find(
-        (combat) => combat.project_id === campaign.id && combat.status === 'active',
-      ) ?? null
-    );
+    return this.combats.find((combat) => combat.status === 'active') ?? null;
   }
 
   /**
@@ -1528,18 +1629,12 @@ class Store {
   }
 
   /**
-   * Carrega os combates da campanha. `openPanel` abre o painel quando há um
-   * combate ativo (abrir a Mesa é o momento de ver a luta em andamento); a
-   * recarga de fundo não reabre o que o mestre fechou.
+   * Carrega os combates da Mesa. `openPanel` abre o painel quando há um combate
+   * ativo (abrir a Mesa é o momento de ver a luta em andamento); a recarga de
+   * fundo não reabre o que o mestre fechou.
    */
   async loadCombats(openPanel = false): Promise<void> {
-    const campaign = this.mesaCampaign;
-    if (!campaign) {
-      this.combats = [];
-      this.combatants = [];
-      return;
-    }
-    const list = await this.run(() => api.listCombats(campaign.id));
+    const list = await this.run(() => api.listCombats());
     if (!list) return;
     this.combats = list;
     const active = this.activeCombat;
@@ -1588,14 +1683,8 @@ class Store {
    * jogador rolou no dado de verdade.
    */
   async startCombat(encounterId: string | null, sessionId: string | null = null): Promise<void> {
-    const campaign = this.mesaCampaign;
-    if (!campaign) return;
     const combat = await this.run(() =>
-      api.createCombat({
-        project_id: campaign.id,
-        encounter_id: encounterId,
-        session_id: sessionId,
-      }),
+      api.createCombat({ encounter_id: encounterId, session_id: sessionId }),
     );
     if (!combat) return;
     this.combats = [combat, ...this.combats.filter((item) => item.id !== combat.id)];
@@ -1887,13 +1976,12 @@ class Store {
   }
 
   async createSession(title: string): Promise<JournalEntry | undefined> {
-    const campaign = this.mesaCampaign;
-    if (!campaign) {
-      this.error = 'Crie uma campanha antes de criar uma sessão.';
-      return undefined;
-    }
     const entry = await this.run(() =>
-      api.createJournal({ project_id: campaign.id, kind: 'session', title: title.trim() }),
+      api.createJournal({
+        project_id: this.selectedCampaignId ?? undefined,
+        kind: 'session',
+        title: title.trim(),
+      }),
     );
     if (!entry) return undefined;
     this.sessions = [...this.sessions.filter((e) => e.id !== entry.id), entry];
@@ -1917,6 +2005,7 @@ class Store {
 
   /** Troca de aba na Mesa; sessões, notas e catálogos carregam ao abrir. */
   setMesaView(view: MesaView): void {
+    if (this.mesaView !== view) this.mesaActiveId = null;
     this.mesaView = view;
     if (view === 'sessoes') void this.loadSessions();
     if (view === 'notas') void this.loadJournalNotes();
@@ -1948,27 +2037,17 @@ class Store {
   }
 
   /**
-   * Fichas de NPC de uma campanha (por padrão, a campanha da Mesa).
-   *
-   * O board de uma campanha também mostra dados da ficha no card, então a
-   * lista é carregada quando o projeto selecionado é uma campanha.
+   * Fichas de NPC da Mesa (opcionalmente de uma campanha). O board de uma
+   * campanha também mostra dados da ficha no card.
    */
-  async loadNpcSheets(projectId: string | null = this.mesaCampaign?.id ?? null): Promise<void> {
-    if (!projectId) {
-      this.npcSheets = [];
-      this.npcSheetsProject = null;
-      return;
-    }
-    this.npcSheetsProject = projectId;
-    const list = await this.run(() => api.listNpcSheets(projectId));
+  async loadNpcSheets(campaignId?: string): Promise<void> {
+    const list = await this.run(() => api.listNpcSheets(campaignId));
     if (list) this.npcSheets = list;
   }
 
   /** Abre a ficha do card de NPC; a ficha nasce no primeiro campo editado. */
   openNpcSheet(taskId: string): void {
     this.editingNpcTaskId = taskId;
-    const projectId = this.tasks.find((task) => task.id === taskId)?.project_id;
-    if (projectId && this.npcSheetsProject !== projectId) void this.loadNpcSheets(projectId);
     void this.loadNpcSpells(taskId);
   }
 
@@ -2009,31 +2088,28 @@ class Store {
     this.npcSheets = [...this.npcSheets.filter((sheet) => sheet.task_id !== taskId), saved];
   }
 
-  /** Campanha em exibição na Mesa: troca também o projeto carregado. */
-  selectCampaign(id: string): void {
+  /**
+   * Campanha usada como filtro nas abas da Mesa (`null` = todas). Só troca a
+   * etiqueta: o acervo continua o mesmo e nada é recarregado do servidor, exceto
+   * os catálogos (que têm homebrew por campanha).
+   */
+  selectCampaign(id: string | null): void {
     this.selectedCampaignId = id;
-    this.selectedProjectId = id;
     this.editingCharacterId = null;
     this.editingNpcTaskId = null;
-    // O acervo da campanha é exibido sem filtros do board.
-    if (this.filters.q.trim() !== '' || this.filters.status !== 'all') {
-      this.filters = { q: '', status: 'all' };
-    }
-    void this.refresh();
-    void this.loadCombats(true);
-    void this.loadNpcSheets();
-    if (this.mesaView === 'sessoes') void this.loadSessions();
+    void this.loadSpells();
+    void this.loadBestiary();
   }
 
-  async createCharacter(name: string, className = ''): Promise<Character | undefined> {
-    const campaign = this.mesaCampaign;
-    if (!campaign) {
-      this.error = 'Crie uma campanha antes de criar uma ficha.';
-      return undefined;
-    }
+  /** Cria uma ficha na Mesa; a campanha do filtro entra como etiqueta. */
+  async createCharacter(
+    name: string,
+    className = '',
+    campaignId: string | null = this.selectedCampaignId,
+  ): Promise<Character | undefined> {
     const character = await this.run(() =>
       api.createCharacter({
-        project_id: campaign.id,
+        campaign_id: campaignId,
         name,
         class: className.trim() || undefined,
       }),
@@ -2367,21 +2443,16 @@ class Store {
   }
 
   /**
-   * Abre as Notas pronto para escrever. Fora do RPG é a anotação diária de hoje
-   * (criada se o dia estiver vazio); no RPG, a primeira nota geral, criando uma
-   * quando ainda não houver nenhuma.
+   * Abre as Notas. Fora do RPG é a anotação diária de hoje, com o cursor nela
+   * (criada se o dia estiver vazio); no RPG é a lista das notas gerais, sem
+   * entrar em nenhuma nota.
    */
-  async openNotesForWriting(date?: string): Promise<void> {
+  async openNotes(date?: string): Promise<void> {
     if (!this.activateJournal(date)) return;
     if (this.journalNotesOnly) {
       await this.loadJournalNotes();
-      const first = this.journalNotes[0];
-      if (first) {
-        this.requestJournalFocus(first.id);
-        return;
-      }
-      const note = await this.createJournalNote();
-      if (note) this.requestJournalFocus(note.id);
+      // Pede o foco da lista (nenhuma nota é aberta) mesmo com as Notas abertas.
+      this.requestJournalFocus();
       return;
     }
     this.journalMode = 'day';
@@ -2390,6 +2461,15 @@ class Store {
       await this.createJournalEntry();
     }
     this.requestJournalFocus();
+  }
+
+  /** Abre as Notas numa nota geral nova, com o texto pronto para escrever. */
+  async newNote(): Promise<void> {
+    if (!this.activateJournal()) return;
+    this.journalMode = 'notes';
+    await this.loadJournalNotes();
+    const note = await this.createJournalNote();
+    if (note) this.requestJournalFocus(note.id);
   }
 
   /** Cria uma anotação no modo atual: no dia em exibição ou uma nota solta. */
@@ -2430,7 +2510,7 @@ class Store {
     this.view = 'board';
     if (this.selectedProject?.is_journal || this.selectedProject?.id === this.plantasProject?.id) {
       const target = this.visibleProjects.find(
-        (p) => !p.is_journal && p.id !== this.plantasProject?.id,
+        (p) => !p.is_journal && !p.is_mesa && p.id !== this.plantasProject?.id,
       );
       if (target) void this.selectProject(target.id);
     }
@@ -2895,8 +2975,15 @@ class Store {
     this.selectedTaskId = id;
   }
 
-  /** Atalho `n`: vai para o Board e pede o composer de nova tarefa. */
+  /**
+   * Atalho `n`: na Mesa pede o composer da aba em exibição; fora dela vai para
+   * o Board e pede o composer de nova tarefa.
+   */
   requestNewTask(): void {
+    if (this.showMesa) {
+      this.pendingMesaComposer = true;
+      return;
+    }
     this.setView('board');
     // Sem Inbox no acervo da campanha: o card novo vai para a primeira seção.
     this.pendingNewSectionId =
@@ -2931,12 +3018,13 @@ class Store {
     );
     if (!result) return;
     this.sections = result[0];
+    this.sectionCache = { ...this.sectionCache, [pid]: result[0] };
     this.tasks = this.hidePending(result[1]);
     this.checklistItems = this.hidePendingChecklist(result[2]);
     this.categories = result[3];
     this.taskCategories = result[4];
     // Os cards de campanha mostram dados da ficha de NPC (local, combatente).
-    if (this.profile === 'dnd') void this.loadNpcSheets(pid);
+    if (this.profile === 'dnd') void this.loadNpcSheets();
     if (this.selectedTaskId && !this.tasks.some((t) => t.id === this.selectedTaskId)) {
       this.selectedTaskId = null;
     }
@@ -3111,7 +3199,7 @@ class Store {
         !this.visibleProjects.some((p) => p.id === this.selectedProjectId)
       ) {
         const next = this.visibleProjects.find(
-          (p) => !p.is_journal && p.id !== this.plantasProject?.id,
+          (p) => !p.is_journal && !p.is_mesa && p.id !== this.plantasProject?.id,
         );
         if (next) {
           await this.selectProject(next.id);
@@ -3140,11 +3228,11 @@ class Store {
       }
     }
     if (this.showMesa) {
+      await this.loadMesaSections();
+      await this.loadCampaignSections();
       await this.loadCharacters();
       await this.loadNpcSheets();
       await this.loadCombats();
-      const campaign = this.mesaCampaign;
-      this.selectedCampaignId = campaign?.id ?? null;
       if (this.editingCharacterId && !this.characters.some((c) => c.id === this.editingCharacterId)) {
         this.closeCharacter();
       } else if (this.editingCharacterId) {
@@ -3214,7 +3302,7 @@ class Store {
       (tc) => !removedCategories.has(tc.category_id),
     );
     if (this.selectedProjectId === id) {
-      const next = this.visibleProjects.find((p) => !p.is_journal);
+      const next = this.visibleProjects.find((p) => !p.is_journal && !p.is_mesa);
       if (next) {
         await this.selectProject(next.id);
       } else {

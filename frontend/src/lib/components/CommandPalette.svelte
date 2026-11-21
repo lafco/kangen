@@ -54,7 +54,7 @@
       kind: 'command',
       id: 'daily-note',
       label: 'Nota do dia',
-      run: () => void store.openNotesForWriting(),
+      run: () => void store.openNotes(),
     },
   ];
 
@@ -168,11 +168,9 @@
   type Candidate = { id: string; label: string; meta: string; run: () => void };
 
   const rpgCandidates = $derived.by<Candidate[]>(() => {
-    const campaign = store.mesaCampaign;
     const out: Candidate[] = [];
 
     for (const task of store.tasks) {
-      if (campaign && task.project_id !== campaign.id) continue;
       const npc = store.isNpcCard(task);
       const encounter = store.isEncounter(task);
       out.push({
@@ -201,7 +199,7 @@
       out.push({
         id: `character-${character.id}`,
         label: character.name,
-        meta: projectName(character.project_id) || 'Ficha',
+        meta: projectName(character.campaign_id) || 'Ficha',
         run: () => void store.openCharacter(character.id),
       });
     }
@@ -262,13 +260,11 @@
 
     // Escopo de card: todos os projetos fora da Mesa; o acervo da campanha nela.
     if (scope === 'card') {
-      const list = rpg
-        ? store.tasks.filter((t) => !store.mesaCampaign || t.project_id === store.mesaCampaign.id)
-        : store.visibleCalendarTasks;
+      const list = rpg ? store.tasks : store.visibleCalendarTasks;
       return rankFuzzy(term, list, (t) => t.title, MAX).map((m) => ({
         id: `card-${m.item.id}`,
         label: m.item.title,
-        meta: projectName(m.item.project_id),
+        meta: projectName(m.item.campaign_id),
         indices: m.indices,
         run: () => void store.openTaskInProject(m.item.project_id, m.item.id),
       }));
@@ -310,7 +306,7 @@
       return rankFuzzy(term, store.characters, (c) => c.name, MAX).map((m) => ({
         id: `character-${m.item.id}`,
         label: m.item.name,
-        meta: projectName(m.item.project_id),
+        meta: projectName(m.item.campaign_id),
         indices: m.indices,
         run: () => void store.openCharacter(m.item.id),
       }));

@@ -220,6 +220,8 @@
           <button
             class="spell"
             title="Abrir a ficha de {match.item.name}"
+            data-mesa-item={match.item.id}
+            data-mesa-active={store.mesaActiveId === match.item.id ? '' : undefined}
             onclick={() => void store.openSpell(match.item.id)}
           >
             <div class="top">

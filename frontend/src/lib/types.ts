@@ -13,6 +13,8 @@ export interface Project {
   archived: boolean;
   /** Projeto especial que guarda os cards das anotações ("Notas"). */
   is_journal: boolean;
+  /** Projeto interno da Mesa: guarda NPCs e encontros, fora do board. */
+  is_mesa: boolean;
   /**
    * Perfil dono do projeto; `shared` aparece nos perfis pessoais e `dnd` é o
    * espaço de trabalho das campanhas de RPG.
@@ -38,7 +40,10 @@ export interface Section {
 
 export interface Task {
   id: string;
+  /** Projeto onde o card vive (na Mesa, o projeto interno). */
   project_id: string;
+  /** Campanha do card: etiqueta de filtro, não vínculo ao projeto. */
+  campaign_id: string | null;
   section_id: string | null;
   title: string;
   notes: string;
@@ -61,7 +66,7 @@ export interface Task {
   /** Resumo cacheado dos monstros ("3x Goblin, 1x Ogre"); vazio nos demais cards. */
   encounter_summary: string;
   /**
-   * Local onde o encontro acontece: card da coluna "Locais e regiões". A
+   * Local onde o encontro acontece: card das colunas "Locais" ou "Regiões". A
    * região sai do pai desse card (`parent_id`).
    */
   place_id: string | null;
@@ -112,6 +117,8 @@ export interface UpdateSection {
 export interface CreateTask {
   title: string;
   notes?: string;
+  /** Campanha do card (etiqueta de filtro). */
+  campaign_id?: string | null;
   section_id?: string | null;
   due_date?: string | null;
   recurrence_freq?: string | null;
@@ -125,8 +132,10 @@ export interface CreateTask {
   due_position?: number;
   /** Monstros no combate (encontros da campanha). */
   monster_count?: number;
-  /** Local onde o encontro acontece (card da coluna "Locais e regiões"). */
+  /** Local onde o encontro acontece (card das colunas "Locais" ou "Regiões"). */
   place_id?: string | null;
+  /** Ouro disponível no encontro (peças de ouro). */
+  loot_gold?: number;
 }
 
 /** Campos ausentes são mantidos; `null` limpa um campo nulável. */
@@ -141,6 +150,8 @@ export interface UpdateTask {
   done_position?: number;
   /** Monstros no combate (encontros da campanha). */
   monster_count?: number;
+  /** Campanha do card; `null` tira a etiqueta. */
+  campaign_id?: string | null;
   /** Local do encontro; `null` remove o vínculo. */
   place_id?: string | null;
   /** Ouro disponível no encontro (peças de ouro). */
@@ -408,7 +419,6 @@ export interface CombatCondition {
  */
 export interface Combat {
   id: string;
-  project_id: string;
   /** Sessão em que aconteceu. */
   session_id: string | null;
   /** Card do encontro que originou o combate. */
@@ -457,7 +467,6 @@ export interface Combatant {
 
 /** Abre um combate a partir de um encontro. */
 export interface CreateCombat {
-  project_id: string;
   /** Sessão do combate: dá os PCs que entram pelo vínculo dela. */
   session_id?: string | null;
   encounter_id?: string | null;
@@ -790,7 +799,7 @@ export interface NpcSpell {
   translated_name: string | null;
 }
 
-/** Aba da Mesa: campanha (NPCs, Encontros, Sessões, PCs), catálogos e notas. */
+/** Aba da Mesa: PCs/NPCs, Encontros, Sessões, Magias, Itens/Bestiário e Notas. */
 export type MesaView =
   | 'pcs'
   | 'npcs'
@@ -1046,11 +1055,14 @@ export interface JournalEntry {
   id: string;
   /** Data da anotação diária e da sessão; `null` nas notas. */
   entry_date: string | null;
-  /** Campanha da sessão/nota; `null` na anotação diária e na nota solta. */
+  /** Campanha da sessão/nota; `null` na anotação diária, na nota solta e na
+   * sessão sem etiqueta. */
   project_id: string | null;
   /** Título da sessão/nota (vazio na anotação diária). */
   title: string;
   kind: JournalKind;
+  /** Sessão arquivada: fora da lista, só aparece com o filtro de arquivadas. */
+  archived: boolean;
   position: number;
   content: string;
   created_at: string;
@@ -1098,6 +1110,10 @@ export interface UpdateJournalEntry {
   /** Data da sessão; `null` deixa a sessão sem data (a planejar). */
   entry_date?: string | null;
   kind?: JournalKind;
+  /** Arquiva/desarquiva a sessão. */
+  archived?: boolean;
+  /** Campanha da sessão; `null` deixa a sessão sem campanha. */
+  project_id?: string | null;
 }
 
 // --- Canvas (mapa mental) ---------------------------------------------------
@@ -1387,8 +1403,8 @@ export type EntryKind =
  */
 export interface Character {
   id: string;
-  /** Campanha: projeto do perfil `dnd`. */
-  project_id: string;
+  /** Campanha da ficha; `null` = sem campanha. É etiqueta de filtro. */
+  campaign_id: string | null;
   name: string;
   class: string;
   level: number;
@@ -1448,7 +1464,8 @@ export interface Character {
 }
 
 export interface CreateCharacter {
-  project_id: string;
+  /** Campanha da ficha; opcional. */
+  campaign_id?: string | null;
   name: string;
   class?: string;
   level?: number;

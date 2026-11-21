@@ -45,7 +45,7 @@
   let characterPick = $state<string | null>(null);
 
   const characterOptions = $derived(
-    store.campaignCharacters
+    store.mesaCharacters
       .filter((character) => !store.combatants.some((unit) => unit.character_id === character.id))
       .map((character) => ({
         value: character.id,

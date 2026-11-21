@@ -16,7 +16,8 @@ use crate::state::AppState;
 /// Filtros da listagem de tarefas.
 #[derive(Debug, Default, Deserialize)]
 pub struct TaskFilter {
-    /// Busca textual (full-text + substring no título).
+    /// Busca textual (full-text + substring no título), sem acento dos dois
+    /// lados (`regiao` acha `Região`).
     #[serde(default)]
     pub q: Option<String>,
     #[serde(default)]
@@ -50,11 +51,13 @@ pub async fn list_tasks(
         .map(|q| q.trim())
         .filter(|q| !q.is_empty())
     {
-        qb.push(" AND (t.search @@ websearch_to_tsquery('portuguese', ")
+        // Texto e consulta passam por `kangen_unaccent`: quem digita rápido não
+        // põe acento, e o tsquery com acento não casa o texto com acento.
+        qb.push(" AND (t.search @@ websearch_to_tsquery('portuguese', public.kangen_unaccent(")
             .push_bind(query.to_string())
-            .push(") OR t.title ILIKE '%' || ")
+            .push(")) OR public.kangen_unaccent(t.title) ILIKE '%' || public.kangen_unaccent(")
             .push_bind(query.to_string())
-            .push(" || '%')");
+            .push(") || '%')");
     }
 
     qb.push(" ORDER BY s.position NULLS FIRST, t.position, t.created_at");
@@ -101,12 +104,16 @@ pub async fn create_task(
         ensure_section_in_project(&state, section_id, project_id).await?;
     }
 
+    if let Some(campaign_id) = payload.campaign_id {
+        super::ensure_project(&state.pool, campaign_id).await?;
+    }
+
     if let Some(plant_id) = payload.plant_id {
         ensure_plant_exists(&state, plant_id).await?;
     }
 
     if let Some(place_id) = payload.place_id {
-        ensure_place_valid(&state, place_id, project_id, None).await?;
+        ensure_place_valid(&state, place_id, project_id, payload.campaign_id, None).await?;
     }
 
     if let Some(freq) = payload.recurrence_freq.as_deref() {
@@ -154,14 +161,15 @@ pub async fn create_task(
 
     let task = sqlx::query_as::<_, Task>(
         "INSERT INTO tasks \
-            (id, project_id, section_id, title, notes, due_date, position, \
+            (id, project_id, campaign_id, section_id, title, notes, due_date, position, \
              due_position, recurrence_freq, recurrence_interval, parent_id, plant_id, \
              monster_count, place_id, loot_gold) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) \
          RETURNING *",
     )
     .bind(Uuid::new_v4())
     .bind(project_id)
+    .bind(payload.campaign_id)
     .bind(payload.section_id)
     .bind(title)
     .bind(payload.notes.unwrap_or_default())
@@ -237,6 +245,12 @@ pub async fn update_task(
         }
         qb.push(", monster_count = ").push_bind(monster_count);
     }
+    if let Some(campaign_id) = payload.campaign_id {
+        if let Some(pid) = campaign_id {
+            super::ensure_project(&state.pool, pid).await?;
+        }
+        qb.push(", campaign_id = ").push_bind(campaign_id);
+    }
     if let Some(gold) = payload.loot_gold {
         if gold < 0 {
             return Err(AppError::BadRequest(
@@ -308,7 +322,11 @@ pub async fn update_task(
         // payload traz o local da campanha de origem, que não vale no destino.
         if moving_project.is_none() {
             if let Some(pid) = place_id {
-                ensure_place_valid(&state, pid, current.project_id, Some(id)).await?;
+                let campaign_id = match payload.campaign_id {
+                    Some(value) => value,
+                    None => current.campaign_id,
+                };
+                ensure_place_valid(&state, pid, current.project_id, campaign_id, Some(id)).await?;
             }
             qb.push(", place_id = ").push_bind(place_id);
         }
@@ -528,12 +546,15 @@ async fn ensure_plant_exists(state: &AppState, plant_id: Uuid) -> AppResult<()> 
     Ok(())
 }
 
-/// O local do encontro é um card do mesmo projeto; o card não pode ser local
-/// de si mesmo. `task_id` é `None` na criação (o card ainda não existe).
+/// O local do encontro é um card do projeto do card ou da campanha dele (os
+/// encontros da Mesa moram no projeto interno e apontam para os locais da
+/// campanha etiquetada); o card não pode ser local de si mesmo. `task_id` é
+/// `None` na criação (o card ainda não existe).
 async fn ensure_place_valid(
     state: &AppState,
     place_id: Uuid,
     project_id: Uuid,
+    campaign_id: Option<Uuid>,
     task_id: Option<Uuid>,
 ) -> AppResult<()> {
     if task_id == Some(place_id) {
@@ -542,16 +563,19 @@ async fn ensure_place_valid(
         ));
     }
 
-    let exists = sqlx::query_scalar::<_, bool>(
-        "SELECT EXISTS(SELECT 1 FROM tasks WHERE id = $1 AND project_id = $2)",
-    )
-    .bind(place_id)
-    .bind(project_id)
-    .fetch_one(&state.pool)
-    .await?;
+    let place_project = sqlx::query_scalar::<_, Uuid>("SELECT project_id FROM tasks WHERE id = $1")
+        .bind(place_id)
+        .fetch_optional(&state.pool)
+        .await?;
 
-    if !exists {
-        return Err(AppError::BadRequest("local não pertence ao projeto".into()));
+    let Some(place_project) = place_project else {
+        return Err(AppError::BadRequest("local não existe".into()));
+    };
+
+    if place_project != project_id && Some(place_project) != campaign_id {
+        return Err(AppError::BadRequest(
+            "local não pertence ao projeto nem à campanha".into(),
+        ));
     }
     Ok(())
 }

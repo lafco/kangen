@@ -136,6 +136,16 @@ button:focus-visible {
   outline-offset: 2px;
 }
 
+/*
+ * Item focado pela navegação hjkl de uma lista (hoje, as abas da Mesa). O
+ * `data-mesa-item` marca o que é um item da lista e `data-mesa-active` o item
+ * em foco; o realce fica aqui para valer em qualquer componente.
+ */
+[data-mesa-item][data-mesa-active] {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 button:disabled {
   opacity: 0.5;
   cursor: not-allowed;

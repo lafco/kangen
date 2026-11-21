@@ -99,6 +99,8 @@ pub struct Project {
     pub archived: bool,
     /// Projeto especial que guarda os cards das anotações ("Notas").
     pub is_journal: bool,
+    /// Projeto interno da Mesa: guarda os NPCs e encontros, fora do board.
+    pub is_mesa: bool,
     /// Perfil dono do projeto: `me`, `her` ou `shared` (visível nos dois).
     pub profile: String,
     /// Mostra o catálogo do livro nas colunas do board (perfil `dnd`).
@@ -185,7 +187,10 @@ pub struct UpdateSection {
 #[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
 pub struct Task {
     pub id: Uuid,
+    /// Projeto onde o card vive (na Mesa, o projeto interno).
     pub project_id: Uuid,
+    /// Campanha do card. Só etiqueta: serve de filtro, não prende o card ao projeto.
+    pub campaign_id: Option<Uuid>,
     pub section_id: Option<Uuid>,
     pub title: String,
     pub notes: String,
@@ -230,6 +235,9 @@ pub struct CreateTask {
     pub title: String,
     #[serde(default)]
     pub notes: Option<String>,
+    /// Campanha do card (etiqueta de filtro).
+    #[serde(default)]
+    pub campaign_id: Option<Uuid>,
     #[serde(default)]
     pub section_id: Option<Uuid>,
     #[serde(default)]
@@ -286,6 +294,9 @@ pub struct UpdateTask {
     /// Monstros no combate (encontros da campanha).
     #[serde(default)]
     pub monster_count: Option<i32>,
+    /// Campanha do card; `null` tira a etiqueta.
+    #[serde(default, deserialize_with = "double_option")]
+    pub campaign_id: Option<Option<Uuid>>,
     /// Local do encontro; `null` remove o vínculo.
     #[serde(default, deserialize_with = "double_option")]
     pub place_id: Option<Option<Uuid>>,
@@ -485,13 +496,16 @@ pub struct JournalEntry {
     pub id: Uuid,
     /// Data da anotação diária e da sessão. Nula nas notas (de mundo e soltas).
     pub entry_date: Option<NaiveDate>,
-    /// Campanha da sessão/nota (`None` = anotação diária ou nota solta).
+    /// Campanha da sessão/nota (`None` = anotação diária, nota solta ou sessão
+    /// sem campanha). É etiqueta: serve de filtro na Mesa.
     pub project_id: Option<Uuid>,
     /// Título da sessão/nota; vazio nas anotações diárias.
     pub title: String,
     /// `session` (planejamento e histórico de uma noite) ou `note` (mundo ou
     /// nota solta).
     pub kind: String,
+    /// Sessão arquivada: fora da lista, só aparece com o filtro de arquivadas.
+    pub archived: bool,
     pub position: f64,
     pub content: String,
     pub created_at: DateTime<Utc>,
@@ -558,6 +572,12 @@ pub struct UpdateJournalEntry {
     pub content: Option<String>,
     #[serde(default)]
     pub position: Option<f64>,
+    /// Arquiva/desarquiva a sessão.
+    #[serde(default)]
+    pub archived: Option<bool>,
+    /// Campanha da sessão; `null` deixa a sessão sem campanha.
+    #[serde(default, deserialize_with = "double_option")]
+    pub project_id: Option<Option<Uuid>>,
     /// Data da sessão; `null` deixa a sessão sem data (a planejar).
     #[serde(default, deserialize_with = "double_option")]
     pub entry_date: Option<Option<NaiveDate>>,
@@ -814,7 +834,6 @@ pub fn is_valid_condition(key: &str) -> bool {
 #[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
 pub struct Combat {
     pub id: Uuid,
-    pub project_id: Uuid,
     /// Sessão em que o combate aconteceu.
     pub session_id: Option<Uuid>,
     /// Card do encontro que originou o combate.
@@ -877,7 +896,6 @@ pub struct CombatCondition {
 /// Abre um combate a partir de um encontro.
 #[derive(Debug, Clone, Deserialize)]
 pub struct CreateCombat {
-    pub project_id: Uuid,
     /// Sessão em que o combate acontece (dá o nome e os PCs que entram).
     #[serde(default)]
     pub session_id: Option<Uuid>,
@@ -1394,8 +1412,8 @@ pub fn is_valid_coin(key: &str) -> bool {
 #[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
 pub struct Character {
     pub id: Uuid,
-    /// Campanha (projeto do perfil `dnd`).
-    pub project_id: Uuid,
+    /// Campanha da ficha (`None` = ficha sem campanha). É etiqueta de filtro.
+    pub campaign_id: Option<Uuid>,
     pub name: String,
     pub class: String,
     pub level: i32,
@@ -1455,7 +1473,9 @@ pub struct Character {
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct CreateCharacter {
-    pub project_id: Uuid,
+    /// Campanha da ficha; opcional.
+    #[serde(default)]
+    pub campaign_id: Option<Uuid>,
     pub name: String,
     #[serde(default)]
     pub class: Option<String>,

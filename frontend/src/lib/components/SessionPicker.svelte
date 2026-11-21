@@ -20,23 +20,21 @@
     new Set(links.map((link) => link.character_id).filter(Boolean)),
   );
 
-  /** Cartas e fichas da campanha que ainda não estão nesta sessão. */
+  /** Cards e fichas da Mesa que ainda não estão nesta sessão. */
   type Option = { kind: 'card' | 'character'; id: string; label: string; meta: string };
 
   const options = $derived.by<Option[]>(() => {
-    const cards = store.tasks
+    const cards = store.knownTasks
       .filter((task) => !linkedTasks.has(task.id))
       .map((task) => ({
         kind: 'card' as const,
         id: task.id,
         label: task.title,
         meta:
-          (campaign &&
-            store.sectionsFor(campaign.id).find((section) => section.id === task.section_id)
-              ?.name) ??
-          'sem seção',
+          store.sectionsOf(task.project_id).find((section) => section.id === task.section_id)
+            ?.name ?? 'sem seção',
       }));
-    const characters = store.campaignCharacters
+    const characters = store.mesaCharacters
       .filter((character) => !linkedCharacters.has(character.id))
       .map((character) => ({
         kind: 'character' as const,

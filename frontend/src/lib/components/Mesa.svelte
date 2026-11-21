@@ -14,29 +14,8 @@
   import { fold, fuzzyScore, rankFuzzy } from '../fuzzy';
   import { armorClass, classLabel, initiative, passivePerception, signed } from '../dnd';
   import { NPC_ATTITUDES, NPC_STATUSES } from '../npc.js';
+  import { MESA_TAB_GROUPS } from '../mesa.js';
   import type { MesaView } from '../types';
-
-  const TABS: { id: MesaView; label: string }[] = [
-    { id: 'npcs', label: 'NPCs' },
-    { id: 'encontros', label: 'Encontros' },
-    { id: 'sessoes', label: 'Sessões' },
-    { id: 'notas', label: 'Notas' },
-    { id: 'pcs', label: 'PCs' },
-    { id: 'magias', label: 'Magias' },
-    { id: 'itens', label: 'Itens' },
-    { id: 'bestiario', label: 'Bestiário' },
-  ];
-
-  /** Tecla que foca a aba: `p` e `m` alternam dentro do próprio grupo. */
-  const TAB_KEYS: Partial<Record<MesaView, string>> = {
-    pcs: 'p',
-    npcs: 'p',
-    encontros: 'e',
-    sessoes: 's',
-    magias: 'g',
-    itens: 'm',
-    bestiario: 'm',
-  };
 
   /** Texto do campo de busca de cada aba (Magias, Itens e Bestiário têm o próprio). */
   const SEARCH_PLACEHOLDER: Record<MesaView, string> = {
@@ -228,10 +207,17 @@
     className = '';
   }
 
+  /** Atalho `n` na Mesa: abre o composer da aba em exibição. */
+  $effect(() => {
+    if (!store.pendingMesaComposer) return;
+    store.pendingMesaComposer = false;
+    void openComposer();
+  });
+
   async function openComposer() {
-    // Nota não tem formulário próprio: o botão abre as notas gerais.
+    // Nota não tem formulário próprio: o botão cria uma nota geral nova.
     if (view === 'notas') {
-      void store.openNotesForWriting();
+      void store.newNote();
       return;
     }
     if (view === 'sessoes') {
@@ -246,6 +232,9 @@
       await tick();
       return;
     }
+    // As abas de catálogo (Itens, Magias, Bestiário) não têm composer: o botão
+    // "Novo" some nelas, e o `n` não faz nada.
+    if (view === 'itens' || view === 'magias' || view === 'bestiario') return;
     adding = true;
     await tick();
   }
@@ -301,14 +290,22 @@
       <span class="campaign">{campaign.name}</span>
     {/if}
 
-    <div class="view-switch" role="group" aria-label="Visão da mesa">
-      {#each TABS as tab (tab.id)}
-        <button
-          class:active={view === tab.id}
-          aria-pressed={view === tab.id}
-          title={TAB_KEYS[tab.id] ? `${tab.label} (${TAB_KEYS[tab.id]})` : tab.label}
-          onclick={() => store.setMesaView(tab.id)}>{tab.label}</button
+    <div class="tab-groups" role="group" aria-label="Abas da Mesa">
+      {#each MESA_TAB_GROUPS as group (group.tabs[0].id)}
+        <div
+          class="view-switch"
+          role="group"
+          aria-label={group.tabs.map((tab) => tab.label).join(' e ')}
         >
+          {#each group.tabs as tab (tab.id)}
+            <button
+              class:active={view === tab.id}
+              aria-pressed={view === tab.id}
+              title={group.key ? `${tab.label} (${group.key})` : tab.label}
+              onclick={() => store.setMesaView(tab.id)}>{tab.label}</button
+            >
+          {/each}
+        </div>
       {/each}
     </div>
 
@@ -405,6 +402,8 @@
           <button
             class="note-card"
             title="Abrir a nota"
+            data-mesa-item={note.id}
+            data-mesa-active={store.mesaActiveId === note.id ? '' : undefined}
             onclick={() => store.openNote(note.id)}
           >
             <span class="note-head">
@@ -521,6 +520,8 @@
           <button
             class="sheet"
             class:archived={character.archived}
+            data-mesa-item={character.id}
+            data-mesa-active={store.mesaActiveId === character.id ? '' : undefined}
             onclick={() => void store.openCharacter(character.id)}
           >
             <span class="top">
@@ -603,6 +604,13 @@
 
   .spacer {
     flex: 1;
+  }
+
+  /* Abas da Mesa: um grupo por tecla, cada um com o próprio trilho. */
+  .tab-groups {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
   }
 
   /* Alternador de abas da Mesa. */

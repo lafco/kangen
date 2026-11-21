@@ -125,17 +125,22 @@
   );
 
   /**
-   * Local e facção são vínculos a cards do acervo da campanha: o local sai da
-   * coluna "Locais e regiões" e a facção, da coluna Misc (onde elas moram).
+   * Local e facção são vínculos a cards do acervo da campanha etiquetada no
+   * card: o local sai das colunas "Locais" e "Regiões" e a facção, da coluna
+   * Misc (onde elas moram). NPC sem campanha não tem de onde escolher.
    */
-  const projectId = $derived(task?.project_id ?? '');
+  const campaignId = $derived(task?.campaign_id ?? '');
   const placeOptions = $derived(
-    store
-      .cardsOfSectionNamed(projectId, 'Locais e regiões')
-      .map((card) => ({ id: card.id, label: card.title })),
+    campaignId
+      ? store.placeCardsOfProject(campaignId).map((card) => ({ id: card.id, label: card.title }))
+      : [],
   );
   const factionOptions = $derived(
-    store.cardsOfSectionNamed(projectId, 'Misc').map((card) => ({ id: card.id, label: card.title })),
+    campaignId
+      ? store
+          .cardsOfSectionNamed(campaignId, 'Misc')
+          .map((card) => ({ id: card.id, label: card.title }))
+      : [],
   );
   const linkedPlace = $derived(
     draft.place_id ? (store.tasks.find((item) => item.id === draft.place_id) ?? null) : null,
@@ -532,8 +537,8 @@
             {/if}
           </div>
           <small class="hint">
-            O local é um card da coluna "Locais e regiões" (a região vem do card pai); a facção
-            é um card da coluna Misc.
+            O local é um card das colunas "Locais" ou "Regiões" (a região vem do card pai); a
+            facção é um card da coluna Misc.
           </small>
         </section>
 
@@ -716,13 +721,13 @@
                 disabled={!store.activeCombat || addingToCombat}
                 title={store.activeCombat
                   ? 'Adicionar este NPC ao combate ativo'
-                  : 'Nenhum combate ativo nesta campanha'}
+                  : 'Nenhum combate ativo'}
                 onclick={() => void addToCombat()}
               >
                 {addingToCombat ? 'Adicionando…' : 'Adicionar ao combate'}
               </button>
               {#if !store.activeCombat}
-                <small class="hint">Sem combate ativo nesta campanha.</small>
+                <small class="hint">Sem combate ativo.</small>
               {/if}
             </div>
           {:else}

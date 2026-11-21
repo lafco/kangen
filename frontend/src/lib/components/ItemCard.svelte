@@ -25,6 +25,8 @@
   class="item-card"
   title="Abrir {item.name}"
   style="--i-color: {rarityColor(item.rarity)}"
+  data-mesa-item={item.id}
+  data-mesa-active={store.mesaActiveId === item.id ? '' : undefined}
   onclick={() => void store.openItem(item.id)}
 >
   <span class="top">

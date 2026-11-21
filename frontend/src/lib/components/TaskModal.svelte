@@ -22,8 +22,8 @@
   /** Local do encontro (`place_id`); `null` = encontro sem local. */
   let placeId = $state<string | null>(null);
   /**
-   * Campanha do card (`project_id`). Diferente da campanha atual = migração: o
-   * encontro muda de acervo ao salvar (vai para a coluna Encontros de destino).
+   * Campanha do card: só etiqueta de filtro. Trocar aqui não move o card de
+   * acervo; locais e equipamento do encontro saem da campanha escolhida.
    */
   let campaignId = $state<string | null>(null);
   let completed = $state(false);
@@ -57,12 +57,8 @@
   const sectionBlocked = $derived(task !== null && store.completionBlockedId === task.id);
   /** Encontro: modal com poucos campos (título, monstros, loot e notas). */
   const encounter = $derived(task !== null && store.isEncounter(task));
-  /** Campanhas do perfil dnd: destinos possíveis de um encontro migrado. */
+  /** Campanhas do perfil dnd: etiquetas possíveis de um encontro. */
   const campaigns = $derived(store.campaigns);
-  /** Encontro marcado para outra campanha (o local sai na migração). */
-  const movingCampaign = $derived(
-    task !== null && campaignId !== null && campaignId !== task.project_id,
-  );
   /** Card da coluna NPCs: tem ficha própria (resumo, história e stat block). */
   const npcCard = $derived(task !== null && store.isNpcCard(task));
   /**
@@ -95,12 +91,16 @@
   const childOptions = $derived(linkableTasks.map((t) => ({ id: t.id, label: t.title })));
 
   /**
-   * Local do encontro: os cards da coluna "Locais e regiões" da campanha, mais
-   * a opção de ficar sem local.
+   * Local do encontro: os cards das colunas "Locais" e "Regiões" da campanha,
+   * mais a opção de ficar sem local.
    */
   const placeOptions = $derived([
     { value: null, label: 'Sem local' },
-    ...store.placeCards.map((place) => ({ value: place.id, label: place.title })),
+    ...(campaignId
+      ? store
+          .placeCardsOfProject(campaignId)
+          .map((place) => ({ value: place.id, label: place.title }))
+      : []),
   ]);
 
   /** Card do local escolhido no modal. */
@@ -138,7 +138,7 @@
    * está no loot à direita (o retorno do Enter).
    */
   const lootOptions = $derived(
-    store.equipmentCards.map((item) => {
+    store.equipmentCardsOf(campaignId ?? '').map((item) => {
       const inLoot = store.lootItems.find((row) => row.item_id === item.id);
       return {
         id: item.id,
@@ -234,7 +234,7 @@
         sectionId !== task.section_id ||
         plantId !== task.plant_id ||
         placeId !== task.place_id ||
-        campaignId !== task.project_id ||
+        campaignId !== task.campaign_id ||
         completed !== task.completed ||
         (recurrenceFreq === '' ? null : recurrenceFreq) !== task.recurrence_freq ||
         recurrenceInterval !== task.recurrence_interval),
@@ -268,7 +268,7 @@
     sectionId = current.section_id;
     plantId = current.plant_id;
     placeId = current.place_id;
-    campaignId = current.project_id;
+    campaignId = current.campaign_id;
     completed = current.completed;
     recurrenceFreq = current.recurrence_freq ?? '';
     recurrenceInterval = current.recurrence_interval;
@@ -285,11 +285,8 @@
       ...(isPlantasTask ? {} : { section_id: sectionId }),
       plant_id: plantId,
       ...(encounter ? { place_id: placeId } : {}),
-      // Migração de campanha (só encontro por enquanto): o servidor leva o
-      // card para a coluna de mesmo nome no destino (Encontros -> Encontros).
-      ...(encounter && campaignId && campaignId !== task.project_id
-        ? { project_id: campaignId }
-        : {}),
+      // A campanha do encontro é etiqueta: não move o card de acervo.
+      ...(encounter ? { campaign_id: campaignId } : {}),
       completed,
       recurrence_freq: recurrenceFreq === '' ? null : recurrenceFreq,
       recurrence_interval: recurrenceInterval,
@@ -565,26 +562,27 @@
 
 
         {#if encounter}
-          {#if campaigns.length > 1}
+          {#if campaigns.length > 0}
             <section class="encounter-place">
               <h3>Campanha</h3>
               <label>
-                Onde o encontro mora
+                Etiqueta do encontro
                 <Select
                   bind:value={campaignId}
                   ariaLabel="Campanha do encontro"
-                  options={campaigns.map((campaign) => ({
-                    value: campaign.id,
-                    label: campaign.name,
-                  }))}
+                  options={[
+                    { value: null, label: 'Sem campanha' },
+                    ...campaigns.map((campaign) => ({
+                      value: campaign.id,
+                      label: campaign.name,
+                    })),
+                  ]}
                 />
               </label>
-              {#if movingCampaign}
-                <small class="hint">
-                  Ao salvar, o encontro vai para a coluna Encontros da campanha escolhida. O
-                  local acompanha quando a campanha de destino tem um local com o mesmo nome.
-                </small>
-              {/if}
+              <small class="hint">
+                Só filtro: o encontro vive na Mesa. A campanha escolhida é quem dá os locais
+                e o equipamento para o loot.
+              </small>
             </section>
           {/if}
 
@@ -592,19 +590,9 @@
             <h3>Local</h3>
             <label>
               Onde acontece
-              <Select
-                bind:value={placeId}
-                ariaLabel="Local do encontro"
-                disabled={movingCampaign}
-                options={placeOptions}
-              />
+              <Select bind:value={placeId} ariaLabel="Local do encontro" options={placeOptions} />
             </label>
-            {#if movingCampaign}
-              <small class="hint">
-                Na migração, o local é reaproveitado pelo título: sem um local com o mesmo
-                nome na campanha de destino, o encontro fica sem local.
-              </small>
-            {:else if selectedRegion}
+            {#if selectedRegion}
               <small class="hint">Região: {selectedRegion.title}</small>
             {:else if selectedPlace}
               <small class="hint">
@@ -620,7 +608,7 @@
                 type="button"
                 class="ghost mini start-combat"
                 title={store.activeCombat
-                  ? 'Já existe um combate ativo nesta campanha'
+                  ? 'Já existe um combate ativo'
                   : 'Abrir o combate deste encontro na sessão mais próxima'}
                 disabled={monsterTotal === 0 || !!store.activeCombat}
                 onclick={() => void startCombat()}
@@ -893,7 +881,7 @@
               {/each}
             </ul>
             <small class="hint">
-              Vem do vínculo da ficha do NPC: local é o card de "Locais e regiões" e facção é o
+              Vem do vínculo da ficha do NPC: local é o card de "Locais" ou "Regiões" e facção é o
               card da coluna Misc.
             </small>
           </section>

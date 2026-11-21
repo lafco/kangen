@@ -28,24 +28,30 @@ pub struct JournalFilter {
     /// Só as notas soltas: sem dia e sem campanha.
     #[serde(default)]
     pub undated: bool,
+    /// Ignora a campanha: lista as sessões/notas de todas as campanhas (a Mesa
+    /// usa para carregar as sessões de uma vez e filtrar no cliente).
+    #[serde(default)]
+    pub all: bool,
 }
 
 /// Lista anotações. Com `project_id`, lista as sessões/notas da campanha; sem
-/// ele, lista as anotações diárias e as notas soltas (sessões nunca aparecem no
-/// diário). `undated` restringe às notas soltas.
+/// ele e sem `all`, lista as anotações diárias e as notas soltas (sessões nunca
+/// aparecem no diário). `undated` restringe às notas soltas.
 pub async fn list_entries(
     State(state): State<AppState>,
     Query(filter): Query<JournalFilter>,
 ) -> AppResult<Json<Vec<JournalEntry>>> {
     let mut qb = QueryBuilder::<Postgres>::new(
-        "SELECT id, entry_date, project_id, title, kind, position, content, created_at, updated_at \
+        "SELECT id, entry_date, project_id, title, kind, archived, position, content, \
+                created_at, updated_at \
          FROM journal_entries WHERE 1 = 1",
     );
-    match filter.project_id {
-        Some(project_id) => {
+    match (filter.project_id, filter.all) {
+        (Some(project_id), _) => {
             qb.push(" AND project_id = ").push_bind(project_id);
         }
-        None => {
+        (None, true) => {}
+        (None, false) => {
             qb.push(" AND project_id IS NULL");
         }
     }
@@ -90,8 +96,11 @@ pub async fn create_entry(
         }
     }
 
-    // Sem campanha e sem data só passa a nota solta, que precisa ser explícita.
-    if payload.project_id.is_none() && payload.entry_date.is_none() && explicit_kind != Some("note")
+    // Sem campanha e sem data só passa a nota solta ou a sessão, que existem
+    // fora de campanha.
+    if payload.project_id.is_none()
+        && payload.entry_date.is_none()
+        && !matches!(explicit_kind, Some("note") | Some("session"))
     {
         return Err(AppError::BadRequest(
             "anotação diária precisa de data".into(),
@@ -140,7 +149,8 @@ pub async fn create_entry(
     let entry = sqlx::query_as::<_, JournalEntry>(
         "INSERT INTO journal_entries (id, entry_date, project_id, title, kind, position, content) \
          VALUES ($1, $2, $3, $4, $5, $6, $7) \
-         RETURNING id, entry_date, project_id, title, kind, position, content, created_at, updated_at",
+         RETURNING id, entry_date, project_id, title, kind, archived, position, content, \
+                   created_at, updated_at",
     )
     .bind(Uuid::new_v4())
     .bind(payload.entry_date)
@@ -179,6 +189,12 @@ pub async fn update_entry(
     if let Some(position) = payload.position {
         qb.push(", position = ").push_bind(position);
     }
+    if let Some(archived) = payload.archived {
+        qb.push(", archived = ").push_bind(archived);
+    }
+    if let Some(project_id) = payload.project_id {
+        qb.push(", project_id = ").push_bind(project_id);
+    }
     if let Some(entry_date) = payload.entry_date {
         qb.push(", entry_date = ").push_bind(entry_date);
     }
@@ -191,7 +207,8 @@ pub async fn update_entry(
 
     qb.push(" WHERE id = ").push_bind(id);
     qb.push(
-        " RETURNING id, entry_date, project_id, title, kind, position, content, created_at, updated_at",
+        " RETURNING id, entry_date, project_id, title, kind, archived, position, content, \
+           created_at, updated_at",
     );
 
     let entry = qb
@@ -240,33 +257,36 @@ pub struct LinkFilter {
     pub project_id: Option<Uuid>,
 }
 
-/// Lista os vínculos de uma campanha, com o título do card e o nome da ficha.
+/// Lista os vínculos de uma campanha (todas as sessões dela de uma vez), com o
+/// título do card e o nome da ficha. Sem `project_id`, lista todos.
 pub async fn list_links(
     State(state): State<AppState>,
     Query(filter): Query<LinkFilter>,
 ) -> AppResult<Json<Vec<JournalLink>>> {
-    let project_id = filter
-        .project_id
-        .ok_or_else(|| AppError::BadRequest("informe `project_id`".into()))?;
-
-    let links = sqlx::query_as::<_, JournalLink>(
+    let mut qb = QueryBuilder::<Postgres>::new(
         "SELECT l.id, l.entry_id, l.task_id, t.title AS task_title, \
                 l.character_id, c.name AS character_name, l.created_at \
          FROM journal_links l \
          JOIN journal_entries e ON e.id = l.entry_id \
          LEFT JOIN tasks t ON t.id = l.task_id \
          LEFT JOIN characters c ON c.id = l.character_id \
-         WHERE e.project_id = $1 \
-         ORDER BY l.created_at",
-    )
-    .bind(project_id)
-    .fetch_all(&state.pool)
-    .await?;
+         WHERE true",
+    );
+    if let Some(project_id) = filter.project_id {
+        qb.push(" AND e.project_id = ").push_bind(project_id);
+    }
+    qb.push(" ORDER BY l.created_at");
+
+    let links = qb
+        .build_query_as::<JournalLink>()
+        .fetch_all(&state.pool)
+        .await?;
 
     Ok(Json(links))
 }
 
-/// Vincula uma nota a um card ou a uma ficha da mesma campanha.
+/// Vincula uma nota a um card ou a uma ficha. A sessão e o alvo não precisam
+/// ser da mesma campanha: a Mesa é um acervo só, com a campanha como etiqueta.
 pub async fn create_link(
     State(state): State<AppState>,
     Path(entry_id): Path<Uuid>,
@@ -278,22 +298,12 @@ pub async fn create_link(
     .bind(entry_id)
     .fetch_optional(&state.pool)
     .await?
-    .ok_or(AppError::NotFound)?
-    .ok_or_else(|| AppError::BadRequest("só sessões de campanha aceitam vínculos".into()))?;
+    .ok_or(AppError::NotFound)?;
 
     match (payload.task_id, payload.character_id) {
-        (Some(task_id), None) => {
-            ensure_same_project(&state, "SELECT project_id FROM tasks", task_id, project_id)
-                .await?;
-        }
+        (Some(task_id), None) => ensure_target_exists(&state, "tasks", task_id).await?,
         (None, Some(character_id)) => {
-            ensure_same_project(
-                &state,
-                "SELECT project_id FROM characters",
-                character_id,
-                project_id,
-            )
-            .await?;
+            ensure_target_exists(&state, "characters", character_id).await?
         }
         _ => {
             return Err(AppError::BadRequest(
@@ -323,7 +333,7 @@ pub async fn create_link(
     state.publish(ChangeEvent::new(
         Entity::Journal,
         Action::Updated,
-        Some(project_id),
+        project_id,
         entry_id,
     ));
 
@@ -360,22 +370,16 @@ pub async fn delete_link(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Garante que o alvo do vínculo pertence à mesma campanha da nota.
-async fn ensure_same_project(
-    state: &AppState,
-    source: &str,
-    id: Uuid,
-    project_id: Uuid,
-) -> AppResult<()> {
-    let own = sqlx::query_scalar::<_, Uuid>(&format!("{source} WHERE id = $1"))
-        .bind(id)
-        .fetch_optional(&state.pool)
-        .await?
-        .ok_or(AppError::NotFound)?;
-    if own != project_id {
-        return Err(AppError::BadRequest(
-            "o vínculo precisa ser da mesma campanha da sessão".into(),
-        ));
+/// Garante que o alvo do vínculo existe (a campanha é só etiqueta).
+async fn ensure_target_exists(state: &AppState, table: &str, id: Uuid) -> AppResult<()> {
+    let exists = sqlx::query_scalar::<_, bool>(&format!(
+        "SELECT EXISTS(SELECT 1 FROM {table} WHERE id = $1)"
+    ))
+    .bind(id)
+    .fetch_one(&state.pool)
+    .await?;
+    if !exists {
+        return Err(AppError::NotFound);
     }
     Ok(())
 }

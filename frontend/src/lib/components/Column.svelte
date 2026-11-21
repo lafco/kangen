@@ -1,6 +1,7 @@
 <script lang="ts">
   import { store } from '../store.svelte.js';
   import { autofocus, autoGrow, composerKeys } from '../actions';
+  import { rankFuzzy } from '../fuzzy.js';
   import TaskCard from './TaskCard.svelte';
   import ClassCard from './ClassCard.svelte';
   import SpeciesCard from './SpeciesCard.svelte';
@@ -45,15 +46,30 @@
   const isFeatSection = $derived(
     !!section && catalogs && section.name.trim().toLowerCase() === 'feats',
   );
+  /**
+   * Catálogo do livro depois da busca do board. As colunas de catálogo não são
+   * tarefas, então o servidor não as filtra: sem isto a busca não mexia nelas.
+   */
+  function filteredCatalog<T>(items: T[], name: (item: T) => string): T[] {
+    const query = store.filters.q.trim();
+    if (!query) return items;
+    return rankFuzzy(query, items, name, 0).map((match) => match.item);
+  }
+
+  const classesShown = $derived(filteredCatalog(store.classes, (item) => item.name));
+  const speciesShown = $derived(filteredCatalog(store.species, (item) => item.name));
+  const backgroundsShown = $derived(filteredCatalog(store.backgrounds, (item) => item.name));
+  const featsShown = $derived(filteredCatalog(store.feats, (item) => item.name));
+
   const catalogCount = $derived(
     isClassSection
-      ? store.classes.length
+      ? classesShown.length
       : isSpeciesSection
-        ? store.species.length
+        ? speciesShown.length
         : isBackgroundSection
-          ? store.backgrounds.length
+          ? backgroundsShown.length
           : isFeatSection
-            ? store.feats.length
+            ? featsShown.length
             : 0,
   );
 
@@ -149,7 +165,7 @@
           as 12 classes do PHB 2024.
         </p>
       {:else}
-        {#each store.classes as item (item.id)}
+        {#each classesShown as item (item.id)}
           <ClassCard {item} />
         {/each}
       {/if}
@@ -160,7 +176,7 @@
           as 10 espécies do PHB 2024.
         </p>
       {:else}
-        {#each store.species as item (item.id)}
+        {#each speciesShown as item (item.id)}
           <SpeciesCard {item} />
         {/each}
       {/if}
@@ -171,7 +187,7 @@
           carregar os 16 antecedentes do PHB 2024.
         </p>
       {:else}
-        {#each store.backgrounds as item (item.id)}
+        {#each backgroundsShown as item (item.id)}
           <BackgroundCard {item} />
         {/each}
       {/if}
@@ -182,7 +198,7 @@
           77 talentos do PHB 2024.
         </p>
       {:else}
-        {#each store.feats as item (item.id)}
+        {#each featsShown as item (item.id)}
           <FeatCard {item} />
         {/each}
       {/if}

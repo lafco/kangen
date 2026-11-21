@@ -89,7 +89,7 @@
   const lean = $derived(store.profile === 'dnd');
   /** Encontro de combate: mostra o resumo dos monstros e o local na lista. */
   const encounter = $derived(store.isEncounter(task));
-  /** Local e região do encontro (o local é um card da coluna "Locais e regiões"). */
+  /** Local e região do encontro (o local é um card de "Locais" ou "Regiões"). */
   const place = $derived(encounter ? store.encounterPlace(task) : null);
   /** Ficha de NPC do card (vazia enquanto o card não tiver ficha). */
   const npc = $derived(store.npcSheetOf(task.id));
@@ -517,10 +517,12 @@
   class:dragover={dragOver}
   class:drop-before={dragOver && dropPlace === 'before'}
   class:drop-after={dragOver && dropPlace === 'after'}
-  class:selected={store.selectedTaskId === task.id}
+  class:selected={store.selectedTaskId === task.id ||
+    (store.showMesa && store.mesaActiveId === task.id)}
   class:project-colored={global}
   style="--card-color: {projectColor}"
   data-task-id={task.id}
+  data-mesa-item={store.showMesa ? task.id : undefined}
   bind:this={cardEl}
   draggable={draggable}
   ondragstart={onDragStart}
