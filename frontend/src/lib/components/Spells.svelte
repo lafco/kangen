@@ -3,11 +3,14 @@
   import { rankFuzzy } from '../fuzzy.js';
   import {
     SCHOOL_ORDER,
+    SPELL_CLASSES,
     castingTimeText,
     castingTimeTrigger,
+    classesText,
     levelShort,
     rangeText,
     schoolText,
+    subclassText,
   } from '../spells.js';
   import type { SpellSummary } from '../types';
   import CombatStrip from './CombatStrip.svelte';
@@ -23,12 +26,14 @@
   let q = $state('');
   let level = $state('');
   let school = $state('');
+  let className = $state('');
+  let subclass = $state('');
   let concentration = $state(false);
   let ritual = $state(false);
 
   /** Filtro novo volta para a primeira página. */
   $effect(() => {
-    void [q, level, school, concentration, ritual];
+    void [q, level, school, className, subclass, concentration, ritual];
     shown = PAGE;
   });
 
@@ -38,7 +43,13 @@
   );
 
   const hasFilters = $derived(
-    q.trim() !== '' || level !== '' || school !== '' || concentration || ritual,
+    q.trim() !== '' ||
+      level !== '' ||
+      school !== '' ||
+      className !== '' ||
+      subclass !== '' ||
+      concentration ||
+      ritual,
   );
 
   /** Opções dos filtros: o Select do app, com o vazio como "todos". */
@@ -52,11 +63,48 @@
     ...SCHOOL_ORDER.map((value) => ({ value, label: schoolText(value) })),
   ];
 
+  /** Classes conjuradoras que têm alguma magia no catálogo. */
+  const classOptions = $derived([
+    { value: '', label: 'Toda classe' },
+    ...SPELL_CLASSES.filter((entry) =>
+      store.spells.some((spell) => spell.classes.includes(entry.name)),
+    ).map((entry) => ({ value: entry.name, label: entry.label })),
+  ]);
+
+  /**
+   * Subclasses do livro que têm alguma magia no catálogo, com a classe junto
+   * ("Fighter (Eldritch Knight)"). Com uma classe escolhida, só as dela.
+   */
+  const subclassOptions = $derived.by(() => {
+    const labels = new Set<string>();
+    for (const spell of store.spells) {
+      for (const label of spell.subclasses) {
+        if (className !== '' && !label.startsWith(`${className} (`)) continue;
+        labels.add(label);
+      }
+    }
+    return [
+      { value: '', label: 'Toda subclasse' },
+      ...[...labels]
+        .sort((a, b) => subclassText(a).localeCompare(subclassText(b), 'pt-BR'))
+        .map((label) => ({ value: label, label: subclassText(label) })),
+    ];
+  });
+
+  // Subclasse escolhida que some ao trocar de classe deixa de filtrar.
+  $effect(() => {
+    if (subclass !== '' && !subclassOptions.some((option) => option.value === subclass)) {
+      subclass = '';
+    }
+  });
+
   /** Catálogo filtrado; a busca fuzzy só ordena o que sobrou. */
   const filtered = $derived.by(() =>
     store.spells
       .filter((spell) => (level === '' ? true : String(spell.level) === level))
       .filter((spell) => (school === '' ? true : spell.school === school))
+      .filter((spell) => (className === '' ? true : spell.classes.includes(className)))
+      .filter((spell) => (subclass === '' ? true : spell.subclasses.includes(subclass)))
       .filter((spell) => !concentration || spell.concentration)
       .filter((spell) => !ritual || spell.ritual),
   );
@@ -70,6 +118,8 @@
     q = '';
     level = '';
     school = '';
+    className = '';
+    subclass = '';
     concentration = false;
     ritual = false;
   }
@@ -105,6 +155,20 @@
     />
     <Select class="auto" bind:value={level} options={levelOptions} ariaLabel="Nível da magia" />
     <Select class="auto" bind:value={school} options={schoolOptions} ariaLabel="Escola de magia" />
+    <Select
+      class="auto"
+      bind:value={className}
+      options={classOptions}
+      ariaLabel="Classe da magia"
+    />
+    {#if subclassOptions.length > 1}
+      <Select
+        class="auto"
+        bind:value={subclass}
+        options={subclassOptions}
+        ariaLabel="Subclasse da magia"
+      />
+    {/if}
     <button
       type="button"
       class="chip"
@@ -175,6 +239,13 @@
               {/if}
               <span>{detail(match.item)}</span>
             </div>
+            {#if match.item.classes.length > 0 || match.item.subclasses.length > 0}
+              <div class="classes" title="Quem tem a magia na lista">
+                {match.item.classes.length > 0
+                  ? classesText(match.item.classes)
+                  : subclassText(match.item.subclasses[0])}
+              </div>
+            {/if}
             <div class="stats">
               {#if cast && cast.tag}
                 <span class="when" title={cast.text}>{cast.tag}</span>
@@ -338,6 +409,15 @@
     gap: 10px;
     color: var(--muted);
     font-size: 11px;
+  }
+
+  /* Quem tem a magia na lista: uma linha só, cortada com reticências. */
+  .classes {
+    color: var(--muted);
+    font-size: 10px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   /* Quando a magia pode ser conjurada ("ao acertar", "ao cair"): é a

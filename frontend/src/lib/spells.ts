@@ -65,6 +65,51 @@ export function usageText(usage: string): string {
   return usage;
 }
 
+/**
+ * Classes conjuradoras do livro, com o nome do catálogo em inglês.
+ *
+ * O banco guarda o nome como o livro imprime ("Wizard"), que é o mesmo de
+ * `dnd_classes.name`; aqui ficam o rótulo em português e a ordem da tela.
+ * Bárbaro, Guerreiro, Monge e Ladino não entram: não têm lista de classe —
+ * conjuram por subclasse, que aparece em `subclassText`.
+ */
+export const SPELL_CLASSES: { name: string; label: string }[] = [
+  { name: 'Bard', label: 'Bardo' },
+  { name: 'Cleric', label: 'Clérigo' },
+  { name: 'Druid', label: 'Druida' },
+  { name: 'Paladin', label: 'Paladino' },
+  { name: 'Ranger', label: 'Patrulheiro' },
+  { name: 'Sorcerer', label: 'Feiticeiro' },
+  { name: 'Warlock', label: 'Bruxo' },
+  { name: 'Wizard', label: 'Mago' },
+];
+
+export function classText(name: string): string {
+  return SPELL_CLASSES.find((entry) => entry.name === name)?.label ?? name;
+}
+
+/** "Mago, Feiticeiro" a partir dos nomes do livro. */
+export function classesText(names: string[]): string {
+  return names.map(classText).join(', ');
+}
+
+/**
+ * "Fighter (Eldritch Knight)" -> "Guerreiro (Eldritch Knight)".
+ *
+ * A classe vira português; a subclasse fica em inglês porque é assim que o
+ * catálogo de classes (`dnd_classes`) nomeia as subclasses.
+ */
+export function subclassText(label: string): string {
+  const match = /^([^(]+?)\s*\((.*)\)$/.exec(label);
+  if (!match) return classText(label);
+  return `${classText(match[1].trim())} (${match[2].trim()})`;
+}
+
+/** "Guerreiro (Eldritch Knight), Mago (Evocador)" a partir das listas. */
+export function subclassesText(labels: string[]): string {
+  return labels.map(subclassText).join(', ');
+}
+
 /** "9 m", "1,5 m": metros com vírgula decimal e sem zero à toa. */
 export function meters(feet: number): string {
   const value = feet * FEET_IN_METERS;

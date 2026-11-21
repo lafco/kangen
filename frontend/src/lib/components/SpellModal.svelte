@@ -5,12 +5,14 @@
   import {
     castingTimeText,
     castingTimeTrigger,
+    classesText,
     conditionsText,
     durationText,
     levelText,
     rangeText,
     schoolText,
     spellName,
+    subclassesText,
   } from '../spells.js';
   import type { SpellTranslation } from '../types';
   import CombatStrip from './CombatStrip.svelte';
@@ -296,7 +298,10 @@
 
       <footer>
         <span>{spell.source}{#if spell.source_page} p. {spell.source_page}{/if}</span>
-        {#if spell.classes.length > 0}<span>· {spell.classes.join(', ')}</span>{/if}
+        {#if spell.classes.length > 0}<span>· {classesText(spell.classes)}</span>{/if}
+        {#if spell.subclasses.length > 0}
+          <span title="Subclasses com a magia na lista">· {subclassesText(spell.subclasses)}</span>
+        {/if}
         {#if spell.project_id === null && store.mesaCampaign}
           <span class="spacer"></span>
           <button

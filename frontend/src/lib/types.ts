@@ -707,7 +707,11 @@ export interface SpellSummary {
   ritual: boolean;
   damage_types: string[];
   saving_throw: string[];
+  /** Classes com a magia na lista, como o livro as nomeia ("Wizard"). */
   classes: string[];
+  /** Subclasses com a magia na lista, com a classe junto:
+   * "Fighter (Eldritch Knight)". */
+  subclasses: string[];
   color: string;
   position: number;
   archived: boolean;

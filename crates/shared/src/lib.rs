@@ -2490,8 +2490,11 @@ pub struct Spell {
     pub saving_throw: Vec<String>,
     pub damage_types: Vec<String>,
     pub conditions: Vec<String>,
-    /// Classes que têm a magia na lista (vazio enquanto não houver fonte).
+    /// Classes com a magia na lista, como o livro as nomeia ("Wizard").
     pub classes: Vec<String>,
+    /// Subclasses com a magia na lista, com a classe junto:
+    /// "Fighter (Eldritch Knight)".
+    pub subclasses: Vec<String>,
     pub body: String,
     /// "Using a Higher-Level Spell Slot".
     pub higher_level: String,
@@ -2539,6 +2542,7 @@ pub struct SpellSummary {
     pub damage_types: Vec<String>,
     pub saving_throw: Vec<String>,
     pub classes: Vec<String>,
+    pub subclasses: Vec<String>,
     pub color: String,
     pub position: f64,
     pub archived: bool,
@@ -2607,6 +2611,8 @@ pub struct SpellPatch {
     pub conditions: Option<Vec<String>>,
     #[serde(default)]
     pub classes: Option<Vec<String>>,
+    #[serde(default)]
+    pub subclasses: Option<Vec<String>>,
     #[serde(default)]
     pub body: Option<String>,
     #[serde(default)]

@@ -20,7 +20,7 @@ use crate::state::AppState;
 /// inteiro continua vindo só no `GET /spells/{id}`.
 const SUMMARY_COLUMNS: &str = "id, project_id, name, source, source_page, level, school, \
      casting_time, range, duration, concentration, ritual, damage_types, saving_throw, classes, \
-     color, position, archived, translated_at, updated_at, body, attack";
+     subclasses, color, position, archived, translated_at, updated_at, body, attack";
 
 /// Filtro do catálogo de magias.
 #[derive(Debug, Default, Deserialize)]
@@ -240,12 +240,12 @@ pub async fn duplicate_spell(
         "INSERT INTO spells ( \
             id, project_id, name, source, source_page, level, school, casting_time, range, \
             components, material, duration, concentration, ritual, attack, saving_throw, \
-            damage_types, conditions, classes, body, higher_level, translation, translated_at, \
+            damage_types, conditions, classes, subclasses, body, higher_level, translation, translated_at, \
             notes, color, position \
          ) \
          SELECT gen_random_uuid(), $2, name, source, source_page, level, school, casting_time, \
             range, components, material, duration, concentration, ritual, attack, saving_throw, \
-            damage_types, conditions, classes, body, higher_level, translation, translated_at, \
+            damage_types, conditions, classes, subclasses, body, higher_level, translation, translated_at, \
             notes, color, \
             (SELECT COALESCE(MAX(position), 0) + 1 FROM spells \
              WHERE project_id = $2 AND NOT archived) \
@@ -360,6 +360,7 @@ async fn apply_patch(state: &AppState, id: Uuid, patch: SpellPatch) -> AppResult
         ("damage_types", patch.damage_types),
         ("conditions", patch.conditions),
         ("classes", patch.classes),
+        ("subclasses", patch.subclasses),
     ] {
         if let Some(value) = value {
             qb.push(format!(", {column} = "))
