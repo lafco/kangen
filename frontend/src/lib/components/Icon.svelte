@@ -1,5 +1,5 @@
 <script lang="ts">
-  type IconName = 'calendar' | 'flag' | 'repeat' | 'checklist' | 'check' | 'gear' | 'notes' | 'card' | 'plus' | 'children' | 'pencil' | 'trash' | 'map' | 'link' | 'hand' | 'eraser' | 'keyboard' | 'tag' | 'eye-off' | 'chevron-left' | 'chevron-right' | 'arrow-left' | 'grip-vertical' | 'plant' | 'archive' | 'restore' | 'shield';
+  type IconName = 'calendar' | 'flag' | 'repeat' | 'checklist' | 'check' | 'gear' | 'notes' | 'card' | 'plus' | 'children' | 'pencil' | 'trash' | 'map' | 'link' | 'hand' | 'eraser' | 'keyboard' | 'tag' | 'eye-off' | 'chevron-left' | 'chevron-right' | 'arrow-left' | 'grip-vertical' | 'plant' | 'archive' | 'restore' | 'shield' | 'book';
 
   let { name, size = '1em' }: { name: IconName; size?: string } = $props();
 </script>
@@ -44,6 +44,11 @@
     />
     <path
       d="M14.1 6a7 7 0 0 0-1.1 4c1.9-.1 3.3-.6 4.3-1.4 1-1 1.6-2.3 1.7-4.6-3.2.1-4.9 1-5.9 2z"
+    />
+  {:else if name === 'book'}
+    <path d="M12 7v14" />
+    <path
+      d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"
     />
   {:else if name === 'card'}
     <rect width="18" height="14" x="3" y="5" rx="2" />

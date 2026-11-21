@@ -101,6 +101,9 @@ pub struct Project {
     pub is_journal: bool,
     /// Perfil dono do projeto: `me`, `her` ou `shared` (visível nos dois).
     pub profile: String,
+    /// Mostra o catálogo do livro nas colunas do board (perfil `dnd`).
+    /// Desligado em campanha com acervo próprio, como o Ghost of Saltmarsh.
+    pub show_catalogs: bool,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -138,6 +141,9 @@ pub struct UpdateProject {
     /// Novo perfil dono (`me`/`her`/`shared`).
     #[serde(default)]
     pub profile: Option<String>,
+    /// Liga/desliga o catálogo do livro nas colunas do board.
+    #[serde(default)]
+    pub show_catalogs: Option<bool>,
 }
 
 // ---------------------------------------------------------------------------

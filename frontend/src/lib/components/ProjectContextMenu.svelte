@@ -12,7 +12,7 @@
 
   /** Dimensões aproximadas do menu, para mantê-lo dentro da viewport. */
   const MENU_WIDTH = 190;
-  const MENU_HEIGHT = 280;
+  const MENU_HEIGHT = 330;
 
   const left = $derived(Math.max(8, Math.min(x, window.innerWidth - MENU_WIDTH - 8)));
   const top = $derived(Math.max(8, Math.min(y, window.innerHeight - MENU_HEIGHT - 8)));
@@ -124,6 +124,19 @@
       >
         <Icon name="pencil" size="1em" /> Editar colunas
         {#if store.sectionsEditable}<span class="check">✓</span>{/if}
+      </button>
+      <button
+        role="menuitemcheckbox"
+        aria-checked={project.show_catalogs}
+        class:chosen={project.show_catalogs}
+        title="Mostra o catálogo do livro nas colunas Background, Species, Classes e Feats"
+        onclick={() => {
+          void store.updateProject(project.id, { show_catalogs: !project.show_catalogs });
+          onclose();
+        }}
+      >
+        <Icon name="book" size="1em" /> Catálogos do livro
+        {#if project.show_catalogs}<span class="check">✓</span>{/if}
       </button>
     {/if}
 

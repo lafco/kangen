@@ -19,7 +19,7 @@ const PROJECT_COLORS: [&str; 8] = [
 /// Lista os projetos ativos, ordenados por `position`.
 pub async fn list_projects(State(state): State<AppState>) -> AppResult<Json<Vec<Project>>> {
     let projects = sqlx::query_as::<_, Project>(
-        "SELECT id, name, description, color, position, archived, is_journal, profile, created_at, updated_at \
+        "SELECT id, name, description, color, position, archived, is_journal, profile, show_catalogs, created_at, updated_at \
          FROM projects WHERE archived = false ORDER BY position, created_at",
     )
     .fetch_all(&state.pool)
@@ -59,7 +59,7 @@ pub async fn create_project(
     let project = sqlx::query_as::<_, Project>(
         "INSERT INTO projects (id, name, description, color, position, profile) \
          VALUES ($1, $2, $3, $4, $5, $6) \
-         RETURNING id, name, description, color, position, archived, is_journal, profile, created_at, updated_at",
+         RETURNING id, name, description, color, position, archived, is_journal, profile, show_catalogs, created_at, updated_at",
     )
     .bind(Uuid::new_v4())
     .bind(name)
@@ -102,7 +102,7 @@ pub async fn get_project(
     Path(id): Path<Uuid>,
 ) -> AppResult<Json<Project>> {
     let project = sqlx::query_as::<_, Project>(
-        "SELECT id, name, description, color, position, archived, is_journal, profile, created_at, updated_at \
+        "SELECT id, name, description, color, position, archived, is_journal, profile, show_catalogs, created_at, updated_at \
          FROM projects WHERE id = $1",
     )
     .bind(id)
@@ -146,9 +146,12 @@ pub async fn update_project(
         }
         qb.push(", profile = ").push_bind(profile);
     }
+    if let Some(show_catalogs) = payload.show_catalogs {
+        qb.push(", show_catalogs = ").push_bind(show_catalogs);
+    }
 
     qb.push(" WHERE id = ").push_bind(id);
-    qb.push(" RETURNING id, name, description, color, position, archived, is_journal, profile, created_at, updated_at");
+    qb.push(" RETURNING id, name, description, color, position, archived, is_journal, profile, show_catalogs, created_at, updated_at");
 
     let project = qb
         .build_query_as::<Project>()

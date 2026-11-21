@@ -18,6 +18,11 @@ export interface Project {
    * espaço de trabalho das campanhas de RPG.
    */
   profile: ProjectProfile;
+  /**
+   * Mostra o catálogo do livro nas colunas do board (perfil `dnd`).
+   * Desligado em campanha com acervo próprio, como o Ghost of Saltmarsh.
+   */
+  show_catalogs: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -90,6 +95,8 @@ export interface UpdateProject {
   position?: number;
   /** Move o projeto entre os perfis (`me`/`her`) ou o compartilha (`shared`). */
   profile?: ProjectProfile;
+  /** Liga/desliga o catálogo do livro nas colunas do board. */
+  show_catalogs?: boolean;
 }
 
 export interface CreateSection {

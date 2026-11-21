@@ -18,24 +18,32 @@
   const tasks = $derived(done ? store.tasksInDone() : store.tasksInSection(sectionId));
   const label = $derived(done ? 'Done' : (section?.name ?? 'Inbox'));
 
+  /** Campanha da coluna, para saber se ela mostra o catálogo do livro. */
+  const project = $derived(
+    section ? store.projects.find((item) => item.id === section.project_id) : null,
+  );
+
   /**
-   * A coluna Classes da campanha mostra o catálogo do PHB 2024 (global) em
-   * vez de cards próprios: são dados do livro, não do acervo da campanha.
-   * Cards criados à mão nessa coluna continuam aparecendo abaixo.
+   * A coluna mostra o catálogo do livro quando a campanha pede
+   * (`show_catalogs`) — a do PHB 2024 pede, a do Ghost of Saltmarsh não, que
+   * já tem os antecedentes do próprio livro. Cards criados à mão continuam
+   * aparecendo abaixo do catálogo.
    */
+  const catalogs = $derived(store.profile === 'dnd' && (project?.show_catalogs ?? true));
+
   const isClassSection = $derived(
-    !!section && store.profile === 'dnd' && section.name.trim().toLowerCase() === 'classes',
+    !!section && catalogs && section.name.trim().toLowerCase() === 'classes',
   );
   /** A coluna Species segue o mesmo desenho, com o catálogo de espécies. */
   const isSpeciesSection = $derived(
-    !!section && store.profile === 'dnd' && section.name.trim().toLowerCase() === 'species',
+    !!section && catalogs && section.name.trim().toLowerCase() === 'species',
   );
   /** Background e Feats também: são dados do livro, não do acervo. */
   const isBackgroundSection = $derived(
-    !!section && store.profile === 'dnd' && section.name.trim().toLowerCase() === 'background',
+    !!section && catalogs && section.name.trim().toLowerCase() === 'background',
   );
   const isFeatSection = $derived(
-    !!section && store.profile === 'dnd' && section.name.trim().toLowerCase() === 'feats',
+    !!section && catalogs && section.name.trim().toLowerCase() === 'feats',
   );
   const catalogCount = $derived(
     isClassSection
