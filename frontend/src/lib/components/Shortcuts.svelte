@@ -18,6 +18,7 @@
   const MESA_TABS: Record<string, MesaView> = {
     e: 'encontros',
     s: 'sessoes',
+    g: 'magias',
   };
 
   type HelpGroup = { title: string; items: [string, string][] };
@@ -100,6 +101,7 @@
           ['m', 'Itens e Bestiário (alterna)'],
           ['e', 'Encontros'],
           ['s', 'Sessões'],
+          ['g', 'Magias'],
           ['/', 'Buscar na aba atual'],
           ['Esc', 'Sair da busca'],
           ['Ctrl+K', 'Busca global da campanha'],
@@ -396,8 +398,9 @@
         void store.focusMesaTabs(MESA_GROUPS.m);
         break;
       case 'e':
-      case 's': {
-        // O Canvas usa `e` para a borracha: lá a tecla fica com ele.
+      case 's':
+      case 'g': {
+        // O Canvas usa `e` (borracha) e `g` (card): lá as teclas ficam com ele.
         if (store.profile !== 'dnd' || store.showCanvas) break;
         const view = MESA_TABS[event.key];
         if (!view) break;

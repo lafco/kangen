@@ -33,6 +33,7 @@
     npcs: 'p',
     encontros: 'e',
     sessoes: 's',
+    magias: 'g',
     itens: 'm',
     bestiario: 'm',
   };
