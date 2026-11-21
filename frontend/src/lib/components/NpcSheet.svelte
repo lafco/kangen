@@ -9,6 +9,7 @@
   import type { NpcSheet, UpdateNpcSheet } from '../types';
   import { NPC_ATTITUDES, NPC_STATUSES } from '../npc.js';
   import { speciesSize, speedLabel } from '../species.js';
+  import { levelShort, schoolText, usageText } from '../spells.js';
 
   /** Rótulos das atitudes: é o que o mestre lê no card. */
   const ATTITUDES = NPC_ATTITUDES;
@@ -107,6 +108,7 @@
     void store.loadBestiary();
     void store.loadClasses();
     void store.loadSpecies();
+    void store.loadSpells();
   });
 
   const speciesOptions = $derived(
@@ -297,6 +299,51 @@
   function removePortrait() {
     draft.portrait_url = '';
     save('portrait_url', '');
+  }
+
+  // --- Magias conhecidas ---------------------------------------------------
+
+  /** Frequência que será aplicada à próxima magia adicionada. */
+  let nextUsage = $state('Prepared');
+
+  /** Frequências que um NPC costuma ter (o rótulo vem traduzido da UI). */
+  const USAGE_OPTIONS = ['Prepared', 'At Will', '1/Day', '1/Day Each', '2/Day Each', '3/Day'];
+
+  const spellOptions = $derived(
+    store.spells.map((spell) => ({
+      id: spell.id,
+      label: `${spell.name} (${levelShort(spell.level)}${
+        spell.school ? `, ${schoolText(spell.school)}` : ''
+      })`,
+    })),
+  );
+
+  /** Magias da ficha agrupadas pela frequência, na ordem em que foram salvas. */
+  const spellGroups = $derived.by(() => {
+    const groups: { usage: string; spells: typeof store.npcSpells }[] = [];
+    for (const link of store.npcSpells) {
+      const group = groups.find((item) => item.usage === link.usage);
+      if (group) group.spells.push(link);
+      else groups.push({ usage: link.usage, spells: [link] });
+    }
+    return groups;
+  });
+
+  function addSpell(id: string) {
+    if (!task) return;
+    void store.addNpcSpell(task.id, id, nextUsage);
+  }
+
+  function removeSpell(id: string) {
+    if (!task) return;
+    void store.removeNpcSpell(task.id, id);
+  }
+
+  /** Dica do chip: nome do livro, nível e escola. */
+  function spellTitle(link: (typeof store.npcSpells)[number]): string {
+    const parts = [levelShort(link.level)];
+    if (link.school) parts.push(schoolText(link.school));
+    return `${link.name} (${parts.join(', ')})`;
   }
 
   // Fechar a ficha no meio do recorte não deixa o arquivo preso na memória.
@@ -691,6 +738,56 @@
             </small>
           {/if}
         </section>
+
+        <section>
+          <h3>Magias</h3>
+          {#if spellGroups.length > 0}
+            {#each spellGroups as group (group.usage)}
+              <div class="spell-group">
+                <span class="spell-usage">{usageText(group.usage)}</span>
+                <div class="chips">
+                  {#each group.spells as link (link.id)}
+                    <span class="chip">
+                      <button
+                        class="chip-name"
+                        title={spellTitle(link)}
+                        onclick={() => void store.openSpell(link.spell_id)}
+                      >
+                        {link.translated_name ?? link.name}
+                      </button>
+                      <button
+                        class="chip-remove"
+                        title="Tirar {link.name} da ficha"
+                        aria-label="Tirar {link.name} da ficha"
+                        onclick={() => removeSpell(link.id)}
+                      >
+                        ×
+                      </button>
+                    </span>
+                  {/each}
+                </div>
+              </div>
+            {/each}
+          {/if}
+          <div class="spell-add">
+            <FuzzySelect
+              options={spellOptions}
+              placeholder="Adicionar magia do catálogo"
+              emptyText="Nenhuma magia encontrada"
+              onSelect={addSpell}
+            />
+            <Select
+              value={nextUsage}
+              options={USAGE_OPTIONS.map((usage) => ({ value: usage, label: usageText(usage) }))}
+              ariaLabel="Frequência da magia"
+              onchange={(value) => value && (nextUsage = value)}
+            />
+          </div>
+          <small class="hint">
+            O catálogo de magias é único: o chip abre a ficha da magia que o monstro ou o PC
+            também usa.
+          </small>
+        </section>
       </div>
 
       <footer>
@@ -957,6 +1054,75 @@
     flex: 1;
     color: var(--muted);
     font-size: 11px;
+  }
+
+  .spell-group {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .spell-usage {
+    flex: none;
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border));
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--accent) 12%, var(--panel-2));
+    overflow: hidden;
+  }
+
+  .chip-name {
+    --btn-bg: transparent;
+    --btn-bg-hover: transparent;
+    --btn-border: transparent;
+    --btn-fg: var(--text);
+    padding: 2px 4px 2px 8px;
+    border-radius: 0;
+    font-size: 11px;
+    font-style: italic;
+    font-weight: 400;
+    white-space: nowrap;
+  }
+
+  .chip-remove {
+    --btn-bg: transparent;
+    --btn-bg-hover: color-mix(in srgb, var(--warning) 30%, transparent);
+    --btn-border: transparent;
+    --btn-fg: var(--muted);
+    padding: 0 6px 1px 2px;
+    border-radius: 0;
+    font-size: 12px;
+    line-height: 1.2;
+  }
+
+  .spell-add {
+    display: flex;
+    gap: 8px;
+  }
+
+  .spell-add > :global(*:first-child) {
+    flex: 1 1 auto;
+  }
+
+  .spell-add > :global(*:last-child) {
+    flex: none;
+    max-width: 160px;
   }
 
   footer {

@@ -46,6 +46,7 @@ import type {
   MonsterSummary,
   MonsterTranslation,
   NpcSheet,
+  NpcSpell,
   Spell,
   SpellSummary,
   SpellTranslation,
@@ -288,6 +289,14 @@ export const api = {
   updateMonsterSpell: (id: string, body: Record<string, unknown>) =>
     request<MonsterSpell>('PATCH', `/monster-spells/${id}`, body),
   deleteMonsterSpell: (id: string) => request<void>('DELETE', `/monster-spells/${id}`),
+
+  // Magias que a ficha de NPC conhece
+  listNpcSpells: (taskId: string) => request<NpcSpell[]>('GET', `/npcs/${taskId}/spells`),
+  addNpcSpell: (taskId: string, body: { spell_id: string; usage?: string }) =>
+    request<NpcSpell>('POST', `/npcs/${taskId}/spells`, body),
+  updateNpcSpell: (id: string, body: Record<string, unknown>) =>
+    request<NpcSpell>('PATCH', `/npc-spells/${id}`, body),
+  deleteNpcSpell: (id: string) => request<void>('DELETE', `/npc-spells/${id}`),
 
   // Catálogo de magias
   listSpells: (query = '') => request<SpellSummary[]>('GET', `/spells${query}`),

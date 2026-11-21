@@ -19,6 +19,8 @@
     typeTagsText,
   } from '../bestiary.js';
   import { levelShort, schoolText, usageText } from '../spells.js';
+  import FuzzySelect from './FuzzySelect.svelte';
+  import Select from './Select.svelte';
   import type { MonsterEntry, MonsterSpell, MonsterTranslation } from '../types';
   import CombatStrip from './CombatStrip.svelte';
 
@@ -42,6 +44,12 @@
       score: Number(scores[key] ?? 0),
       save: monster.saves?.[key],
     }));
+  });
+
+  // O seletor de magias usa o catálogo: carrega na primeira ficha aberta.
+  $effect(() => {
+    if (!monster || store.spells.length > 0) return;
+    void store.loadSpells();
   });
 
   /** Tradução parcial do stat block: o que estiver traduzido vence o inglês. */
@@ -73,6 +81,43 @@
     }
     return groups;
   });
+
+  // --- Magias do monstro --------------------------------------------------
+
+  /** Frequência que será aplicada à próxima magia adicionada. */
+  let nextUsage = $state('At Will');
+
+  /** Frequências que um monstro costuma ter (o rótulo vem traduzido da UI). */
+  const USAGE_OPTIONS = [
+    'At Will',
+    'Prepared',
+    '1/Day',
+    '1/Day Each',
+    '2/Day Each',
+    '3/Day',
+    'After a Long Rest',
+  ];
+
+  const spellOptions = $derived(
+    store.spells.map((spell) => ({
+      id: spell.id,
+      label: `${spell.name} (${levelShort(spell.level)}${
+        spell.school ? `, ${schoolText(spell.school)}` : ''
+      })`,
+    })),
+  );
+
+  function addSpell(spellId: string) {
+    const current = monster;
+    if (!current) return;
+    void store.addMonsterSpell(current.id, spellId, nextUsage);
+  }
+
+  function removeSpell(linkId: string) {
+    const current = monster;
+    if (!current) return;
+    void store.removeMonsterSpell(current.id, linkId);
+  }
 
   /** Dica do chip: nome do livro, nível, escola e espaços do nível. */
   function chipTitle(link: MonsterSpell): string {
@@ -466,28 +511,50 @@
         {/each}
       {/if}
 
-      {#if spellGroups.length > 0}
-        <section class="spells">
-          <h3>Magias</h3>
-          {#each spellGroups as group (group.usage)}
+      <section class="spells">
+        <h3>Magias</h3>
+        {#each spellGroups as group (group.usage)}
             <div class="group">
               <span class="usage">{usageText(group.usage)}</span>
               <div class="chips">
                 {#each group.spells as link (link.id)}
-                  <button
-                    class="chip"
-                    title={chipTitle(link)}
-                    onclick={() => void store.openSpell(link.spell_id)}
-                  >
-                    {link.translated_name ?? link.name}
-                    {#if link.slots}<small>{link.slots}</small>{/if}
-                  </button>
+                  <span class="chip">
+                    <button
+                      class="chip-name"
+                      title={chipTitle(link)}
+                      onclick={() => void store.openSpell(link.spell_id)}
+                    >
+                      {link.translated_name ?? link.name}
+                      {#if link.slots}<small>{link.slots}</small>{/if}
+                    </button>
+                    <button
+                      class="chip-remove"
+                      title="Tirar {link.name} da ficha"
+                      aria-label="Tirar {link.name} da ficha"
+                      onclick={() => removeSpell(link.id)}
+                    >
+                      ×
+                    </button>
+                  </span>
                 {/each}
               </div>
             </div>
-          {/each}
-        </section>
-      {/if}
+        {/each}
+        <div class="spell-add">
+          <FuzzySelect
+            options={spellOptions}
+            placeholder="Adicionar magia do catálogo"
+            emptyText="Nenhuma magia encontrada"
+            onSelect={addSpell}
+          />
+          <Select
+            value={nextUsage}
+            options={USAGE_OPTIONS.map((usage) => ({ value: usage, label: usageText(usage) }))}
+            ariaLabel="Frequência da magia"
+            onchange={(value) => value && (nextUsage = value)}
+          />
+        </div>
+      </section>
 
       {#if monster.legendary_actions && monster.legendary_actions.length > 0}
         <section>

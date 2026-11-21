@@ -766,6 +766,23 @@ export interface MonsterSpell {
   translated_name: string | null;
 }
 
+/** Magia que uma ficha de NPC conhece, com o que é do NPC. */
+export interface NpcSpell {
+  id: string;
+  npc_sheet_id: string;
+  spell_id: string;
+  /** "At Will", "1/Day", "2/Day Each", "Prepared"… */
+  usage: string;
+  position: number;
+  name: string;
+  level: number;
+  school: string;
+  concentration: boolean;
+  ritual: boolean;
+  /** Nome em pt-BR, quando a magia já foi traduzida. */
+  translated_name: string | null;
+}
+
 /** Aba da Mesa: campanha (NPCs, Encontros, Sessões, PCs), catálogos e notas. */
 export type MesaView =
   | 'pcs'
@@ -1485,6 +1502,8 @@ export interface CharacterEntry {
   character_id: string;
   kind: EntryKind;
   name: string;
+  /** Magia do catálogo, quando a linha é uma magia e está vinculada. */
+  spell_id: string | null;
   /** Magias: 0 = truque; `null` nos outros tipos. */
   level: number | null;
   casting_time: string | null;
@@ -1525,6 +1544,8 @@ export interface CreateCharacterEntry {
 export interface UpdateCharacterEntry {
   kind?: EntryKind;
   name?: string;
+  /** `null` desfaz o vínculo e mantém o texto da ficha. */
+  spell_id?: string | null;
   level?: number | null;
   casting_time?: string | null;
   range?: string | null;

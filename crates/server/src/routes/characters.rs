@@ -4,7 +4,7 @@ use axum::Json;
 use kangen_shared::{
     is_valid_ability, is_valid_armor_training, is_valid_character_entry_kind, is_valid_coin,
     is_valid_skill, is_valid_skill_proficiency, Action, ChangeEvent, Character, CharacterEntry,
-    CreateCharacter, CreateCharacterEntry, Entity, UpdateCharacter, UpdateCharacterEntry,
+    CreateCharacter, CreateCharacterEntry, Entity, Spell, UpdateCharacter, UpdateCharacterEntry,
     ABILITIES, SPELL_LEVELS,
 };
 use serde_json::{Map, Value};
@@ -377,13 +377,32 @@ pub async fn create_entry(
     if !is_valid_character_entry_kind(kind) {
         return Err(AppError::BadRequest(format!("tipo desconhecido: {kind}")));
     }
-    let name = payload.name.trim();
+
+    // Magia vinda do catálogo: a linha nasce já preenchida com a ficha do
+    // livro, para a tabela da ficha não repetir o texto à mão.
+    let linked = match payload.spell_id {
+        Some(spell_id) => Some(spell_for_entry(&state, spell_id).await?),
+        None => None,
+    };
+
+    let name = match &linked {
+        Some(spell) => spell.name.clone(),
+        None => payload.name.trim().to_string(),
+    };
     if name.is_empty() {
         return Err(AppError::BadRequest("nome é obrigatório".into()));
     }
-    if let Some(level) = payload.level {
+    let level = linked.as_ref().map(|spell| spell.level).or(payload.level);
+    if let Some(level) = level {
         validate_spell_level(level)?;
     }
+    let casting_time = linked.as_ref().map(|spell| spell.casting_time.clone());
+    let range = linked.as_ref().map(|spell| spell.range.clone());
+    let concentration = linked.as_ref().map(|spell| spell.concentration);
+    let ritual = linked.as_ref().map(|spell| spell.ritual);
+    let material = linked
+        .as_ref()
+        .map(|spell| !spell.material.trim().is_empty());
 
     let position = match payload.position {
         Some(position) => position,
@@ -401,22 +420,23 @@ pub async fn create_entry(
 
     let entry = sqlx::query_as::<_, CharacterEntry>(
         "INSERT INTO character_entries \
-            (id, character_id, kind, name, level, casting_time, range, concentration, \
+            (id, character_id, kind, name, spell_id, level, casting_time, range, concentration, \
              ritual, material, atk_bonus, damage, quantity, notes, position) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, COALESCE($8, false), COALESCE($9, false), \
-                 COALESCE($10, false), $11, $12, $13, COALESCE($14, ''), $15) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, COALESCE($9, false), COALESCE($10, false), \
+                 COALESCE($11, false), $12, $13, $14, COALESCE($15, ''), $16) \
          RETURNING *",
     )
     .bind(Uuid::new_v4())
     .bind(character_id)
     .bind(kind)
     .bind(name)
-    .bind(payload.level)
-    .bind(normalize_opt(payload.casting_time))
-    .bind(normalize_opt(payload.range))
-    .bind(payload.concentration)
-    .bind(payload.ritual)
-    .bind(payload.material)
+    .bind(payload.spell_id)
+    .bind(level)
+    .bind(normalize_opt(casting_time.or(payload.casting_time)))
+    .bind(normalize_opt(range.or(payload.range)))
+    .bind(concentration.or(payload.concentration))
+    .bind(ritual.or(payload.ritual))
+    .bind(material.or(payload.material))
     .bind(normalize_opt(payload.atk_bonus))
     .bind(normalize_opt(payload.damage))
     .bind(payload.quantity)
@@ -444,6 +464,26 @@ pub async fn update_entry(
             return Err(AppError::BadRequest(format!("tipo desconhecido: {kind}")));
         }
         qb.push(", kind = ").push_bind(kind);
+    }
+    if let Some(spell_id) = payload.spell_id {
+        match spell_id {
+            Some(spell_id) => {
+                let spell = spell_for_entry(&state, spell_id).await?;
+                qb.push(", spell_id = ").push_bind(Some(spell_id));
+                qb.push(", name = ").push_bind(spell.name.clone());
+                qb.push(", level = ").push_bind(Some(spell.level));
+                qb.push(", casting_time = ").push_bind(Some(spell.casting_time.clone()));
+                qb.push(", range = ").push_bind(Some(spell.range.clone()));
+                qb.push(", concentration = ").push_bind(spell.concentration);
+                qb.push(", ritual = ").push_bind(spell.ritual);
+                qb.push(", material = ")
+                    .push_bind(!spell.material.trim().is_empty());
+            }
+            // Desvincular mantém o texto: a magia vira de casa.
+            None => {
+                qb.push(", spell_id = ").push_bind(None::<Uuid>);
+            }
+        }
     }
     if let Some(name) = payload.name {
         let name = name.trim().to_string();
@@ -628,4 +668,13 @@ fn validate_spell_slots(value: &Value) -> AppResult<()> {
         }
     }
     Ok(())
+}
+
+/// Magia do catálogo usada para preencher a linha da ficha.
+async fn spell_for_entry(state: &AppState, spell_id: Uuid) -> AppResult<Spell> {
+    sqlx::query_as::<_, Spell>("SELECT * FROM spells WHERE id = $1")
+        .bind(spell_id)
+        .fetch_optional(&state.pool)
+        .await?
+        .ok_or_else(|| AppError::BadRequest("magia não existe no catálogo".into()))
 }

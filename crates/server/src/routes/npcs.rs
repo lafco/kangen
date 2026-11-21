@@ -1,8 +1,9 @@
 use axum::extract::{Path, Query, State};
+use axum::http::StatusCode;
 use axum::Json;
 use kangen_shared::{
-    is_valid_npc_attitude, is_valid_npc_status, Action, ChangeEvent, Entity, NpcSheet,
-    UpdateNpcSheet,
+    is_valid_npc_attitude, is_valid_npc_status, Action, AddNpcSpell, ChangeEvent, Entity,
+    NpcSheet, NpcSpell, UpdateNpcSheet, UpdateNpcSpell,
 };
 use serde::Deserialize;
 use sqlx::{Postgres, QueryBuilder};
@@ -237,6 +238,159 @@ async fn fetch_sheet(state: &AppState, task_id: Uuid) -> AppResult<NpcSheet> {
          WHERE n.task_id = $1",
     )
         .bind(task_id)
+        .fetch_optional(&state.pool)
+        .await?
+        .ok_or(AppError::NotFound)
+}
+
+// ---------------------------------------------------------------------------
+// Magias da ficha
+// ---------------------------------------------------------------------------
+
+/// Vínculo já resolvido com o que o chip precisa do catálogo.
+const SPELL_COLUMNS: &str = "ns.id, ns.npc_sheet_id, ns.spell_id, ns.usage, ns.position, \
+     s.name, s.level, s.school, s.concentration, s.ritual, \
+     nullif(s.translation->>'name', '') AS translated_name";
+
+const SPELL_FROM: &str = "FROM npc_sheet_spells ns JOIN spells s ON s.id = ns.spell_id";
+
+/// Magias que o NPC conhece, na ordem da ficha.
+pub async fn list_npc_spells(
+    State(state): State<AppState>,
+    Path(task_id): Path<Uuid>,
+) -> AppResult<Json<Vec<NpcSpell>>> {
+    let sheet = fetch_sheet(&state, task_id).await?;
+
+    let query = format!(
+        "SELECT {SPELL_COLUMNS} {SPELL_FROM} WHERE ns.npc_sheet_id = $1 \
+         ORDER BY ns.position, s.level, lower(s.name)"
+    );
+    let rows = sqlx::query_as::<_, NpcSpell>(&query)
+        .bind(sheet.id)
+        .fetch_all(&state.pool)
+        .await?;
+
+    Ok(Json(rows))
+}
+
+/// Vincula uma magia do catálogo à ficha. A ficha nasce aqui se ainda não
+/// existir — acrescentar uma magia já é o primeiro salvamento do NPC.
+pub async fn add_npc_spell(
+    State(state): State<AppState>,
+    Path(task_id): Path<Uuid>,
+    Json(payload): Json<AddNpcSpell>,
+) -> AppResult<(StatusCode, Json<NpcSpell>)> {
+    let project_id = super::project_of_task(&state.pool, task_id).await?;
+
+    ensure_exists(&state, "spells", payload.spell_id).await?;
+
+    let sheet_id: Uuid = sqlx::query_scalar(
+        "INSERT INTO npc_sheets (id, task_id) VALUES ($1, $2) \
+         ON CONFLICT (task_id) DO UPDATE SET updated_at = now() \
+         RETURNING id",
+    )
+    .bind(Uuid::new_v4())
+    .bind(task_id)
+    .fetch_one(&state.pool)
+    .await?;
+
+    let usage = payload.usage.unwrap_or_else(|| "Prepared".to_string());
+    let id: Uuid = sqlx::query_scalar(
+        "INSERT INTO npc_sheet_spells (id, npc_sheet_id, spell_id, usage, position) \
+         VALUES ($1, $2, $3, $4, \
+             (SELECT COALESCE(MAX(position), 0) + 1 FROM npc_sheet_spells \
+              WHERE npc_sheet_id = $2)) \
+         ON CONFLICT (npc_sheet_id, spell_id, usage) DO UPDATE SET updated_at = now() \
+         RETURNING id",
+    )
+    .bind(Uuid::new_v4())
+    .bind(sheet_id)
+    .bind(payload.spell_id)
+    .bind(usage.trim().to_string())
+    .fetch_one(&state.pool)
+    .await?;
+
+    let row = fetch_spell(&state, id).await?;
+    state.publish(ChangeEvent::new(
+        Entity::NpcSheet,
+        Action::Updated,
+        Some(project_id),
+        task_id,
+    ));
+    Ok((StatusCode::CREATED, Json(row)))
+}
+
+/// Muda a frequência (ou a ordem) de uma magia da ficha.
+pub async fn update_npc_spell(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+    Json(payload): Json<UpdateNpcSpell>,
+) -> AppResult<Json<NpcSpell>> {
+    let task_id = task_of_npc_spell(&state, id).await?;
+
+    let mut qb =
+        sqlx::QueryBuilder::<Postgres>::new("UPDATE npc_sheet_spells SET updated_at = now()");
+    if let Some(usage) = payload.usage {
+        let usage = usage.trim().to_string();
+        if usage.is_empty() {
+            return Err(AppError::BadRequest("frequência não pode ser vazia".into()));
+        }
+        qb.push(", usage = ").push_bind(usage);
+    }
+    if let Some(position) = payload.position {
+        qb.push(", position = ").push_bind(position);
+    }
+    qb.push(" WHERE id = ").push_bind(id);
+    qb.build().execute(&state.pool).await?;
+
+    let project_id = super::project_of_task(&state.pool, task_id).await?;
+    let row = fetch_spell(&state, id).await?;
+    state.publish(ChangeEvent::new(
+        Entity::NpcSheet,
+        Action::Updated,
+        Some(project_id),
+        task_id,
+    ));
+    Ok(Json(row))
+}
+
+pub async fn delete_npc_spell(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+) -> AppResult<StatusCode> {
+    let task_id = task_of_npc_spell(&state, id).await?;
+    sqlx::query("DELETE FROM npc_sheet_spells WHERE id = $1")
+        .bind(id)
+        .execute(&state.pool)
+        .await?;
+
+    let project_id = super::project_of_task(&state.pool, task_id).await?;
+    state.publish(ChangeEvent::new(
+        Entity::NpcSheet,
+        Action::Updated,
+        Some(project_id),
+        task_id,
+    ));
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Card dono do vínculo, para publicar o evento certo.
+async fn task_of_npc_spell(state: &AppState, id: Uuid) -> AppResult<Uuid> {
+    sqlx::query_scalar::<_, Uuid>(
+        "SELECT n.task_id FROM npc_sheet_spells ns \
+         JOIN npc_sheets n ON n.id = ns.npc_sheet_id \
+         WHERE ns.id = $1",
+    )
+    .bind(id)
+    .fetch_optional(&state.pool)
+    .await?
+    .ok_or(AppError::NotFound)
+}
+
+async fn fetch_spell(state: &AppState, id: Uuid) -> AppResult<NpcSpell> {
+    let query = format!("SELECT {SPELL_COLUMNS} {SPELL_FROM} WHERE ns.id = $1");
+    sqlx::query_as::<_, NpcSpell>(&query)
+        .bind(id)
         .fetch_optional(&state.pool)
         .await?
         .ok_or(AppError::NotFound)

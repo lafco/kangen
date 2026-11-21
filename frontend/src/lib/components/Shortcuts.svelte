@@ -37,8 +37,7 @@
           ['c', 'Canvas'],
           ['a', 'Visão Agenda (fora do RPG)'],
           ['p', 'Plantas (fora do RPG)'],
-          ['f', 'Abrir a nota diária'],
-          ['d', 'Nota de hoje'],
+          ['f', 'Abrir as notas'],
           ['n', 'Nova tarefa / anotação'],
           ['J / K', 'Projeto seguinte / anterior'],
           ['Ctrl+Z', 'Desfazer remoção'],
@@ -410,11 +409,7 @@
       }
       case 'f':
         event.preventDefault();
-        void store.openDailyNote();
-        break;
-      case 'd':
-        event.preventDefault();
-        store.openTodayNote();
+        void store.openNotesForWriting();
         break;
       case 'n':
         if (store.showCanvas) break;

@@ -92,12 +92,12 @@
         {/if}
       {/if}
 
-      <!-- Notas valem em todos os perfis; no RPG não há Agenda, então esta é a
-           porta de entrada do diário (e a aba Notas da Mesa lista os dias). -->
+      <!-- Notas valem em todos os perfis; no RPG ela fica ao lado da Mesa, já
+           que lá não existe Agenda e as Notas são só gerais (sem dia). -->
       <button
         class="item agenda"
         class:active={store.showJournal}
-        onclick={() => void store.openDailyNote()}
+        onclick={() => void store.openNotesForWriting()}
       >
         <Icon name="notes" size="1.05em" />
         <span>Notas</span>

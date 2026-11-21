@@ -54,6 +54,8 @@
   const date = $derived(store.journalDate);
   const entries = $derived(store.journalEntries);
   const mode = $derived(store.journalMode);
+  /** No RPG as Notas não têm dia: só notas gerais, sem o alternador Dia/Notas. */
+  const notesOnly = $derived(store.journalNotesOnly);
   const notes = $derived(store.journalNotes);
   const cards = $derived(store.journalDayTasks);
   const projects = $derived(store.visibleProjects.filter((p) => !p.is_journal));
@@ -107,11 +109,13 @@
     const date = store.journalDate;
     const entries = store.journalEntries;
     const notes = store.journalNotes;
-    // `null` = a anotação diária (a primeira do dia); senão, a anotação pedida,
-    // que pode ser uma nota solta.
+    // `null` = primeira do modo em exibição: a anotação diária do dia ou a
+    // primeira nota geral. Senão, a anotação pedida (que pode ser uma nota).
     const target = targetId
       ? (entries.find((e) => e.id === targetId) ?? notes.find((n) => n.id === targetId))
-      : entries[0];
+      : store.journalMode === 'notes'
+        ? notes[0]
+        : entries[0];
     // Aguarda as anotações em exibição serem carregadas.
     if (!target) return;
     // A nota solta não tem dia: só a anotação diária depende do dia em exibição.
@@ -382,18 +386,20 @@
       <h2 class="section-title">Notas</h2>
     {/if}
     <div class="head-right">
-      <div class="view-switch" role="group" aria-label="Modo das notas">
-        <button
-          class:active={mode === 'day'}
-          aria-pressed={mode === 'day'}
-          onclick={() => store.setJournalMode('day')}>Dia</button
-        >
-        <button
-          class:active={mode === 'notes'}
-          aria-pressed={mode === 'notes'}
-          onclick={() => store.setJournalMode('notes')}>Notas</button
-        >
-      </div>
+      {#if !notesOnly}
+        <div class="view-switch" role="group" aria-label="Modo das notas">
+          <button
+            class:active={mode === 'day'}
+            aria-pressed={mode === 'day'}
+            onclick={() => store.setJournalMode('day')}>Dia</button
+          >
+          <button
+            class:active={mode === 'notes'}
+            aria-pressed={mode === 'notes'}
+            onclick={() => store.setJournalMode('notes')}>Notas</button
+          >
+        </div>
+      {/if}
       {#if mode === 'day'}
         <button class="ghost" disabled={isToday} onclick={() => store.setJournalDate(todayKey())}>
           Hoje

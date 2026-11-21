@@ -44,6 +44,7 @@ import type {
   SpellTranslation,
   MesaView,
   NpcSheet,
+  NpcSpell,
   UpdateNpcSheet,
   Planta,
   PlantaCultivo,
@@ -335,17 +336,15 @@ class Store {
   journalDate = $state(dateKey());
   /** Anotações do dia em exibição. */
   journalEntries = $state<JournalEntry[]>([]);
-  /** Modo da aba Notas: o dia em exibição ou as notas soltas. */
+  /** Modo da aba Notas: o dia em exibição ou as notas gerais (só gerais no RPG). */
   journalMode = $state<'day' | 'notes'>('day');
   /** Notas soltas: sem dia e sem campanha. */
   journalNotes = $state<JournalEntry[]>([]);
-  /** Todas as anotações diárias (com data), para a aba Notas da Mesa. */
-  dailyNotes = $state<JournalEntry[]>([]);
   /** Dias (YYYY-MM-DD) com anotação no intervalo carregado (marcadores do calendário). */
   journalDates = $state<string[]>([]);
-  /** Incrementado para pedir foco na anotação diária (observado pelo Journal). */
+  /** Incrementado para pedir foco numa anotação (observado pelo Journal). */
   journalFocusToken = $state(0);
-  /** Anotação específica a focar no próximo pedido (`null` = a diária, a primeira). */
+  /** Anotação específica a focar no próximo pedido (`null` = a primeira do modo). */
   journalFocusEntryId = $state<string | null>(null);
   badgeIcon = $state<'line' | 'emoji' | 'none'>('line');
   editingTaskId = $state<string | null>(null);
@@ -803,6 +802,9 @@ class Store {
       .sort((a, b) => a.title.localeCompare(b.title, 'pt-BR'));
   }
 
+  /** Magias da ficha de NPC aberta. */
+  npcSpells = $state<NpcSpell[]>([]);
+
   /** Ficha de NPC aberta no modal (o card em edição). */
   get editingNpcSheet(): NpcSheet | null {
     return this.editingNpcTaskId ? this.npcSheetOf(this.editingNpcTaskId) : null;
@@ -964,7 +966,7 @@ class Store {
     void this.loadBackgrounds();
     void this.loadFeats();
     if (this.mesaView === 'sessoes') await this.loadSessions();
-    if (this.mesaView === 'notas') await this.loadDailyNotes();
+    if (this.mesaView === 'notas') await this.loadJournalNotes();
     if (this.mesaView === 'bestiario') await this.loadBestiary();
     if (this.mesaView === 'magias') await this.loadSpells();
     if (this.mesaView === 'itens') await this.loadItems();
@@ -1088,43 +1090,6 @@ class Store {
   /** Próxima sessão a jogar (sem data conta como a próxima). */
   get nextSession(): JournalEntry | null {
     return this.mesaSessions[0] ?? null;
-  }
-
-  /**
-   * Notas diárias agrupadas por dia, da mais recente para a mais antiga: é o
-   * acervo da aba Notas da Mesa. Os blocos de um mesmo dia viram um texto só,
-   * que o card resume. A nota diária é global (sem campanha), como no diário.
-   */
-  get dailyNotesByDay(): { date: string; entries: JournalEntry[]; content: string }[] {
-    const byDate = new Map<string, JournalEntry[]>();
-    for (const entry of this.dailyNotes) {
-      if (!entry.entry_date) continue;
-      const list = byDate.get(entry.entry_date) ?? [];
-      list.push(entry);
-      byDate.set(entry.entry_date, list);
-    }
-    return [...byDate.entries()]
-      .sort(([a], [b]) => b.localeCompare(a))
-      .map(([date, entries]) => {
-        const ordered = entries.slice().sort((a, b) => a.position - b.position);
-        return {
-          date,
-          entries: ordered,
-          content: ordered
-            .map((entry) => entry.content.trim())
-            .filter(Boolean)
-            .join('\n\n'),
-        };
-      });
-  }
-
-  /** Carrega todas as anotações diárias para a aba Notas da Mesa. */
-  async loadDailyNotes(): Promise<void> {
-    // Sem filtro o servidor devolve as anotações diárias e as notas soltas;
-    // a aba Notas da Mesa só quer as que têm dia.
-    const entries = await this.run(() => api.listJournal());
-    if (!entries) return;
-    this.dailyNotes = entries.filter((entry) => entry.entry_date !== null);
   }
 
   /** Sessões da campanha em exibição (e os vínculos delas). */
@@ -1954,7 +1919,7 @@ class Store {
   setMesaView(view: MesaView): void {
     this.mesaView = view;
     if (view === 'sessoes') void this.loadSessions();
-    if (view === 'notas') void this.loadDailyNotes();
+    if (view === 'notas') void this.loadJournalNotes();
     if (view === 'bestiario') void this.loadBestiary();
     if (view === 'magias') void this.loadSpells();
     if (view === 'itens') void this.loadItems();
@@ -2004,10 +1969,33 @@ class Store {
     this.editingNpcTaskId = taskId;
     const projectId = this.tasks.find((task) => task.id === taskId)?.project_id;
     if (projectId && this.npcSheetsProject !== projectId) void this.loadNpcSheets(projectId);
+    void this.loadNpcSpells(taskId);
   }
 
   closeNpcSheet(): void {
     this.editingNpcTaskId = null;
+    this.npcSpells = [];
+  }
+
+  /** Magias que o NPC conhece (vazio enquanto a ficha não existir). */
+  async loadNpcSpells(taskId: string): Promise<void> {
+    const list = await this.run(() => api.listNpcSpells(taskId));
+    if (list) this.npcSpells = list;
+  }
+
+  /** Vincula uma magia do catálogo à ficha do NPC. */
+  async addNpcSpell(taskId: string, spellId: string, usage = 'Prepared'): Promise<void> {
+    const created = await this.run(() => api.addNpcSpell(taskId, { spell_id: spellId, usage }));
+    if (!created) return;
+    await this.loadNpcSpells(taskId);
+    // A ficha nasce no primeiro vínculo: recarrega para o modal ter o id.
+    await this.loadNpcSheets();
+  }
+
+  /** Tira a magia da ficha (o catálogo não é tocado). */
+  async removeNpcSpell(taskId: string, linkId: string): Promise<void> {
+    await this.run(() => api.deleteNpcSpell(linkId));
+    await this.loadNpcSpells(taskId);
   }
 
   /** Salva a ficha de NPC (parcial) e avisa os clientes pelo WebSocket. */
@@ -2328,6 +2316,13 @@ class Store {
 
   // --- Aba Notas (diário) ---------------------------------------------------
 
+  /**
+   * No RPG as Notas não têm dia: só notas gerais, sem anotação diária.
+   */
+  get journalNotesOnly(): boolean {
+    return this.profile === 'dnd';
+  }
+
   /** Prepara a aba "Notas": mostra, seleciona o container e ajusta o dia. */
   private activateJournal(date?: string): boolean {
     this.showJournal = true;
@@ -2335,6 +2330,8 @@ class Store {
     this.showCanvas = false;
     this.showPlantas = false;
     this.showMesa = false;
+    // No RPG não existe anotação diária: as Notas abrem nas notas gerais.
+    if (this.journalNotesOnly) this.journalMode = 'notes';
     if (date) this.journalDate = date;
     const project = this.journalProject;
     if (project && this.selectedProjectId !== project.id) {
@@ -2343,39 +2340,56 @@ class Store {
     return true;
   }
 
-  /** Pede ao Journal para focar uma anotação (`null` = a diária, a primeira do dia). */
+  /**
+   * Pede ao Journal para focar uma anotação. Sem `entryId`, foca a primeira do
+   * modo em exibição: a anotação diária no modo Dia, a primeira nota geral no
+   * modo Notas.
+   */
   private requestJournalFocus(entryId: string | null = null): void {
     this.journalFocusEntryId = entryId;
     this.journalFocusToken++;
   }
 
-  /** Abre a aba "Notas": carrega o dia e foca a anotação diária (a primeira). */
+  /** Abre a aba "Notas" no dia em exibição (ou nas notas gerais, no RPG). */
   openJournal(date?: string): void {
     if (!this.activateJournal(date)) return;
-    void this.loadJournalDay();
     if (this.journalMode === 'notes') void this.loadJournalNotes();
-    // Pede ao Journal que foque a anotação diária, mesmo que já esteja aberto.
+    else void this.loadJournalDay();
     this.requestJournalFocus();
   }
 
+  /** Abre uma nota geral nas Notas, focando o texto dela. */
+  openNote(id: string): void {
+    if (!this.activateJournal()) return;
+    this.journalMode = 'notes';
+    void this.loadJournalNotes();
+    this.requestJournalFocus(id);
+  }
+
   /**
-   * Abre as Notas focando a anotação diária e, se o dia ainda não tiver nenhuma,
-   * cria uma — assim o atalho `f` já deixa o cursor pronto para escrever.
+   * Abre as Notas pronto para escrever. Fora do RPG é a anotação diária de hoje
+   * (criada se o dia estiver vazio); no RPG, a primeira nota geral, criando uma
+   * quando ainda não houver nenhuma.
    */
-  async openDailyNote(date?: string): Promise<void> {
+  async openNotesForWriting(date?: string): Promise<void> {
     if (!this.activateJournal(date)) return;
-    // Anotação diária só existe no modo "Dia".
+    if (this.journalNotesOnly) {
+      await this.loadJournalNotes();
+      const first = this.journalNotes[0];
+      if (first) {
+        this.requestJournalFocus(first.id);
+        return;
+      }
+      const note = await this.createJournalNote();
+      if (note) this.requestJournalFocus(note.id);
+      return;
+    }
     this.journalMode = 'day';
     await this.loadJournalDay();
     if (this.journalEntries.length === 0) {
       await this.createJournalEntry();
     }
     this.requestJournalFocus();
-  }
-
-  /** Abre as Notas no dia de hoje e foca (criando se preciso) a anotação diária. */
-  openTodayNote(): void {
-    void this.openDailyNote(dateKey());
   }
 
   /** Cria uma anotação no modo atual: no dia em exibição ou uma nota solta. */
@@ -2395,8 +2409,10 @@ class Store {
     this.requestJournalFocus();
   }
 
-  /** Alterna entre o dia e as notas soltas; as notas são recarregadas ao abrir. */
+  /** Alterna entre o dia e as notas gerais; as notas são recarregadas ao abrir. */
   setJournalMode(mode: 'day' | 'notes'): void {
+    // No RPG só existem notas gerais: o modo Dia não se aplica.
+    if (mode === 'day' && this.journalNotesOnly) return;
     this.journalMode = mode;
     if (mode === 'notes') void this.loadJournalNotes();
   }
@@ -3135,7 +3151,7 @@ class Store {
         await this.loadCharacterEntries();
       }
       if (this.mesaView === 'sessoes') await this.loadSessions();
-      if (this.mesaView === 'notas') await this.loadDailyNotes();
+      if (this.mesaView === 'notas') await this.loadJournalNotes();
     }
     if (this.showCanvas) {
       await this.loadCanvases();

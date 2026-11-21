@@ -43,7 +43,7 @@
     npcs: 'Buscar NPC por nome…',
     encontros: 'Buscar encontro por nome…',
     sessoes: 'Buscar sessão por título ou notas…',
-    notas: 'Buscar nota pelo texto ou pela data…',
+    notas: 'Buscar nota pelo título ou pelo texto…',
     pcs: 'Buscar ficha por nome, classe ou espécie…',
     magias: 'Buscar magia por nome…',
     itens: 'Buscar item por nome…',
@@ -61,35 +61,6 @@
     itens: 'Novo item',
     bestiario: 'Novo monstro',
   };
-
-  /** Rótulos da data das notas (o diário tem os seus, na própria aba Notas). */
-  const WEEKDAYS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
-  const MONTHS = [
-    'janeiro',
-    'fevereiro',
-    'março',
-    'abril',
-    'maio',
-    'junho',
-    'julho',
-    'agosto',
-    'setembro',
-    'outubro',
-    'novembro',
-    'dezembro',
-  ];
-
-  function noteDateLabel(iso: string): string {
-    const [year, month, day] = iso.split('-').map(Number);
-    const weekday = WEEKDAYS[new Date(year, month - 1, day).getDay()];
-    return `${weekday}, ${day} de ${MONTHS[month - 1]} de ${year}`;
-  }
-
-  function todayKey(): string {
-    const now = new Date();
-    const pad = (n: number) => (n < 10 ? `0${n}` : String(n));
-    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-  }
 
   /** Texto do card: um trecho da nota, sem o resto ocupar o DOM. */
   function excerpt(content: string): string {
@@ -167,19 +138,16 @@
       view === 'pcs',
   );
 
-  /** Notas diárias da aba Notas: um card por dia, do mais recente ao mais antigo. */
-  const noteDays = $derived(store.dailyNotesByDay);
+  /** Notas gerais (sem dia e sem campanha): o acervo da aba Notas. */
+  const notes = $derived(store.journalNotes);
 
-  /** Notas: o texto e a data (por extenso ou ISO) casam a busca. */
+  /** Notas: o título e o texto casam a busca. */
   const notesShown = $derived.by(() => {
     const term = query.trim();
-    if (!term) return noteDays;
+    if (!term) return notes;
     const needle = fold(term);
-    return noteDays.filter(
-      (day) =>
-        fold(day.content).includes(needle) ||
-        fold(noteDateLabel(day.date)).includes(needle) ||
-        day.date.includes(term),
+    return notes.filter(
+      (note) => fold(note.title).includes(needle) || fold(note.content).includes(needle),
     );
   });
 
@@ -219,7 +187,7 @@
     view === 'sessoes'
       ? sessions.length
       : view === 'notas'
-        ? noteDays.length
+        ? notes.length
         : view === 'pcs'
           ? characters.length
           : cards.length,
@@ -261,10 +229,9 @@
   }
 
   async function openComposer() {
-    // Nota não tem formulário próprio: o botão abre o dia de hoje no diário,
-    // criando a anotação quando o dia ainda está vazio.
+    // Nota não tem formulário próprio: o botão abre as notas gerais.
     if (view === 'notas') {
-      void store.openDailyNote();
+      void store.openNotesForWriting();
       return;
     }
     if (view === 'sessoes') {
@@ -419,38 +386,32 @@
       </div>
     {/if}
   {:else if view === 'notas'}
-    {#if noteDays.length === 0}
+    {#if notes.length === 0}
       <div class="empty">
-        <p>Nenhuma anotação diária ainda.</p>
+        <p>Nenhuma nota ainda.</p>
         <p class="hint">
-          A anotação diária é global, fora da campanha: vale no RPG e nos outros perfis. Ao
-          escrever um dia nas Notas, ele aparece aqui em card.
+          A nota é geral: fica fora da campanha e vale em todos os perfis. Escrever uma nas
+          Notas traz ela para cá em card.
         </p>
       </div>
     {:else if notesShown.length === 0}
       <div class="empty">
         <p>Nenhuma nota com "{query.trim()}".</p>
-        <p class="hint">A busca olha o texto da nota e a data.</p>
+        <p class="hint">A busca olha o título e o texto da nota.</p>
       </div>
     {:else}
       <div class="notes-grid">
-        {#each notesShown as day (day.date)}
+        {#each notesShown as note (note.id)}
           <button
             class="note-card"
-            title="Abrir a nota de {noteDateLabel(day.date)}"
-            onclick={() => void store.openDailyNote(day.date)}
+            title="Abrir a nota"
+            onclick={() => store.openNote(note.id)}
           >
             <span class="note-head">
-              <span class="note-date">{noteDateLabel(day.date)}</span>
-              {#if day.date === todayKey()}
-                <span class="note-tag">hoje</span>
-              {/if}
+              <span class="note-title">{note.title.trim() || 'Sem título'}</span>
             </span>
-            <span class="note-body">{excerpt(day.content)}</span>
-            <span class="note-foot">
-              {day.entries.length}
-              {day.entries.length === 1 ? 'bloco' : 'blocos'} · abrir e editar
-            </span>
+            <span class="note-body">{excerpt(note.content)}</span>
+            <span class="note-foot">abrir e editar</span>
           </button>
         {/each}
       </div>
@@ -741,7 +702,7 @@
     align-items: start;
   }
 
-  /* Notas do dia: cards maiores, com o resumo do texto inteiro do dia. */
+  /* Notas gerais: cards maiores, com o resumo do texto da nota. */
   .notes-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
@@ -769,19 +730,10 @@
     gap: 8px;
   }
 
-  .note-date {
+  .note-title {
     color: var(--text);
     font-size: 13px;
     font-weight: 600;
-  }
-
-  .note-tag {
-    padding: 0 6px;
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--accent) 18%, transparent);
-    color: var(--accent);
-    font-size: 11px;
-    line-height: 1.6;
   }
 
   .note-body {

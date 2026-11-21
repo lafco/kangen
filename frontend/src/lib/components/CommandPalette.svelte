@@ -48,18 +48,19 @@
     { kind: 'scope', id: 'monster', label: 'Monstro:', hint: 'buscar um monstro', prefix: 'Monstro:' },
   ];
 
+  /** Comandos do perfil ativo: a nota diária não existe no RPG. */
   const COMMANDS: Entry[] = [
     {
       kind: 'command',
       id: 'daily-note',
       label: 'Nota do dia',
-      run: () => void store.openDailyNote(),
+      run: () => void store.openNotesForWriting(),
     },
   ];
 
   /** Entradas da fase inicial do modo em exibição. */
   const ENTRIES: Entry[] = $derived(
-    rpg ? [...RPG_SCOPES, ...SCOPES, ...COMMANDS] : [...SCOPES, ...COMMANDS],
+    rpg ? [...RPG_SCOPES, ...SCOPES] : [...SCOPES, ...COMMANDS],
   );
 
   /** Máximo de itens exibidos por escopo. */
