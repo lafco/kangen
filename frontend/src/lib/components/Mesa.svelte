@@ -27,6 +27,16 @@
     { id: 'bestiario', label: 'Bestiário' },
   ];
 
+  /** Tecla que foca a aba: `p` e `m` alternam dentro do próprio grupo. */
+  const TAB_KEYS: Partial<Record<MesaView, string>> = {
+    pcs: 'p',
+    npcs: 'p',
+    encontros: 'e',
+    sessoes: 's',
+    itens: 'm',
+    bestiario: 'm',
+  };
+
   /** Texto do campo de busca de cada aba (Magias, Itens e Bestiário têm o próprio). */
   const SEARCH_PLACEHOLDER: Record<MesaView, string> = {
     npcs: 'Buscar NPC por nome…',
@@ -328,6 +338,7 @@
         <button
           class:active={view === tab.id}
           aria-pressed={view === tab.id}
+          title={TAB_KEYS[tab.id] ? `${tab.label} (${TAB_KEYS[tab.id]})` : tab.label}
           onclick={() => store.setMesaView(tab.id)}>{tab.label}</button
         >
       {/each}
@@ -347,16 +358,10 @@
       <input
         id="mesa-search"
         class="search"
+        data-search="page"
         bind:value={query}
         placeholder={SEARCH_PLACEHOLDER[view]}
         aria-label={SEARCH_PLACEHOLDER[view]}
-        onkeydown={(event) => {
-          if (event.key === 'Escape' && query !== '') {
-            event.preventDefault();
-            event.stopPropagation();
-            query = '';
-          }
-        }}
       />
       {#if query.trim() !== ''}
         <span class="count">{searchFound} de {searchTotal}</span>

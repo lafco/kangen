@@ -73,6 +73,7 @@
     <input
       id="task-search"
       class="search"
+      data-search="page"
       bind:value={store.filters.q}
       oninput={onSearch}
       placeholder="Buscar tarefas…"

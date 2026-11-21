@@ -896,9 +896,10 @@ class Store {
     this.unlockedSections = this.unlockedSections === projectId ? null : projectId;
   }
 
-  /** Abre a aba da Agenda (acima dos projetos). */
   /** Abre a aba do calendário global (acima dos projetos). */
   openGlobalCalendar(): void {
+    // A Agenda é módulo pessoal: no perfil dnd (RPG) ela não existe.
+    if (!this.personalModules) return;
     this.showGlobalCalendar = true;
     this.showJournal = false;
     this.showCanvas = false;
@@ -1958,6 +1959,22 @@ class Store {
     if (view === 'magias') void this.loadSpells();
     if (view === 'itens') void this.loadItems();
     if (view === 'npcs') void this.loadNpcSheets();
+  }
+
+  /**
+   * Foca ou alterna as abas de um grupo da Mesa (`p` = PCs/NPCs, `m` =
+   * Itens/Bestiário).
+   *
+   * Fora do grupo ou fora da Mesa, a primeira aba do grupo é focada; dentro
+   * dele a tecla avança para a próxima, com ciclo. É o que permite andar entre
+   * as abas irmãs sem tirar a mão do teclado.
+   */
+  async focusMesaTabs(views: MesaView[]): Promise<void> {
+    if (views.length === 0) return;
+    const index = this.showMesa ? views.indexOf(this.mesaView) : -1;
+    const next = index === -1 ? views[0] : views[(index + 1) % views.length];
+    if (!this.showMesa) await this.openMesa();
+    this.setMesaView(next);
   }
 
   async loadCharacters(): Promise<void> {

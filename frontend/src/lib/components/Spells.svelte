@@ -98,6 +98,7 @@
     <input
       id="spell-search"
       class="search"
+      data-search="page"
       bind:value={q}
       placeholder="Buscar por nome…"
       aria-label="Buscar magia por nome"

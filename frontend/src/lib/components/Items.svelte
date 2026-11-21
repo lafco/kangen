@@ -81,6 +81,7 @@
     <input
       id="item-search"
       class="search"
+      data-search="page"
       bind:value={q}
       placeholder="Buscar por nome…"
       aria-label="Buscar item por nome"

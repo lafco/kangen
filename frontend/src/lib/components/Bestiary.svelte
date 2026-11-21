@@ -146,6 +146,7 @@
     <input
       id="bestiary-search"
       class="search"
+      data-search="page"
       bind:value={q}
       placeholder="Buscar por nome…"
       aria-label="Buscar monstro por nome"

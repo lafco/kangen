@@ -1,8 +1,24 @@
 <script lang="ts">
   import { store } from '../store.svelte.js';
+  import type { MesaView } from '../types';
   import CommandPalette from './CommandPalette.svelte';
 
   let paletteOpen = $state(false);
+
+  /**
+   * Abas da Mesa que dividem uma tecla: a tecla foca o grupo e alterna as abas
+   * dentro dele, na ordem da lista.
+   */
+  const MESA_GROUPS: Record<string, MesaView[]> = {
+    p: ['pcs', 'npcs'],
+    m: ['itens', 'bestiario'],
+  };
+
+  /** Abas da Mesa sem par: a tecla foca a aba direto. */
+  const MESA_TABS: Record<string, MesaView> = {
+    e: 'encontros',
+    s: 'sessoes',
+  };
 
   type HelpGroup = { title: string; items: [string, string][] };
 
@@ -17,9 +33,9 @@
           ['?', 'Ajuda'],
           ['/', 'Buscar'],
           ['b', 'Visão Board'],
-          ['c', 'Visão Agenda'],
-          ['m', 'Canvas'],
-          ['p', 'Plantas'],
+          ['c', 'Canvas'],
+          ['a', 'Visão Agenda (fora do RPG)'],
+          ['p', 'Plantas (fora do RPG)'],
           ['f', 'Abrir a nota diária'],
           ['d', 'Nota de hoje'],
           ['n', 'Nova tarefa / anotação'],
@@ -55,7 +71,7 @@
       {
         title: 'Canvas',
         items: [
-          ['M', 'Abrir o Canvas'],
+          ['C', 'Abrir o Canvas'],
           ['H / W / E', 'Mão / Lápis (write) / Borracha'],
           ['V', 'Vincular nó sob o cursor (mão)'],
           ['N', 'Adicionar nota'],
@@ -80,7 +96,12 @@
       {
         title: 'Mesa (RPG)',
         items: [
+          ['p', 'PCs e NPCs (alterna)'],
+          ['m', 'Itens e Bestiário (alterna)'],
+          ['e', 'Encontros'],
+          ['s', 'Sessões'],
           ['/', 'Buscar na aba atual'],
+          ['Esc', 'Sair da busca'],
           ['Ctrl+K', 'Busca global da campanha'],
         ],
       },
@@ -102,6 +123,15 @@
     if (el.isContentEditable) return true;
     const tag = el.tagName;
     return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+  }
+
+  /**
+   * Campo de busca da página (o que o `/` foca). Marcado com `data-search`:
+   * as buscas dentro de modais e paletas têm o `Esc` próprio e não entram aqui.
+   */
+  function isPageSearch(target: EventTarget | null): target is HTMLInputElement {
+    const el = target as HTMLInputElement | null;
+    return !!el && el.tagName === 'INPUT' && el.dataset.search === 'page';
   }
 
   /** Colunas do board na ordem exibida: Inbox primeiro, depois as seções. */
@@ -315,6 +345,13 @@
       return;
     }
     if (paletteOpen) return;
+    // Esc devolve o foco ao app a partir da busca do `/`, sem apagar o termo:
+    // assim as teclas globais voltam a funcionar sem o mouse.
+    if (event.key === 'Escape' && isPageSearch(event.target)) {
+      event.preventDefault();
+      event.target.blur();
+      return;
+    }
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     // O modal de edição tem os próprios atalhos.
     if (store.editingTaskId) return;
@@ -337,18 +374,37 @@
         event.preventDefault();
         store.goToBoard();
         break;
-      case 'c':
+      case 'a':
+        // A Agenda não existe no RPG: a tecla só vale fora do perfil dnd.
+        if (store.profile === 'dnd') break;
         event.preventDefault();
         store.openGlobalCalendar();
         break;
-      case 'm':
+      case 'c':
         event.preventDefault();
         void store.openCanvas();
         break;
       case 'p':
         event.preventDefault();
-        void store.openPlantas();
+        if (store.profile === 'dnd') void store.focusMesaTabs(MESA_GROUPS.p);
+        else void store.openPlantas();
         break;
+      case 'm':
+        // No RPG o `m` é o grupo Itens/Bestiário; fora dele não há Canvas aqui.
+        if (store.profile !== 'dnd') break;
+        event.preventDefault();
+        void store.focusMesaTabs(MESA_GROUPS.m);
+        break;
+      case 'e':
+      case 's': {
+        // O Canvas usa `e` para a borracha: lá a tecla fica com ele.
+        if (store.profile !== 'dnd' || store.showCanvas) break;
+        const view = MESA_TABS[event.key];
+        if (!view) break;
+        event.preventDefault();
+        void store.focusMesaTabs([view]);
+        break;
+      }
       case 'f':
         event.preventDefault();
         void store.openDailyNote();
