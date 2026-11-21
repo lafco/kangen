@@ -1,7 +1,6 @@
 <script lang="ts">
   import { store } from '../store.svelte.js';
   import { autofocus, autoGrow } from '../actions';
-  import { attitudeLabel, npcIdentityLine, statusLabel } from '../npc.js';
   import Icon from './Icon.svelte';
   import FuzzySelect from './FuzzySelect.svelte';
   import Select from './Select.svelte';
@@ -66,7 +65,6 @@
   );
   /** Card da coluna NPCs: tem ficha própria (resumo, história e stat block). */
   const npcCard = $derived(task !== null && store.isNpcCard(task));
-  const npc = $derived(npcCard && task ? store.npcSheetOf(task.id) : null);
   /**
    * Card do acervo (local, facção, equipamento…): mostra os NPCs que apontam
    * para ele. É o outro lado do vínculo da ficha.
@@ -565,43 +563,6 @@
           {/if}
         </div>
 
-        {#if npcCard && task}
-          <section class="npc-summary">
-            <h3>
-              NPC
-              <button
-                type="button"
-                class="ghost mini"
-                title="Abrir a ficha do NPC"
-                onclick={() => store.openNpcSheet(task.id)}
-              >
-                Abrir ficha
-              </button>
-            </h3>
-            {#if npc}
-              <div class="npc-line">
-                <span class="attitude {npc.attitude}" title="Atitude: {attitudeLabel(npc.attitude)}"
-                  >{attitudeLabel(npc.attitude)}</span
-                >
-                {#if npc.status !== 'alive'}
-                  <span class="status" title="Situação">{statusLabel(npc.status)}</span>
-                {/if}
-                {#if npcIdentityLine(npc)}
-                  <span class="npc-role">{npcIdentityLine(npc)}</span>
-                {/if}
-              </div>
-              {#if npc.summary.trim()}
-                <p class="npc-resume">{npc.summary}</p>
-              {:else}
-                <p class="npc-resume empty">Sem resumo: a primeira linha da ficha aparece no card.</p>
-              {/if}
-            {:else}
-              <p class="npc-resume empty">
-                Sem ficha ainda. O que você escrever nela aparece no card da aba NPCs.
-              </p>
-            {/if}
-          </section>
-        {/if}
 
         {#if encounter}
           {#if campaigns.length > 1}
@@ -1105,84 +1066,6 @@
     gap: 12px;
     padding: 14px 18px;
     overflow-y: auto;
-  }
-
-  /* Ficha de NPC: resumo curto e o atalho para a ficha completa. */
-  .npc-summary {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    padding: 8px 10px;
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    background: var(--panel-2);
-  }
-
-  .npc-summary h3 {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin: 0;
-    color: var(--muted);
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-  }
-
-  .npc-summary h3 .ghost {
-    margin-left: auto;
-    padding: 2px 8px;
-    font-size: 11px;
-    text-transform: none;
-    letter-spacing: 0;
-  }
-
-  .npc-line {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
-    font-size: 12px;
-  }
-
-  .npc-line .attitude,
-  .npc-line .status {
-    padding: 1px 7px;
-    border: 1px solid var(--border);
-    border-radius: 999px;
-    font-size: 11px;
-  }
-
-  .npc-line .attitude.ally {
-    border-color: color-mix(in srgb, var(--ok) 45%, transparent);
-    color: var(--ok);
-  }
-
-  .npc-line .attitude.friendly {
-    border-color: color-mix(in srgb, var(--warn) 45%, transparent);
-    color: var(--warn);
-  }
-
-  .npc-line .attitude.hostile,
-  .npc-line .status {
-    border-color: color-mix(in srgb, var(--danger) 45%, transparent);
-    color: var(--danger);
-  }
-
-  .npc-role {
-    color: var(--muted);
-  }
-
-  .npc-resume {
-    margin: 0;
-    font-size: 12px;
-    line-height: 1.45;
-  }
-
-  .npc-resume.empty {
-    color: var(--muted);
-    font-size: 11px;
   }
 
   /* Aviso do card pai: linha fina e clicável no topo do modal. */
