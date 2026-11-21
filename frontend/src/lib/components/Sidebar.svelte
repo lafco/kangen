@@ -15,9 +15,14 @@
   let addingCanvas = $state(false);
   let canvasName = $state('');
 
-  /** Projetos comuns visíveis no perfil ativo (Notas e Plantas têm abas próprias). */
+  /**
+   * Projetos comuns visíveis no perfil ativo (Notas, Plantas e o acervo interno
+   * da Mesa têm abas próprias).
+   */
   const projects = $derived(
-    store.visibleProjects.filter((p) => !p.is_journal && p.id !== store.plantasProject?.id),
+    store.visibleProjects.filter(
+      (p) => !p.is_journal && !p.is_mesa && p.id !== store.plantasProject?.id,
+    ),
   );
 
   const meAvatarLabel = $derived(

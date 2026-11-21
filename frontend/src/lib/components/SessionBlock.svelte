@@ -144,6 +144,7 @@
 <article
   class="session"
   class:played
+  class:archived={session.archived}
   data-session-id={session.id}
   data-mesa-item={session.id}
   data-mesa-active={store.mesaActiveId === session.id ? '' : undefined}
@@ -158,6 +159,9 @@
       onchange={saveTitle}
     />
     <span class="state" class:played>{played ? 'jogada' : 'a jogar'}</span>
+    {#if session.archived}
+      <span class="state archived">arquivada</span>
+    {/if}
     <div class="date">
       <DateField
         value={session.entry_date}
@@ -166,6 +170,16 @@
         onchange={(iso) => void store.updateSession(session.id, { entry_date: iso })}
       />
     </div>
+    <button
+      class="ghost archive"
+      title={session.archived ? 'Desarquivar sessão' : 'Arquivar sessão'}
+      aria-label={session.archived
+        ? `Desarquivar sessão ${session.title || 'sem título'}`
+        : `Arquivar sessão ${session.title || 'sem título'}`}
+      onclick={() => void store.archiveSession(session.id, !session.archived)}
+    >
+      <Icon name={session.archived ? 'restore' : 'archive'} size="0.9em" />
+    </button>
     {#if confirmingDelete}
       <button class="ghost danger" onclick={remove}>Remover mesmo</button>
       <button class="ghost" onclick={() => (confirmingDelete = false)}>Cancelar</button>
@@ -329,6 +343,16 @@
   /* Já jogada: fica um pouco recuada, o histórico não compete com a próxima. */
   .session.played {
     background: var(--panel-2);
+  }
+
+  /* Arquivada: aparece só com o filtro de arquivadas, e recuada. */
+  .session.archived {
+    opacity: 0.7;
+  }
+
+  .state.archived {
+    border-color: var(--border);
+    color: var(--muted);
   }
 
   .session-head {

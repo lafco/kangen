@@ -1203,9 +1203,14 @@ class Store {
     return [...upcoming, ...played];
   }
 
-  /** Próxima sessão a jogar (sem data conta como a próxima). */
+  /** Próxima sessão a jogar (sem data conta como a próxima; arquivada não conta). */
   get nextSession(): JournalEntry | null {
-    return this.mesaSessions[0] ?? null;
+    return this.mesaSessions.find((session) => !session.archived) ?? null;
+  }
+
+  /** Sessão arquivada/desarquivada: a lista padrão esconde as arquivadas. */
+  async archiveSession(id: string, archived: boolean): Promise<void> {
+    await this.updateSession(id, { archived });
   }
 
   /** Todas as sessões da Mesa (e os vínculos delas). A campanha é filtro na tela. */
@@ -3392,6 +3397,7 @@ class Store {
     title: string;
     section_id: string | null;
     due_date?: string | null;
+    campaign_id?: string | null;
   }): Promise<Task | null> {
     const pid = this.selectedProjectId;
     if (!pid) return null;
@@ -3406,6 +3412,7 @@ class Store {
       notes?: string;
       section_id: string | null;
       due_date?: string | null;
+      campaign_id?: string | null;
       parent_id?: string | null;
       plant_id?: string | null;
     },

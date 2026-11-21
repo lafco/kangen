@@ -59,11 +59,23 @@
   let addingCard = $state(false);
   let cardTitle = $state('');
 
+  /** Campanha filtrada nas abas (etiqueta); `null` = todas. */
   const campaign = $derived(store.mesaCampaign);
   const campaigns = $derived(store.campaigns);
-  const characters = $derived(store.campaignCharacters);
+  const characters = $derived(store.mesaCharacters);
   const sessions = $derived(store.mesaSessions);
   const view = $derived(store.mesaView);
+
+  /** Sessões fora da lista padrão: arquivadas só aparecem com o filtro. */
+  type ArchiveFilter = 'active' | 'archived' | 'all';
+  let archiveFilter = $state<ArchiveFilter>('active');
+  const archiveOptions = [
+    { value: 'active', label: 'Não arquivadas' },
+    { value: 'archived', label: 'Arquivadas' },
+    { value: 'all', label: 'Todas as sessões' },
+  ];
+  /** Dia filtrado no calendário (ISO); `null` = mês inteiro. */
+  let sessionDay = $state<string | null>(null);
 
   /**
    * Busca da aba em exibição. Magias e Bestiário têm o próprio campo dentro da
@@ -91,10 +103,15 @@
     ...NPC_STATUSES.map((item) => ({ value: item.value as string, label: item.label })),
   ]);
 
-  /** Aba de cards (NPCs/Encontros): a seção da campanha dá o conteúdo. */
+  /** Aba de cards (NPCs/Encontros): a seção da Mesa dá o conteúdo. */
   const cardTab = $derived(view === 'npcs' || view === 'encontros' ? view : null);
-  const section = $derived((cardTab && store.campaignSection(cardTab)) || null);
-  const allCards = $derived((cardTab && store.mesaCards(cardTab)) || []);
+  const section = $derived((cardTab && store.mesaSection(cardTab)) || null);
+  /** Cards da aba, já filtrados pela campanha escolhida no filtro. */
+  const allCards = $derived(
+    (cardTab ? store.mesaCards(cardTab) : []).filter(
+      (card) => !store.selectedCampaignId || card.campaign_id === store.selectedCampaignId,
+    ),
+  );
   /** Na aba NPCs os filtros olham a ficha; sem ficha, o card fica fora do filtro. */
   const cards = $derived(
     cardTab !== 'npcs'
@@ -146,25 +163,109 @@
     ).map((m) => m.item),
   );
 
+  /** Sessões no escopo dos filtros (campanha + arquivadas) do calendário. */
+  const sessionsInScope = $derived(
+    sessions.filter(
+      (session) =>
+        (!store.selectedCampaignId || session.project_id === store.selectedCampaignId) &&
+        (archiveFilter === 'all' || session.archived === (archiveFilter === 'archived')),
+    ),
+  );
+
   /**
-   * Sessões: o título casa por fuzzy (o mesmo destaque do resto do app) e as
-   * notas por trecho, para achar a noite em que algo aconteceu.
+   * Sessões: o escopo dos filtros, o dia escolhido no calendário e a busca. O
+   * título casa por fuzzy (o mesmo destaque do resto do app) e as notas por
+   * trecho, para achar a noite em que algo aconteceu.
    */
   const sessionsShown = $derived.by(() => {
+    let list = sessionsInScope;
+    if (sessionDay) list = list.filter((session) => session.entry_date === sessionDay);
     const term = query.trim();
-    if (!term) return sessions;
+    if (!term) return list;
     const needle = fold(term);
-    return sessions.filter(
+    return list.filter(
       (session) =>
         fuzzyScore(term, session.title) !== null ||
         fold(session.content ?? '').includes(needle),
     );
   });
 
+  /** Dia 1 do mês em exibição no calendário (`AAAA-MM`). */
+  function monthKey(date = new Date()): string {
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+  }
+  let month = $state(monthKey());
+  const monthLabel = $derived.by(() => {
+    const [year, monthNumber] = month.split('-').map(Number);
+    const label = new Date(year, monthNumber - 1, 1).toLocaleDateString('pt-BR', {
+      month: 'long',
+      year: 'numeric',
+    });
+    return label.charAt(0).toUpperCase() + label.slice(1);
+  });
+
+  function shiftMonth(delta: number) {
+    const [year, monthNumber] = month.split('-').map(Number);
+    month = monthKey(new Date(year, monthNumber - 1 + delta, 1));
+    sessionDay = null;
+  }
+
+  /** Grade do mês: segunda a domingo, com as casas vazias do começo. */
+  const monthCells = $derived.by(() => {
+    const [year, monthNumber] = month.split('-').map(Number);
+    const first = new Date(year, monthNumber - 1, 1);
+    const offset = (first.getDay() + 6) % 7;
+    const total = new Date(year, monthNumber, 0).getDate();
+    const cells: { iso: string | null; day: number | null }[] = [];
+    for (let index = 0; index < offset; index += 1) cells.push({ iso: null, day: null });
+    for (let day = 1; day <= total; day += 1) {
+      const iso = `${year}-${String(monthNumber).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      cells.push({ iso, day });
+    }
+    return cells;
+  });
+
+  /**
+   * Prévia do calendário: quantas sessões (não arquivadas e arquivadas) cada
+   * dia do mês tem, para achar a noite sem abrir a lista.
+   */
+  const sessionsByDay = $derived.by(() => {
+    const map = new Map<string, { active: number; archived: number }>();
+    for (const session of sessions) {
+      if (!session.entry_date) continue;
+      if (store.selectedCampaignId && session.project_id !== store.selectedCampaignId) continue;
+      if (!session.entry_date.startsWith(month)) continue;
+      const entry = map.get(session.entry_date) ?? { active: 0, archived: 0 };
+      if (session.archived) entry.archived += 1;
+      else entry.active += 1;
+      map.set(session.entry_date, entry);
+    }
+    return map;
+  });
+
+  function toggleDay(iso: string) {
+    sessionDay = sessionDay === iso ? null : iso;
+  }
+
+  /** Dia e mês no formato curto ("07/11") do filtro e da lista vazia. */
+  function dayLabel(iso: string): string {
+    const [, monthNumber, day] = iso.split('-');
+    return `${day}/${monthNumber}`;
+  }
+
+  /** Dica do dia no calendário: quantas sessões (e se só arquivadas). */
+  function dayTitle(iso: string): string {
+    const marks = sessionsByDay.get(iso);
+    if (!marks) return 'Sem sessão';
+    const total = marks.active + marks.archived;
+    const count = `${total} ${total === 1 ? 'sessão' : 'sessões'}`;
+    return marks.active === 0 ? `${count} (arquivadas)` : count;
+  }
+
   /** Contador do campo de busca: quantos sobraram do que a aba tem. */
   const searchTotal = $derived(
     view === 'sessoes'
-      ? sessions.length
+      ? sessionsInScope.length
       : view === 'notas'
         ? notes.length
         : view === 'pcs'
@@ -181,16 +282,17 @@
           : cardsShown.length,
   );
 
-  const campaignOptions = $derived(
-    campaigns.map((project) => ({ value: project.id, label: project.name })),
-  );
+  const campaignOptions = $derived([
+    { value: null, label: 'Todas as campanhas' },
+    ...campaigns.map((project) => ({ value: project.id as string | null, label: project.name })),
+  ]);
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
     const value = name.trim();
     if (!value || saving) return;
     saving = true;
-    const created = await store.createCharacter(value, className);
+    const created = await store.createCharacter(value, className, store.selectedCampaignId);
     saving = false;
     name = '';
     className = '';
@@ -262,7 +364,11 @@
     const title = cardTitle.trim();
     if (!title || saving || !section) return;
     saving = true;
-    const created = await store.createTask({ title, section_id: section.id });
+    const created = await store.createTask({
+      title,
+      section_id: section.id,
+      campaign_id: store.selectedCampaignId,
+    });
     saving = false;
     cardTitle = '';
     addingCard = false;
@@ -279,16 +385,6 @@
 <div class="mesa">
   <header>
     <h1>Mesa</h1>
-    {#if campaigns.length > 1}
-      <Select
-        value={campaign?.id ?? null}
-        options={campaignOptions}
-        ariaLabel="Campanha"
-        onchange={(id) => id && store.selectCampaign(id)}
-      />
-    {:else if campaign}
-      <span class="campaign">{campaign.name}</span>
-    {/if}
 
     <div class="tab-groups" role="group" aria-label="Abas da Mesa">
       {#each MESA_TAB_GROUPS as group (group.tabs[0].id)}
@@ -311,14 +407,24 @@
 
     <div class="spacer"></div>
     {#if view !== 'bestiario' && view !== 'magias' && view !== 'itens'}
-      <button class="primary" onclick={openComposer} disabled={!campaign || saving}>
+      <button class="primary" onclick={openComposer} disabled={saving || (!!cardTab && !section)}>
         <Icon name="plus" size="1em" />
         <span>{NEW_LABEL[view]}</span>
       </button>
     {/if}
   </header>
 
-  {#if campaign && searchable}
+  {#snippet campaignFilter()}
+    <Select
+      value={store.selectedCampaignId}
+      options={campaignOptions}
+      ariaLabel="Filtrar por campanha"
+      onchange={(id) => store.selectCampaign(id)}
+      compact
+    />
+  {/snippet}
+
+  {#if searchable}
     <div class="tab-search">
       <input
         id="mesa-search"
@@ -335,13 +441,10 @@
     </div>
   {/if}
 
-  {#if !campaign}
+  {#if !store.mesaProject}
     <div class="empty">
-      <p>Nenhuma campanha neste perfil.</p>
-      <p class="hint">
-        Crie uma campanha na barra lateral: no perfil Mesa todo projeto novo é uma campanha,
-        e ela já nasce com as colunas do acervo.
-      </p>
+      <p>A Mesa não tem o acervo interno.</p>
+      <p class="hint">Reinicie o servidor para criar o projeto da Mesa.</p>
     </div>
   {:else if view === 'bestiario'}
     <Bestiary />
@@ -362,18 +465,80 @@
         <button type="button" class="ghost" onclick={cancelSession}>Cancelar</button>
       </form>
     {/if}
-    {#if sessions.length === 0}
+
+    <div class="tab-filters">
+      {@render campaignFilter()}
+      <Select
+        bind:value={archiveFilter}
+        options={archiveOptions}
+        ariaLabel="Filtrar por arquivadas"
+        compact
+      />
+      {#if sessionDay}
+        <button class="ghost" onclick={() => (sessionDay = null)}>
+          Dia {dayLabel(sessionDay)}
+        </button>
+      {/if}
+      <span class="count">{sessionsShown.length} de {sessionsInScope.length}</span>
+    </div>
+
+    <!-- Prévia do mês: dia com sessão fica marcado, o clique filtra o dia. -->
+    <div class="session-calendar">
+      <div class="cal-head">
+        <button class="ghost" title="Mês anterior" onclick={() => shiftMonth(-1)}>‹</button>
+        <span class="cal-month">{monthLabel}</span>
+        <button class="ghost" title="Próximo mês" onclick={() => shiftMonth(1)}>›</button>
+      </div>
+      <div class="cal-grid">
+        {#each ['S', 'T', 'Q', 'Q', 'S', 'S', 'D'] as weekday}
+          <span class="cal-week">{weekday}</span>
+        {/each}
+        {#each monthCells as cell}
+          {#if cell.iso}
+            {@const marks = sessionsByDay.get(cell.iso)}
+            <button
+              class="cal-day"
+              class:has={!!marks}
+              class:archived={!!marks && marks.active === 0}
+              class:selected={sessionDay === cell.iso}
+              title={dayTitle(cell.iso)}
+              onclick={() => toggleDay(cell.iso as string)}>{cell.day}</button
+            >
+          {:else}
+            <span class="cal-day"></span>
+          {/if}
+        {/each}
+      </div>
+    </div>
+
+    {#if sessionsInScope.length === 0}
       <div class="empty">
-        <p>Nenhuma sessão em {campaign.name}.</p>
-        <p class="hint">
-          A sessão é o planejamento da próxima noite e, depois de jogar, o histórico dela.
-          A história corrida da campanha fica nas notas de mundo.
-        </p>
+        {#if archiveFilter === 'archived'}
+          <p>Nenhuma sessão arquivada.</p>
+          <p class="hint">Arquivar tira a sessão da lista; ela volta com o filtro "Arquivadas".</p>
+        {:else if campaign}
+          <p>Nenhuma sessão em {campaign.name}.</p>
+          <p class="hint">
+            A sessão é o planejamento da próxima noite e, depois de jogar, o histórico dela.
+            Troque o filtro para "Todas as campanhas" para ver o resto.
+          </p>
+        {:else}
+          <p>Nenhuma sessão ainda.</p>
+          <p class="hint">
+            A sessão é o planejamento da próxima noite e, depois de jogar, o histórico dela.
+            A história corrida da campanha fica nas notas de mundo.
+          </p>
+        {/if}
       </div>
     {:else if sessionsShown.length === 0}
       <div class="empty">
-        <p>Nenhuma sessão com "{query.trim()}".</p>
-        <p class="hint">A busca olha o título e as notas da sessão.</p>
+        {#if sessionDay}
+          <p>Nenhuma sessão em {dayLabel(sessionDay)}.</p>
+          <p class="hint">Toque no dia de novo (ou em "Dia …") para voltar ao mês.</p>
+        {:else}
+          <p>Nenhuma sessão com "{query.trim()}".</p>
+          <p class="hint">A busca olha o título e as notas da sessão.</p>
+        {/if}
       </div>
     {:else}
       <div class="sessions">
@@ -418,12 +583,13 @@
   {:else if cardTab}
     {#if !section}
       <div class="empty">
-        <p>A campanha não tem a coluna {cardTab === 'npcs' ? 'NPCs' : 'Encontros'}.</p>
-        <p class="hint">
-          Crie a coluna no board de {campaign.name} para esta aba listar os cards dela.
-        </p>
+        <p>A Mesa não tem a coluna {cardTab === 'npcs' ? 'NPCs' : 'Encontros'}.</p>
+        <p class="hint">Reinicie o servidor para remontar o acervo da Mesa.</p>
       </div>
     {:else}
+      <div class="npc-filters">
+        {@render campaignFilter()}
+      </div>
       {#if addingCard}
         <form class="composer" onsubmit={submitCard}>
           <input
@@ -465,7 +631,10 @@
       {#if allCards.length === 0}
         <div class="empty">
           <p>Nada em {section.name} ainda.</p>
-          <p class="hint">Os cards criados aqui são os mesmos do board, na coluna {section.name}.</p>
+          <p class="hint">
+            O card nasce com a campanha do filtro, quando houver uma; a etiqueta pode mudar no
+            card.
+          </p>
         </div>
       {:else if cardsShown.length === 0}
         <div class="empty">
@@ -486,6 +655,10 @@
       {/if}
     {/if}
   {:else}
+    <div class="npc-filters">
+      {@render campaignFilter()}
+    </div>
+
     {#if adding}
       <form class="composer" onsubmit={submit}>
         <input
@@ -506,8 +679,13 @@
 
     {#if characters.length === 0}
       <div class="empty">
-        <p>Nenhuma ficha em {campaign.name}.</p>
-        <p class="hint">Cada ficha guarda a página 1 da ficha de DnD 2024.</p>
+        {#if campaign}
+          <p>Nenhuma ficha em {campaign.name}.</p>
+          <p class="hint">Troque o filtro para "Todas as campanhas" ou crie uma ficha nova.</p>
+        {:else}
+          <p>Nenhuma ficha ainda.</p>
+          <p class="hint">Cada ficha guarda a página 1 da ficha de DnD 2024.</p>
+        {/if}
       </div>
     {:else if charactersShown.length === 0}
       <div class="empty">
@@ -593,13 +771,100 @@
     font-size: 18px;
   }
 
-  .campaign {
-    color: var(--muted);
-    font-size: 13px;
+  /* Filtro de campanha das abas (substituiu o seletor global do cabeçalho). */
+  .tab-filters,
+  .npc-filters {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
   }
 
-  header :global(.select) {
+  .tab-filters :global(.select),
+  .npc-filters :global(.select) {
     width: 200px;
+  }
+
+  .tab-filters .count {
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  /* Calendário das sessões: o dia com sessão fica marcado, o clique filtra. */
+  .session-calendar {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    width: fit-content;
+    padding: 8px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--panel-2);
+  }
+
+  .cal-head {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .cal-head button {
+    padding: 1px 8px;
+    font-size: 14px;
+  }
+
+  .cal-month {
+    flex: 1;
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 600;
+    text-align: center;
+  }
+
+  .cal-grid {
+    display: grid;
+    grid-template-columns: repeat(7, 26px);
+    gap: 2px;
+  }
+
+  .cal-week {
+    color: var(--muted);
+    font-size: 10px;
+    line-height: 1.6;
+    text-align: center;
+  }
+
+  .cal-day {
+    --btn-bg: transparent;
+    --btn-bg-hover: color-mix(in srgb, var(--text) 10%, transparent);
+    --btn-border: transparent;
+    --btn-fg: var(--muted);
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 24px;
+    padding: 0;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: 500;
+  }
+
+  .cal-day.has {
+    --btn-fg: var(--text);
+    --btn-bg: color-mix(in srgb, var(--accent) 22%, transparent);
+  }
+
+  .cal-day.has.archived {
+    --btn-bg: color-mix(in srgb, var(--muted) 20%, transparent);
+    opacity: 0.8;
+  }
+
+  .cal-day.selected {
+    --btn-border: var(--accent);
+    --btn-fg: var(--text);
+    background: color-mix(in srgb, var(--accent) 32%, transparent);
   }
 
   .spacer {
@@ -764,17 +1029,6 @@
   }
 
   /* Filtros da aba NPCs: duas listas curtas e o contador do filtro. */
-  .npc-filters {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-
-  .npc-filters :global(.select) {
-    width: 180px;
-  }
-
   .npc-filters .count {
     color: var(--muted);
     font-size: 12px;

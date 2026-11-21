@@ -127,7 +127,8 @@
 
   const projectList = $derived(store.visibleProjects.filter((p) => !p.is_journal));
 
-  function projectName(id: string): string {
+  function projectName(id: string | null): string {
+    if (!id) return '';
     return store.projects.find((p) => p.id === id)?.name ?? '';
   }
 
