@@ -5,6 +5,12 @@
   import {
     abilitiesText,
     armorText,
+    className,
+    classFeatures,
+    classSubclasses,
+    classSubclassTitle,
+    classTable,
+    classText,
     levelRows,
     progressionText,
     skillsText,
@@ -15,10 +21,17 @@
 
   const cls = $derived(store.classInView);
 
+  /** Nome, apresentação e equipamento já resolvidos para pt-BR. */
+  const nome = $derived(cls ? className(cls) : '');
+  const texto = $derived(cls ? classText(cls) : { description: '', starting_equipment: '' });
+  const tituloSubclasse = $derived(cls ? classSubclassTitle(cls) : '');
+  const tabela = $derived(cls ? classTable(cls) : []);
+  const subclasses = $derived(cls ? classSubclasses(cls) : []);
+
   /** Características agrupadas por nível, na ordem do livro. */
   const featuresByLevel = $derived.by(() => {
     const groups: { level: number; features: DndFeature[] }[] = [];
-    for (const feature of cls?.features ?? []) {
+    for (const feature of cls ? classFeatures(cls) : []) {
       const last = groups[groups.length - 1];
       if (last && last.level === feature.level) last.features.push(feature);
       else groups.push({ level: feature.level, features: [feature] });
@@ -74,12 +87,15 @@
       class="modal"
       role="dialog"
       aria-modal="true"
-      aria-label="Classe {cls.name}"
+      aria-label="Classe {nome}"
       style="--c-color: {cls.color || 'var(--accent)'}"
     >
       <header>
         <div class="titles">
-          <h2>{cls.name}</h2>
+          <h2>{nome}</h2>
+          {#if nome !== cls.name}
+            <p class="native">{cls.name}</p>
+          {/if}
           <p class="sub">
             {cls.source} 2024{#if cls.source_page} · p. {cls.source_page}{/if} · dado de vida
             d{cls.hit_die}
@@ -91,8 +107,8 @@
 
       <div class="rule"></div>
 
-      {#if cls.description}
-        <section class="body">{@html richText(cls.description)}</section>
+      {#if texto.description}
+        <section class="body">{@html richText(texto.description)}</section>
       {/if}
 
       <dl class="traits">
@@ -134,17 +150,17 @@
         {/if}
       </dl>
 
-      {#if cls.starting_equipment}
+      {#if texto.starting_equipment}
         <section class="equipment">
           <h3>Equipamento inicial</h3>
-          <div class="body">{@html richText(cls.starting_equipment)}</div>
+          <div class="body">{@html richText(texto.starting_equipment)}</div>
         </section>
       {/if}
 
-      {#if cls.level_table.groups.length > 0}
+      {#if tabela.length > 0}
         <section class="levels">
           <h3>Tabela de níveis</h3>
-          {#each cls.level_table.groups as group, index (index)}
+          {#each tabela as group, index (index)}
             {#if group.title}
               <h4>{group.title}</h4>
             {/if}
@@ -191,10 +207,10 @@
         </section>
       {/if}
 
-      {#if cls.subclasses.length > 0}
+      {#if subclasses.length > 0}
         <section class="subclasses">
-          <h3>{cls.subclass_title || 'Subclasses'}</h3>
-          {#each cls.subclasses as item (item.name)}
+          <h3>{tituloSubclasse || 'Subclasses'}</h3>
+          {#each subclasses as item (item.name)}
             <details class="subclass">
               <summary>
                 <span class="sub-name">{item.name}</span>
@@ -283,6 +299,12 @@
   h2 {
     margin: 0;
     font-size: 20px;
+  }
+
+  .native {
+    margin: 2px 0 0;
+    color: var(--muted);
+    font-size: 12px;
   }
 
   .sub {

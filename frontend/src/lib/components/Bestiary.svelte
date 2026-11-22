@@ -9,7 +9,9 @@
     crText,
     crValue,
     environmentText,
+    hpShort,
     kindText,
+    monsterName,
     sizeText,
   } from '../bestiary.js';
   import type { MonsterSummary } from '../types';
@@ -108,8 +110,10 @@
       );
   });
 
-  /** Tudo que casa com a busca (a busca olha o bestiário inteiro, não a página). */
-  const matches = $derived(rankFuzzy(q, filtered, (monster) => monster.name, 0));
+  /** Tudo que casa com a busca, pelo nome em português e pelo do livro. */
+  const matches = $derived(
+    rankFuzzy(q, filtered, (monster) => monsterName(monster), 0, (monster) => monster.name),
+  );
 
   /** Só a página que está na tela. */
   const rows = $derived(matches.slice(0, shown));
@@ -188,40 +192,40 @@
   {:else}
     <ul class="list">
       {#each rows as match (match.item.id)}
+        {@const nome = monsterName(match.item)}
         <li>
           <button
             class="monster"
-            title="Abrir a ficha de {match.item.name}"
+            title="Abrir a ficha de {nome}"
             data-mesa-item={match.item.id}
             data-mesa-active={store.mesaActiveId === match.item.id ? '' : undefined}
             onclick={() => void store.openMonster(match.item.id)}
           >
           <div class="top">
             <span class="name">
-              {#each segments(match.item.name, match.indices) as part}{#if part.hit}<mark
+              {#each segments(nome, match.indices) as part}{#if part.hit}<mark
                     >{part.text}</mark
                   >{:else}{part.text}{/if}{/each}
             </span>
-            {#if match.item.translated_at}
-              <span class="pt" title="Traduzido para português">PT</span>
-            {/if}
             <span class="cr" title="Nível de desafio">{crText(match.item.cr)}</span>
           </div>
           <div class="meta">
             {#if match.item.size}
-              <span class="size" title={match.item.size}>{sizeText(match.item.size)}</span>
+              <span class="size" title="Tamanho">{sizeText(match.item.size)}</span>
             {/if}
-            <span>{detail(match.item)}</span>
+            <span class="detail">{detail(match.item)}</span>
           </div>
           <div class="stats">
             <span title="Classe de armadura">CA {match.item.ac}</span>
-            <span title="Pontos de vida">{match.item.hp_average} PV</span>
+            <span title={match.item.hp_formula || 'Pontos de vida'}
+              >{hpShort(match.item)}</span
+            >
           </div>
           {#if match.item.combat_head}
             <CombatStrip
               stats={[match.item.combat_head]}
               density="compact"
-              label="Golpe principal de {match.item.name}"
+              label="Golpe principal de {nome}"
             />
           {/if}
           </button>
@@ -296,14 +300,21 @@
     align-items: baseline;
     justify-content: space-between;
     gap: 8px;
+    min-width: 0;
   }
 
+  /* Duas linhas no máximo: nome longo não empurra CA/PV para fora do card. */
   .name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    min-width: 0;
+    overflow: hidden;
+    overflow-wrap: anywhere;
     color: var(--text);
     font-size: 13px;
     font-weight: 600;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 
   .cr {
@@ -312,34 +323,40 @@
     font-size: 11px;
   }
 
-  .pt {
-    flex: none;
-    padding: 0 3px;
-    border-radius: 3px;
-    background: color-mix(in srgb, var(--accent) 18%, transparent);
-    color: var(--accent);
-    font-size: 9px;
-    font-weight: 600;
-    letter-spacing: 0.04em;
-  }
-
   .meta {
     display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
     gap: 5px;
+    min-width: 0;
     color: var(--muted);
     font-size: 11px;
   }
 
+  /* O selo de tamanho nunca estica o card: corta com reticências se faltar. */
   .size {
-    flex: none;
+    flex: 0 1 auto;
+    max-width: 100%;
     padding: 0 4px;
     border: 1px solid var(--border);
     border-radius: 4px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Tipo e família numa linha só; o que sobrar fica nas reticências. */
+  .detail {
+    flex: 1 1 60px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
     white-space: nowrap;
   }
 
   .stats {
     display: flex;
+    flex-wrap: wrap;
     gap: 10px;
     color: var(--muted);
     font-size: 11px;

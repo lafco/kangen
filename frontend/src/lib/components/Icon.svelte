@@ -1,5 +1,5 @@
 <script lang="ts">
-  type IconName = 'calendar' | 'flag' | 'repeat' | 'checklist' | 'check' | 'gear' | 'notes' | 'card' | 'plus' | 'children' | 'pencil' | 'trash' | 'map' | 'link' | 'hand' | 'eraser' | 'keyboard' | 'tag' | 'eye-off' | 'chevron-left' | 'chevron-right' | 'arrow-left' | 'grip-vertical' | 'plant' | 'archive' | 'restore' | 'shield' | 'book';
+  type IconName = 'calendar' | 'flag' | 'repeat' | 'checklist' | 'check' | 'gear' | 'notes' | 'card' | 'plus' | 'children' | 'pencil' | 'trash' | 'map' | 'link' | 'hand' | 'eraser' | 'keyboard' | 'tag' | 'eye-off' | 'chevron-left' | 'chevron-right' | 'arrow-left' | 'grip-vertical' | 'plant' | 'archive' | 'restore' | 'shield' | 'book' | 'monster' | 'spell' | 'item';
 
   let { name, size = '1em' }: { name: IconName; size?: string } = $props();
 </script>
@@ -50,6 +50,21 @@
     <path
       d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"
     />
+  {:else if name === 'monster'}
+    <circle cx="11" cy="4" r="2" />
+    <circle cx="18" cy="8" r="2" />
+    <circle cx="20" cy="16" r="2" />
+    <path
+      d="M9 10a5 5 0 0 1 5 5v3.5a3.5 3.5 0 0 1-6.84 1.045Q6.52 17.48 4.46 16.84A3.5 3.5 0 0 1 5.5 10Z"
+    />
+  {:else if name === 'spell'}
+    <path
+      d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"
+    />
+  {:else if name === 'item'}
+    <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" />
+    <path d="M3 6h18" />
+    <path d="M16 10a4 4 0 0 1-8 0" />
   {:else if name === 'card'}
     <rect width="18" height="14" x="3" y="5" rx="2" />
     <path d="M7 9.5h7M7 13h4" />

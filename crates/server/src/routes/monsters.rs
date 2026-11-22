@@ -7,7 +7,7 @@ use kangen_shared::{
     MonsterSummary, MonsterTranslation,
 };
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{json, Value};
 use sqlx::{Postgres, QueryBuilder};
 use uuid::Uuid;
 
@@ -320,6 +320,49 @@ pub async fn translate_monster(
     let translation = crate::translate::translate_monster(&state.config.translate, &monster).await?;
 
     Ok(Json(translation))
+}
+
+/// Traduz só o nome do monstro e **grava** dentro da tradução.
+///
+/// A rota do stat block devolve rascunho porque o texto é longo e o DM revisa;
+/// o nome é uma palavra, e a fusão no `jsonb` evita o script ter que reler a
+/// tradução inteira para não apagar os blocos no `PATCH`.
+pub async fn translate_monster_name(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+) -> AppResult<Json<Value>> {
+    if !state.config.translate.enabled() {
+        return Err(AppError::BadRequest(
+            "tradução não configurada: defina TRANSLATE_API_KEY no .env do servidor".into(),
+        ));
+    }
+
+    let monster = sqlx::query_as::<_, Monster>("SELECT * FROM monsters WHERE id = $1")
+        .bind(id)
+        .fetch_optional(&state.pool)
+        .await?
+        .ok_or(AppError::NotFound)?;
+
+    let name = crate::translate::translate_monster_name(&state.config.translate, &monster).await?;
+
+    let translation = sqlx::query_scalar::<_, Value>(
+        "UPDATE monsters \
+         SET translation = translation || jsonb_build_object('name', $2::text), updated_at = now() \
+         WHERE id = $1 RETURNING translation",
+    )
+    .bind(id)
+    .bind(&name)
+    .fetch_one(&state.pool)
+    .await?;
+
+    state.publish(ChangeEvent::new(
+        Entity::Monster,
+        Action::Updated,
+        monster.project_id,
+        id,
+    ));
+
+    Ok(Json(json!({ "name": name, "translation": translation })))
 }
 
 // ---------------------------------------------------------------------------

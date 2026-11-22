@@ -3,6 +3,7 @@
   import {
     attunementShort,
     detailText,
+    itemName,
     masteryLabel,
     rarityColor,
     rarityLabel,
@@ -13,6 +14,7 @@
 
   let { item }: { item: DndItemSummary } = $props();
 
+  const nome = $derived(itemName(item));
   const stats = $derived(statsLine(item));
   const detail = $derived(detailText(item));
   const rarity = $derived(rarityLabel(item.rarity));
@@ -23,14 +25,14 @@
      ficha. A borda esquerda usa a cor da raridade do livro. -->
 <button
   class="item-card"
-  title="Abrir {item.name}"
+  title="Abrir {nome}"
   style="--i-color: {rarityColor(item.rarity)}"
   data-mesa-item={item.id}
   data-mesa-active={store.mesaActiveId === item.id ? '' : undefined}
   onclick={() => void store.openItem(item.id)}
 >
   <span class="top">
-    <span class="name">{item.name}</span>
+    <span class="name">{nome}</span>
     {#if rarity}
       <span class="rarity" title="Raridade">{rarity}</span>
     {/if}

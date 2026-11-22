@@ -1,6 +1,9 @@
 import { api, wsUrl } from './api';
+import { contentLang, setContentLang } from './content.svelte.js';
 import { rollInitiative } from './dnd';
 import { positionBetween } from './position';
+import { linkKind, linkTargetId } from './noteTokens';
+import type { NoteTargetKind } from './noteTokens';
 import { isHerAvatar, isMeAvatar } from './profileAvatars';
 import type { HerAvatar, MeAvatar } from './profileAvatars';
 import type {
@@ -22,6 +25,7 @@ import type {
   LootItem,
   LootTransfer,
   JournalLink,
+  CreateJournalLink,
   Combat,
   Combatant,
   CombatCondition,
@@ -38,10 +42,8 @@ import type {
   Monster,
   MonsterSpell,
   MonsterSummary,
-  MonsterTranslation,
   Spell,
   SpellSummary,
-  SpellTranslation,
   MesaView,
   NpcSheet,
   NpcSpell,
@@ -226,8 +228,8 @@ class Store {
   mesaView = $state<MesaView>('sessoes');
   /** Sessões (notas) da campanha em exibição. */
   sessions = $state<JournalEntry[]>([]);
-  /** Vínculos das sessões da campanha em exibição. */
-  sessionLinks = $state<JournalLink[]>([]);
+  /** Vínculos das anotações (sessões e notas): cards, fichas e catálogo. */
+  journalLinks = $state<JournalLink[]>([]);
   /** Monstros do encontro aberto no modal. */
   encounterMonsters = $state<EncounterMonster[]>([]);
   /** Loot (itens do acervo) do encontro aberto no modal. */
@@ -345,16 +347,28 @@ class Store {
   journalDate = $state(dateKey());
   /** Anotações do dia em exibição. */
   journalEntries = $state<JournalEntry[]>([]);
-  /** Modo da aba Notas: o dia em exibição ou as notas gerais (só gerais no RPG). */
+  /** Modo da aba Notas: o dia em exibição ou a grade de notas (só grade no RPG). */
   journalMode = $state<'day' | 'notes'>('day');
   /** Notas soltas: sem dia e sem campanha. */
   journalNotes = $state<JournalEntry[]>([]);
+  /**
+   * Todos os cards (de todos os projetos), para o `@` das notas: a busca do
+   * menu cruza as campanhas e o perfil ativo filtra na exibição
+   * (`visibleNoteTasks`). `null` = ainda não carregado.
+   */
+  noteTasks = $state<Task[] | null>(null);
   /** Dias (YYYY-MM-DD) com anotação no intervalo carregado (marcadores do calendário). */
   journalDates = $state<string[]>([]);
   /** Incrementado para pedir foco numa anotação (observado pelo Journal). */
   journalFocusToken = $state(0);
   /** Anotação específica a focar no próximo pedido (`null` = a primeira do modo). */
   journalFocusEntryId = $state<string | null>(null);
+  /** Nota aberta na tela cheia das Notas (`null` = a grade de notas). */
+  journalOpenNoteId = $state<string | null>(null);
+  /** Última nota aberta: é para ela que o `f` volta a partir da grade. */
+  journalLastNoteId = $state<string | null>(null);
+  /** Nota focada pela navegação hjkl na grade de notas. */
+  journalNoteActiveId = $state<string | null>(null);
   badgeIcon = $state<'line' | 'emoji' | 'none'>('line');
   editingTaskId = $state<string | null>(null);
   /** Card selecionado para navegação e ações por teclado. */
@@ -369,7 +383,7 @@ class Store {
   pendingChecklist = $state(false);
   /**
    * Item focado pela navegação hjkl dentro da aba da Mesa (id do card, da
-   * ficha, da sessão, da nota ou do item de catálogo). Zera ao trocar de aba.
+   * ficha, da sessão ou do item de catálogo). Zera ao trocar de aba.
    */
   mesaActiveId = $state<string | null>(null);
   /** Pedido do atalho `n` na Mesa: abrir o composer da aba em exibição. */
@@ -511,6 +525,8 @@ class Store {
     if (combatLayout) this.combatLayout = combatLayout;
     const combatRole = combatRoleChoice(saved.combatRole);
     if (combatRole) this.combatRole = combatRole;
+    // Idioma do conteúdo do RPG (não da interface): `pt` é o padrão.
+    setContentLang(saved.contentLang === 'en' ? 'en' : 'pt');
   }
 
   /** Persiste as preferências no localStorage. */
@@ -549,6 +565,7 @@ class Store {
           accentColor: this.accentColor,
           combatLayout: this.combatLayout,
           combatRole: this.combatRole,
+          contentLang: contentLang(),
         }),
       );
     } catch {
@@ -588,6 +605,7 @@ class Store {
     this.accentColor = '#f97316';
     this.combatLayout = 'panel';
     this.combatRole = 'master';
+    setContentLang('pt');
     this.savePreferences();
   }
 
@@ -660,8 +678,28 @@ class Store {
     return this.tasks.filter((t) => t.due_date === this.journalDate);
   }
 
+  /**
+   * Cards que o `@` das notas pode citar no perfil ativo: só os projetos
+   * visíveis. O Journal ainda descarta os cards do container Notas, que são o
+   * diário, não um lugar a citar.
+   */
+  get visibleNoteTasks(): Task[] {
+    const visible = new Set(this.visibleProjects.map((project) => project.id));
+    return (this.noteTasks ?? []).filter((task) => visible.has(task.project_id));
+  }
+
   get editingTask(): Task | null {
-    return this.tasks.find((t) => t.id === this.editingTaskId) ?? null;
+    return this.editingTaskId ? this.taskById(this.editingTaskId) : null;
+  }
+
+  /** Um card por id, do projeto carregado, do `@` ou da Agenda. */
+  taskById(id: string): Task | null {
+    return (
+      this.tasks.find((task) => task.id === id) ??
+      this.noteTasks?.find((task) => task.id === id) ??
+      this.calendarTasks.find((task) => task.id === id) ??
+      null
+    );
   }
 
   /** Seções do projeto, ordenadas por `position`. */
@@ -884,8 +922,8 @@ class Store {
     this.unlockedSections = null;
     if (profile === 'dnd') {
       // A Mesa é o módulo do perfil: Plantas e a Agenda saem de cena (campanha
-      // abre no board, sem calendário). As Notas ficam: sem agenda, elas são
-      // alcançadas pela sidebar e pela aba Notas da Mesa.
+      // abre no board, sem calendário). As Notas ficam: sem agenda, são
+      // alcançadas pela sidebar.
       this.showJournal = false;
       this.showPlantas = false;
       this.showGlobalCalendar = false;
@@ -1011,6 +1049,9 @@ class Store {
       this.filters = { q: '', status: 'all' };
     }
     await this.refresh();
+    // Os cards citados nas sessões podem ser de qualquer campanha: o embutido
+    // usa a lista completa para mostrar título e metadados.
+    void this.loadNoteTasks();
     await this.loadMesaSections();
     await this.loadCampaignSections();
     await this.loadCharacters();
@@ -1022,7 +1063,6 @@ class Store {
     void this.loadBackgrounds();
     void this.loadFeats();
     if (this.mesaView === 'sessoes') await this.loadSessions();
-    if (this.mesaView === 'notas') await this.loadJournalNotes();
     if (this.mesaView === 'bestiario') await this.loadBestiary();
     if (this.mesaView === 'magias') await this.loadSpells();
     if (this.mesaView === 'itens') await this.loadItems();
@@ -1046,6 +1086,13 @@ class Store {
     if (!list) return;
     this.mesaSections = list;
     this.sectionCache = { ...this.sectionCache, [mesa.id]: list };
+  }
+
+  /** Lê as seções de um projeto aberto fora do board (card citado na nota). */
+  async loadSectionsFor(projectId: string): Promise<void> {
+    if (projectId === this.selectedProjectId || this.sectionCache[projectId]) return;
+    const list = await this.run(() => api.listSections(projectId));
+    if (list) this.sectionCache = { ...this.sectionCache, [projectId]: list };
   }
 
   /** Lê as seções de todas as campanhas (locais, facções e equipamento da Mesa). */
@@ -1102,6 +1149,21 @@ class Store {
   /** Cards das colunas de lugar de um projeto, na ordem das colunas e do board. */
   placeCardsOfProject(projectId: string): Task[] {
     return PLACE_SECTIONS.flatMap((name) => this.cardsOfSectionInOrder(projectId, name));
+  }
+
+  /**
+   * Locais de uma campanha, ou de todas quando `campaignId` é `null`: é a lista
+   * do filtro de local do encontro (o encontro não fica preso a uma campanha).
+   */
+  placeCardsOfCampaigns(campaignId: string | null): Task[] {
+    const ids = campaignId ? [campaignId] : this.campaigns.map((campaign) => campaign.id);
+    return ids.flatMap((id) => this.placeCardsOfProject(id));
+  }
+
+  /** Equipamento de uma campanha, ou de todas: é a lista de itens do loot. */
+  equipmentOfCampaigns(campaignId: string | null): Task[] {
+    const ids = campaignId ? [campaignId] : this.campaigns.map((campaign) => campaign.id);
+    return ids.flatMap((id) => this.equipmentCardsOf(id));
   }
 
   /** Cards abertos de uma coluna do projeto, pelo nome (sem acento e caixa). */
@@ -1220,7 +1282,7 @@ class Store {
     );
     if (!result) return;
     this.sessions = result[0];
-    this.sessionLinks = result[1];
+    this.journalLinks = result[1];
 
     // O resumo do fim da sessão (XP dos derrotados) vem dos combatentes dos
     // combates encerrados: só dos que ainda não estão no cache.
@@ -1273,19 +1335,6 @@ class Store {
     this.spellInView = null;
   }
 
-  /** Grava a revisão da tradução da magia e recarrega a ficha. */
-  async saveSpellTranslation(id: string, translation: SpellTranslation): Promise<void> {
-    const updated = await this.run(() => api.updateSpell(id, { translation }));
-    if (!updated) return;
-    this.spellInView = updated;
-    await this.loadSpells();
-  }
-
-  /** Traduz a magia pela IA (devolve o rascunho, sem salvar). */
-  async translateSpell(id: string): Promise<SpellTranslation | undefined> {
-    return this.run(() => api.translateSpell(id));
-  }
-
   /** Notas do mestre na magia (como a magia funciona nesta mesa). */
   async saveSpellNotes(id: string, notes: string): Promise<void> {
     const updated = await this.run(() => api.updateSpell(id, { notes }));
@@ -1329,23 +1378,6 @@ class Store {
   async removeMonsterSpell(monsterId: string, linkId: string): Promise<void> {
     await this.run(() => api.deleteMonsterSpell(linkId));
     await this.loadMonsterSpells(monsterId);
-  }
-
-  /**
-   * Traduz o stat block pela IA. Devolve o rascunho sem salvar: quem decide o
-   * que gravar é a revisão do modal.
-   */
-  async translateMonster(id: string): Promise<MonsterTranslation | undefined> {
-    return this.run(() => api.translateMonster(id));
-  }
-
-  /** Grava a revisão da tradução e recarrega a ficha com o resultado. */
-  async saveMonsterTranslation(
-    id: string,
-    translation: MonsterTranslation,
-  ): Promise<void> {
-    const updated = await this.run(() => api.updateMonster(id, { translation }));
-    if (updated) this.monsterInView = updated;
   }
 
   /** Notas do DM: o texto do mestre sobre como rodar aquele monstro. */
@@ -1496,7 +1528,7 @@ class Store {
     const summary = this.items.find((item) => item.id === id);
     if (summary) {
       // A ficha completa chega em seguida; o card abre sem esperar a rede.
-      this.itemInView = { ...summary, body: '', notes: '' };
+      this.itemInView = { ...summary, body: '', notes: '', translation: {} };
     }
     const fresh = await this.run(() => api.getItem(id));
     if (fresh) this.itemInView = fresh;
@@ -1952,32 +1984,97 @@ class Store {
     );
   }
 
-  /** Vínculos de uma sessão (cards e fichas). */
-  linksOfSession(entryId: string): JournalLink[] {
-    return this.sessionLinks.filter((link) => link.entry_id === entryId);
+  /** Vínculos de uma anotação: card, ficha, monstro, magia ou item. */
+  linksOfEntry(entryId: string): JournalLink[] {
+    return this.journalLinks.filter((link) => link.entry_id === entryId);
+  }
+
+  /**
+   * Se o vínculo aparece no perfil ativo. Card segue a regra dos projetos;
+   * ficha, monstro, magia e item são acervo do perfil `dnd`.
+   */
+  isLinkVisible(link: JournalLink): boolean {
+    if (link.task_id) {
+      // Sem o projeto (servidor antigo) não dá para julgar: mostra. Com o
+      // servidor atual, o card sempre traz o projeto no join.
+      if (!link.task_project_id) return true;
+      return this.visibleProjects.some((project) => project.id === link.task_project_id);
+    }
+    return this.profile === 'dnd';
+  }
+
+  /**
+   * Se um alvo embutido (`![[card:…]]`) aparece no perfil ativo. O vínculo é a
+   * fonte preferida; sem ele, o card segue a regra dos projetos e o resto só
+   * existe no perfil `dnd`.
+   */
+  isTargetVisible(kind: NoteTargetKind, id: string, entryId: string): boolean {
+    const link = this.linksOfEntry(entryId).find(
+      (candidate) => linkKind(candidate) === kind && linkTargetId(candidate) === id,
+    );
+    if (link) return this.isLinkVisible(link);
+    if (kind === 'card') {
+      const task = this.taskById(id);
+      if (!task) return false;
+      return this.visibleProjects.some((project) => project.id === task.project_id);
+    }
+    return this.profile === 'dnd';
+  }
+
+  /**
+   * Recarrega os vínculos de todas as anotações. É o que as Notas usam ao abrir:
+   * o editor compara os embutidos do texto com esta lista para desvincular o
+   * que saiu, e os encontros das sessões saem daqui.
+   */
+  async loadJournalLinks(): Promise<void> {
+    const links = await this.run(() => api.listJournalLinks());
+    if (links) this.journalLinks = links;
+  }
+
+  /** Vincula uma anotação a um alvo (card, ficha, monstro, magia ou item). */
+  async linkEntry(entryId: string, target: CreateJournalLink): Promise<JournalLink | undefined> {
+    const link = await this.run(() => api.createJournalLink(entryId, target));
+    if (!link) return undefined;
+    this.journalLinks = [...this.journalLinks.filter((l) => l.id !== link.id), link];
+    return link;
   }
 
   async linkSessionTask(entryId: string, taskId: string): Promise<void> {
-    const link = await this.run(() => api.createJournalLink(entryId, { task_id: taskId }));
-    if (!link) return;
-    this.sessionLinks = [...this.sessionLinks.filter((l) => l.id !== link.id), link];
+    await this.linkEntry(entryId, { task_id: taskId });
   }
 
   async linkSessionCharacter(entryId: string, characterId: string): Promise<void> {
-    const link = await this.run(() =>
-      api.createJournalLink(entryId, { character_id: characterId }),
-    );
-    if (!link) return;
-    this.sessionLinks = [...this.sessionLinks.filter((l) => l.id !== link.id), link];
+    await this.linkEntry(entryId, { character_id: characterId });
   }
 
-  async unlinkSession(linkId: string): Promise<void> {
+  /**
+   * Título atual de um alvo de embutido (`![[card:…]]`): o do catálogo, com o
+   * rótulo gravado no token como reserva enquanto o alvo não está carregado.
+   * É a mesma regra do embutido e do resumo da grade de notas.
+   */
+  noteTargetTitle(kind: NoteTargetKind, id: string, fallback = ''): string {
+    if (kind === 'card') return this.taskById(id)?.title || fallback;
+    if (kind === 'ficha') {
+      return this.characters.find((candidate) => candidate.id === id)?.name || fallback;
+    }
+    if (kind === 'monstro') {
+      const monster = this.bestiary.find((candidate) => candidate.id === id);
+      return monster ? monster.translated_name || monster.name : fallback;
+    }
+    if (kind === 'magia') {
+      return this.spells.find((candidate) => candidate.id === id)?.name || fallback;
+    }
+    return this.items.find((candidate) => candidate.id === id)?.name || fallback;
+  }
+
+  /** Remove um vínculo (a nota ou a sessão continua). */
+  async unlinkEntry(linkId: string): Promise<void> {
     const done = await this.run(async () => {
       await api.deleteJournalLink(linkId);
       return true;
     });
     if (!done) return;
-    this.sessionLinks = this.sessionLinks.filter((l) => l.id !== linkId);
+    this.journalLinks = this.journalLinks.filter((l) => l.id !== linkId);
   }
 
   async createSession(title: string): Promise<JournalEntry | undefined> {
@@ -2008,12 +2105,11 @@ class Store {
     this.sessions = this.sessions.filter((e) => e.id !== id);
   }
 
-  /** Troca de aba na Mesa; sessões, notas e catálogos carregam ao abrir. */
+  /** Troca de aba na Mesa; sessões, encontros e catálogos carregam ao abrir. */
   setMesaView(view: MesaView): void {
     if (this.mesaView !== view) this.mesaActiveId = null;
     this.mesaView = view;
     if (view === 'sessoes') void this.loadSessions();
-    if (view === 'notas') void this.loadJournalNotes();
     if (view === 'bestiario') void this.loadBestiary();
     if (view === 'magias') void this.loadSpells();
     if (view === 'itens') void this.loadItems();
@@ -2411,6 +2507,14 @@ class Store {
     this.showCanvas = false;
     this.showPlantas = false;
     this.showMesa = false;
+    // Toda entrada nas Notas começa na grade: quem abre uma nota a define depois.
+    this.journalOpenNoteId = null;
+    // Os vínculos são o índice dos embutidos e dos encontros das sessões:
+    // recarregam ao abrir as Notas.
+    void this.loadJournalLinks();
+    // Os embutidos `![[card:…]]` do texto precisam do card e do catálogo para
+    // mostrar título e metadados; o perfil ativo filtra o que aparece.
+    void this.loadNoteTargets();
     // No RPG não existe anotação diária: as Notas abrem nas notas gerais.
     if (this.journalNotesOnly) this.journalMode = 'notes';
     if (date) this.journalDate = date;
@@ -2439,49 +2543,81 @@ class Store {
     this.requestJournalFocus();
   }
 
-  /** Abre uma nota geral nas Notas, focando o texto dela. */
+  /** Abre uma nota geral na tela cheia, com o cursor no texto dela. */
   openNote(id: string): void {
     if (!this.activateJournal()) return;
     this.journalMode = 'notes';
     void this.loadJournalNotes();
+    this.journalOpenNoteId = id;
+    this.journalLastNoteId = id;
+    this.journalNoteActiveId = id;
     this.requestJournalFocus(id);
   }
 
   /**
-   * Abre as Notas. Fora do RPG é a anotação diária de hoje, com o cursor nela
-   * (criada se o dia estiver vazio); no RPG é a lista das notas gerais, sem
-   * entrar em nenhuma nota.
+   * Abre as Notas na grade: todas as notas gerais em cards. Fora do RPG o dia
+   * em exibição continua na aba Dia, que a grade não mexe.
    */
-  async openNotes(date?: string): Promise<void> {
-    if (!this.activateJournal(date)) return;
-    if (this.journalNotesOnly) {
-      await this.loadJournalNotes();
-      // Pede o foco da lista (nenhuma nota é aberta) mesmo com as Notas abertas.
-      this.requestJournalFocus();
-      return;
-    }
-    this.journalMode = 'day';
-    await this.loadJournalDay();
-    if (this.journalEntries.length === 0) {
-      await this.createJournalEntry();
-    }
+  async openNotes(): Promise<void> {
+    if (!this.activateJournal()) return;
+    this.journalMode = 'notes';
+    await this.loadJournalNotes();
+    // A navegação hjkl parte da última nota usada (ou da primeira da lista).
+    this.journalNoteActiveId = this.journalLastNoteId ?? this.journalNotes[0]?.id ?? null;
+    // Sem alvo: o Journal põe o foco no card ativo da grade.
     this.requestJournalFocus();
   }
 
-  /** Abre as Notas numa nota geral nova, com o texto pronto para escrever. */
+  /** Volta da nota aberta para a grade de notas (seta de voltar e `Esc`). */
+  closeNote(): void {
+    this.journalOpenNoteId = null;
+    this.journalNoteActiveId = this.journalLastNoteId;
+    // Recarrega para os resumos dos cards refletirem o que acabou de ser escrito.
+    void this.loadJournalNotes();
+    // O foco volta para o card da nota que estava aberta.
+    this.requestJournalFocus();
+  }
+
+  /**
+   * Atalho `f`: no RPG sempre leva à grade de notas (a nota se abre no card);
+   * nos outros perfis alterna entre a nota aberta e a grade.
+   */
+  toggleNotes(): void {
+    if (this.journalNotesOnly) {
+      // Com uma nota aberta em tela cheia, `f` volta para a grade.
+      if (this.showJournal && this.journalOpenNoteId) {
+        this.closeNote();
+        return;
+      }
+      void this.openNotes();
+      return;
+    }
+    if (this.showJournal && this.journalMode === 'notes') {
+      if (this.journalOpenNoteId) this.closeNote();
+      else if (this.journalLastNoteId) this.openNote(this.journalLastNoteId);
+      return;
+    }
+    if (this.journalLastNoteId) this.openNote(this.journalLastNoteId);
+    else void this.openNotes();
+  }
+
+  /** Abre as Notas numa nota geral nova, já em tela cheia para escrever. */
   async newNote(): Promise<void> {
     if (!this.activateJournal()) return;
     this.journalMode = 'notes';
     await this.loadJournalNotes();
     const note = await this.createJournalNote();
-    if (note) this.requestJournalFocus(note.id);
+    if (!note) return;
+    this.journalOpenNoteId = note.id;
+    this.journalLastNoteId = note.id;
+    this.journalNoteActiveId = note.id;
+    this.requestJournalFocus(note.id);
   }
 
   /** Cria uma anotação no modo atual: no dia em exibição ou uma nota solta. */
   async addJournalEntry(): Promise<void> {
     if (this.journalMode === 'notes') {
-      const note = await this.createJournalNote();
-      if (note) this.requestJournalFocus(note.id);
+      await this.newNote();
       return;
     }
     const entry = await this.createJournalEntry();
@@ -2494,12 +2630,19 @@ class Store {
     this.requestJournalFocus();
   }
 
-  /** Alterna entre o dia e as notas gerais; as notas são recarregadas ao abrir. */
+  /** Alterna entre o dia e a grade de notas; as notas são recarregadas ao abrir. */
   setJournalMode(mode: 'day' | 'notes'): void {
     // No RPG só existem notas gerais: o modo Dia não se aplica.
     if (mode === 'day' && this.journalNotesOnly) return;
     this.journalMode = mode;
-    if (mode === 'notes') void this.loadJournalNotes();
+    // Trocar de aba volta para a grade (nenhuma nota aberta em tela cheia).
+    this.journalOpenNoteId = null;
+    if (mode === 'notes') {
+      void this.loadJournalNotes();
+      this.journalNoteActiveId = this.journalLastNoteId ?? this.journalNoteActiveId;
+    } else {
+      void this.loadJournalDay();
+    }
   }
 
   /**
@@ -2593,6 +2736,36 @@ class Store {
     });
     if (!done) return;
     this.journalNotes = this.journalNotes.filter((note) => note.id !== id);
+    // O banco apaga os vínculos em cascade; o cache sai junto.
+    this.journalLinks = this.journalLinks.filter((link) => link.entry_id !== id);
+    // A nota apagada sai da tela cheia e da memória do `f`.
+    if (this.journalOpenNoteId === id) this.journalOpenNoteId = null;
+    if (this.journalLastNoteId === id) this.journalLastNoteId = null;
+    if (this.journalNoteActiveId === id) this.journalNoteActiveId = null;
+  }
+
+  /**
+   * Carrega o que o `@` das notas busca: todos os cards, as fichas e os
+   * catálogos da Mesa (bestiário, magias, itens). Os cards são relidos a cada
+   * abertura do menu porque mudam o tempo todo; os catálogos ficam em cache.
+   */
+  async loadNoteTargets(): Promise<void> {
+    const jobs: Promise<void>[] = [this.loadNoteTasks()];
+    // Ficha, monstro, magia e item são acervo do perfil `dnd`: fora dele o `@`
+    // só lista os cards do perfil ativo.
+    if (this.profile === 'dnd') {
+      if (this.characters.length === 0) jobs.push(this.loadCharacters());
+      if (this.bestiary.length === 0) jobs.push(this.loadBestiary());
+      if (this.spells.length === 0) jobs.push(this.loadSpells());
+      if (!this.itemsLoaded) jobs.push(this.loadItems());
+    }
+    await Promise.all(jobs);
+  }
+
+  /** Todos os cards de todos os projetos (alvos de `@` nas notas). */
+  async loadNoteTasks(): Promise<void> {
+    const tasks = await this.run(() => api.listAllTasks());
+    if (tasks) this.noteTasks = tasks;
   }
 
   // --- Mapa mental (canvas) ---------------------------------------------------
@@ -3196,6 +3369,12 @@ class Store {
 
   /** Recarrega a lista de projetos e o board atual. */
   private async syncFromServer(): Promise<void> {
+    // O modal aberto pode ser de um card de outro projeto (aberto por um
+    // embutido da nota): `tasks` só tem o projeto selecionado, então a
+    // ausência ali não quer dizer que o card sumiu. Só fecha o modal quando o
+    // card estava nesta lista e saiu dela (apagado em outro lugar).
+    const editingWasListed =
+      this.editingTaskId !== null && this.tasks.some((task) => task.id === this.editingTaskId);
     const projects = await this.run(() => api.listProjects());
     if (projects) {
       this.projects = projects;
@@ -3222,6 +3401,7 @@ class Store {
     if (this.showJournal) {
       await this.loadJournalDay();
       if (this.journalMode === 'notes') await this.loadJournalNotes();
+      await this.loadJournalLinks();
     }
     if (this.showPlantas) {
       await this.loadPlantas();
@@ -3244,7 +3424,6 @@ class Store {
         await this.loadCharacterEntries();
       }
       if (this.mesaView === 'sessoes') await this.loadSessions();
-      if (this.mesaView === 'notas') await this.loadJournalNotes();
     }
     if (this.showCanvas) {
       await this.loadCanvases();
@@ -3256,7 +3435,11 @@ class Store {
       }
       await this.loadCanvasGraph();
     }
-    if (this.editingTaskId && !this.tasks.some((t) => t.id === this.editingTaskId)) {
+    if (
+      editingWasListed &&
+      this.editingTaskId &&
+      !this.tasks.some((t) => t.id === this.editingTaskId)
+    ) {
       this.closeTask();
     }
   }
@@ -3436,6 +3619,11 @@ class Store {
       this.tasks = this.tasks.filter((t) => t.id !== updated.id);
     }
     this.calendarTasks = this.calendarTasks.map((t) => (t.id === updated.id ? updated : t));
+    // Cards do `@`/embutidos podem vir de outra campanha: mantém a lista
+    // completa em sincronia para o título e o status do embutido.
+    this.noteTasks = this.noteTasks
+      ? this.noteTasks.map((t) => (t.id === updated.id ? updated : t))
+      : null;
     // Com filtro de status ativo, um card concluído/reaberto precisa sair ou
     // entrar na lista carregada (o filtro é aplicado pelo servidor).
     if (
@@ -3453,8 +3641,7 @@ class Store {
    * quando a janela expira; até lá, `undoPending` restaura tudo.
    */
   async deleteTask(id: string): Promise<void> {
-    const task =
-      this.tasks.find((t) => t.id === id) ?? this.calendarTasks.find((t) => t.id === id);
+    const task = this.taskById(id);
     if (!task) {
       // Sem snapshot não há como desfazer (ex.: card fora da lista atual).
       await this.run(() => api.deleteTask(id));
@@ -3468,6 +3655,9 @@ class Store {
 
     this.tasks = this.tasks.filter((t) => !ids.has(t.id));
     this.calendarTasks = this.calendarTasks.filter((t) => !ids.has(t.id));
+    this.noteTasks = this.noteTasks
+      ? this.noteTasks.filter((t) => !ids.has(t.id))
+      : null;
     this.checklistItems = this.checklistItems.filter((c) => !ids.has(c.task_id));
     if (this.selectedTaskId && ids.has(this.selectedTaskId)) this.selectedTaskId = null;
     if (this.editingTaskId && ids.has(this.editingTaskId)) this.editingTaskId = null;
@@ -3480,6 +3670,7 @@ class Store {
       hiddenCanvasIds: [],
       restore: () => {
         this.calendarTasks = this.mergeTasks(this.calendarTasks, tasks);
+        this.noteTasks = this.noteTasks ? this.mergeTasks(this.noteTasks, tasks) : null;
         if (this.selectedProjectId) {
           const here = tasks.filter((t) => t.project_id === this.selectedProjectId);
           this.tasks = this.mergeTasks(this.tasks, here);
@@ -3527,6 +3718,7 @@ class Store {
     const all = new Map<string, Task>();
     for (const t of this.tasks) all.set(t.id, t);
     for (const t of this.calendarTasks) all.set(t.id, t);
+    for (const t of this.noteTasks ?? []) all.set(t.id, t);
 
     const result: Task[] = [];
     const seen = new Set<string>();
@@ -3732,9 +3924,11 @@ class Store {
 
   openTask(id: string): void {
     // Card de NPC abre a ficha direto: ela é o editor completo do card.
-    const task =
-      this.tasks.find((item) => item.id === id) ??
-      this.calendarTasks.find((item) => item.id === id);
+    const task = this.taskById(id);
+    if (task && task.project_id !== this.selectedProjectId) {
+      // O modal mostra a coluna do card: carrega as seções do projeto dele.
+      void this.loadSectionsFor(task.project_id);
+    }
     if (task && this.isNpcCard(task)) {
       this.openNpcSheet(id);
       return;

@@ -1,23 +1,24 @@
 <script lang="ts">
   import { store } from '../store.svelte.js';
-  import { abilityShort, spellcastingText, subclassText } from '../classes.js';
+  import { abilityShort, className, classSubclassTitle, spellcastingText } from '../classes.js';
   import type { DndClass } from '../types';
 
   let { item }: { item: DndClass } = $props();
 
+  const nome = $derived(className(item));
   const spell = $derived(spellcastingText(item.spellcasting));
-  const detail = $derived(spell ? `Conjuração: ${spell}` : subclassText(item));
+  const detail = $derived(spell ? `Conjuração: ${spell}` : classSubclassTitle(item));
 </script>
 
 <!-- Card do catálogo de classes na coluna Classes do board: os campos que a
      mesa consulta, sem abrir o modal. O clique abre a classe inteira. -->
 <button
   class="class-card"
-  title="Abrir {item.name}"
+  title="Abrir {nome}"
   onclick={() => void store.openClass(item.id)}
 >
   <span class="top">
-    <span class="name">{item.name}</span>
+    <span class="name">{nome}</span>
     <span class="die" title="Dado de vida">d{item.hit_die}</span>
   </span>
 

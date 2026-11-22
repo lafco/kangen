@@ -4,12 +4,14 @@
   import Icon from './Icon.svelte';
   import Select from './Select.svelte';
   import FuzzySelect from './FuzzySelect.svelte';
+  import { crText, hpShort } from '../bestiary.js';
   import Portrait from './Portrait.svelte';
   import ImageCropper from './ImageCropper.svelte';
   import type { NpcSheet, UpdateNpcSheet } from '../types';
   import { NPC_ATTITUDES, NPC_STATUSES } from '../npc.js';
   import { speciesSize, speedLabel } from '../species.js';
   import { levelShort, schoolText, usageText } from '../spells.js';
+  import { pick } from '../content.svelte.js';
 
   /** Rótulos das atitudes: é o que o mestre lê no card. */
   const ATTITUDES = NPC_ATTITUDES;
@@ -701,7 +703,7 @@
               >
                 {monster.name}
               </button>
-              <span class="monster-meta">CR {monster.cr} · {monster.hp_average} PV</span>
+              <span class="monster-meta">{crText(monster.cr)} · {hpShort(monster)}</span>
               <button
                 type="button"
                 class="ghost danger"
@@ -758,7 +760,7 @@
                         title={spellTitle(link)}
                         onclick={() => void store.openSpell(link.spell_id)}
                       >
-                        {link.translated_name ?? link.name}
+                        {pick(link.translated_name, link.name)}
                       </button>
                       <button
                         class="chip-remove"

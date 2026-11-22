@@ -5,6 +5,7 @@
   import Select from './Select.svelte';
   import FuzzySelect from './FuzzySelect.svelte';
   import { CONDITIONS, conditionColor, conditionLabel, isSummon, summonStats } from '../dnd';
+  import { monsterName } from '../bestiary.js';
   import type { Combatant } from '../types';
 
   /**
@@ -57,7 +58,7 @@
       .filter((monster) => !monster.archived)
       .map((monster) => ({
         id: monster.id,
-        label: `${monster.name}${monster.cr ? ` · CR ${monster.cr}` : ''}`,
+        label: `${monsterName(monster)}${monster.cr ? ` · CR ${monster.cr}` : ''}`,
       })),
   );
 

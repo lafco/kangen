@@ -2,6 +2,8 @@
   import { tick } from 'svelte';
   import { store } from '../store.svelte.js';
   import { fold, rankFuzzy } from '../fuzzy.js';
+  import { monsterName } from '../bestiary.js';
+  import { spellName } from '../spells.js';
   import { autofocus } from '../actions';
 
   let { onclose }: { onclose: () => void } = $props();
@@ -208,7 +210,7 @@
     for (const spell of store.spells) {
       out.push({
         id: `spell-${spell.id}`,
-        label: spell.name,
+        label: spellName(spell),
         meta: 'Magia',
         run: () => void store.openSpell(spell.id),
       });
@@ -217,7 +219,7 @@
     for (const monster of store.bestiary) {
       out.push({
         id: `monster-${monster.id}`,
-        label: monster.name,
+        label: monsterName(monster),
         meta: 'Monstro',
         run: () => void store.openMonster(monster.id),
       });
@@ -314,18 +316,30 @@
     }
 
     if (scope === 'spell') {
-      return rankFuzzy(term, store.spells, (s) => s.name, MAX).map((m) => ({
+      return rankFuzzy(
+        term,
+        store.spells,
+        (s) => spellName(s),
+        MAX,
+        (s) => s.name,
+      ).map((m) => ({
         id: `spell-${m.item.id}`,
-        label: m.item.name,
+        label: spellName(m.item),
         indices: m.indices,
         run: () => void store.openSpell(m.item.id),
       }));
     }
 
     // Monstros.
-    return rankFuzzy(term, store.bestiary, (m) => m.name, MAX).map((m) => ({
+    return rankFuzzy(
+      term,
+      store.bestiary,
+      (m) => monsterName(m),
+      MAX,
+      (m) => m.name,
+    ).map((m) => ({
       id: `monster-${m.item.id}`,
-      label: m.item.name,
+      label: monsterName(m.item),
       indices: m.indices,
       run: () => void store.openMonster(m.item.id),
     }));

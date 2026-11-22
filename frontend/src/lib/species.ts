@@ -6,7 +6,8 @@
  */
 import { KINDS, meters, sizeText } from './bestiary';
 import { SKILLS } from './dnd';
-import type { DndSpecies } from './types';
+import { mergeBlocks, pick } from './content.svelte.js';
+import type { DndSpecies, DndSpeciesTrait, SpeciesTranslation } from './types';
 
 /** Tipo de criatura em português ("humanoid" -> "Humanoide"). */
 export function creatureTypeText(codes: string[]): string {
@@ -69,4 +70,32 @@ export function skillChoiceText(species: DndSpecies): string {
     (key) => SKILLS.find((skill) => skill.key === key)?.label ?? key,
   );
   return `${species.skill_count} entre ${options.join(', ')}`;
+}
+
+// ---------------------------------------------------------------------------
+// Tradução
+// ---------------------------------------------------------------------------
+
+/** Nome da espécie em português quando já traduzida. */
+export function speciesName(species: {
+  name: string;
+  translation?: SpeciesTranslation;
+}): string {
+  return pick(species.translation?.name, species.name);
+}
+
+/** Apresentação em português. */
+export function speciesDescription(species: {
+  description: string;
+  translation?: SpeciesTranslation;
+}): string {
+  return pick(species.translation?.description, species.description);
+}
+
+/** Traços com nome e texto em português, na ordem do livro. */
+export function speciesTraits(species: {
+  traits: DndSpeciesTrait[];
+  translation?: SpeciesTranslation;
+}): DndSpeciesTrait[] {
+  return mergeBlocks(species.traits, species.translation?.traits);
 }

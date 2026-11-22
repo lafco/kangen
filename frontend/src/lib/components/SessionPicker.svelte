@@ -4,7 +4,16 @@
   import { autofocus } from '../actions';
   import type { JournalEntry } from '../types';
 
-  let { session, onclose }: { session: JournalEntry; onclose: () => void } = $props();
+  let {
+    session,
+    onclose,
+    onpick,
+  }: {
+    session: JournalEntry;
+    onclose: () => void;
+    /** Insere o embutido no texto da sessão e cria o vínculo. */
+    onpick: (kind: 'card' | 'ficha', id: string, label: string) => void;
+  } = $props();
 
   /** Máximo de itens listados por busca. */
   const MAX = 40;
@@ -14,7 +23,7 @@
   let inputEl = $state<HTMLInputElement | null>(null);
 
   const campaign = $derived(store.mesaCampaign);
-  const links = $derived(store.linksOfSession(session.id));
+  const links = $derived(store.linksOfEntry(session.id));
   const linkedTasks = $derived(new Set(links.map((link) => link.task_id).filter(Boolean)));
   const linkedCharacters = $derived(
     new Set(links.map((link) => link.character_id).filter(Boolean)),
@@ -24,7 +33,10 @@
   type Option = { kind: 'card' | 'character'; id: string; label: string; meta: string };
 
   const options = $derived.by<Option[]>(() => {
-    const cards = store.knownTasks
+    const journalId = store.journalProject?.id;
+    const cards = store.visibleNoteTasks
+      // O diário não é acervo de sessão: os cards do container Notas ficam fora.
+      .filter((task) => task.project_id !== journalId)
       .filter((task) => !linkedTasks.has(task.id))
       .map((task) => ({
         kind: 'card' as const,
@@ -52,15 +64,15 @@
     })),
   );
 
-  /** Vincula o card/ficha à sessão e continua aberto para o próximo. */
+  /** Insere o card/ficha na sessão e continua aberto para o próximo. */
   async function choose(index = active) {
     const row = rows[index];
     if (!row) return;
-    if (row.option.kind === 'card') {
-      await store.linkSessionTask(session.id, row.option.id);
-    } else {
-      await store.linkSessionCharacter(session.id, row.option.id);
-    }
+    onpick(
+      row.option.kind === 'card' ? 'card' : 'ficha',
+      row.option.id,
+      row.option.label,
+    );
     q = '';
     active = 0;
     inputEl?.focus();
@@ -158,7 +170,7 @@
         </li>
       {/each}
     </ul>
-    <p class="hint">Enter vincula e continua aqui · Esc fecha</p>
+    <p class="hint">Enter insere na sessão e continua aqui · Esc fecha</p>
   </div>
 </div>
 

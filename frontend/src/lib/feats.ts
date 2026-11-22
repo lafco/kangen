@@ -5,7 +5,8 @@
  * pré-requisito no inglês impresso; aqui ficam o rótulo da categoria e a
  * tradução dos termos fixos do pré-requisito ("Level 4" -> "Nível 4").
  */
-import type { FeatCategory } from './types';
+import { pick } from './content.svelte.js';
+import type { DndFeat, FeatCategory, FeatTranslation } from './types';
 
 export const FEAT_CATEGORIES: { code: FeatCategory; label: string }[] = [
   { code: 'O', label: 'Origem' },
@@ -64,4 +65,27 @@ export function prerequisiteText(prerequisite: string): string {
     text = text.split(english).join(portuguese);
   }
   return text.replace(/\bfeature\b/g, 'característica').replace(/ proficiency/g, '');
+}
+
+/** Nome do talento em português quando já traduzido. */
+export function featName(feat: { name: string; translation?: FeatTranslation }): string {
+  return pick(feat.translation?.name, feat.name);
+}
+
+/** Pré-requisito em português; sem tradução, vale a tabela de termos fixos. */
+export function featPrerequisite(feat: {
+  prerequisite: string;
+  translation?: FeatTranslation;
+}): string {
+  return pick(feat.translation?.prerequisite, prerequisiteText(feat.prerequisite));
+}
+
+/** Benefícios do talento em português (cai no inglês quando não traduzido). */
+export function featBody(feat: { body: string; translation?: FeatTranslation }): string {
+  return pick(feat.translation?.body, feat.body);
+}
+
+/** A ficha inteira com o texto já resolvido, para o modal renderizar. */
+export function featText(feat: DndFeat) {
+  return { name: featName(feat), prerequisite: featPrerequisite(feat), body: featBody(feat) };
 }

@@ -10,6 +10,7 @@
     THEMES,
     VIEW_SWITCH_STYLES,
   } from '../preferences';
+  import { CONTENT_LANGS, contentLang, setContentLang } from '../content.svelte.js';
   import BadgeIcon from './BadgeIcon.svelte';
   import ProfileAvatar from './ProfileAvatar.svelte';
   import Select from './Select.svelte';
@@ -134,6 +135,29 @@
               ]}
             />
           </label>
+        </div>
+      </details>
+
+      <details class="group" open>
+        <summary>Conteúdo do RPG</summary>
+        <div class="group-body">
+          <label>
+            Idioma do livro
+            <Select
+              value={contentLang()}
+              ariaLabel="Idioma do conteúdo do RPG"
+              options={CONTENT_LANGS}
+              onchange={(value) => {
+                setContentLang(value);
+                store.savePreferences();
+              }}
+            />
+          </label>
+          <p class="hint">
+            Vale para o texto do livro na Mesa: monstros, magias, itens, talentos, classes,
+            espécies e antecedentes. O que escolher aqui fica só neste aparelho. A interface do
+            kangen continua em português.
+          </p>
         </div>
       </details>
 

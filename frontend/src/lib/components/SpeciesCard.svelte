@@ -6,11 +6,13 @@
     resistanceText,
     speciesSize,
     speedLabel,
+    speciesName,
   } from '../species.js';
   import type { DndSpecies } from '../types';
 
   let { item }: { item: DndSpecies } = $props();
 
+  const nome = $derived(speciesName(item));
   const type = $derived(creatureTypeText(item.creature_types));
   const size = $derived(speciesSize(item.size));
   const speed = $derived(speedLabel(item.speed));
@@ -22,11 +24,11 @@
      consulta sem abrir o modal. O clique abre a espécie inteira. -->
 <button
   class="species-card"
-  title="Abrir {item.name}"
+  title="Abrir {nome}"
   onclick={() => void store.openSpecies(item.id)}
 >
   <span class="top">
-    <span class="name">{item.name}</span>
+    <span class="name">{nome}</span>
     {#if item.size}<span class="size" title="Tamanho">{size}</span>{/if}
   </span>
 
@@ -75,18 +77,24 @@
   }
 
   .name {
+    min-width: 0;
+    overflow: hidden;
+    overflow-wrap: anywhere;
     color: var(--text);
     font-size: 13px;
     font-weight: 600;
-    overflow: hidden;
     text-overflow: ellipsis;
   }
 
   .size {
-    flex: none;
+    flex: 0 1 auto;
+    max-width: 100%;
     padding: 0 5px;
     border: 1px solid var(--border);
     border-radius: 4px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     color: var(--muted);
     font-size: 10px;
   }

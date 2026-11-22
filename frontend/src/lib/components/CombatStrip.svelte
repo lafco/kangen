@@ -106,9 +106,17 @@
   /* Card: uma linha só, cortada com reticências se não couber. */
   .compact .line {
     flex-wrap: nowrap;
+    min-width: 0;
     overflow: hidden;
     white-space: nowrap;
     font-size: 11px;
+  }
+
+  /* O último pedaço (nota, fórmula) encolhe e reticencia em vez de vazar. */
+  .compact .line > :last-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .full li {

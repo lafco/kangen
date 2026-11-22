@@ -602,6 +602,8 @@ export interface MonsterSummary {
   archived: boolean;
   /** Quando foi traduzido; `null` = ainda em inglês. */
   translated_at: string | null;
+  /** Nome em pt-BR, quando já traduzido. */
+  translated_name: string | null;
   /** O golpe que representa o monstro no card (o de maior dano médio). */
   combat_head: CombatStat | null;
 }
@@ -627,6 +629,8 @@ export interface MonsterSense {
 
 /** Campos já traduzidos do stat block (mesma forma dos originais). */
 export interface MonsterTranslation {
+  /** Nome em pt-BR (traduzido à parte do stat block). */
+  name?: string;
   traits?: MonsterEntry[];
   actions?: MonsterEntry[];
   bonus_actions?: MonsterEntry[];
@@ -733,6 +737,8 @@ export interface SpellSummary {
   archived: boolean;
   /** Quando foi traduzida; `null` = ainda em inglês. */
   translated_at: string | null;
+  /** Nome em pt-BR, quando já traduzida (vem da tradução, não do `body`). */
+  translated_name: string | null;
   updated_at: string;
   /** Resumo de combate do card (o de maior dano médio). */
   combat_head: CombatStat | null;
@@ -799,13 +805,12 @@ export interface NpcSpell {
   translated_name: string | null;
 }
 
-/** Aba da Mesa: PCs/NPCs, Encontros, Sessões, Magias, Itens/Bestiário e Notas. */
+/** Aba da Mesa: PCs/NPCs, Encontros, Sessões, Magias e Itens/Bestiário. */
 export type MesaView =
   | 'pcs'
   | 'npcs'
   | 'encontros'
   | 'sessoes'
-  | 'notas'
   | 'magias'
   | 'itens'
   | 'bestiario';
@@ -867,6 +872,10 @@ export interface DndClass {
   level_table: { groups: DndTableGroup[] };
   features: DndFeature[];
   subclasses: DndSubclass[];
+  /** Texto traduzido do livro; `{}` = ainda em inglês. */
+  translation: ClassTranslation;
+  /** Quando foi traduzido; `null` = ainda em inglês. */
+  translated_at: string | null;
   notes: string;
   color: string;
   position: number;
@@ -879,6 +888,8 @@ export interface UpdateDndClass {
   color?: string;
   position?: number;
   archived?: boolean;
+  /** Tradução pt-BR; `{}` volta a ficha ao inglês. */
+  translation?: ClassTranslation;
 }
 
 /** Um traço de espécie (Darkvision, Elven Lineage…). */
@@ -909,6 +920,10 @@ export interface DndSpecies {
   skill_options: string[];
   description: string;
   traits: DndSpeciesTrait[];
+  /** Texto traduzido do livro; `{}` = ainda em inglês. */
+  translation: SpeciesTranslation;
+  /** Quando foi traduzido; `null` = ainda em inglês. */
+  translated_at: string | null;
   notes: string;
   color: string;
   position: number;
@@ -921,6 +936,8 @@ export interface UpdateDndSpecies {
   color?: string;
   position?: number;
   archived?: boolean;
+  /** Tradução pt-BR; `{}` volta a ficha ao inglês. */
+  translation?: SpeciesTranslation;
 }
 
 /** Um bloco de aumento de atributo do antecedente (`+2/+1` ou `+1/+1/+1`). */
@@ -949,6 +966,10 @@ export interface DndBackground {
   description: string;
   /** A lista de traços do livro em Markdown. */
   body: string;
+  /** Texto traduzido do livro; `{}` = ainda em inglês. */
+  translation: BackgroundTranslation;
+  /** Quando foi traduzido; `null` = ainda em inglês. */
+  translated_at: string | null;
   notes: string;
   color: string;
   position: number;
@@ -961,6 +982,8 @@ export interface UpdateDndBackground {
   color?: string;
   position?: number;
   archived?: boolean;
+  /** Tradução pt-BR; `{}` volta a ficha ao inglês. */
+  translation?: BackgroundTranslation;
 }
 
 /** Categoria de talento, no código do livro. */
@@ -977,6 +1000,10 @@ export interface DndFeat {
   prerequisite: string;
   repeatable: boolean;
   body: string;
+  /** Texto traduzido do livro; `{}` = ainda em inglês. */
+  translation: FeatTranslation;
+  /** Quando foi traduzido; `null` = ainda em inglês. */
+  translated_at: string | null;
   notes: string;
   color: string;
   position: number;
@@ -989,6 +1016,8 @@ export interface UpdateDndFeat {
   color?: string;
   position?: number;
   archived?: boolean;
+  /** Tradução pt-BR; `{}` volta a ficha ao inglês. */
+  translation?: FeatTranslation;
 }
 
 /** `gear` = equipamento do PHB 2024; `magic` = item mágico do DMG 2024. */
@@ -1032,12 +1061,18 @@ export interface DndItemSummary {
   position: number;
   archived: boolean;
   updated_at: string;
+  /** Quando o item foi traduzido; `null` = ainda em inglês. */
+  translated_at: string | null;
+  /** Nome em pt-BR já resolvido pelo servidor, para o card da aba. */
+  translated_name: string | null;
 }
 
 /** Item com o texto do livro. */
 export interface DndItem extends DndItemSummary {
   body: string;
   notes: string;
+  /** Texto traduzido do livro; `{}` = ainda em inglês. */
+  translation: ItemTranslation;
 }
 
 /** O que o mestre pode editar num item; o resto é do livro. */
@@ -1046,6 +1081,76 @@ export interface UpdateDndItem {
   color?: string;
   position?: number;
   archived?: boolean;
+  /** Tradução pt-BR; `{}` volta a ficha ao inglês. */
+  translation?: ItemTranslation;
+}
+
+// ---------------------------------------------------------------------------
+// Tradução dos catálogos do livro
+// ---------------------------------------------------------------------------
+//
+// A linha guarda o texto do livro em inglês e `translation` guarda o que já foi
+// traduzido, com a mesma forma do original: a tela mescla os dois, e o que
+// estiver traduzido vence o inglês. `translated_at` nulo = ainda em inglês.
+
+/** Campos já traduzidos do item. */
+export interface ItemTranslation {
+  name?: string;
+  /** Sintonização impressa ("Requires Attunement by a Spellcaster"). */
+  attunement?: string;
+  body?: string;
+}
+
+/** Campos já traduzidos do talento. */
+export interface FeatTranslation {
+  name?: string;
+  prerequisite?: string;
+  body?: string;
+}
+
+/** Cabeçalho de uma tabela de nível traduzido (as linhas ficam no original). */
+export interface TranslatedTableGroup {
+  title: string;
+  columns: string[];
+}
+
+/** Campos já traduzidos da subclasse. */
+export interface ClassSubclassTranslation {
+  name?: string;
+  description?: string;
+  /** Características na mesma ordem de `DndSubclass.features`. */
+  features?: DndSpeciesTrait[];
+}
+
+/** Campos já traduzidos da classe. */
+export interface ClassTranslation {
+  name?: string;
+  description?: string;
+  starting_equipment?: string;
+  subclass_title?: string;
+  /** Um item por grupo de `level_table.groups`, na mesma ordem. */
+  level_table?: TranslatedTableGroup[];
+  /** Características na mesma ordem de `DndClass.features`. */
+  features?: DndSpeciesTrait[];
+  /** Subclasses na mesma ordem de `DndClass.subclasses`. */
+  subclasses?: ClassSubclassTranslation[];
+}
+
+/** Campos já traduzidos da espécie. */
+export interface SpeciesTranslation {
+  name?: string;
+  description?: string;
+  /** Traços na mesma ordem de `DndSpecies.traits`. */
+  traits?: DndSpeciesTrait[];
+}
+
+/** Campos já traduzidos do antecedente. */
+export interface BackgroundTranslation {
+  name?: string;
+  feat?: string;
+  description?: string;
+  body?: string;
+  equipment?: string;
 }
 
 /** Tipo de anotação: sessão de campanha ou nota de mundo. */
@@ -1076,16 +1181,30 @@ export interface JournalLink {
   task_id: string | null;
   /** Título do card vinculado. */
   task_title: string | null;
+  /** Projeto do card vinculado; `null` nos demais alvos. */
+  task_project_id: string | null;
   character_id: string | null;
   /** Nome da ficha vinculada. */
   character_name: string | null;
+  monster_id: string | null;
+  /** Nome do monstro do bestiário. */
+  monster_name: string | null;
+  spell_id: string | null;
+  /** Nome da magia. */
+  spell_name: string | null;
+  item_id: string | null;
+  /** Nome do item do catálogo. */
+  item_name: string | null;
   created_at: string;
 }
 
-/** Informe `task_id` ou `character_id`, não os dois. */
+/** Informe um alvo — card, ficha, monstro, magia ou item —, nunca mais de um. */
 export interface CreateJournalLink {
   task_id?: string;
   character_id?: string;
+  monster_id?: string;
+  spell_id?: string;
+  item_id?: string;
 }
 
 export interface CreateJournalEntry {

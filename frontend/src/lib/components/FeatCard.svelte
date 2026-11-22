@@ -1,23 +1,24 @@
 <script lang="ts">
   import { store } from '../store.svelte.js';
-  import { featCategoryColor, featCategoryLabel, prerequisiteText } from '../feats.js';
+  import { featCategoryColor, featCategoryLabel, featName, featPrerequisite } from '../feats.js';
   import type { DndFeat } from '../types';
 
   let { item }: { item: DndFeat } = $props();
 
+  const nome = $derived(featName(item));
   const category = $derived(featCategoryLabel(item.category));
-  const prerequisite = $derived(prerequisiteText(item.prerequisite));
+  const prerequisite = $derived(featPrerequisite(item));
 </script>
 
 <!-- Card do catálogo de talentos na coluna Feats do board: nome, categoria e
      pré-requisito, que é o que a mesa pergunta antes de escolher. -->
 <button
   class="feat-card"
-  title="Abrir {item.name}"
+  title="Abrir {nome}"
   onclick={() => void store.openFeat(item.id)}
 >
   <span class="top">
-    <span class="name">{item.name}</span>
+    <span class="name">{nome}</span>
     {#if category}
       <span
         class="category"

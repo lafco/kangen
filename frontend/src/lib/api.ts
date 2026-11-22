@@ -44,12 +44,10 @@ import type {
   Monster,
   MonsterSpell,
   MonsterSummary,
-  MonsterTranslation,
   NpcSheet,
   NpcSpell,
   Spell,
   SpellSummary,
-  SpellTranslation,
   Planta,
   PlantaCultivo,
   PlantaFase,
@@ -279,10 +277,6 @@ export const api = {
     request<Monster>('PATCH', `/monsters/${id}`, body),
   duplicateMonster: (id: string, projectId: string) =>
     request<Monster>('POST', `/monsters/${id}/duplicate`, { project_id: projectId }),
-  /** Tradução pela IA: não salva, devolve o rascunho para revisão. Demora. */
-  translateMonster: (id: string) =>
-    request<MonsterTranslation>('POST', `/monsters/${id}/translate`, undefined, 180_000),
-
   // Magias que a ficha conjura
   listMonsterSpells: (monsterId: string) =>
     request<MonsterSpell[]>('GET', `/monsters/${monsterId}/spells`),
@@ -309,9 +303,6 @@ export const api = {
   deleteSpell: (id: string) => request<void>('DELETE', `/spells/${id}`),
   duplicateSpell: (id: string, projectId: string) =>
     request<Spell>('POST', `/spells/${id}/duplicate`, { project_id: projectId }),
-  /** Tradução pela IA: não salva, devolve o rascunho para revisão. Demora. */
-  translateSpell: (id: string) =>
-    request<SpellTranslation>('POST', `/spells/${id}/translate`, undefined, 180_000),
   // Classes (catálogo do PHB 2024)
   listClasses: () => request<DndClass[]>('GET', '/classes'),
   getClass: (id: string) => request<DndClass>('GET', `/classes/${id}`),

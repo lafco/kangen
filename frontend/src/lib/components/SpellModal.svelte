@@ -14,7 +14,7 @@
     spellName,
     subclassesText,
   } from '../spells.js';
-  import type { SpellTranslation } from '../types';
+  import { pick } from '../content.svelte.js';
   import CombatStrip from './CombatStrip.svelte';
 
   const spell = $derived(store.spellInView);
@@ -48,75 +48,20 @@
 
   /** Tradução parcial: o que estiver traduzido vence o inglês. */
   const translated = $derived(spell?.translation ?? {});
-  const ptName = $derived(translated.name?.trim() ?? '');
-  const body = $derived(translated.body?.trim() || (spell?.body ?? ''));
-  const higher = $derived(translated.higher_level?.trim() || (spell?.higher_level ?? ''));
-  const isTranslated = $derived(!!spell?.translated_at);
+  /** Nome e textos no idioma escolhido para o conteúdo (pt-BR ou o do livro). */
+  const ptName = $derived(spell ? spellName(spell) : '');
+  const body = $derived(pick(translated.body, spell?.body ?? ''));
+  const higher = $derived(pick(translated.higher_level, spell?.higher_level ?? ''));
 
   /** Nome da magia como o livro imprime: "V, S, M (…)". */
   const components = $derived(spell?.components ?? '');
 
-  // --- Revisão da tradução --------------------------------------------------
-
-  let reviewing = $state(false);
-  let draft = $state<SpellTranslation>({});
-  let saving = $state(false);
-  let translating = $state(false);
-
-  function startReview() {
-    const current = spell;
-    if (!current) return;
-    draft = {
-      name: current.translation?.name ?? '',
-      body: current.translation?.body ?? current.body,
-      higher_level: current.translation?.higher_level ?? current.higher_level,
-    };
-    reviewing = true;
-  }
-
-  /** Envia só o que foi realmente traduzido (o resto volta a ser inglês). */
-  async function saveReview() {
-    const current = spell;
-    if (!current) return;
-    const payload: SpellTranslation = {};
-    if (draft.name && draft.name.trim() !== current.name) payload.name = draft.name.trim();
-    if (draft.body && draft.body.trim() !== current.body) payload.body = draft.body.trim();
-    if (draft.higher_level && draft.higher_level.trim() !== current.higher_level) {
-      payload.higher_level = draft.higher_level.trim();
-    }
-    saving = true;
-    await store.saveSpellTranslation(current.id, payload);
-    saving = false;
-    reviewing = false;
-  }
-
-  /** Pede a tradução à IA e joga no rascunho, sem salvar. */
-  async function autoTranslate() {
-    const current = spell;
-    if (!current) return;
-    translating = true;
-    const result = await store.translateSpell(current.id);
-    translating = false;
-    if (!result) return;
-    if (!reviewing) startReview();
-    draft = {
-      name: result.name?.trim() || draft.name || '',
-      body: result.body?.trim() || draft.body || current.body,
-      higher_level: result.higher_level?.trim() || draft.higher_level || current.higher_level,
-    };
-    reviewing = true;
-  }
-
-  /** Esc fecha a ficha; com a revisão aberta, primeiro sai da revisão. */
+  /** Esc fecha a ficha. */
   $effect(() => {
     if (!spell) return;
     const onEscape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       event.preventDefault();
-      if (reviewing) {
-        reviewing = false;
-        return;
-      }
       store.closeSpell();
     };
     window.addEventListener('keydown', onEscape);
@@ -150,7 +95,6 @@
 
     <div
       class="modal"
-      class:reviewing
       role="dialog"
       aria-modal="true"
       aria-label="Ficha de {spell.name}"
@@ -158,36 +102,16 @@
     >
       <header>
         <div class="titles">
-          <h2>{ptName || spell.name}</h2>
-          {#if ptName}
+          <h2>{ptName}</h2>
+          {#if ptName !== spell.name}
             <p class="native">{spell.name}</p>
           {/if}
           <p class="sub">
             {levelText(spell.level)}{#if spell.school} · {schoolText(spell.school)}{/if}
             {#if spell.ritual}· ritual{/if}
-            {#if isTranslated}<span class="translated">traduzida</span>{/if}
           </p>
         </div>
         <div class="head-actions">
-          {#if reviewing}
-            <button class="ghost" onclick={() => (reviewing = false)}>Cancelar</button>
-            <button
-              class="ghost"
-              disabled={translating}
-              title="Preenche o rascunho com a tradução da IA (substitui o que não foi salvo)"
-              onclick={() => void autoTranslate()}
-            >
-              {translating ? 'Traduzindo…' : 'Traduzir'}
-            </button>
-            <button class="primary" disabled={saving} onclick={() => void saveReview()}>
-              {saving ? 'Salvando…' : 'Salvar revisão'}
-            </button>
-          {:else}
-            <button class="ghost" disabled={translating} onclick={() => void autoTranslate()}>
-              {translating ? 'Traduzindo…' : 'Traduzir'}
-            </button>
-            <button class="ghost" onclick={startReview}>Revisar tradução</button>
-          {/if}
           <button class="ghost" title="Fechar" onclick={() => store.closeSpell()}>×</button>
         </div>
       </header>
@@ -199,7 +123,7 @@
           <CombatStrip
             stats={spell.combat}
             showRange={false}
-            label="Combate de {ptName || spell.name}"
+            label="Combate de {ptName}"
           />
         </section>
       {/if}
@@ -235,49 +159,13 @@
         </p>
       {/if}
 
-      {#if reviewing}
-        <section class="review">
-          <h3>Nome</h3>
-          <div class="pair">
-            <div class="en"><b>{spell.name}</b></div>
-            <div class="pt">
-              <input aria-label="Nome da magia em português" bind:value={draft.name} />
-            </div>
-          </div>
+      <section>
+        <p>{@html html(body)}</p>
+      </section>
+      {#if higher}
+        <section class="higher">
+          <p>{@html html(higher)}</p>
         </section>
-        <section class="review">
-          <h3>Efeito</h3>
-          <div class="pair">
-            <div class="en">{@html html(spell.body)}</div>
-            <div class="pt">
-              <textarea rows="8" bind:value={draft.body} use:autoGrow={draft.body}></textarea>
-            </div>
-          </div>
-        </section>
-        {#if spell.higher_level}
-          <section class="review">
-            <h3>Nível superior</h3>
-            <div class="pair">
-              <div class="en">{@html html(spell.higher_level)}</div>
-              <div class="pt">
-                <textarea
-                  rows="3"
-                  bind:value={draft.higher_level}
-                  use:autoGrow={draft.higher_level}
-                ></textarea>
-              </div>
-            </div>
-          </section>
-        {/if}
-      {:else}
-        <section>
-          <p>{@html html(body)}</p>
-        </section>
-        {#if higher}
-          <section class="higher">
-            <p>{@html html(higher)}</p>
-          </section>
-        {/if}
       {/if}
 
       <section class="notes">
@@ -362,10 +250,6 @@
     line-height: 1.45;
   }
 
-  .modal.reviewing {
-    max-width: 980px;
-  }
-
   header {
     display: flex;
     align-items: flex-start;
@@ -397,17 +281,6 @@
     font-size: 12px;
   }
 
-  .translated {
-    margin-left: 6px;
-    padding: 0 4px;
-    border-radius: 3px;
-    background: color-mix(in srgb, var(--accent) 18%, transparent);
-    color: var(--accent);
-    font-size: 9px;
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-  }
 
   .head-actions {
     display: flex;
@@ -492,29 +365,6 @@
     font-weight: 600;
     letter-spacing: 0.06em;
     text-transform: uppercase;
-  }
-
-  .review .pair {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 10px;
-  }
-
-  .review .en {
-    color: var(--muted);
-    font-size: 12px;
-  }
-
-  .review .pt {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-
-  .review input,
-  .review textarea {
-    width: 100%;
-    font-size: 12px;
   }
 
   .notes {

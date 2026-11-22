@@ -5,6 +5,9 @@
   import {
     armorClassText,
     damageText,
+    itemAttunement,
+    itemBody,
+    itemName,
     kindLabel,
     masteryLabel,
     priceText,
@@ -17,6 +20,7 @@
 
   const item = $derived(store.itemInView);
 
+  const nome = $derived(itemName(item ?? { name: '' }));
   const rarity = $derived(rarityLabel(item?.rarity ?? ''));
   const color = $derived(item ? rarityColor(item.rarity) : 'var(--accent)');
 
@@ -64,12 +68,15 @@
       class="modal"
       role="dialog"
       aria-modal="true"
-      aria-label="Item {item.name}"
+      aria-label="Item {nome}"
       style="--i-color: {item.color || color}"
     >
       <header>
         <div class="titles">
-          <h2>{item.name}</h2>
+          <h2>{nome}</h2>
+          {#if nome !== item.name}
+            <p class="native">{item.name}</p>
+          {/if}
           <p class="sub">
             {kindLabel(item.kind)}
             {#if item.item_type}· {typeLabel(item.item_type)}{/if}
@@ -83,7 +90,7 @@
       <div class="rule"></div>
 
       {#if item.attunement}
-        <p class="attunement">{item.attunement}</p>
+        <p class="attunement">{itemAttunement(item)}</p>
       {/if}
 
       <dl class="stats">
@@ -144,7 +151,7 @@
       </dl>
 
       {#if item.body}
-        <section class="body">{@html richText(item.body)}</section>
+        <section class="body">{@html richText(itemBody(item))}</section>
       {:else}
         <p class="hint">
           O livro não imprime texto próprio para este item: as regras são as do tipo
@@ -220,6 +227,12 @@
   h2 {
     margin: 0;
     font-size: 20px;
+  }
+
+  .native {
+    margin: 2px 0 0;
+    color: var(--muted);
+    font-size: 12px;
   }
 
   .sub {

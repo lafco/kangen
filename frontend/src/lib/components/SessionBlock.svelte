@@ -1,10 +1,12 @@
 <script lang="ts">
-  import { autoGrow } from '../actions';
   import { store } from '../store.svelte.js';
   import Icon from './Icon.svelte';
   import DateField from './DateField.svelte';
   import SessionPicker from './SessionPicker.svelte';
-  import type { JournalEntry, JournalLink, Task } from '../types';
+  import NoteEditor from './NoteEditor.svelte';
+  import { noteToken, type NoteTargetKind } from '../noteTokens';
+  import type { NoteEditorHandle } from '../noteEditor';
+  import type { JournalEntry, Task } from '../types';
 
   let { session }: { session: JournalEntry } = $props();
 
@@ -12,15 +14,15 @@
   let confirmingDelete = $state(false);
   /** Busca de cards do acervo para trazer para esta sessão. */
   let pickerOpen = $state(false);
-  /** Menu de contexto do chip (botão direito): tirar o vínculo da sessão. */
-  let chipMenu = $state<{ link: JournalLink; x: number; y: number } | null>(null);
+  /** Editor das notas: o picker insere o embutido no cursor. */
+  let editor: NoteEditorHandle | null = null;
 
-  const links = $derived(store.linksOfSession(session.id));
+  const links = $derived(store.linksOfEntry(session.id));
 
   /** Cards de encontro vinculados a esta sessão: são o que se ativa na mesa. */
   const encounters = $derived(
     links
-      .map((link) => store.tasks.find((task) => task.id === link.task_id))
+      .map((link) => (link.task_id ? store.taskById(link.task_id) : null))
       .filter((task): task is Task => !!task && store.isEncounter(task)),
   );
 
@@ -64,37 +66,11 @@
     await store.startCombat(taskId, session.id);
   }
 
-  /** Abre o card ou a ficha vinculada (o vínculo guarda só o nome). */
-  function openLink(link: JournalLink) {
-    if (link.task_id) void store.openTask(link.task_id);
-    else if (link.character_id) void store.openCharacter(link.character_id);
-  }
-
-  function labelOf(link: JournalLink): string {
-    return link.task_title ?? link.character_name ?? '';
-  }
-
-  /**
-   * Menu do chip. Só o botão direito (ou a tecla de menu) remove o vínculo, para
-   * um clique no chip nunca desfazer nada por engano.
-   */
-  function openChipMenu(event: MouseEvent | KeyboardEvent, link: JournalLink) {
-    event.preventDefault();
-    event.stopPropagation();
-    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
-    const x = 'clientX' in event ? event.clientX : rect.left;
-    const y = 'clientY' in event ? event.clientY : rect.bottom;
-    chipMenu = {
-      link,
-      x: Math.max(8, Math.min(x, window.innerWidth - 200)),
-      y: Math.max(8, Math.min(y, window.innerHeight - 120)),
-    };
-  }
-
-  async function unlinkFromMenu() {
-    const current = chipMenu;
-    chipMenu = null;
-    if (current) await store.unlinkSession(current.link.id);
+  /** Insere o embutido do card/ficha no texto e cria o vínculo da sessão. */
+  async function addTarget(kind: NoteTargetKind, id: string, label: string) {
+    editor?.insertBlock(noteToken(kind, id, label));
+    if (kind === 'card') await store.linkSessionTask(session.id, id);
+    else if (kind === 'ficha') await store.linkSessionCharacter(session.id, id);
   }
   /** Já jogada: a data passou. Sessão sem data ainda está por acontecer. */
   const played = $derived(!!session.entry_date && session.entry_date < todayKey());
@@ -114,8 +90,7 @@
 
   let timer: ReturnType<typeof setTimeout> | null = null;
 
-  function scheduleContent(event: Event) {
-    const content = (event.currentTarget as HTMLTextAreaElement).value;
+  function scheduleContent(content: string) {
     if (content === session.content) return;
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => {
@@ -124,10 +99,9 @@
     }, 600);
   }
 
-  function flushContent(event: Event) {
+  function flushContent(content: string) {
     if (timer) clearTimeout(timer);
     timer = null;
-    const content = (event.currentTarget as HTMLTextAreaElement).value;
     if (content !== session.content) void store.updateSession(session.id, { content });
   }
 
@@ -195,41 +169,26 @@
     {/if}
   </div>
 
-  <textarea
-    rows="6"
+  <NoteEditor
+    class="session-note"
     value={session.content}
+    entryId={session.id}
     placeholder="O que vou trazer para a próxima sessão e, depois de jogar, o que aconteceu."
-    aria-label="Notas da sessão {session.title || 'sem título'}"
-    use:autoGrow={session.content}
-    oninput={scheduleContent}
+    ariaLabel="Notas da sessão {session.title || 'sem título'}"
+    onchange={scheduleContent}
     onblur={flushContent}
-  ></textarea>
+    onready={(handle) => (editor = handle)}
+    ondestroy={() => (editor = null)}
+  />
 
   <div class="links">
-    <h4>Cards e fichas ({links.length})</h4>
-    <div class="chips">
-      {#each links as link (link.id)}
-        <span class="chip" class:character={!!link.character_id}>
-          <button
-            type="button"
-            class="open"
-            title="Abrir {labelOf(link)} · botão direito tira da sessão"
-            onclick={() => openLink(link)}
-            oncontextmenu={(event) => openChipMenu(event, link)}
-            onkeydown={(event) => {
-              if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
-                openChipMenu(event, link);
-              }
-            }}
-          >
-            <Icon name={link.task_id ? 'card' : 'shield'} size="0.8em" />
-            <span class="label">{labelOf(link)}</span>
-          </button>
-        </span>
-      {/each}
-    </div>
-
-    <button class="ghost add-card" onclick={() => (pickerOpen = true)}>
+    <button
+      class="ghost add-card"
+      onclick={() => {
+        pickerOpen = true;
+        void store.loadNoteTasks();
+      }}
+    >
       <Icon name="plus" size="1em" />
       Adicionar cards e fichas
     </button>
@@ -303,30 +262,8 @@
   </div>
 </article>
 
-{#if chipMenu}
-  <button
-    class="menu-backdrop"
-    aria-label="Fechar menu"
-    onclick={() => (chipMenu = null)}
-    oncontextmenu={(event) => {
-      event.preventDefault();
-      chipMenu = null;
-    }}
-  ></button>
-  <div
-    class="context-menu"
-    style="left: {chipMenu.x}px; top: {chipMenu.y}px"
-    role="menu"
-    aria-label="Ações do vínculo"
-  >
-    <button role="menuitem" onclick={() => void unlinkFromMenu()}>
-      <Icon name="trash" size="1em" /> Tirar da sessão
-    </button>
-  </div>
-{/if}
-
 {#if pickerOpen}
-  <SessionPicker {session} onclose={() => (pickerOpen = false)} />
+  <SessionPicker {session} onclose={() => (pickerOpen = false)} onpick={addTarget} />
 {/if}
 
 <style>
@@ -391,17 +328,28 @@
     color: var(--accent);
   }
 
+  /* Largura natural: o DateField compacto não cabe em 132px e o botão de
+     arquivar acabava por cima do calendário. */
   .date {
     flex: none;
-    width: 132px;
   }
 
-  .session textarea {
-    /* Notas da sessão: teto maior que o padrão, porque é texto de sessão. */
-    --textarea-max: min(60vh, 520px);
+  /* Notas da sessão: teto maior que o padrão, porque é texto de sessão. */
+  :global(.session-note) {
     min-height: 110px;
-    font-size: 13px;
-    line-height: 1.5;
+  }
+
+  :global(.session-note .cm-editor) {
+    height: auto;
+  }
+
+  :global(.session-note .cm-content) {
+    min-height: 94px;
+  }
+
+  :global(.session-note .cm-scroller) {
+    max-height: min(60vh, 520px);
+    overflow-y: auto;
   }
 
   .links {
@@ -410,106 +358,6 @@
     gap: 6px;
     padding-top: 8px;
     border-top: 1px solid var(--border);
-  }
-
-  .links h4 {
-    margin: 0;
-    color: var(--muted);
-    font-size: 11px;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-  }
-
-  .chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-
-  /* Etiqueta do vínculo: clique abre; botão direito remove (no menu). */
-  .chip {
-    display: inline-flex;
-    align-items: center;
-    max-width: 240px;
-    border: 1px solid var(--border);
-    border-radius: 999px;
-    background: var(--panel-2);
-    font-size: 11px;
-  }
-
-  .chip.character {
-    border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
-  }
-
-  .chip .open {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    min-width: 0;
-    padding: 2px 9px;
-    border: none;
-    border-radius: 999px;
-    background: transparent;
-    color: var(--text);
-    font-size: 11px;
-  }
-
-  .chip .open:hover {
-    background: color-mix(in srgb, var(--text) 8%, transparent);
-  }
-
-  .chip .label {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  /* Menu do botão direito no chip. */
-  .menu-backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 1090;
-    padding: 0;
-    border: none;
-    border-radius: 0;
-    background: transparent;
-    cursor: default;
-  }
-
-  .menu-backdrop:hover {
-    border: none;
-  }
-
-  .context-menu {
-    position: fixed;
-    z-index: 1100;
-    min-width: 176px;
-    display: flex;
-    flex-direction: column;
-    padding: 4px;
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    background: var(--panel);
-    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
-  }
-
-  .context-menu button {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    width: 100%;
-    padding: 7px 9px;
-    background: transparent;
-    border: none;
-    border-radius: 7px;
-    text-align: left;
-  }
-
-  .context-menu button:hover,
-  .context-menu button:focus {
-    background: var(--panel-2);
-    border: none;
   }
 
   .add-card {

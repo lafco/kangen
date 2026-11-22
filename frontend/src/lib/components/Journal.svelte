@@ -1,9 +1,19 @@
 <script lang="ts">
-  import { autoGrow } from '../actions';
   import { store } from '../store.svelte.js';
+  import { fold, rankFuzzy } from '../fuzzy';
   import TaskCard from './TaskCard.svelte';
   import Icon from './Icon.svelte';
   import Select from './Select.svelte';
+  import NoteEditor from './NoteEditor.svelte';
+  import {
+    linkBodyFromTarget,
+    linkKind,
+    linkTargetId,
+    noteToken,
+    parseNoteTokens,
+    type NoteTargetKind,
+  } from '../noteTokens';
+  import type { NoteEditorHandle } from '../noteEditor';
   import type { JournalEntry } from '../types';
 
   const WEEKDAYS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
@@ -22,36 +32,57 @@
     'dezembro',
   ];
 
-  interface SlashCommand {
+  /** Item do menu flutuante: um comando do `/` ou um alvo do `@`. */
+  interface MenuItem {
+    id: string;
+    label: string;
+    hint: string;
+    /** Comando do `/` (só os comandos têm). */
+    command?: string;
+    /** Alvo do `@`: o vínculo que escolher o item cria. */
+    target?: LinkTarget;
+  }
+
+  /** O que a nota pode citar com `@` e o vínculo que isso cria. */
+  interface LinkTarget {
+    kind: NoteTargetKind;
     id: string;
     label: string;
     hint: string;
   }
 
-  const SLASH_COMMANDS: SlashCommand[] = [
-    { id: 'card', label: 'Criar card', hint: 'título + notas + checklist' },
-    { id: 'checklist', label: 'Checklist', hint: '1.' },
-    { id: 'data', label: 'Data de hoje', hint: '' },
-    { id: 'hora', label: 'Hora atual', hint: '' },
+  const SLASH_COMMANDS: MenuItem[] = [
+    { id: 'checklist', command: 'checklist', label: 'Checklist', hint: '1.' },
+    { id: 'data', command: 'data', label: 'Data de hoje', hint: '' },
+    { id: 'hora', command: 'hora', label: 'Hora atual', hint: '' },
   ];
 
-  const textareas = new Map<string, HTMLTextAreaElement>();
+  /** Quantos alvos o `@` lista de uma vez. */
+  const MAX_TARGETS = 8;
+
+  const editors = new Map<string, NoteEditorHandle>();
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
   /** Coluna das notas gerais: recebe o foco quando as Notas abrem na lista. */
   let listEl = $state<HTMLElement | null>(null);
   /** Último foco aplicado (token do store + dia) para não repetir a cada render. */
   let focused = { token: -1, date: '' };
-  let charWidth = 0;
+  /** Termo da busca da grade de notas (título e texto). */
+  let noteQuery = $state('');
 
-  let slash = $state<{
+  /**
+   * Menu aberto no editor: `/` (comandos) ou `@` (vínculos), ancorado no cursor.
+   * `start`/`end` é o trecho do gatilho que o item escolhido substitui.
+   */
+  let menu = $state<{
     entryId: string;
+    trigger: '/' | '@';
     start: number;
     end: number;
     query: string;
     top: number;
     left: number;
   } | null>(null);
-  let slashIndex = $state(0);
+  let menuIndex = $state(0);
 
   const date = $derived(store.journalDate);
   const entries = $derived(store.journalEntries);
@@ -59,14 +90,74 @@
   /** No RPG as Notas não têm dia: só notas gerais, sem o alternador Dia/Notas. */
   const notesOnly = $derived(store.journalNotesOnly);
   const notes = $derived(store.journalNotes);
+  /** Nota aberta em tela cheia; `null` mostra a grade com todas as notas. */
+  const openNote = $derived(notes.find((note) => note.id === store.journalOpenNoteId) ?? null);
+  /** Grade de notas filtrada pela busca: o título e o texto casam o termo. */
+  const notesShown = $derived.by(() => {
+    const term = noteQuery.trim();
+    if (!term) return notes;
+    const needle = fold(term);
+    return notes.filter(
+      (note) => fold(note.title).includes(needle) || fold(note.content).includes(needle),
+    );
+  });
   const cards = $derived(store.journalDayTasks);
   const projects = $derived(store.visibleProjects.filter((p) => !p.is_journal));
 
-  const slashMatches = $derived.by(() => {
-    const current = slash;
+  /** Nome do projeto de um card (os cards do `@` cruzam as campanhas). */
+  function projectName(id: string | null): string {
+    if (!id) return '';
+    return store.projects.find((project) => project.id === id)?.name ?? '';
+  }
+
+  /**
+   * Alvos do `@`: cards do perfil ativo, fichas e os catálogos da Mesa. Sem
+   * termo, a lista mostra os primeiros de cada tipo. Fora do perfil `dnd` só
+   * entram cards: ficha, monstro, magia e item são acervo da Mesa.
+   */
+  const linkTargets = $derived.by<LinkTarget[]>(() => {
+    const targets: LinkTarget[] = [];
+    const journalProjectId = store.journalProject?.id;
+    for (const task of store.visibleNoteTasks) {
+      // Os cards do container "Notas" são o diário, não um lugar a citar.
+      if (task.project_id === journalProjectId) continue;
+      const project = projectName(task.project_id);
+      targets.push({
+        kind: 'card',
+        id: task.id,
+        label: task.title,
+        hint: project ? `Card · ${project}` : 'Card',
+      });
+    }
+    if (store.profile === 'dnd') {
+      for (const character of store.characters) {
+        targets.push({ kind: 'ficha', id: character.id, label: character.name, hint: 'Ficha' });
+      }
+      for (const monster of store.bestiary) {
+        targets.push({ kind: 'monstro', id: monster.id, label: monster.name, hint: 'Monstro' });
+      }
+      for (const spell of store.spells) {
+        targets.push({ kind: 'magia', id: spell.id, label: spell.name, hint: 'Magia' });
+      }
+      for (const item of store.items) {
+        targets.push({ kind: 'item', id: item.id, label: item.name, hint: 'Item' });
+      }
+    }
+    return targets;
+  });
+
+  /** Itens do menu aberto: comandos do `/` ou alvos do `@`, filtrados pelo termo. */
+  const menuItems = $derived.by<MenuItem[]>(() => {
+    const current = menu;
     if (!current) return [];
-    const query = current.query.toLowerCase();
-    return SLASH_COMMANDS.filter((c) => c.id.startsWith(query));
+    const query = current.query.trim();
+    if (current.trigger === '/') {
+      const needle = query.toLowerCase();
+      return SLASH_COMMANDS.filter((command) => command.id.startsWith(needle));
+    }
+    return rankFuzzy(query, linkTargets, (target) => target.label, MAX_TARGETS).map(
+      (match) => ({ ...match.item, target: match.item }),
+    );
   });
 
   function pad(n: number): string {
@@ -94,13 +185,12 @@
 
   // --- Autosave --------------------------------------------------------------
 
-  function registerTextarea(node: HTMLTextAreaElement, id: string) {
-    textareas.set(id, node);
-    return {
-      destroy() {
-        textareas.delete(id);
-      },
-    };
+  function registerEditor(id: string, handle: NoteEditorHandle) {
+    editors.set(id, handle);
+  }
+
+  function unregisterEditor(id: string) {
+    editors.delete(id);
   }
 
   // Foca uma anotação ao abrir as Notas (`f`), trocar de dia ou criar uma nova.
@@ -111,17 +201,28 @@
     const date = store.journalDate;
     const entries = store.journalEntries;
     const notes = store.journalNotes;
+    /** Grade à vista: o foco é de um card, não de um editor. */
+    const grid = store.journalMode === 'notes' && !store.journalOpenNoteId;
     if (focused.token === token && focused.date === date) return;
-    // No RPG o `f` abre a lista: o foco vai para a coluna das notas (as setas
-    // rolam a lista), sem entrar em nenhuma nota.
-    if (!targetId && store.journalNotesOnly) {
-      if (!listEl) return;
+    // Grade de notas: o foco vai para o card ativo (o último usado ou o
+    // primeiro). É de onde o hjkl anda e o Enter abre a nota.
+    if (grid) {
+      const activeId = store.journalNoteActiveId ?? notes[0]?.id ?? null;
+      const card = activeId
+        ? listEl?.querySelector<HTMLElement>(`[data-note-id="${activeId}"]`)
+        : null;
+      if (!card) {
+        // Sem nota (ou busca escondendo o card): o foco fica na coluna.
+        if (notes.length > 0 || !listEl) return;
+        focused = { token, date };
+        listEl.focus();
+        return;
+      }
       focused = { token, date };
-      listEl.focus();
+      store.journalNoteActiveId = activeId;
+      card.focus();
       return;
     }
-    // `null` = primeira do modo em exibição: a anotação diária do dia ou a
-    // primeira nota geral. Senão, a anotação pedida (que pode ser uma nota).
     const target = targetId
       ? (entries.find((e) => e.id === targetId) ?? notes.find((n) => n.id === targetId))
       : entries[0];
@@ -129,17 +230,21 @@
     if (!target) return;
     // A nota solta não tem dia: só a anotação diária depende do dia em exibição.
     if (target.entry_date !== null && target.entry_date !== date) return;
-    const el = textareas.get(target.id);
-    if (!el) return;
+    const handle = editors.get(target.id);
+    if (!handle) return;
     focused = { token, date };
-    el.focus();
-    const end = el.value.length;
-    el.setSelectionRange(end, end);
+    handle.focus(true);
   });
 
-  function scheduleSave(entry: JournalEntry, value: string) {
-    const pending = timers.get(entry.id);
+  /** Cancela o autosave pendente da anotação/nota (o valor novo manda). */
+  function clearTimer(id: string) {
+    const pending = timers.get(id);
     if (pending) clearTimeout(pending);
+    timers.delete(id);
+  }
+
+  function scheduleSave(entry: JournalEntry, value: string) {
+    clearTimer(entry.id);
     timers.set(
       entry.id,
       setTimeout(() => {
@@ -150,17 +255,14 @@
   }
 
   function saveNow(entry: JournalEntry, value: string) {
-    const pending = timers.get(entry.id);
-    if (pending) clearTimeout(pending);
-    timers.delete(entry.id);
+    clearTimer(entry.id);
     void store.updateJournalEntry(entry.id, value);
   }
 
   // --- Notas soltas (mesmo autosave, só que por nota) ------------------------
 
   function scheduleSaveNote(note: JournalEntry, value: string) {
-    const pending = timers.get(note.id);
-    if (pending) clearTimeout(pending);
+    clearTimer(note.id);
     timers.set(
       note.id,
       setTimeout(() => {
@@ -171,9 +273,7 @@
   }
 
   function saveNoteNow(note: JournalEntry, value: string) {
-    const pending = timers.get(note.id);
-    if (pending) clearTimeout(pending);
-    timers.delete(note.id);
+    clearTimer(note.id);
     void store.updateJournalNote(note.id, { content: value });
   }
 
@@ -184,11 +284,11 @@
     void store.updateJournalNote(note.id, { title });
   }
 
-  /** Apaga a nota sem deixar um autosave pendente batendo na rota já removida. */
+  /** Apaga a nota depois de confirmar: o texto não tem desfazer. */
   function removeNote(note: JournalEntry) {
-    const pending = timers.get(note.id);
-    if (pending) clearTimeout(pending);
-    timers.delete(note.id);
+    const label = note.title.trim() || 'sem título';
+    if (!confirm(`Apagar a nota "${label}"? Não dá para desfazer.`)) return;
+    clearTimer(note.id);
     void store.deleteJournalNote(note.id);
   }
 
@@ -221,9 +321,9 @@
     return { title, notes: notes.join('\n').trim(), checklist };
   }
 
-  /** Conteúdo atual do editor (o textarea é a fonte da verdade, evita defasagem). */
+  /** Conteúdo atual do editor (o editor é a fonte da verdade, evita defasagem). */
   function currentContent(entry: JournalEntry): string {
-    return textareas.get(entry.id)?.value ?? entry.content;
+    return editors.get(entry.id)?.getValue() ?? entry.content;
   }
 
   async function createCardFromContent(content: string) {
@@ -233,24 +333,17 @@
   }
 
   /** Linha atual do cursor (quando não há seleção). */
-  function currentLine(el: HTMLTextAreaElement): string {
-    const pos = el.selectionStart;
-    const start = el.value.lastIndexOf('\n', pos - 1) + 1;
-    const end = el.value.indexOf('\n', pos);
-    return el.value.slice(start, end === -1 ? undefined : end);
-  }
-
   function createFromSelection(entry: JournalEntry) {
-    const el = textareas.get(entry.id);
-    if (!el) return;
-    const selection = el.value.slice(el.selectionStart, el.selectionEnd).trim();
-    const title = selection || currentLine(el).trim();
+    const handle = editors.get(entry.id);
+    if (!handle) return;
+    const selection = handle.getSelection().trim();
+    const title = selection || handle.getCurrentLine().trim();
     if (title) void store.createCardFromNote({ title });
   }
 
   /** Cria um card pai + um card filho para cada item de lista da anotação. */
   async function createFromChecklist(entry: JournalEntry) {
-    const el = textareas.get(entry.id);
+    const handle = editors.get(entry.id);
     const content = currentContent(entry);
     const { title, notes, checklist } = parseCardNote(content);
     if (!title || checklist.length === 0) return;
@@ -258,7 +351,7 @@
     // Marca os checkboxes `- [ ]` como enviados.
     const updated = content.replace(/^(\s*[-*]\s*)\[ \](\s+)/gm, '$1[x]$2');
     if (updated !== content) {
-      if (el) el.value = updated;
+      handle?.setValue(updated);
       await store.updateJournalEntry(entry.id, updated);
     }
   }
@@ -267,207 +360,347 @@
     if (projectId) void store.updateTask(cardId, { project_id: projectId });
   }
 
-  // --- Menu de comandos "/" --------------------------------------------------
+  // --- Menu do editor: comandos "/" e vínculos "@" ------------------------
 
-  function measureChar(el: HTMLTextAreaElement): number {
-    if (charWidth) return charWidth;
-    const style = getComputedStyle(el);
-    const span = document.createElement('span');
-    span.style.fontFamily = style.fontFamily;
-    span.style.fontSize = style.fontSize;
-    span.style.fontWeight = style.fontWeight;
-    span.style.whiteSpace = 'pre';
-    span.textContent = '0000000000';
-    document.body.appendChild(span);
-    charWidth = span.getBoundingClientRect().width / 10;
-    span.remove();
-    return charWidth;
-  }
-
-  function caretCoords(el: HTMLTextAreaElement, pos: number): { top: number; left: number } {
-    const rect = el.getBoundingClientRect();
-    const style = getComputedStyle(el);
-    const lineHeight = parseFloat(style.lineHeight) || 18;
-    const padTop = parseFloat(style.paddingTop) || 0;
-    const padLeft = parseFloat(style.paddingLeft) || 0;
-    const width = measureChar(el);
-    const before = el.value.slice(0, pos);
-    const lineIndex = (before.match(/\n/g)?.length ?? 0) + 1;
-    const col = pos - before.lastIndexOf('\n') - 1;
-    return {
-      top: rect.top + padTop + lineIndex * lineHeight - el.scrollTop,
-      left: rect.left + padLeft + col * width - el.scrollLeft,
-    };
-  }
-
-  function updateSlash(entry: JournalEntry, el: HTMLTextAreaElement) {
-    const pos = el.selectionStart;
-    const lineStart = el.value.lastIndexOf('\n', pos - 1) + 1;
-    const line = el.value.slice(lineStart, pos);
-    const match = line.match(/^\/(\w*)$/);
-    if (!match) {
-      slash = null;
+  /**
+   * Abre/fecha o menu conforme o que está antes do cursor: `/` no começo da
+   * linha (comandos) ou `@` seguido de texto sem espaço (vínculos).
+   */
+  function updateMenu(entryId: string, handle: NoteEditorHandle) {
+    const context = handle.cursorContext();
+    if (!context) {
+      menu = null;
       return;
     }
-    const { top, left } = caretCoords(el, pos);
-    slash = { entryId: entry.id, start: lineStart, end: pos, query: match[1], top, left };
-    slashIndex = 0;
+    const { pos, lineStart, line, top, left } = context;
+
+    const slash = line.match(/^\/(\w*)$/);
+    const at = line.lastIndexOf('@');
+    const atQuery = at === -1 ? null : line.slice(at);
+    const mention = atQuery !== null && /^@[^@\s]*$/.test(atQuery) ? atQuery.slice(1) : null;
+
+    const previous = menu?.trigger;
+    if (slash) {
+      menu = { entryId, trigger: '/', start: lineStart, end: pos, query: slash[1], top, left };
+      menuIndex = 0;
+      return;
+    }
+    if (mention !== null) {
+      // Os alvos do `@` cruzam campanhas e catálogos: recarregam ao abrir.
+      if (previous !== '@') void store.loadNoteTargets();
+      menu = {
+        entryId,
+        trigger: '@',
+        start: lineStart + at,
+        end: pos,
+        query: mention,
+        top,
+        left,
+      };
+      menuIndex = 0;
+      return;
+    }
+    menu = null;
   }
 
-  function replaceToken(el: HTMLTextAreaElement, start: number, end: number, text: string): string {
-    const next = el.value.slice(0, start) + text + el.value.slice(end);
-    el.value = next;
-    const caret = start + text.length;
-    el.focus();
-    el.setSelectionRange(caret, caret);
-    return next;
+  /** Grava o texto do editor na nota (“anotação do dia” ou “nota solta”). */
+  async function saveContent(entryId: string, content: string) {
+    const entry = store.journalEntries.find((candidate) => candidate.id === entryId);
+    if (entry) {
+      await store.updateJournalEntry(entryId, content);
+      return;
+    }
+    const note = store.journalNotes.find((candidate) => candidate.id === entryId);
+    if (note) await store.updateJournalNote(entryId, { content });
   }
 
-  async function applySlash(entryId: string, commandId: string) {
-    const current = slash;
-    slash = null;
-    const entry = store.journalEntries.find((e) => e.id === entryId);
-    const el = textareas.get(entryId);
-    if (!current || !entry || !el) return;
+  /**
+   * Escolhe um item do menu: o comando entra no texto; o `@` vira um embutido
+   * `![[card:…]]` na própria escrita e um vínculo da nota com o alvo.
+   */
+  async function applyMenuItem(entryId: string, item: MenuItem) {
+    const current = menu;
+    menu = null;
+    const handle = editors.get(entryId);
+    if (!current || !handle) return;
+
+    if (item.target) {
+      const target = item.target;
+      const text = handle.getValue();
+      const before = text.slice(0, current.start);
+      const after = text.slice(current.end);
+      const token = noteToken(target.kind, target.id, target.label);
+      // O embutido é inline: entra onde estava o `@`, sem quebrar a linha. Só
+      // entra um espaço quando a palavra em volta ficaria colada nele.
+      const spaceBefore = before !== '' && !/\s$/.test(before) ? ' ' : '';
+      const spaceAfter = after !== '' && !/^[\s.,;:!?)]/.test(after) ? ' ' : '';
+      const next = handle.replaceRange(
+        current.start,
+        current.end,
+        `${spaceBefore}${token}${spaceAfter}`,
+      );
+      clearTimer(entryId);
+      await saveContent(entryId, next);
+      // Vincular duas vezes o mesmo alvo não é erro, mas o banco só guarda uma
+      // linha: o cliente nem tenta repetir.
+      const linked = store
+        .linksOfEntry(entryId)
+        .some((link) => linkKind(link) === target.kind && linkTargetId(link) === target.id);
+      if (!linked) await store.linkEntry(entryId, linkBodyFromTarget(target.kind, target.id));
+      return;
+    }
 
     let inserted = '';
-    if (commandId === 'checklist') inserted = '1. ';
-    else if (commandId === 'data') {
+    if (item.command === 'checklist') inserted = '1. ';
+    else if (item.command === 'data') {
       const [year, month, day] = store.journalDate.split('-');
       inserted = `${day}/${month}/${year}`;
-    } else if (commandId === 'hora') {
+    } else if (item.command === 'hora') {
       inserted = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
     }
 
-    const next = replaceToken(el, current.start, current.end, inserted);
-    await store.updateJournalEntry(entry.id, next);
-    if (commandId === 'card') await createCardFromContent(next);
+    const next = handle.replaceRange(current.start, current.end, inserted);
+    clearTimer(entryId);
+    await saveContent(entryId, next);
   }
 
-  function onInput(entry: JournalEntry, event: Event) {
-    const el = event.currentTarget as HTMLTextAreaElement;
-    scheduleSave(entry, el.value);
-    updateSlash(entry, el);
+  /** Menu aberto para este editor (a nota do dia ou a nota em tela cheia). */
+  function menuFor(entryId: string): boolean {
+    return !!menu && menu.entryId === entryId && menuItems.length > 0;
   }
 
-  function onKeydown(entry: JournalEntry, event: KeyboardEvent) {
-    const menuOpen = !!slash && slash.entryId === entry.id && slashMatches.length > 0;
+  /** O editor do menu ainda está na tela? Trocar de nota ou de dia fecha o menu. */
+  function editorVisible(entryId: string): boolean {
+    if (mode === 'notes') return openNote?.id === entryId;
+    return entries.some((entry) => entry.id === entryId);
+  }
+
+  function onEditorChange(entry: JournalEntry, value: string) {
+    scheduleSave(entry, value);
+    const handle = editors.get(entry.id);
+    if (handle) updateMenu(entry.id, handle);
+  }
+
+  /** Texto da nota em tela cheia: autosave por nota, igual ao do dia. */
+  function onNoteChange(note: JournalEntry, value: string) {
+    scheduleSaveNote(note, value);
+    const handle = editors.get(note.id);
+    if (handle) updateMenu(note.id, handle);
+  }
+
+  /** Retorna `true` quando o menu tratou a tecla (o editor não deve agir). */
+  function onKeydown(entryId: string, event: KeyboardEvent): boolean {
+    const menuOpen = menuFor(entryId);
     if (event.key === 'Escape') {
-      event.preventDefault();
-      // Fecha o menu de comandos; fora dele, tira o foco para liberar os atalhos.
-      if (menuOpen) slash = null;
-      else (event.currentTarget as HTMLTextAreaElement).blur();
-      return;
+      // Fecha o menu; fora dele, o editor tira o foco para liberar as teclas.
+      if (!menuOpen) return false;
+      menu = null;
+      return true;
     }
-    if (!menuOpen) return;
+    if (!menuOpen) return false;
     if (event.key === 'ArrowDown') {
-      event.preventDefault();
-      slashIndex = (slashIndex + 1) % slashMatches.length;
-    } else if (event.key === 'ArrowUp') {
-      event.preventDefault();
-      slashIndex = (slashIndex - 1 + slashMatches.length) % slashMatches.length;
-    } else if (event.key === 'Enter' || event.key === 'Tab') {
-      event.preventDefault();
-      void applySlash(entry.id, slashMatches[slashIndex].id);
+      menuIndex = (menuIndex + 1) % menuItems.length;
+      return true;
     }
+    if (event.key === 'ArrowUp') {
+      menuIndex = (menuIndex - 1 + menuItems.length) % menuItems.length;
+      return true;
+    }
+    if (event.key === 'Enter' || event.key === 'Tab') {
+      if (menuItems[menuIndex]) void applyMenuItem(entryId, menuItems[menuIndex]);
+      return true;
+    }
+    return false;
   }
 
-  function onBlur(entry: JournalEntry, event: FocusEvent) {
-    saveNow(entry, (event.currentTarget as HTMLTextAreaElement).value);
+  function onBlur(entry: JournalEntry, value: string) {
+    saveNow(entry, value);
     setTimeout(() => {
-      if (slash && slash.entryId === entry.id) slash = null;
+      if (menu && menu.entryId === entry.id) menu = null;
     }, 150);
+  }
+
+  /** Saída do texto da nota em tela cheia (o menu fecha como no dia). */
+  function onNoteBlur(note: JournalEntry, value: string) {
+    saveNoteNow(note, value);
+    setTimeout(() => {
+      if (menu && menu.entryId === note.id) menu = null;
+    }, 150);
+  }
+
+  /** Apaga a anotação do dia depois de confirmar. */
+  function removeEntry(entry: JournalEntry) {
+    if (!confirm('Remover esta anotação do dia? Não dá para desfazer.')) return;
+    void store.deleteJournalEntry(entry.id);
+  }
+
+  /** Esc sai do campo: as teclas globais voltam a funcionar sem o mouse. */
+  function blurOnEscape(event: KeyboardEvent) {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    (event.currentTarget as HTMLElement).blur();
+  }
+
+  /**
+   * Resumo do card na grade: o texto da nota com os embutidos trocados pelo
+   * título do alvo, então um card citado aparece na listagem (como no texto
+   * renderizado da nota).
+   */
+  function excerpt(content: string): string {
+    let text = '';
+    let last = 0;
+    for (const token of parseNoteTokens(content)) {
+      text += content.slice(last, token.from);
+      text += store.noteTargetTitle(token.kind, token.id, token.label);
+      last = token.to;
+    }
+    text = (text + content.slice(last)).trim();
+    if (!text) return 'Nota vazia.';
+    return text.length > 600 ? `${text.slice(0, 600).trimEnd()}…` : text;
   }
 </script>
 
 <div class="journal">
-  <header>
-    {#if mode === 'day'}
-      <div class="head-left">
-        <div class="nav">
-          <button class="ghost" title="Dia anterior" onclick={() => shiftDay(-1)}>‹</button>
-          <button class="ghost" title="Próximo dia" onclick={() => shiftDay(1)}>›</button>
-        </div>
-        <h2>{dateLabel}</h2>
-      </div>
-    {:else}
-      <h2 class="section-title">Notas</h2>
-    {/if}
-    <div class="head-right">
-      {#if !notesOnly}
-        <div class="view-switch" role="group" aria-label="Modo das notas">
-          <button
-            class:active={mode === 'day'}
-            aria-pressed={mode === 'day'}
-            onclick={() => store.setJournalMode('day')}>Dia</button
-          >
-          <button
-            class:active={mode === 'notes'}
-            aria-pressed={mode === 'notes'}
-            onclick={() => store.setJournalMode('notes')}>Notas</button
-          >
-        </div>
-      {/if}
-      {#if mode === 'day'}
-        <button class="ghost" disabled={isToday} onclick={() => store.setJournalDate(todayKey())}>
-          Hoje
+  {#if mode === 'notes' && openNote}
+    <!-- Nota aberta: ocupa a tela toda, sem as outras notas à vista. -->
+    <section class="note-screen">
+      <div class="note-bar">
+        <button
+          class="ghost back"
+          title="Todas as notas (Esc)"
+          onclick={() => store.closeNote()}
+        >
+          <span class="arrow">‹</span>
+          Todas as notas
         </button>
-      {/if}
-    </div>
-  </header>
-
-  {#if mode === 'notes'}
-    <!-- Notas gerais: sem dia, sem cards e sem campanha. -->
-    <section class="editor-col" bind:this={listEl} tabindex="-1">
-      {#each notes as note (note.id)}
-        <article class="entry">
-          <input
-            class="note-title"
-            value={note.title}
-            placeholder="Título (opcional)"
-            aria-label="Título da nota"
-            onblur={(event) => saveNoteTitle(note, event.currentTarget.value)}
+        <div class="spacer"></div>
+        <button class="ghost danger" title="Apagar nota" onclick={() => removeNote(openNote)}>
+          ×
+        </button>
+      </div>
+      <article class="note-sheet">
+        <input
+          class="note-title"
+          value={openNote.title}
+          placeholder="Título (opcional)"
+          aria-label="Título da nota"
+          onblur={(event) => saveNoteTitle(openNote, event.currentTarget.value)}
+          onkeydown={blurOnEscape}
+        />
+        {#key openNote.id}
+          <NoteEditor
+            class="note-text"
+            value={openNote.content}
+            entryId={openNote.id}
+            placeholder="Escreva a nota…  Digite / para comandos e @ para vincular."
+            ariaLabel="Texto da nota"
+            onchange={(value) => onNoteChange(openNote, value)}
+            onblur={(value) => onNoteBlur(openNote, value)}
+            onkeydown={(event) => onKeydown(openNote.id, event)}
+            onready={(handle) => registerEditor(openNote.id, handle)}
+            ondestroy={() => unregisterEditor(openNote.id)}
           />
-          <textarea
-            value={note.content}
-            use:autoGrow={note.content}
-            use:registerTextarea={note.id}
-            oninput={(event) => scheduleSaveNote(note, event.currentTarget.value)}
-            onblur={(event) => saveNoteNow(note, event.currentTarget.value)}
-          ></textarea>
-          <div class="entry-actions">
-            <div class="spacer"></div>
-            <button
-              class="ghost danger"
-              title="Apagar nota"
-              onclick={() => removeNote(note)}
-            >
-              ×
-            </button>
-          </div>
-        </article>
-      {:else}
-        <p class="empty">Nenhuma nota ainda.</p>
-      {/each}
-
-      <button class="ghost add-note" onclick={() => void store.addJournalEntry()}>
-        <Icon name="plus" size="1em" />
-        Nova nota
-      </button>
+        {/key}
+      </article>
     </section>
   {:else}
-    <div class="columns">
+    <header>
+      {#if mode === 'day'}
+        <div class="head-left">
+          <div class="nav">
+            <button class="ghost" title="Dia anterior" onclick={() => shiftDay(-1)}>‹</button>
+            <button class="ghost" title="Próximo dia" onclick={() => shiftDay(1)}>›</button>
+          </div>
+          <h2>{dateLabel}</h2>
+        </div>
+      {:else}
+        <h2 class="section-title">Notas</h2>
+      {/if}
+      <div class="head-right">
+        {#if !notesOnly}
+          <div class="view-switch" role="group" aria-label="Modo das notas">
+            <button
+              class:active={mode === 'day'}
+              aria-pressed={mode === 'day'}
+              onclick={() => store.setJournalMode('day')}>Dia</button
+            >
+            <button
+              class:active={mode === 'notes'}
+              aria-pressed={mode === 'notes'}
+              onclick={() => store.setJournalMode('notes')}>Notas</button
+            >
+          </div>
+        {/if}
+        {#if mode === 'day'}
+          <button class="ghost" disabled={isToday} onclick={() => store.setJournalDate(todayKey())}>
+            Hoje
+          </button>
+        {:else}
+          <button class="primary" onclick={() => void store.newNote()}>
+            <Icon name="plus" size="1em" />
+            Nova nota
+          </button>
+        {/if}
+      </div>
+    </header>
+
+    {#if mode === 'notes'}
+      <!-- Grade com todas as notas: selecionar abre a nota em tela cheia. -->
+      <section class="notes" bind:this={listEl} tabindex="-1">
+        <div class="notes-tools">
+          <input
+            id="notes-search"
+            class="search"
+            data-search="page"
+            placeholder="Buscar nota por título ou texto…"
+            aria-label="Buscar nota"
+            bind:value={noteQuery}
+          />
+          {#if noteQuery.trim()}
+            <span class="count">{notesShown.length} de {notes.length}</span>
+            <button class="ghost" onclick={() => (noteQuery = '')}>Limpar</button>
+          {/if}
+        </div>
+
+        {#if notes.length === 0}
+          <p class="empty">Nenhuma nota ainda. Crie a primeira.</p>
+        {:else if notesShown.length === 0}
+          <p class="empty">Nenhuma nota com "{noteQuery.trim()}".</p>
+        {:else}
+          <div class="notes-grid">
+            {#each notesShown as note (note.id)}
+              <button
+                class="note-card"
+                title="Abrir a nota"
+                data-note-id={note.id}
+                data-note-active={store.journalNoteActiveId === note.id ? '' : undefined}
+                onclick={() => store.openNote(note.id)}
+              >
+                <span class="note-head">
+                  <span class="note-title">{note.title.trim() || 'Sem título'}</span>
+                </span>
+                <span class="note-body">{excerpt(note.content)}</span>
+              </button>
+            {/each}
+          </div>
+        {/if}
+      </section>
+    {:else}
+      <div class="columns">
       <section class="editor-col">
         {#each entries as entry (entry.id)}
           <article class="entry">
-            <textarea
+            <NoteEditor
+              class="entry-note"
               value={entry.content}
-              use:autoGrow={entry.content}
-              use:registerTextarea={entry.id}
-              oninput={(event) => onInput(entry, event)}
-              onkeydown={(event) => onKeydown(entry, event)}
-              onblur={(event) => onBlur(entry, event)}
-            ></textarea>
+              entryId={entry.id}
+              ariaLabel="Anotação do dia {dateLabel}"
+              onchange={(value) => onEditorChange(entry, value)}
+              onblur={(value) => onBlur(entry, value)}
+              onkeydown={(event) => onKeydown(entry.id, event)}
+              onready={(handle) => registerEditor(entry.id, handle)}
+              ondestroy={() => unregisterEditor(entry.id)}
+            />
             <div class="entry-actions">
               <button class="ghost" onclick={() => createCardFromContent(currentContent(entry))}>
                 <Icon name="card" size="1em" />
@@ -489,12 +722,12 @@
               <button
                 class="ghost danger"
                 title="Remover anotação"
-                onclick={() => store.deleteJournalEntry(entry.id)}
+                onclick={() => removeEntry(entry)}
               >
                 ×
               </button>
             </div>
-            <small class="entry-hint">Digite / para comandos</small>
+            <small class="entry-hint">Digite / para comandos e @ para vincular</small>
           </article>
         {:else}
           <p class="empty">Nenhuma anotação neste dia.</p>
@@ -530,20 +763,22 @@
           <p class="empty">Nenhum card. Crie a partir das anotações.</p>
         {/each}
       </aside>
-    </div>
+      </div>
+    {/if}
   {/if}
 </div>
 
-{#if slash && slashMatches.length > 0}
-  <div class="slash-menu" style="top: {slash.top}px; left: {slash.left}px">
-    {#each slashMatches as command, index (command.id)}
+{#if menu && menuItems.length > 0 && editorVisible(menu.entryId)}
+  <div class="slash-menu" style="top: {menu.top}px; left: {menu.left}px">
+    <small class="menu-title">{menu.trigger === '@' ? 'Vincular à nota' : 'Comandos'}</small>
+    {#each menuItems as item, index (item.id)}
       <button
         class="slash-item"
-        class:active={index === slashIndex}
-        onclick={() => applySlash(slash!.entryId, command.id)}
+        class:active={index === menuIndex}
+        onclick={() => applyMenuItem(menu!.entryId, item)}
       >
-        <span>{command.label}</span>
-        {#if command.hint}<small>{command.hint}</small>{/if}
+        <span>{item.label}</span>
+        {#if item.hint}<small>{item.hint}</small>{/if}
       </button>
     {/each}
   </div>
@@ -646,17 +881,162 @@
     gap: 6px;
   }
 
-  .note-title {
+  /* --- Grade das notas --- */
+
+  .notes {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 10px;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  .notes-tools {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .notes-tools .search {
+    max-width: 340px;
+  }
+
+  .count {
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  .notes-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: 10px;
+    align-items: stretch;
+  }
+
+  .note-card {
+    --btn-bg: var(--panel);
+    --btn-bg-hover: var(--panel-2);
+    --btn-border: var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-height: 150px;
+    padding: 14px;
+    white-space: normal;
+    font-weight: 400;
+    text-align: left;
+  }
+
+  .note-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .note-card .note-title {
+    color: var(--text);
+    font-size: 13px;
     font-weight: 600;
   }
 
-  .entry textarea {
-    /* Caderno: teto maior que o padrão, porque a anotação é o texto principal. */
-    --textarea-max: min(60vh, 520px);
-    min-height: 160px;
-    font-family: ui-monospace, monospace;
-    font-size: 13px;
+  .note-body {
+    display: -webkit-box;
+    flex: 1;
+    overflow: hidden;
+    color: var(--muted);
+    font-size: 12px;
     line-height: 1.5;
+    white-space: pre-wrap;
+    line-clamp: 8;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 8;
+  }
+
+  /* --- Nota aberta: tela cheia, coluna centralizada --- */
+
+  .note-screen {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 0;
+  }
+
+  .note-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .note-bar .back {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 12px;
+  }
+
+  .note-bar .arrow {
+    font-size: 16px;
+    line-height: 1;
+  }
+
+  .note-bar .spacer {
+    flex: 1;
+  }
+
+  .note-sheet {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
+    max-width: 880px;
+    margin: 0 auto;
+    min-height: 0;
+  }
+
+  .note-sheet input.note-title {
+    font-size: 18px;
+    font-weight: 600;
+    border-color: transparent;
+    background: transparent;
+    padding: 4px 2px;
+  }
+
+  .note-sheet input.note-title:focus {
+    border-color: var(--border);
+    background: var(--panel-2);
+  }
+
+  /* O editor é um componente: as classes passadas viram o root dele. */
+  :global(.note-text) {
+    display: flex;
+    flex: 1;
+    min-height: 45vh;
+  }
+
+  :global(.note-text .cm-editor) {
+    flex: 1;
+    height: auto;
+  }
+
+  /* Caderno: teto maior que o padrão, porque a anotação é o texto principal. */
+  :global(.entry-note) {
+    min-height: 160px;
+  }
+
+  :global(.entry-note .cm-editor) {
+    height: auto;
+  }
+
+  :global(.entry-note .cm-content) {
+    min-height: 144px;
+  }
+
+  :global(.entry-note .cm-scroller) {
+    max-height: min(60vh, 520px);
+    overflow-y: auto;
   }
 
   .entry-hint {
@@ -721,10 +1101,13 @@
     font-size: 13px;
   }
 
+  /* Vínculos agora são embutidos no texto; não há mais chips abaixo. */
   .slash-menu {
     position: fixed;
     z-index: 2000;
     min-width: 220px;
+    max-height: 320px;
+    overflow-y: auto;
     display: flex;
     flex-direction: column;
     padding: 4px;
@@ -732,6 +1115,14 @@
     border-radius: 10px;
     background: var(--panel);
     box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+  }
+
+  .menu-title {
+    padding: 4px 8px 2px;
+    color: var(--muted);
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
   }
 
   .slash-item {

@@ -238,30 +238,54 @@ pub fn router(state: AppState) -> Router {
             "/monsters/{monster_id}/translate",
             axum::routing::post(monsters::translate_monster),
         )
+        .route(
+            "/monsters/{monster_id}/translate-name",
+            axum::routing::post(monsters::translate_monster_name),
+        )
         .route("/classes", get(classes::list_classes))
         .route(
             "/classes/{class_id}",
             get(classes::get_class).patch(classes::update_class),
+        )
+        .route(
+            "/classes/{class_id}/translate",
+            axum::routing::post(classes::translate_class),
         )
         .route("/species", get(species::list_species))
         .route(
             "/species/{species_id}",
             get(species::get_species).patch(species::update_species),
         )
+        .route(
+            "/species/{species_id}/translate",
+            axum::routing::post(species::translate_species),
+        )
         .route("/backgrounds", get(backgrounds::list_backgrounds))
         .route(
             "/backgrounds/{background_id}",
             get(backgrounds::get_background).patch(backgrounds::update_background),
+        )
+        .route(
+            "/backgrounds/{background_id}/translate",
+            axum::routing::post(backgrounds::translate_background),
         )
         .route("/feats", get(feats::list_feats))
         .route(
             "/feats/{feat_id}",
             get(feats::get_feat).patch(feats::update_feat),
         )
+        .route(
+            "/feats/{feat_id}/translate",
+            axum::routing::post(feats::translate_feat),
+        )
         .route("/items", get(items::list_items))
         .route(
             "/items/{item_id}",
             get(items::get_item).patch(items::update_item),
+        )
+        .route(
+            "/items/{item_id}/translate",
+            axum::routing::post(items::translate_item),
         )
         .route(
             "/npcs",
@@ -525,6 +549,57 @@ async fn serve_apk(file: Option<std::path::PathBuf>) -> Response {
             "APK não encontrado. Rode scripts/publish-apk.sh na máquina daily.",
         )
             .into_response(),
+    }
+}
+
+/// Objeto de tradução vazio (`{}`): a ficha voltou a ser só inglês.
+pub(crate) fn is_empty_object(value: &serde_json::Value) -> bool {
+    value
+        .as_object()
+        .map(|object| object.is_empty())
+        .unwrap_or(true)
+}
+
+/// Confere que a tradução de um catálogo só tem as chaves conhecidas daquele
+/// catálogo, e que cada uma é texto ou lista (a forma fina é conferida na
+/// hora de traduzir, contra o original).
+pub(crate) fn validate_catalog_translation(
+    value: &serde_json::Value,
+    allowed: &[&str],
+) -> AppResult<()> {
+    let object = value
+        .as_object()
+        .ok_or_else(|| AppError::BadRequest("tradução deve ser um objeto".into()))?;
+    for (key, field) in object {
+        if !allowed.contains(&key.as_str()) {
+            return Err(AppError::BadRequest(format!(
+                "campo de tradução desconhecido: {key}"
+            )));
+        }
+        if !field.is_string() && !field.is_array() && !field.is_object() {
+            return Err(AppError::BadRequest(format!(
+                "{key} traduzido deve ser texto, lista ou objeto"
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// Grava a tradução no `UPDATE` em construção e acerta o `translated_at`.
+///
+/// `AT` vazio significa que o DM apagou tudo: a ficha volta a ser só inglês e
+/// a data tem que voltar a nulo, senão a lista mostra "traduzido" para uma
+/// ficha em inglês.
+pub(crate) fn push_translation(
+    qb: &mut sqlx::QueryBuilder<'_, sqlx::Postgres>,
+    translation: serde_json::Value,
+) {
+    let empty = is_empty_object(&translation);
+    qb.push(", translation = ").push_bind(translation);
+    if empty {
+        qb.push(", translated_at = NULL");
+    } else {
+        qb.push(", translated_at = now()");
     }
 }
 

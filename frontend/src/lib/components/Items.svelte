@@ -1,7 +1,7 @@
 <script lang="ts">
   import { store } from '../store.svelte.js';
   import { rankFuzzy } from '../fuzzy.js';
-  import { ITEM_RARITIES, rarityLabel, typeLabel } from '../items.js';
+  import { ITEM_RARITIES, itemName, rarityLabel, typeLabel } from '../items.js';
   import type { ItemKind } from '../types';
   import ItemCard from './ItemCard.svelte';
   import Select from './Select.svelte';
@@ -63,7 +63,10 @@
   );
 
   /** A busca olha o catálogo inteiro, não só a página. */
-  const matches = $derived(rankFuzzy(q, filtered, (item) => item.name, 0));
+  /** A busca casa o nome em português e o do livro, como no bestiário. */
+  const matches = $derived(
+    rankFuzzy(q, filtered, (item) => itemName(item), 0, (item) => item.name),
+  );
 
   const rows = $derived(matches.slice(0, shown));
 

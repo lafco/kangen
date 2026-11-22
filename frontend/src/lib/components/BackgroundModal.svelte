@@ -2,11 +2,17 @@
   import { autoGrow } from '../actions';
   import { store } from '../store.svelte.js';
   import { richText } from '../bestiary.js';
-  import { abilitiesText } from '../backgrounds.js';
+  import { abilitiesText, backgroundText } from '../backgrounds.js';
   import { skillLabel } from '../classes.js';
 
   const item = $derived(store.backgroundInView);
 
+  /** Nome, talento e textos já resolvidos para pt-BR. */
+  const texto = $derived(
+    item
+      ? backgroundText(item)
+      : { name: '', feat: '', description: '', body: '', equipment: '' },
+  );
   const abilities = $derived(abilitiesText(item?.abilities ?? []));
   const skills = $derived((item?.skills ?? []).map(skillLabel).join(', '));
   const tools = $derived((item?.tools ?? []).join(', '));
@@ -55,15 +61,18 @@
       class="modal"
       role="dialog"
       aria-modal="true"
-      aria-label="Antecedente {item.name}"
+      aria-label="Antecedente {texto.name}"
       style="--b-color: {item.color || 'var(--accent)'}"
     >
       <header>
         <div class="titles">
-          <h2>{item.name}</h2>
+          <h2>{texto.name}</h2>
+          {#if texto.name !== item.name}
+            <p class="native">{item.name}</p>
+          {/if}
           <p class="sub">
             {item.source} 2024{#if item.source_page} · p. {item.source_page}{/if}
-            {#if item.feat}· {item.feat}{/if}
+            {#if texto.feat}· {texto.feat}{/if}
           </p>
         </div>
         <button class="ghost" title="Fechar" onclick={() => store.closeBackground()}>×</button>
@@ -71,8 +80,8 @@
 
       <div class="rule"></div>
 
-      {#if item.description}
-        <section class="body">{@html richText(item.description)}</section>
+      {#if texto.description}
+        <section class="body">{@html richText(texto.description)}</section>
       {/if}
 
       <dl class="traits">
@@ -82,7 +91,7 @@
         </div>
         <div>
           <dt>Talento</dt>
-          <dd>{item.feat || '—'}</dd>
+          <dd>{texto.feat || '—'}</dd>
         </div>
         <div>
           <dt>Perícias</dt>
@@ -94,10 +103,10 @@
         </div>
       </dl>
 
-      {#if item.body}
+      {#if texto.body}
         <section class="content">
           <h3>Traços</h3>
-          <div class="body">{@html richText(item.body)}</div>
+          <div class="body">{@html richText(texto.body)}</div>
         </section>
       {/if}
 
@@ -169,6 +178,12 @@
   h2 {
     margin: 0;
     font-size: 20px;
+  }
+
+  .native {
+    margin: 2px 0 0;
+    color: var(--muted);
+    font-size: 12px;
   }
 
   .sub {

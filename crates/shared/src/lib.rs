@@ -520,7 +520,8 @@ pub fn is_valid_journal_kind(kind: &str) -> bool {
     JOURNAL_KINDS.contains(&kind)
 }
 
-/// Vínculo de uma nota com um card ou uma ficha (nunca os dois).
+/// Vínculo de uma nota com um card, uma ficha ou um alvo do catálogo (monstro,
+/// magia ou item): exatamente um dos cinco alvos vem preenchido.
 #[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
 pub struct JournalLink {
     pub id: Uuid,
@@ -528,19 +529,38 @@ pub struct JournalLink {
     pub task_id: Option<Uuid>,
     /// Título do card vinculado (para exibir sem carregar as tarefas).
     pub task_title: Option<String>,
+    /// Projeto do card vinculado; `None` nos demais alvos. O cliente usa para
+    /// filtrar o vínculo pelo perfil ativo.
+    pub task_project_id: Option<Uuid>,
     pub character_id: Option<Uuid>,
     /// Nome da ficha vinculada.
     pub character_name: Option<String>,
+    pub monster_id: Option<Uuid>,
+    /// Nome do monstro do bestiário.
+    pub monster_name: Option<String>,
+    pub spell_id: Option<Uuid>,
+    /// Nome da magia.
+    pub spell_name: Option<String>,
+    pub item_id: Option<Uuid>,
+    /// Nome do item do catálogo.
+    pub item_name: Option<String>,
     pub created_at: DateTime<Utc>,
 }
 
-/// Cria um vínculo: informe `task_id` ou `character_id`, não os dois.
+/// Cria um vínculo: informe um alvo — `task_id`, `character_id`, `monster_id`,
+/// `spell_id` ou `item_id` —, nunca mais de um.
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct CreateJournalLink {
     #[serde(default)]
     pub task_id: Option<Uuid>,
     #[serde(default)]
     pub character_id: Option<Uuid>,
+    #[serde(default)]
+    pub monster_id: Option<Uuid>,
+    #[serde(default)]
+    pub spell_id: Option<Uuid>,
+    #[serde(default)]
+    pub item_id: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -1886,6 +1906,10 @@ pub struct MonsterSummary {
     /// Quando foi traduzido; `None` = ainda em inglês.
     pub translated_at: Option<DateTime<Utc>>,
     pub updated_at: DateTime<Utc>,
+    /// Nome em pt-BR, quando já traduzido (a tradução guarda o nome junto do
+    /// stat block desde a primeira rodada de nomes).
+    #[sqlx(skip)]
+    pub translated_name: Option<String>,
     /// O golpe que representa o monstro no card (o de maior dano médio).
     #[sqlx(skip)]
     pub combat_head: Option<CombatStat>,
@@ -1903,8 +1927,19 @@ impl MonsterSummary {
     pub fn with_combat(mut self) -> Self {
         let stats = combat_from_blocks(&self.actions, &self.bonus_actions, &self.translation);
         self.combat_head = principal_combat(&stats);
+        self.translated_name = translated_name(&self.translation);
         self
     }
+}
+
+/// Nome em pt-BR guardado dentro da tradução (`{"name": "…"}`), se houver.
+pub fn translated_name(translation: &serde_json::Value) -> Option<String> {
+    translation
+        .get("name")
+        .and_then(serde_json::Value::as_str)
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .map(str::to_string)
 }
 
 /// Campos editáveis de um monstro. Ausentes são mantidos no PATCH e ficam no
@@ -2183,6 +2218,10 @@ pub struct DndClass {
     pub features: serde_json::Value,
     /// `[{name, short_name, page, description, features}]`.
     pub subclasses: serde_json::Value,
+    /// Tradução pt-BR com a mesma forma do original; `{}` = só em inglês.
+    pub translation: serde_json::Value,
+    /// Quando o texto foi traduzido; `None` = ainda em inglês.
+    pub translated_at: Option<DateTime<Utc>>,
     pub notes: String,
     pub color: String,
     pub position: f64,
@@ -2202,6 +2241,9 @@ pub struct DndClassPatch {
     pub position: Option<f64>,
     #[serde(default)]
     pub archived: Option<bool>,
+    /// Tradução pt-BR (mesma forma do original). `{}` volta a ficha ao inglês.
+    #[serde(default)]
+    pub translation: Option<serde_json::Value>,
 }
 
 // ---------------------------------------------------------------------------
@@ -2239,6 +2281,10 @@ pub struct DndSpecies {
     pub description: String,
     /// `[{name, body}]` em Markdown, na ordem do livro.
     pub traits: serde_json::Value,
+    /// Tradução pt-BR com a mesma forma do original; `{}` = só em inglês.
+    pub translation: serde_json::Value,
+    /// Quando o texto foi traduzido; `None` = ainda em inglês.
+    pub translated_at: Option<DateTime<Utc>>,
     pub notes: String,
     pub color: String,
     pub position: f64,
@@ -2258,6 +2304,9 @@ pub struct DndSpeciesPatch {
     pub position: Option<f64>,
     #[serde(default)]
     pub archived: Option<bool>,
+    /// Tradução pt-BR (mesma forma do original). `{}` volta a ficha ao inglês.
+    #[serde(default)]
+    pub translation: Option<serde_json::Value>,
 }
 
 // ---------------------------------------------------------------------------
@@ -2291,6 +2340,10 @@ pub struct DndBackground {
     pub description: String,
     /// A lista de traços do livro em Markdown.
     pub body: String,
+    /// Tradução pt-BR com a mesma forma do original; `{}` = só em inglês.
+    pub translation: serde_json::Value,
+    /// Quando o texto foi traduzido; `None` = ainda em inglês.
+    pub translated_at: Option<DateTime<Utc>>,
     pub notes: String,
     pub color: String,
     pub position: f64,
@@ -2311,6 +2364,9 @@ pub struct DndBackgroundPatch {
     pub position: Option<f64>,
     #[serde(default)]
     pub archived: Option<bool>,
+    /// Tradução pt-BR (mesma forma do original). `{}` volta a ficha ao inglês.
+    #[serde(default)]
+    pub translation: Option<serde_json::Value>,
 }
 
 // ---------------------------------------------------------------------------
@@ -2345,6 +2401,10 @@ pub struct DndFeat {
     pub repeatable: bool,
     /// Benefícios do talento em Markdown.
     pub body: String,
+    /// Tradução pt-BR com a mesma forma do original; `{}` = só em inglês.
+    pub translation: serde_json::Value,
+    /// Quando o texto foi traduzido; `None` = ainda em inglês.
+    pub translated_at: Option<DateTime<Utc>>,
     pub notes: String,
     pub color: String,
     pub position: f64,
@@ -2364,6 +2424,9 @@ pub struct DndFeatPatch {
     pub position: Option<f64>,
     #[serde(default)]
     pub archived: Option<bool>,
+    /// Tradução pt-BR (mesma forma do original). `{}` volta a ficha ao inglês.
+    #[serde(default)]
+    pub translation: Option<serde_json::Value>,
 }
 
 // ---------------------------------------------------------------------------
@@ -2421,6 +2484,10 @@ pub struct DndItem {
     pub stealth_disadvantage: bool,
     /// Texto do livro em Markdown.
     pub body: String,
+    /// Tradução pt-BR com a mesma forma do original; `{}` = só em inglês.
+    pub translation: serde_json::Value,
+    /// Quando o texto foi traduzido; `None` = ainda em inglês.
+    pub translated_at: Option<DateTime<Utc>>,
     pub notes: String,
     pub color: String,
     pub position: f64,
@@ -2440,6 +2507,9 @@ pub struct DndItemPatch {
     pub position: Option<f64>,
     #[serde(default)]
     pub archived: Option<bool>,
+    /// Tradução pt-BR (mesma forma do original). `{}` volta a ficha ao inglês.
+    #[serde(default)]
+    pub translation: Option<serde_json::Value>,
 }
 
 /// Item sem o texto, para a lista da aba Itens.
@@ -2470,6 +2540,10 @@ pub struct DndItemSummary {
     pub position: f64,
     pub archived: bool,
     pub updated_at: DateTime<Utc>,
+    /// Quando o item foi traduzido; `None` = ainda em inglês.
+    pub translated_at: Option<DateTime<Utc>>,
+    /// Nome em pt-BR já resolvido na consulta, para o card da aba Itens.
+    pub translated_name: Option<String>,
 }
 
 // ---------------------------------------------------------------------------
@@ -2585,6 +2659,10 @@ pub struct SpellSummary {
     /// Quando foi traduzida; `None` = ainda em inglês.
     pub translated_at: Option<DateTime<Utc>>,
     pub updated_at: DateTime<Utc>,
+    /// Nome em pt-BR, quando a magia já foi traduzida. Vem da tradução (jsonb)
+    /// e não do texto inteiro, que só é lido no `GET /spells/{id}`.
+    #[sqlx(default)]
+    pub translated_name: Option<String>,
     /// Resumo de combate do card (o de maior dano médio).
     #[sqlx(skip)]
     pub combat_head: Option<CombatStat>,

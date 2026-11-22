@@ -4,6 +4,8 @@
   import Icon from './Icon.svelte';
   import FuzzySelect from './FuzzySelect.svelte';
   import Select from './Select.svelte';
+  import { crText, hpShort } from '../bestiary.js';
+  import type { Task } from '../types.js';
 
   /** Foca o título ao abrir; no mobile passa `false` para o teclado não subir
       sozinho ao tocar num card. */
@@ -22,10 +24,15 @@
   /** Local do encontro (`place_id`); `null` = encontro sem local. */
   let placeId = $state<string | null>(null);
   /**
-   * Campanha do card: só etiqueta de filtro. Trocar aqui não move o card de
-   * acervo; locais e equipamento do encontro saem da campanha escolhida.
+   * Campanha do card: só etiqueta de filtro (a Mesa filtra encontros por ela).
+   * Não escolhe os locais nem o loot — isso é o filtro abaixo.
    */
   let campaignId = $state<string | null>(null);
+  /**
+   * Filtro de exibição das buscas de local e de loot do encontro. `null` = todas
+   * as campanhas. Não é salvo: só restringe o que aparece nas duas listas.
+   */
+  let placeFilterId = $state<string | null>(null);
   let completed = $state(false);
   let recurrenceFreq = $state('');
   let recurrenceInterval = $state(1);
@@ -41,7 +48,7 @@
   /** Cards de cultivo têm dia, planta e repetição fixos (definidos no template). */
   const isCultivo = $derived(task?.plant_origin === 'cultivo');
   const sections = $derived(
-    store.selectedProject ? store.sectionsFor(store.selectedProject.id) : [],
+    task ? store.sectionsOf(task.project_id) : [],
   );
   const plantas = $derived(store.plantas);
   /** Só mostra o seletor de planta em cards do projeto Plantas. */
@@ -70,7 +77,7 @@
   );
   /** Seção do card aberto: separa um local ("NPCs aqui") de uma facção. */
   const cardSectionName = $derived(
-    task ? (store.sections.find((s) => s.id === task.section_id)?.name ?? '') : '',
+    task ? (store.sectionsOf(task.project_id).find((s) => s.id === task.section_id)?.name ?? '') : '',
   );
   const linkedTitle = $derived(
     cardSectionName.toLowerCase().startsWith('misc') ? 'Quem responde a esta facção' : 'NPCs aqui',
@@ -90,28 +97,33 @@
   /** Opções do seletor de vínculo, no formato esperado pelo `FuzzySelect`. */
   const childOptions = $derived(linkableTasks.map((t) => ({ id: t.id, label: t.title })));
 
-  /**
-   * Local do encontro: os cards das colunas "Locais" e "Regiões" da campanha,
-   * mais a opção de ficar sem local.
-   */
-  const placeOptions = $derived([
-    { value: null, label: 'Sem local' },
-    ...(campaignId
-      ? store
-          .placeCardsOfProject(campaignId)
-          .map((place) => ({ value: place.id, label: place.title }))
-      : []),
-  ]);
+  /** Nome da campanha (projeto) de um card; vazio se o projeto sumiu. */
+  function campaignNameOf(card: Task): string {
+    return store.projects.find((project) => project.id === card.project_id)?.name ?? '';
+  }
 
-  /** Card do local escolhido no modal. */
+  /**
+   * Locais do encontro no formato do `FuzzySelect`: os cards das colunas
+   * "Locais" e "Regiões" de todas as campanhas, ou só da filtrada. Sem filtro,
+   * a campanha vem à direita para separar locais de mesmo nome.
+   */
+  const placeChoices = $derived(
+    store.placeCardsOfCampaigns(placeFilterId).map((place) => ({
+      id: place.id,
+      label: place.title,
+      meta: placeFilterId ? '' : campaignNameOf(place),
+    })),
+  );
+
+  /** Card do local escolhido no modal (o acervo inteiro, não só o do board). */
   const selectedPlace = $derived(
-    placeId ? (store.tasks.find((item) => item.id === placeId) ?? null) : null,
+    placeId ? (store.knownTasks.find((item) => item.id === placeId) ?? null) : null,
   );
 
   /** Região do local escolhido: o card pai dele, quando houver. */
   const selectedRegion = $derived(
     selectedPlace?.parent_id
-      ? (store.tasks.find((item) => item.id === selectedPlace.parent_id) ?? null)
+      ? (store.knownTasks.find((item) => item.id === selectedPlace.parent_id) ?? null)
       : null,
   );
 
@@ -138,12 +150,17 @@
    * está no loot à direita (o retorno do Enter).
    */
   const lootOptions = $derived(
-    store.equipmentCardsOf(campaignId ?? '').map((item) => {
+    store.equipmentOfCampaigns(placeFilterId).map((item) => {
       const inLoot = store.lootItems.find((row) => row.item_id === item.id);
       return {
         id: item.id,
         label: item.title,
-        meta: inLoot ? `${inLoot.quantity} no loot` : '',
+        meta: [
+          inLoot ? `${inLoot.quantity} no loot` : '',
+          placeFilterId ? '' : campaignNameOf(item),
+        ]
+          .filter(Boolean)
+          .join(' · '),
       };
     }),
   );
@@ -269,6 +286,8 @@
     plantId = current.plant_id;
     placeId = current.place_id;
     campaignId = current.campaign_id;
+    // O filtro é só da sessão do modal: sempre abre em "Todas as campanhas".
+    placeFilterId = null;
     completed = current.completed;
     recurrenceFreq = current.recurrence_freq ?? '';
     recurrenceInterval = current.recurrence_interval;
@@ -552,6 +571,22 @@
             Título
             <input bind:value={title} use:autofocus={focusTitle} />
           </label>
+          {#if encounter && campaigns.length > 0}
+            <label class="campaign" title="Etiqueta do encontro: só filtra a aba Encontros">
+              Campanha
+              <Select
+                bind:value={campaignId}
+                ariaLabel="Campanha do encontro"
+                options={[
+                  { value: null, label: 'Sem campanha' },
+                  ...campaigns.map((campaign) => ({
+                    value: campaign.id,
+                    label: campaign.name,
+                  })),
+                ]}
+              />
+            </label>
+          {/if}
           {#if store.profile !== 'dnd'}
             <label class="inline">
               <input type="checkbox" checked={completed} onchange={toggleCompleted} />
@@ -562,16 +597,15 @@
 
 
         {#if encounter}
-          {#if campaigns.length > 0}
-            <section class="encounter-place">
-              <h3>Campanha</h3>
+          {#if campaigns.length > 1}
+            <div class="encounter-filter">
               <label>
-                Etiqueta do encontro
+                Filtrar locais e itens
                 <Select
-                  bind:value={campaignId}
-                  ariaLabel="Campanha do encontro"
+                  bind:value={placeFilterId}
+                  ariaLabel="Filtrar locais e itens por campanha"
                   options={[
-                    { value: null, label: 'Sem campanha' },
+                    { value: null, label: 'Todas as campanhas' },
                     ...campaigns.map((campaign) => ({
                       value: campaign.id,
                       label: campaign.name,
@@ -580,21 +614,39 @@
                 />
               </label>
               <small class="hint">
-                Só filtro: o encontro vive na Mesa. A campanha escolhida é quem dá os locais
-                e o equipamento para o loot.
+                Só as buscas abaixo: não muda a campanha do encontro nem o que é salvo.
               </small>
-            </section>
+            </div>
           {/if}
 
           <section class="encounter-place">
-            <h3>Local</h3>
-            <label>
-              Onde acontece
-              <Select bind:value={placeId} ariaLabel="Local do encontro" options={placeOptions} />
-            </label>
-            {#if selectedRegion}
-              <small class="hint">Região: {selectedRegion.title}</small>
-            {:else if selectedPlace}
+            <h3>
+              Local
+              {#if selectedPlace}
+                <button
+                  type="button"
+                  class="ghost mini"
+                  title="Tirar o local do encontro"
+                  aria-label="Tirar o local do encontro"
+                  onclick={() => (placeId = null)}
+                >
+                  ×
+                </button>
+              {/if}
+            </h3>
+            {#if selectedPlace}
+              <p class="chosen">
+                {selectedPlace.title}
+                {#if selectedRegion}<span>· {selectedRegion.title}</span>{/if}
+              </p>
+            {/if}
+            <FuzzySelect
+              options={placeChoices}
+              placeholder="Buscar local pelo nome"
+              emptyText="Nenhum local encontrado"
+              onSelect={(id) => (placeId = id)}
+            />
+            {#if selectedPlace && !selectedRegion}
               <small class="hint">
                 Sem região: abra o local e vincule a região como card pai.
               </small>
@@ -627,7 +679,7 @@
                   >
                     {monster.name}
                   </button>
-                  <span class="monster-meta">CR {monster.cr} · {monster.hp_average} PV</span>
+                  <span class="monster-meta">{crText(monster.cr)} · {hpShort(monster)}</span>
                   <div class="qty">
                     <button
                       type="button"
@@ -1110,6 +1162,24 @@
     gap: 4px;
   }
 
+  /* Local escolhido: o fuzzy só busca, então o nome fica numa linha acima. */
+  .encounter-place .chosen {
+    margin: 0;
+    color: var(--text);
+    font-size: 13px;
+  }
+
+  .encounter-place .chosen span {
+    color: var(--muted);
+  }
+
+  /* Filtro de exibição das buscas de local e loot: não é campo do card. */
+  .encounter-filter {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
   /* Encontro: lista dos monstros que entram no combate. */
   .encounter-monsters ul {
     list-style: none;
@@ -1216,12 +1286,19 @@
 
   .title-row {
     display: flex;
+    flex-wrap: wrap;
     align-items: flex-end;
     gap: 12px;
   }
 
   .title-row > label:first-child {
     flex: 1;
+  }
+
+  /* Etiqueta do encontro ao lado do título: um select estreito, na mesma linha. */
+  .title-row .campaign {
+    flex: 0 1 160px;
+    min-width: 0;
   }
 
   /* Alinha o checkbox com a linha de texto do input (padding vertical de 7px). */

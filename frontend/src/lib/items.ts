@@ -5,7 +5,8 @@
  * peso em libras, tipo "Melee Weapon"); aqui ficam as tabelas de-para que o
  * card e o modal exibem. Nada de regra: só a conversão de unidade e o rótulo.
  */
-import type { DndItemSummary, ItemKind } from './types';
+import { pick } from './content.svelte.js';
+import type { DndItemSummary, ItemTranslation, ItemKind } from './types';
 
 /** Libras -> quilos, como no resto do app (pés -> metros no bestiário). */
 const POUNDS_IN_KILOGRAMS = 0.4536;
@@ -198,4 +199,31 @@ export function detailText(item: DndItemSummary): string {
 /** "sintonização" quando o item pede; o detalhe do livro fica no title. */
 export function attunementShort(attunement: string): string {
   return attunement ? 'sintonização' : '';
+}
+
+/**
+ * Nome do item em português quando já traduzido.
+ *
+ * A lista já traz `translated_name` resolvido pelo servidor (o texto não vem
+ * no card); a ficha traz a `translation` inteira.
+ */
+export function itemName(item: {
+  name: string;
+  translated_name?: string | null;
+  translation?: ItemTranslation;
+}): string {
+  return pick(item.translation?.name ?? item.translated_name, item.name);
+}
+
+/** Texto do livro em português (cai no inglês quando ainda não traduzido). */
+export function itemBody(item: { body: string; translation?: ItemTranslation }): string {
+  return pick(item.translation?.body, item.body);
+}
+
+/** Sintonização impressa em português ("Requer Sintonização por um Conjurador"). */
+export function itemAttunement(item: {
+  attunement: string;
+  translation?: ItemTranslation;
+}): string {
+  return pick(item.translation?.attunement, item.attunement);
 }

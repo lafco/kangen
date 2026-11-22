@@ -18,9 +18,13 @@ use crate::state::AppState;
 /// Colunas do card. `body` e `attack` vêm junto porque o card mostra um
 /// resumo de combate (dados e tipo de dano), mas não são serializados: o texto
 /// inteiro continua vindo só no `GET /spells/{id}`.
+///
+/// O nome traduzido sai da tradução (jsonb) já na lista: sem ele a busca e a
+/// linha do card ficavam só com o nome do livro, em inglês.
 const SUMMARY_COLUMNS: &str = "id, project_id, name, source, source_page, level, school, \
      casting_time, range, duration, concentration, ritual, damage_types, saving_throw, classes, \
-     subclasses, color, position, archived, translated_at, updated_at, body, attack";
+     subclasses, color, position, archived, translated_at, updated_at, body, attack, \
+     NULLIF(translation->>'name', '') AS translated_name";
 
 /// Filtro do catálogo de magias.
 #[derive(Debug, Default, Deserialize)]

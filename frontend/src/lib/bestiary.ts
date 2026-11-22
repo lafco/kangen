@@ -6,6 +6,7 @@
  * tipo, dano, condição, sentido, perícia, ambiente) e a conversão para metros
  * que a ficha exibe. Nada de motor de regras: só o que o livro imprime.
  */
+import { pick } from './content.svelte.js';
 
 /** Um pé são 30 cm, como na tradução oficial (30 ft. = 9 m). */
 const FEET_IN_METERS = 0.3;
@@ -202,6 +203,22 @@ export function treasureText(key: string): string {
   return TREASURE[value] ?? key;
 }
 
+/**
+ * Nome em português quando o monstro já foi traduzido.
+ *
+ * O bestiário guarda o nome do livro em `name` e a tradução em
+ * `translated_name` (preenchido a partir da tradução, junto do stat block);
+ * a ordem acima só cai no inglês quando não há tradução.
+ */
+export function monsterName(monster: {
+  name: string;
+  /** Na lista: nome traduzido já resolvido pelo servidor. */
+  translated_name?: string | null;
+  translation?: { name?: string };
+}): string {
+  return pick(monster.translation?.name ?? monster.translated_name, monster.name);
+}
+
 /** "9 m", "1,5 m": metros com vírgula decimal e sem zero à toa. */
 export function meters(feet: number): string {
   const value = Math.round(feet * FEET_IN_METERS * 10) / 10;
@@ -214,13 +231,37 @@ export function thousands(value: number): string {
   return value.toLocaleString('pt-BR');
 }
 
-/** "S/M" vira "Pequeno ou Médio"; um tamanho só vira a palavra dele. */
+/**
+ * PV resumido para card e linha de lista: "33 PV".
+ *
+ * Ficha de convocação não tem valor médio (depende do tamanho escolhido): no
+ * Animated Object o livro imprime "10 (Medium or smaller), 20 (Large), 40
+ * (Huge)" e o import gravou média 0 — dizer "PV 0" ali é mentira.
+ */
+export function hpShort(monster: { hp_average: number }): string {
+  return monster.hp_average > 0 ? `${monster.hp_average} PV` : 'PV —';
+}
+
+/**
+ * "M" vira "Médio"; "S/M" vira "Pequeno ou Médio"; "T/S/M/L/H" vira "Miúdo a
+ * Enorme". Cinco palavras lado a lado estouram o card do bestiário, e uma
+ * sequência contígua na ordem de tamanho se lê melhor como faixa.
+ */
 export function sizeText(size: string): string {
-  return (size ?? '')
+  const parts = (size ?? '')
     .split('/')
-    .map((part) => SIZES[part.trim()] ?? part.trim())
-    .filter(Boolean)
-    .join(' ou ');
+    .map((part) => part.trim())
+    .filter(Boolean);
+  const labels = parts.map((part) => SIZES[part] ?? part);
+  if (labels.length <= 2) return labels.join(' ou ');
+
+  const order = parts.map((part) => SIZE_ORDER.indexOf(part));
+  const contiguous = order.every(
+    (value, i) => value >= 0 && (i === 0 || value === order[i - 1] + 1),
+  );
+  if (!contiguous) return labels.join(' ou ');
+
+  return `${labels[0]} a ${labels[labels.length - 1]}`;
 }
 
 /** Tipo de criatura em português ("undead" -> "Morto-vivo"). */

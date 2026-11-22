@@ -83,6 +83,23 @@
     ],
   };
 
+  /** Atalhos das Notas: no RPG o `f` é só a grade, sem a última nota. */
+  function notesGroup(rpg: boolean): HelpGroup {
+    return {
+      title: 'Notas',
+      items: [
+        ['j / k', 'Nota abaixo / acima na grade'],
+        ['h / l', 'Nota à esquerda / direita'],
+        ['Enter', 'Abrir a nota focada'],
+        ['n', 'Nova nota'],
+        ['/', 'Comandos (/checklist, /data, /hora)'],
+        ['@', 'Vincular card (no RPG, também ficha, monstro, magia ou item)'],
+        ['f', rpg ? 'Grade de notas' : 'Última nota / grade'],
+        ['Esc', 'Sair do campo; na grade, voltar para a lista'],
+      ],
+    };
+  }
+
   const MODAL_GROUP: HelpGroup = {
     title: 'Modal e compositores',
     items: [
@@ -108,7 +125,7 @@
         ['b', 'Visão Board'],
         ['c', 'Canvas'],
         ...(rpg ? [] : ([['a', 'Visão Agenda'], ['p', 'Plantas']] as HelpItem[])),
-        ['f', 'Abrir as notas'],
+        ['f', rpg ? 'Notas: grade de notas' : 'Notas: última nota / grade'],
         ['n', 'Nova tarefa / anotação'],
         ['J / K', 'Projeto seguinte / anterior'],
         ['Ctrl+Z', 'Desfazer remoção'],
@@ -133,7 +150,9 @@
       [global],
       rpg ? [card] : [card, AGENDA_GROUP],
       [CANVAS_GROUP],
-      rpg ? [CHECKLIST_GROUP, MESA_HELP_GROUP, MODAL_GROUP] : [CHECKLIST_GROUP, MODAL_GROUP],
+      rpg
+        ? [CHECKLIST_GROUP, notesGroup(true), MESA_HELP_GROUP, MODAL_GROUP]
+        : [CHECKLIST_GROUP, notesGroup(false), MODAL_GROUP],
     ];
   }
 
@@ -285,7 +304,7 @@
    * notas) quebram em colunas conforme a largura, então a ordem do DOM não diz
    * quem está ao lado de quem.
    */
-  function mesaRows(items: HTMLElement[]): HTMLElement[][] {
+  function gridRows(items: HTMLElement[]): HTMLElement[][] {
     const rows: { top: number; items: HTMLElement[] }[] = [];
     for (const item of items) {
       const top = item.getBoundingClientRect().top;
@@ -322,7 +341,7 @@
    * item dela). Sem seleção, começa no primeiro item.
    */
   function navigateMesa(dCol: number, dRow: number): void {
-    const rows = mesaRows(mesaItems());
+    const rows = gridRows(mesaItems());
     if (rows.length === 0) return;
     const active = mesaActiveItem();
     const row = active
@@ -344,7 +363,7 @@
 
   /** Sai da busca da aba com o primeiro resultado focado. */
   function focusFirstMesaItem(): void {
-    focusMesaItem(mesaRows(mesaItems())[0]?.[0]);
+    focusMesaItem(gridRows(mesaItems())[0]?.[0]);
   }
 
   /**
@@ -367,6 +386,49 @@
   /** Menu do `Select` aberto: ele é que cuida das teclas enquanto está aberto. */
   function selectMenuOpen(): boolean {
     return document.querySelector('.select .menu') !== null;
+  }
+
+  /** Notas da grade da visão Notas, na ordem do DOM (já filtradas pela busca). */
+  function noteItems(): HTMLElement[] {
+    return Array.from(document.querySelectorAll<HTMLElement>('[data-note-id]'));
+  }
+
+  /** Grade de notas à vista: nenhuma nota aberta em tela cheia. */
+  function notesGrid(): boolean {
+    return store.showJournal && store.journalMode === 'notes' && !store.journalOpenNoteId;
+  }
+
+  /** Foca um card da grade de notas e rola até ele. */
+  function focusNoteItem(item: HTMLElement | undefined): void {
+    if (!item) return;
+    store.journalNoteActiveId = item.dataset.noteId ?? null;
+    item.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+
+  /** Anda na grade de notas: a mesma regra de linhas/colunas da Mesa. */
+  function navigateNotes(dCol: number, dRow: number): void {
+    const items = noteItems();
+    const rows = gridRows(items);
+    if (rows.length === 0) return;
+    const active = items.find((item) => item.dataset.noteId === store.journalNoteActiveId);
+    const row = active ? rows.findIndex((line) => line.includes(active)) : -1;
+    if (row === -1) {
+      focusNoteItem(rows[0][0]);
+      return;
+    }
+    const col = rows[row].indexOf(active as HTMLElement);
+    if (dCol !== 0) {
+      focusNoteItem(rows[row][col + dCol]);
+      return;
+    }
+    const next = rows[row + dRow];
+    if (!next) return;
+    focusNoteItem(next[Math.min(col, next.length - 1)]);
+  }
+
+  /** Abre a nota focada na grade (Enter). */
+  function openActiveNote(): void {
+    if (store.journalNoteActiveId) store.openNote(store.journalNoteActiveId);
   }
 
   /** Troca de aba na Mesa pela ordem visual (com ciclo). */
@@ -408,9 +470,13 @@
       document.getElementById(id)?.focus();
       return;
     }
+    // Nas Notas a busca é a da grade; na nota aberta não há o que buscar.
+    if (store.showJournal) {
+      if (notesGrid()) document.getElementById('notes-search')?.focus();
+      return;
+    }
     if (
       store.showGlobalCalendar ||
-      store.showJournal ||
       store.showCanvas ||
       store.showPlantas ||
       store.view !== 'board' ||
@@ -485,6 +551,19 @@
         return;
       }
     }
+    // Na busca das Notas a grade anda e abre sem tirar o foco do campo.
+    if (notesGrid() && isPageSearch(event.target)) {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        openActiveNote();
+        return;
+      }
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        navigateNotes(0, event.key === 'ArrowDown' ? 1 : -1);
+        return;
+      }
+    }
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     // O modal de edição tem os próprios atalhos.
     if (store.editingTaskId) return;
@@ -500,6 +579,13 @@
     if (store.showMesa && event.key === 'Escape' && isTyping(event.target)) {
       event.preventDefault();
       (event.target as HTMLElement).blur();
+      return;
+    }
+    // Nas Notas, `Esc` fora dos campos (que têm o próprio Esc para sair) volta
+    // da nota aberta para a grade.
+    if (store.showJournal && store.journalOpenNoteId && event.key === 'Escape') {
+      event.preventDefault();
+      if (!isTyping(event.target)) store.closeNote();
       return;
     }
     if (isTyping(event.target)) return;
@@ -550,7 +636,8 @@
       }
       case 'f':
         event.preventDefault();
-        void store.openNotes();
+        // Nas Notas alterna a última nota aberta e a grade, em qualquer perfil.
+        store.toggleNotes();
         break;
       case 'n':
         if (store.showCanvas) break;
@@ -569,33 +656,45 @@
       case 'j':
         event.preventDefault();
         if (store.showMesa) navigateMesa(0, 1);
+        else if (notesGrid()) navigateNotes(0, 1);
         else navigate(1, 0);
         break;
       case 'k':
         event.preventDefault();
         if (store.showMesa) navigateMesa(0, -1);
+        else if (notesGrid()) navigateNotes(0, -1);
         else navigate(-1, 0);
         break;
-      // Setas são alias de j/k só na Mesa: fora dela rolam a página.
+      // Setas são alias de j/k só na Mesa e na grade de notas: fora delas rolam a página.
       case 'ArrowDown':
-        if (!store.showMesa) break;
-        event.preventDefault();
-        navigateMesa(0, 1);
+        if (store.showMesa) {
+          event.preventDefault();
+          navigateMesa(0, 1);
+        } else if (notesGrid()) {
+          event.preventDefault();
+          navigateNotes(0, 1);
+        }
         break;
       case 'ArrowUp':
-        if (!store.showMesa) break;
-        event.preventDefault();
-        navigateMesa(0, -1);
+        if (store.showMesa) {
+          event.preventDefault();
+          navigateMesa(0, -1);
+        } else if (notesGrid()) {
+          event.preventDefault();
+          navigateNotes(0, -1);
+        }
         break;
       case 'h':
         // Na Mesa `h`/`l` andam nas colunas da lista, não nas abas.
         event.preventDefault();
         if (store.showMesa) navigateMesa(-1, 0);
+        else if (notesGrid()) navigateNotes(-1, 0);
         else navigate(0, -1);
         break;
       case 'l':
         event.preventDefault();
         if (store.showMesa) navigateMesa(1, 0);
+        else if (notesGrid()) navigateNotes(1, 0);
         else navigate(0, 1);
         break;
       case 'Enter': {
@@ -603,6 +702,11 @@
         if (store.showMesa) {
           event.preventDefault();
           openMesaItem();
+          break;
+        }
+        if (notesGrid()) {
+          event.preventDefault();
+          openActiveNote();
           break;
         }
         const task = selectedTask();

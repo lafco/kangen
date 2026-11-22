@@ -2,12 +2,13 @@
   import { autoGrow } from '../actions';
   import { store } from '../store.svelte.js';
   import { richText } from '../bestiary.js';
-  import { featCategoryColor, featCategoryLabel, prerequisiteText } from '../feats.js';
+  import { featBody, featCategoryColor, featCategoryLabel, featName, featPrerequisite } from '../feats.js';
 
   const item = $derived(store.featInView);
 
+  const nome = $derived(item ? featName(item) : '');
   const category = $derived(featCategoryLabel(item?.category ?? ''));
-  const prerequisite = $derived(prerequisiteText(item?.prerequisite ?? ''));
+  const prerequisite = $derived(item ? featPrerequisite(item) : '');
 
   /** Esc fecha o card. */
   $effect(() => {
@@ -53,12 +54,15 @@
       class="modal"
       role="dialog"
       aria-modal="true"
-      aria-label="Talento {item.name}"
+      aria-label="Talento {nome}"
       style="--f-color: {item.color || featCategoryColor(item.category)}"
     >
       <header>
         <div class="titles">
-          <h2>{item.name}</h2>
+          <h2>{nome}</h2>
+          {#if nome !== item.name}
+            <p class="native">{item.name}</p>
+          {/if}
           <p class="sub">
             {item.source} 2024{#if item.source_page} · p. {item.source_page}{/if}
             {#if category}· {category}{/if}
@@ -74,7 +78,7 @@
         <p class="prerequisite"><b>Pré-requisito</b> {prerequisite}</p>
       {/if}
 
-      <section class="body">{@html richText(item.body)}</section>
+      <section class="body">{@html richText(featBody(item))}</section>
 
       <section class="notes">
         <h3>Notas do mestre</h3>
@@ -144,6 +148,12 @@
   h2 {
     margin: 0;
     font-size: 20px;
+  }
+
+  .native {
+    margin: 2px 0 0;
+    color: var(--muted);
+    font-size: 12px;
   }
 
   .sub {

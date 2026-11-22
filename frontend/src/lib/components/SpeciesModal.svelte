@@ -9,9 +9,15 @@
     skillChoiceText,
     speciesSize,
     speedLabel,
+    speciesDescription,
+    speciesName,
+    speciesTraits,
   } from '../species.js';
 
   const item = $derived(store.speciesInView);
+  const nome = $derived(item ? speciesName(item) : '');
+  const descricao = $derived(item ? speciesDescription(item) : '');
+  const tracos = $derived(item ? speciesTraits(item) : []);
 
   const type = $derived(creatureTypeText(item?.creature_types ?? []));
   const size = $derived(speciesSize(item?.size ?? ''));
@@ -64,12 +70,15 @@
       class="modal"
       role="dialog"
       aria-modal="true"
-      aria-label="Espécie {item.name}"
+      aria-label="Espécie {nome}"
       style="--s-color: {item.color || 'var(--accent)'}"
     >
       <header>
         <div class="titles">
-          <h2>{item.name}</h2>
+          <h2>{nome}</h2>
+          {#if nome !== item.name}
+            <p class="native">{item.name}</p>
+          {/if}
           <p class="sub">
             {item.source} 2024{#if item.source_page} · p. {item.source_page}{/if}
             {#if type}· {type}{/if}
@@ -82,8 +91,8 @@
 
       <div class="rule"></div>
 
-      {#if item.description}
-        <section class="body">{@html richText(item.description)}</section>
+      {#if descricao}
+        <section class="body">{@html richText(descricao)}</section>
       {/if}
 
       <dl class="traits">
@@ -113,10 +122,10 @@
         </div>
       </dl>
 
-      {#if item.traits.length > 0}
+      {#if tracos.length > 0}
         <section class="features">
           <h3>Traços</h3>
-          {#each item.traits as trait, index (index)}
+          {#each tracos as trait, index (index)}
             <article class="feature">
               {#if trait.name}<h4>{trait.name}</h4>{/if}
               <div class="body">{@html richText(trait.body)}</div>
@@ -193,6 +202,12 @@
   h2 {
     margin: 0;
     font-size: 20px;
+  }
+
+  .native {
+    margin: 2px 0 0;
+    color: var(--muted);
+    font-size: 12px;
   }
 
   .sub {

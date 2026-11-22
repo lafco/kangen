@@ -10,6 +10,7 @@
     levelShort,
     rangeText,
     schoolText,
+    spellName,
     subclassText,
   } from '../spells.js';
   import type { SpellSummary } from '../types';
@@ -109,8 +110,10 @@
       .filter((spell) => !ritual || spell.ritual),
   );
 
-  /** A busca olha o catálogo inteiro, não só a página. */
-  const matches = $derived(rankFuzzy(q, filtered, (spell) => spell.name, 0));
+  /** A busca olha o catálogo inteiro e casa o nome em português e o do livro. */
+  const matches = $derived(
+    rankFuzzy(q, filtered, (spell) => spellName(spell), 0, (spell) => spell.name),
+  );
 
   const rows = $derived(matches.slice(0, shown));
 
@@ -216,23 +219,21 @@
     <ul class="list">
       {#each rows as match (match.item.id)}
         {@const cast = castingTimeTrigger(match.item.casting_time)}
+        {@const nome = spellName(match.item)}
         <li>
           <button
             class="spell"
-            title="Abrir a ficha de {match.item.name}"
+            title="Abrir a ficha de {nome}"
             data-mesa-item={match.item.id}
             data-mesa-active={store.mesaActiveId === match.item.id ? '' : undefined}
             onclick={() => void store.openSpell(match.item.id)}
           >
             <div class="top">
               <span class="name">
-                {#each segments(match.item.name, match.indices) as part}{#if part.hit}<mark
+                {#each segments(nome, match.indices) as part}{#if part.hit}<mark
                       >{part.text}</mark
                     >{:else}{part.text}{/if}{/each}
               </span>
-              {#if match.item.translated_at}
-                <span class="pt" title="Traduzida para português">PT</span>
-              {/if}
               <span class="level" title="Nível">{levelShort(match.item.level)}</span>
             </div>
             <div class="meta">
@@ -268,7 +269,7 @@
                 density="compact"
                 showRange={false}
                 class="card-combat"
-                label="Combate de {match.item.name}"
+                label="Combate de {nome}"
               />
             {/if}
           </button>
@@ -377,17 +378,6 @@
     flex: none;
     color: var(--muted);
     font-size: 11px;
-  }
-
-  .pt {
-    flex: none;
-    padding: 0 3px;
-    border-radius: 3px;
-    background: color-mix(in srgb, var(--accent) 18%, transparent);
-    color: var(--accent);
-    font-size: 9px;
-    font-weight: 600;
-    letter-spacing: 0.04em;
   }
 
   .meta {

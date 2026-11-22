@@ -97,8 +97,8 @@
         {/if}
       {/if}
 
-      <!-- Notas valem em todos os perfis; no RPG ela fica ao lado da Mesa, já
-           que lá não existe Agenda e as Notas são só gerais (sem dia). -->
+      <!-- Notas valem em todos os perfis; no RPG são só gerais (sem dia) e
+           ficam ao lado da Mesa na sidebar. -->
       <button
         class="item agenda"
         class:active={store.showJournal}

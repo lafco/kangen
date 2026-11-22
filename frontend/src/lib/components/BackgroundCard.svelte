@@ -1,11 +1,13 @@
 <script lang="ts">
   import { store } from '../store.svelte.js';
-  import { abilitiesText } from '../backgrounds.js';
+  import { abilitiesText, backgroundFeat, backgroundName } from '../backgrounds.js';
   import { skillLabel } from '../classes.js';
   import type { DndBackground } from '../types';
 
   let { item }: { item: DndBackground } = $props();
 
+  const nome = $derived(backgroundName(item));
+  const talento = $derived(backgroundFeat(item));
   const abilities = $derived(abilitiesText(item.abilities));
   /** Perícias e ferramentas na mesma linha, como o livro imprime. */
   const training = $derived(
@@ -22,11 +24,11 @@
      mesa consulta sem abrir o modal. O clique abre o antecedente inteiro. -->
 <button
   class="background-card"
-  title="Abrir {item.name}"
+  title="Abrir {nome}"
   onclick={() => void store.openBackground(item.id)}
 >
   <span class="top">
-    <span class="name">{item.name}</span>
+    <span class="name">{nome}</span>
   </span>
 
   {#if abilities}
@@ -34,8 +36,8 @@
   {/if}
 
   <span class="chips">
-    {#if item.feat}
-      <span class="chip" title="Talento de origem">{item.feat}</span>
+    {#if talento}
+      <span class="chip" title="Talento de origem">{talento}</span>
     {/if}
   </span>
 

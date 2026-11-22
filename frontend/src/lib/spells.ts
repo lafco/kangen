@@ -8,6 +8,7 @@
  */
 
 import { ABILITIES, CONDITIONS, DAMAGE_TYPES } from './bestiary.js';
+import { pick } from './content.svelte.js';
 
 /** Um pé são 30 cm, como na tradução oficial (30 ft. = 9 m). */
 const FEET_IN_METERS = 0.3;
@@ -379,8 +380,13 @@ export function spellMeta(spell: {
 }
 
 /** Nome em português quando a magia já foi traduzida. */
-export function spellName(spell: { name: string; translation?: { name?: string } }): string {
-  return spell.translation?.name?.trim() || spell.name;
+export function spellName(spell: {
+  name: string;
+  /** Na lista: nome traduzido sem o `body`, que só vem na ficha. */
+  translated_name?: string | null;
+  translation?: { name?: string };
+}): string {
+  return pick(spell.translation?.name ?? spell.translated_name, spell.name);
 }
 
 // ---------------------------------------------------------------------------

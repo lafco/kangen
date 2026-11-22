@@ -258,18 +258,26 @@ pub struct LinkFilter {
 }
 
 /// Lista os vínculos de uma campanha (todas as sessões dela de uma vez), com o
-/// título do card e o nome da ficha. Sem `project_id`, lista todos.
+/// título do card e o nome do alvo. Sem `project_id`, lista todos — o que
+/// inclui os vínculos das notas soltas, que não têm campanha.
 pub async fn list_links(
     State(state): State<AppState>,
     Query(filter): Query<LinkFilter>,
 ) -> AppResult<Json<Vec<JournalLink>>> {
     let mut qb = QueryBuilder::<Postgres>::new(
         "SELECT l.id, l.entry_id, l.task_id, t.title AS task_title, \
-                l.character_id, c.name AS character_name, l.created_at \
+                t.project_id AS task_project_id, \
+                l.character_id, c.name AS character_name, \
+                l.monster_id, m.name AS monster_name, \
+                l.spell_id, s.name AS spell_name, \
+                l.item_id, i.name AS item_name, l.created_at \
          FROM journal_links l \
          JOIN journal_entries e ON e.id = l.entry_id \
          LEFT JOIN tasks t ON t.id = l.task_id \
          LEFT JOIN characters c ON c.id = l.character_id \
+         LEFT JOIN monsters m ON m.id = l.monster_id \
+         LEFT JOIN spells s ON s.id = l.spell_id \
+         LEFT JOIN dnd_items i ON i.id = l.item_id \
          WHERE true",
     );
     if let Some(project_id) = filter.project_id {
@@ -285,8 +293,9 @@ pub async fn list_links(
     Ok(Json(links))
 }
 
-/// Vincula uma nota a um card ou a uma ficha. A sessão e o alvo não precisam
-/// ser da mesma campanha: a Mesa é um acervo só, com a campanha como etiqueta.
+/// Vincula uma nota a um card, uma ficha ou um alvo do catálogo (monstro,
+/// magia, item). A sessão e o alvo não precisam ser da mesma campanha: a Mesa é
+/// um acervo só, com a campanha como etiqueta.
 pub async fn create_link(
     State(state): State<AppState>,
     Path(entry_id): Path<Uuid>,
@@ -300,33 +309,53 @@ pub async fn create_link(
     .await?
     .ok_or(AppError::NotFound)?;
 
-    match (payload.task_id, payload.character_id) {
-        (Some(task_id), None) => ensure_target_exists(&state, "tasks", task_id).await?,
-        (None, Some(character_id)) => {
-            ensure_target_exists(&state, "characters", character_id).await?
-        }
+    let (table, target_id) = match (
+        payload.task_id,
+        payload.character_id,
+        payload.monster_id,
+        payload.spell_id,
+        payload.item_id,
+    ) {
+        (Some(id), None, None, None, None) => ("tasks", id),
+        (None, Some(id), None, None, None) => ("characters", id),
+        (None, None, Some(id), None, None) => ("monsters", id),
+        (None, None, None, Some(id), None) => ("spells", id),
+        (None, None, None, None, Some(id)) => ("dnd_items", id),
         _ => {
             return Err(AppError::BadRequest(
-                "informe `task_id` ou `character_id`, não os dois".into(),
+                "informe um alvo: `task_id`, `character_id`, `monster_id`, `spell_id` ou `item_id`"
+                    .into(),
             ))
         }
-    }
+    };
+    ensure_target_exists(&state, table, target_id).await?;
 
     let link = sqlx::query_as::<_, JournalLink>(
         "WITH novo AS ( \
-            INSERT INTO journal_links (id, entry_id, task_id, character_id) \
-            VALUES ($1, $2, $3, $4) RETURNING * \
+            INSERT INTO journal_links \
+                (id, entry_id, task_id, character_id, monster_id, spell_id, item_id) \
+            VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING * \
          ) \
          SELECT n.id, n.entry_id, n.task_id, t.title AS task_title, \
-                n.character_id, c.name AS character_name, n.created_at \
+                t.project_id AS task_project_id, \
+                n.character_id, c.name AS character_name, \
+                n.monster_id, m.name AS monster_name, \
+                n.spell_id, s.name AS spell_name, \
+                n.item_id, i.name AS item_name, n.created_at \
          FROM novo n \
          LEFT JOIN tasks t ON t.id = n.task_id \
-         LEFT JOIN characters c ON c.id = n.character_id",
+         LEFT JOIN characters c ON c.id = n.character_id \
+         LEFT JOIN monsters m ON m.id = n.monster_id \
+         LEFT JOIN spells s ON s.id = n.spell_id \
+         LEFT JOIN dnd_items i ON i.id = n.item_id",
     )
     .bind(Uuid::new_v4())
     .bind(entry_id)
     .bind(payload.task_id)
     .bind(payload.character_id)
+    .bind(payload.monster_id)
+    .bind(payload.spell_id)
+    .bind(payload.item_id)
     .fetch_one(&state.pool)
     .await?;
 

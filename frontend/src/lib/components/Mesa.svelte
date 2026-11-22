@@ -5,6 +5,7 @@
   import Icon from './Icon.svelte';
   import Select from './Select.svelte';
   import CharacterModal from './CharacterModal.svelte';
+  import CharacterContextMenu from './CharacterContextMenu.svelte';
   import SessionBlock from './SessionBlock.svelte';
   import Bestiary from './Bestiary.svelte';
   import Portrait from './Portrait.svelte';
@@ -15,14 +16,13 @@
   import { armorClass, classLabel, initiative, passivePerception, signed } from '../dnd';
   import { NPC_ATTITUDES, NPC_STATUSES } from '../npc.js';
   import { MESA_TAB_GROUPS } from '../mesa.js';
-  import type { MesaView } from '../types';
+  import type { Character, MesaView } from '../types';
 
   /** Texto do campo de busca de cada aba (Magias, Itens e Bestiário têm o próprio). */
   const SEARCH_PLACEHOLDER: Record<MesaView, string> = {
     npcs: 'Buscar NPC por nome…',
     encontros: 'Buscar encontro por nome…',
     sessoes: 'Buscar sessão por título ou notas…',
-    notas: 'Buscar nota pelo título ou pelo texto…',
     pcs: 'Buscar ficha por nome, classe ou espécie…',
     magias: 'Buscar magia por nome…',
     itens: 'Buscar item por nome…',
@@ -34,19 +34,11 @@
     npcs: 'Novo NPC',
     encontros: 'Novo encontro',
     sessoes: 'Nova sessão',
-    notas: 'Nova nota',
     pcs: 'Nova ficha',
     magias: 'Nova magia',
     itens: 'Novo item',
     bestiario: 'Novo monstro',
   };
-
-  /** Texto do card: um trecho da nota, sem o resto ocupar o DOM. */
-  function excerpt(content: string): string {
-    const text = content.trim();
-    if (!text) return 'Nota vazia.';
-    return text.length > 600 ? `${text.slice(0, 600).trimEnd()}…` : text;
-  }
 
   let adding = $state(false);
   let saving = $state(false);
@@ -76,6 +68,8 @@
   ];
   /** Dia filtrado no calendário (ISO); `null` = mês inteiro. */
   let sessionDay = $state<string | null>(null);
+  /** Calendário escondido atrás do ícone da barra de busca. */
+  let showCalendar = $state(false);
 
   /**
    * Busca da aba em exibição. Magias e Bestiário têm o próprio campo dentro da
@@ -127,25 +121,8 @@
 
   /** Busca livre nas abas que não têm campo próprio. */
   const searchable = $derived(
-    view === 'npcs' ||
-      view === 'encontros' ||
-      view === 'sessoes' ||
-      view === 'notas' ||
-      view === 'pcs',
+    view === 'npcs' || view === 'encontros' || view === 'sessoes' || view === 'pcs',
   );
-
-  /** Notas gerais (sem dia e sem campanha): o acervo da aba Notas. */
-  const notes = $derived(store.journalNotes);
-
-  /** Notas: o título e o texto casam a busca. */
-  const notesShown = $derived.by(() => {
-    const term = query.trim();
-    if (!term) return notes;
-    const needle = fold(term);
-    return notes.filter(
-      (note) => fold(note.title).includes(needle) || fold(note.content).includes(needle),
-    );
-  });
 
   /** Cards da aba (já filtrados por atitude/situação) que casam com a busca. */
   const cardsShown = $derived(rankFuzzy(query, cards, (card) => card.title, 0).map((m) => m.item));
@@ -263,23 +240,9 @@
   }
 
   /** Contador do campo de busca: quantos sobraram do que a aba tem. */
-  const searchTotal = $derived(
-    view === 'sessoes'
-      ? sessionsInScope.length
-      : view === 'notas'
-        ? notes.length
-        : view === 'pcs'
-          ? characters.length
-          : cards.length,
-  );
+  const searchTotal = $derived(view === 'pcs' ? characters.length : cards.length);
   const searchFound = $derived(
-    view === 'sessoes'
-      ? sessionsShown.length
-      : view === 'notas'
-        ? notesShown.length
-        : view === 'pcs'
-          ? charactersShown.length
-          : cardsShown.length,
+    view === 'pcs' ? charactersShown.length : cardsShown.length,
   );
 
   const campaignOptions = $derived([
@@ -317,11 +280,6 @@
   });
 
   async function openComposer() {
-    // Nota não tem formulário próprio: o botão cria uma nota geral nova.
-    if (view === 'notas') {
-      void store.newNote();
-      return;
-    }
     if (view === 'sessoes') {
       addingSession = true;
       sessionTitle = '';
@@ -380,6 +338,23 @@
     addingCard = false;
     cardTitle = '';
   }
+
+  /** Limpa a busca da aba e os filtros de ficha (atitude e situação). */
+  function clearSearch() {
+    query = '';
+    npcAttitude = 'all';
+    npcStatus = 'all';
+  }
+
+  /** Menu de contexto da ficha (botão direito) na aba PCs. */
+  let characterMenu = $state<{ character: Character; x: number; y: number } | null>(null);
+
+  function openCharacterMenu(event: MouseEvent, character: Character) {
+    event.preventDefault();
+    event.stopPropagation();
+    store.mesaActiveId = character.id;
+    characterMenu = { character, x: event.clientX, y: event.clientY };
+  }
 </script>
 
 <div class="mesa">
@@ -434,9 +409,117 @@
         placeholder={SEARCH_PLACEHOLDER[view]}
         aria-label={SEARCH_PLACEHOLDER[view]}
       />
-      {#if query.trim() !== ''}
+      {#if view === 'sessoes'}
+        {@render campaignFilter()}
+        <Select
+          bind:value={archiveFilter}
+          options={archiveOptions}
+          ariaLabel="Filtrar por arquivadas"
+          compact
+        />
+        {#if sessionDay}
+          <button class="ghost" onclick={() => (sessionDay = null)}>
+            Dia {dayLabel(sessionDay)}
+          </button>
+        {/if}
+        <span class="count">{sessionsShown.length} de {sessionsInScope.length}</span>
+      {:else if cardTab}
+        {@render campaignFilter()}
+        {#if view === 'npcs' && allCards.length > 0}
+          <Select
+            bind:value={npcAttitude}
+            options={attitudeOptions}
+            ariaLabel="Filtrar por atitude"
+            compact
+          />
+          <Select
+            bind:value={npcStatus}
+            options={statusOptions}
+            ariaLabel="Filtrar por situação"
+            compact
+          />
+          {#if npcFiltered || query.trim() !== ''}
+            <span class="count">{cardsShown.length} de {allCards.length}</span>
+          {/if}
+        {/if}
+      {:else if view === 'pcs'}
+        {@render campaignFilter()}
+      {/if}
+
+      {#if query.trim() !== '' && (view === 'pcs' || view === 'encontros')}
         <span class="count">{searchFound} de {searchTotal}</span>
-        <button class="ghost" onclick={() => (query = '')}>Limpar</button>
+      {/if}
+
+      {#if query.trim() !== '' || (view === 'npcs' && npcFiltered)}
+        <button class="ghost" onclick={clearSearch}>Limpar</button>
+      {/if}
+
+      {#if view === 'sessoes'}
+        <div
+          class="cal-anchor"
+          role="presentation"
+          onkeydown={(event) => {
+            if (event.key === 'Escape') showCalendar = false;
+          }}
+        >
+          <button
+            class="ghost cal-toggle"
+            class:active={showCalendar}
+            title={showCalendar ? 'Ocultar calendário' : 'Mostrar calendário'}
+            aria-label={showCalendar ? 'Ocultar calendário' : 'Mostrar calendário'}
+            aria-pressed={showCalendar}
+            onclick={() => (showCalendar = !showCalendar)}
+          >
+            <Icon name="calendar" size="1em" />
+          </button>
+
+          {#if showCalendar}
+            <button
+              type="button"
+              class="cal-backdrop"
+              tabindex="-1"
+              aria-label="Fechar calendário"
+              onclick={(event) => {
+                event.preventDefault();
+                showCalendar = false;
+              }}
+            ></button>
+
+            <!-- Popover do mês: dia com sessão fica marcado, o clique filtra o dia. -->
+            <div class="session-calendar">
+              <div class="cal-head">
+                <button class="ghost" title="Mês anterior" onclick={() => shiftMonth(-1)}>‹</button>
+                <span class="cal-month">{monthLabel}</span>
+                <button class="ghost" title="Próximo mês" onclick={() => shiftMonth(1)}>›</button>
+              </div>
+              <div class="cal-grid">
+                {#each ['S', 'T', 'Q', 'Q', 'S', 'S', 'D'] as weekday}
+                  <span class="cal-week">{weekday}</span>
+                {/each}
+                {#each monthCells as cell}
+                  {#if cell.iso}
+                    {@const marks = sessionsByDay.get(cell.iso)}
+                    <button
+                      class="cal-day"
+                      class:has={!!marks}
+                      class:archived={!!marks && marks.active === 0}
+                      class:selected={sessionDay === cell.iso}
+                      title={dayTitle(cell.iso)}
+                      onclick={() => toggleDay(cell.iso as string)}>{cell.day}</button
+                    >
+                  {:else}
+                    <span class="cal-day"></span>
+                  {/if}
+                {/each}
+              </div>
+              {#if sessionDay}
+                <button class="ghost cal-clear" onclick={() => (sessionDay = null)}>
+                  Limpar dia
+                </button>
+              {/if}
+            </div>
+          {/if}
+        </div>
       {/if}
     </div>
   {/if}
@@ -465,51 +548,6 @@
         <button type="button" class="ghost" onclick={cancelSession}>Cancelar</button>
       </form>
     {/if}
-
-    <div class="tab-filters">
-      {@render campaignFilter()}
-      <Select
-        bind:value={archiveFilter}
-        options={archiveOptions}
-        ariaLabel="Filtrar por arquivadas"
-        compact
-      />
-      {#if sessionDay}
-        <button class="ghost" onclick={() => (sessionDay = null)}>
-          Dia {dayLabel(sessionDay)}
-        </button>
-      {/if}
-      <span class="count">{sessionsShown.length} de {sessionsInScope.length}</span>
-    </div>
-
-    <!-- Prévia do mês: dia com sessão fica marcado, o clique filtra o dia. -->
-    <div class="session-calendar">
-      <div class="cal-head">
-        <button class="ghost" title="Mês anterior" onclick={() => shiftMonth(-1)}>‹</button>
-        <span class="cal-month">{monthLabel}</span>
-        <button class="ghost" title="Próximo mês" onclick={() => shiftMonth(1)}>›</button>
-      </div>
-      <div class="cal-grid">
-        {#each ['S', 'T', 'Q', 'Q', 'S', 'S', 'D'] as weekday}
-          <span class="cal-week">{weekday}</span>
-        {/each}
-        {#each monthCells as cell}
-          {#if cell.iso}
-            {@const marks = sessionsByDay.get(cell.iso)}
-            <button
-              class="cal-day"
-              class:has={!!marks}
-              class:archived={!!marks && marks.active === 0}
-              class:selected={sessionDay === cell.iso}
-              title={dayTitle(cell.iso)}
-              onclick={() => toggleDay(cell.iso as string)}>{cell.day}</button
-            >
-          {:else}
-            <span class="cal-day"></span>
-          {/if}
-        {/each}
-      </div>
-    </div>
 
     {#if sessionsInScope.length === 0}
       <div class="empty">
@@ -547,39 +585,6 @@
         {/each}
       </div>
     {/if}
-  {:else if view === 'notas'}
-    {#if notes.length === 0}
-      <div class="empty">
-        <p>Nenhuma nota ainda.</p>
-        <p class="hint">
-          A nota é geral: fica fora da campanha e vale em todos os perfis. Escrever uma nas
-          Notas traz ela para cá em card.
-        </p>
-      </div>
-    {:else if notesShown.length === 0}
-      <div class="empty">
-        <p>Nenhuma nota com "{query.trim()}".</p>
-        <p class="hint">A busca olha o título e o texto da nota.</p>
-      </div>
-    {:else}
-      <div class="notes-grid">
-        {#each notesShown as note (note.id)}
-          <button
-            class="note-card"
-            title="Abrir a nota"
-            data-mesa-item={note.id}
-            data-mesa-active={store.mesaActiveId === note.id ? '' : undefined}
-            onclick={() => store.openNote(note.id)}
-          >
-            <span class="note-head">
-              <span class="note-title">{note.title.trim() || 'Sem título'}</span>
-            </span>
-            <span class="note-body">{excerpt(note.content)}</span>
-            <span class="note-foot">abrir e editar</span>
-          </button>
-        {/each}
-      </div>
-    {/if}
   {:else if cardTab}
     {#if !section}
       <div class="empty">
@@ -587,9 +592,6 @@
         <p class="hint">Reinicie o servidor para remontar o acervo da Mesa.</p>
       </div>
     {:else}
-      <div class="npc-filters">
-        {@render campaignFilter()}
-      </div>
       {#if addingCard}
         <form class="composer" onsubmit={submitCard}>
           <input
@@ -601,32 +603,6 @@
           <button type="submit" class="primary" disabled={!cardTitle.trim() || saving}>Criar</button>
           <button type="button" class="ghost" onclick={cancelCard}>Cancelar</button>
         </form>
-      {/if}
-      {#if cardTab === 'npcs' && allCards.length > 0}
-        <div class="npc-filters">
-          <Select
-            bind:value={npcAttitude}
-            options={attitudeOptions}
-            ariaLabel="Filtrar por atitude"
-            compact
-          />
-          <Select
-            bind:value={npcStatus}
-            options={statusOptions}
-            ariaLabel="Filtrar por situação"
-            compact
-          />
-          {#if npcFiltered}
-            <button
-              class="ghost"
-              onclick={() => {
-                npcAttitude = 'all';
-                npcStatus = 'all';
-              }}>Limpar</button
-            >
-            <span class="count">{cardsShown.length} de {allCards.length}</span>
-          {/if}
-        </div>
       {/if}
       {#if allCards.length === 0}
         <div class="empty">
@@ -655,10 +631,6 @@
       {/if}
     {/if}
   {:else}
-    <div class="npc-filters">
-      {@render campaignFilter()}
-    </div>
-
     {#if adding}
       <form class="composer" onsubmit={submit}>
         <input
@@ -701,6 +673,7 @@
             data-mesa-item={character.id}
             data-mesa-active={store.mesaActiveId === character.id ? '' : undefined}
             onclick={() => void store.openCharacter(character.id)}
+            oncontextmenu={(event) => openCharacterMenu(event, character)}
           >
             <span class="top">
               <Portrait
@@ -752,6 +725,15 @@
 
 <CharacterModal />
 
+{#if characterMenu}
+  <CharacterContextMenu
+    character={characterMenu.character}
+    x={characterMenu.x}
+    y={characterMenu.y}
+    onclose={() => (characterMenu = null)}
+  />
+{/if}
+
 <style>
   .mesa {
     display: flex;
@@ -771,27 +753,35 @@
     font-size: 18px;
   }
 
-  /* Filtro de campanha das abas (substituiu o seletor global do cabeçalho). */
-  .tab-filters,
-  .npc-filters {
+  /* Calendário das sessões: popover ancorado no ícone da barra de busca. */
+  .cal-anchor {
+    position: relative;
     display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
+    margin-left: auto;
   }
 
-  .tab-filters :global(.select),
-  .npc-filters :global(.select) {
-    width: 200px;
+  /* Fundo invisível que fecha o popover ao clicar fora dele. */
+  .cal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 1999;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    --btn-bg: transparent;
+    --btn-bg-hover: transparent;
+    --btn-border: transparent;
+    --btn-border-hover: transparent;
+    cursor: default;
   }
 
-  .tab-filters .count {
-    color: var(--muted);
-    font-size: 12px;
-  }
-
-  /* Calendário das sessões: o dia com sessão fica marcado, o clique filtra. */
+  /* Popover do mês: o dia com sessão fica marcado, o clique filtra. */
   .session-calendar {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    z-index: 2000;
     display: flex;
     flex-direction: column;
     gap: 4px;
@@ -800,6 +790,12 @@
     border: 1px solid var(--border);
     border-radius: 10px;
     background: var(--panel-2);
+    box-shadow: 0 10px 24px color-mix(in srgb, #000 35%, transparent);
+  }
+
+  .cal-clear {
+    align-self: stretch;
+    font-size: 11px;
   }
 
   .cal-head {
@@ -917,9 +913,20 @@
     max-width: 320px;
   }
 
+  .tab-search :global(.select) {
+    width: 200px;
+  }
+
   .tab-search .count {
     color: var(--muted);
     font-size: 12px;
+  }
+
+  /* Ícone do calendário: estado aberto do popover. */
+  .tab-search .cal-toggle.active {
+    --btn-bg: color-mix(in srgb, var(--accent) 22%, transparent);
+    --btn-fg: var(--text);
+    --btn-border: var(--border);
   }
 
   .composer {
@@ -973,65 +980,6 @@
     grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
     gap: 8px;
     align-items: start;
-  }
-
-  /* Notas gerais: cards maiores, com o resumo do texto da nota. */
-  .notes-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-    gap: 10px;
-    align-items: stretch;
-  }
-
-  .note-card {
-    --btn-bg: var(--panel);
-    --btn-bg-hover: var(--panel-2);
-    --btn-border: var(--border);
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    min-height: 168px;
-    padding: 14px;
-    white-space: normal;
-    font-weight: 400;
-    text-align: left;
-  }
-
-  .note-head {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .note-title {
-    color: var(--text);
-    font-size: 13px;
-    font-weight: 600;
-  }
-
-  .note-body {
-    display: -webkit-box;
-    flex: 1;
-    overflow: hidden;
-    color: var(--muted);
-    font-size: 12px;
-    line-height: 1.5;
-    white-space: pre-wrap;
-    line-clamp: 8;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 8;
-  }
-
-  .note-foot {
-    color: var(--muted);
-    font-size: 11px;
-    opacity: 0.8;
-  }
-
-  /* Filtros da aba NPCs: duas listas curtas e o contador do filtro. */
-  .npc-filters .count {
-    color: var(--muted);
-    font-size: 12px;
   }
 
   .sheet {

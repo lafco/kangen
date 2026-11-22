@@ -6,7 +6,8 @@
  * card mostra: "+2/+1 em Int, Sab, Car".
  */
 import { abilityShort } from './classes';
-import type { DndAbilityBlock } from './types';
+import { pick } from './content.svelte.js';
+import type { BackgroundTranslation, DndAbilityBlock } from './types';
 
 /** "+2/+1 em Int, Sab, Car" a partir dos blocos do livro. */
 export function abilityBlockText(block: DndAbilityBlock): string {
@@ -31,4 +32,39 @@ export function abilitiesText(blocks: DndAbilityBlock[]): string {
     return `${weights} em ${blocks[0].from.map(abilityShort).join(', ')}`;
   }
   return blocks.map(abilityBlockText).join(' ou ');
+}
+
+/** Nome do antecedente em português quando já traduzido. */
+export function backgroundName(background: {
+  name: string;
+  translation?: BackgroundTranslation;
+}): string {
+  return pick(background.translation?.name, background.name);
+}
+
+/** Talento de origem em português ("Iniciado em Magia (Clérigo)"). */
+export function backgroundFeat(background: {
+  feat: string;
+  translation?: BackgroundTranslation;
+}): string {
+  return pick(background.translation?.feat, background.feat);
+}
+
+/** Apresentação, traços e equipamento em português. */
+export function backgroundText(background: {
+  name: string;
+  feat: string;
+  description: string;
+  body: string;
+  equipment: string;
+  translation?: BackgroundTranslation;
+}) {
+  const translation = background.translation;
+  return {
+    name: backgroundName(background),
+    feat: backgroundFeat(background),
+    description: pick(translation?.description, background.description),
+    body: pick(translation?.body, background.body),
+    equipment: pick(translation?.equipment, background.equipment),
+  };
 }

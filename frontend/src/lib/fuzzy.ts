@@ -75,12 +75,16 @@ export function fuzzyScore(
  * - Consulta vazia devolve os itens na ordem original (para "navegar" pela
  *   lista ao focar o campo).
  * - `limit > 0` corta a saída nos melhores N resultados.
+ * - `getAlt` é o nome alternativo (o do livro em inglês, quando o card mostra
+ *   o português): casa a busca, mas volta sem `indices`, porque o realce é
+ *   calculado sobre outro texto.
  */
 export function rankFuzzy<T>(
   query: string,
   items: readonly T[],
   getText: (item: T) => string,
   limit = 0,
+  getAlt?: (item: T) => string | null | undefined,
 ): FuzzyMatch<T>[] {
   if (query.trim() === '') {
     const all: FuzzyMatch<T>[] = items.map((item) => ({ item, score: 0, indices: [] }));
@@ -90,7 +94,14 @@ export function rankFuzzy<T>(
   const results: FuzzyMatch<T>[] = [];
   for (const item of items) {
     const match = fuzzyScore(query, getText(item));
-    if (match) results.push({ item, score: match.score, indices: match.indices });
+    if (match) {
+      results.push({ item, score: match.score, indices: match.indices });
+      continue;
+    }
+    const alt = getAlt?.(item);
+    if (!alt) continue;
+    const fallback = fuzzyScore(query, alt);
+    if (fallback) results.push({ item, score: fallback.score, indices: [] });
   }
   results.sort((a, b) => b.score - a.score);
   return limit > 0 ? results.slice(0, limit) : results;
