@@ -2,6 +2,10 @@
   import { store } from '../store.svelte.js';
   import { autofocus, autoGrow, composerKeys } from '../actions';
   import { rankFuzzy } from '../fuzzy.js';
+  import { className } from '../classes.js';
+  import { speciesName } from '../species.js';
+  import { backgroundName } from '../backgrounds.js';
+  import { featName } from '../feats.js';
   import TaskCard from './TaskCard.svelte';
   import ClassCard from './ClassCard.svelte';
   import SpeciesCard from './SpeciesCard.svelte';
@@ -49,17 +53,27 @@
   /**
    * Catálogo do livro depois da busca do board. As colunas de catálogo não são
    * tarefas, então o servidor não as filtra: sem isto a busca não mexia nelas.
+   * O termo vem de `boardSearch`, que já tirou o `/coluna` digitado na busca, e
+   * o nome comparado é o que aparece no card (traduzido), não o do livro.
    */
-  function filteredCatalog<T>(items: T[], name: (item: T) => string): T[] {
-    const query = store.filters.q.trim();
+  function filteredCatalog<T>(
+    items: T[],
+    name: (item: T) => string,
+    alt?: (item: T) => string,
+  ): T[] {
+    const query = store.boardSearch.term;
     if (!query) return items;
-    return rankFuzzy(query, items, name, 0).map((match) => match.item);
+    return rankFuzzy(query, items, name, 0, alt).map((match) => match.item);
   }
 
-  const classesShown = $derived(filteredCatalog(store.classes, (item) => item.name));
-  const speciesShown = $derived(filteredCatalog(store.species, (item) => item.name));
-  const backgroundsShown = $derived(filteredCatalog(store.backgrounds, (item) => item.name));
-  const featsShown = $derived(filteredCatalog(store.feats, (item) => item.name));
+  // O segundo nome (o do livro, em inglês) também casa a busca: quem procura
+  // "Wizard" acha "Mago" e vice-versa.
+  const classesShown = $derived(filteredCatalog(store.classes, className, (item) => item.name));
+  const speciesShown = $derived(filteredCatalog(store.species, speciesName, (item) => item.name));
+  const backgroundsShown = $derived(
+    filteredCatalog(store.backgrounds, backgroundName, (item) => item.name),
+  );
+  const featsShown = $derived(filteredCatalog(store.feats, featName, (item) => item.name));
 
   const catalogCount = $derived(
     isClassSection

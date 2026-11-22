@@ -2,6 +2,7 @@ import { api, wsUrl } from './api';
 import { contentLang, setContentLang } from './content.svelte.js';
 import { rollInitiative } from './dnd';
 import { positionBetween } from './position';
+import { sectionByScope } from './sectionSearch';
 import { linkKind, linkTargetId } from './noteTokens';
 import type { NoteTargetKind } from './noteTokens';
 import { isHerAvatar, isMeAvatar } from './profileAvatars';
@@ -735,6 +736,9 @@ class Store {
     // O filtro "Concluídas" carrega só cards concluídos: as colunas normais
     // ficam vazias até o card ser reaberto (e a lista, recarregada).
     if (this.filters.status === 'completed') return [];
+    // Busca por coluna (`mage/class`): só a coluna pedida mostra cards.
+    const scope = this.boardSearch.section;
+    if (scope && scope.id !== sectionId) return [];
     // No acervo da campanha (perfil dnd) não existe coluna Done: um card
     // concluído antigo continuaria na coluna dele em vez de sumir.
     const keepCompleted = this.profile === 'dnd';
@@ -747,6 +751,8 @@ class Store {
   tasksInDone(): Task[] {
     // O filtro "Abertas" não carrega concluídos; a Done fica vazia.
     if (this.filters.status === 'open') return [];
+    // A busca por coluna é das seções do acervo: a Done fica de fora.
+    if (this.boardSearch.section) return [];
     return this.tasks
       .filter((t) => t.completed)
       .sort(
@@ -3208,10 +3214,28 @@ class Store {
     }
   }
 
+  /**
+   * Busca do board separada em termo e coluna: `mage/class` busca "mage" só na
+   * coluna Classes (o nome casa sem acento e sem caixa). Sem `/` — ou com uma
+   * coluna que não existe — o termo é a busca livre de sempre e `unknown` diz
+   * qual escopo não foi entendido, para o board avisar.
+   */
+  get boardSearch(): { term: string; section: Section | null; unknown: string } {
+    const raw = this.filters.q;
+    const cut = raw.lastIndexOf('/');
+    if (cut === -1) return { term: raw.trim(), section: null, unknown: '' };
+    const scope = raw.slice(cut + 1);
+    if (!scope.trim()) return { term: raw.slice(0, cut).trim(), section: null, unknown: '' };
+    const sections = this.selectedProject ? this.sectionsFor(this.selectedProject.id) : [];
+    const section = sectionByScope(sections, scope);
+    if (!section) return { term: raw.trim(), section: null, unknown: scope.trim() };
+    return { term: raw.slice(0, cut).trim(), section, unknown: '' };
+  }
+
   /** Monta a query string a partir dos filtros ativos. */
   private taskQuery(): string {
     const params = new URLSearchParams();
-    const q = this.filters.q.trim();
+    const q = this.boardSearch.term;
     if (q) params.set('q', q);
     if (this.filters.status === 'open') params.set('completed', 'false');
     if (this.filters.status === 'completed') params.set('completed', 'true');

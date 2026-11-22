@@ -30,6 +30,19 @@
   const hasFilters = $derived(
     store.filters.q.trim() !== '' || store.filters.status !== 'all',
   );
+  /** Coluna pedida na busca (`mage/class`) e escopo que não existe. */
+  const scoped = $derived(store.boardSearch.section);
+  const unknownScope = $derived(store.boardSearch.unknown);
+  /** Colunas à vista: com busca por coluna, só a coluna pedida aparece. */
+  const shownSections = $derived(
+    scoped ? sections.filter((section) => section.id === scoped.id) : sections,
+  );
+
+  /** Tira o `/coluna` da busca, mantendo o termo. */
+  function clearScope() {
+    store.filters.q = store.boardSearch.term;
+    void store.applyFilters();
+  }
 
   function onSearch() {
     if (searchTimer) clearTimeout(searchTimer);
@@ -76,9 +89,19 @@
       data-search="page"
       bind:value={store.filters.q}
       oninput={onSearch}
-      placeholder="Buscar tarefas…"
+      placeholder={dnd ? 'Buscar cards…  (termo/coluna filtra a coluna)' : 'Buscar tarefas…'}
       aria-label="Buscar tarefas"
     />
+    {#if scoped}
+      <span class="scope" title="Busca restrita a esta coluna">
+        {scoped.name}
+        <button class="ghost" title="Tirar o filtro de coluna" onclick={clearScope}>×</button>
+      </span>
+    {:else if unknownScope}
+      <span class="scope unknown" title="Colunas: {sections.map((s) => s.name).join(', ')}">
+        coluna “{unknownScope}” não existe
+      </span>
+    {/if}
     {#if !dnd}
       <Select
         class="auto"
@@ -101,7 +124,7 @@
       {#if !dnd}
         <Column section={null} />
       {/if}
-      {#each sections as section (section.id)}
+      {#each shownSections as section (section.id)}
         <Column {section} />
       {/each}
     {/if}
@@ -110,7 +133,7 @@
       <Column done />
     {/if}
 
-    {#if store.filters.status !== 'completed' && (!dnd || store.sectionsEditable)}
+    {#if store.filters.status !== 'completed' && !scoped && (!dnd || store.sectionsEditable)}
       <div class="add-section">
         {#if adding}
           <form onsubmit={submit}>
@@ -213,6 +236,32 @@
 
   .toolbar .search {
     max-width: 260px;
+  }
+
+  /* Coluna reconhecida na busca (`mage/class`), com o × para tirar o filtro. */
+  .scope {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px 2px 2px 9px;
+    border: 1px solid var(--accent);
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--text);
+    font-size: 12px;
+  }
+
+  .scope button {
+    padding: 0 6px;
+    font-size: 13px;
+    line-height: 1.2;
+  }
+
+  .scope.unknown {
+    border-color: var(--border);
+    border-style: dashed;
+    background: transparent;
+    color: var(--muted);
   }
 
   .add-section {

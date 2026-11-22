@@ -121,7 +121,7 @@
       items: [
         ['Ctrl+K', 'Command palette'],
         ['?', 'Ajuda'],
-        ['/', 'Buscar'],
+        ['/', 'Buscar (no board, termo/coluna filtra a coluna)'],
         ['b', 'Visão Board'],
         ['c', 'Canvas'],
         ...(rpg ? [] : ([['a', 'Visão Agenda'], ['p', 'Plantas']] as HelpItem[])),
