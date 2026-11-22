@@ -29,7 +29,6 @@ const ALIASES: [string, string[]][] = [
   ['species', ['especie', 'especies', 'raca', 'racas', 'species']],
   ['class', ['classe', 'classes', 'class']],
   ['feat', ['talento', 'talentos', 'feat', 'feats']],
-  ['equipment', ['equipamento', 'equipamentos', 'equipment', 'item', 'itens']],
   ['misc', ['misc', 'diversos', 'outros']],
   ['local', ['local', 'locais', 'place', 'places']],
   ['regi', ['regiao', 'regioes', 'region', 'regions']],

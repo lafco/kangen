@@ -70,8 +70,9 @@ pub async fn create_project(
     .fetch_one(&state.pool)
     .await?;
 
-    // Campanha nova já nasce com as colunas do acervo (Monstros, Regras…):
-    // as abas NPCs e Encontros da Mesa filtram os cards por essas seções.
+    // Campanha nova já nasce com as colunas do acervo do livro (Background,
+    // Classes, Locais…). NPCs, Encontros e equipamento não estão na lista: os
+    // dois primeiros vivem no projeto da Mesa e o item é do catálogo.
     if is_dnd {
         for (position, name) in kangen_shared::DND_SECTION_NAMES.iter().enumerate() {
             sqlx::query(

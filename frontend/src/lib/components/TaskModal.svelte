@@ -5,6 +5,7 @@
   import FuzzySelect from './FuzzySelect.svelte';
   import Select from './Select.svelte';
   import { crText, hpShort } from '../bestiary.js';
+  import { itemName, rarityLabel } from '../items.js';
   import type { Task } from '../types.js';
 
   /** Foca o título ao abrir; no mobile passa `false` para o teclado não subir
@@ -29,8 +30,8 @@
    */
   let campaignId = $state<string | null>(null);
   /**
-   * Filtro de exibição das buscas de local e de loot do encontro. `null` = todas
-   * as campanhas. Não é salvo: só restringe o que aparece nas duas listas.
+   * Filtro de exibição da busca de local do encontro. `null` = todas as
+   * campanhas. Não é salvo: só restringe o que aparece na lista.
    */
   let placeFilterId = $state<string | null>(null);
   let completed = $state(false);
@@ -69,8 +70,8 @@
   /** Card da coluna NPCs: tem ficha própria (resumo, história e stat block). */
   const npcCard = $derived(task !== null && store.isNpcCard(task));
   /**
-   * Card do acervo (local, facção, equipamento…): mostra os NPCs que apontam
-   * para ele. É o outro lado do vínculo da ficha.
+   * Card do acervo (local, facção…): mostra os NPCs que apontam para ele. É o
+   * outro lado do vínculo da ficha.
    */
   const linkedNpcs = $derived(
     store.profile === 'dnd' && !npcCard && !encounter && task ? store.npcsLinkedTo(task.id) : [],
@@ -146,23 +147,23 @@
   const encounterMonsters = $derived(store.encounterMonsters);
 
   /**
-   * Cards de equipamento no formato do `FuzzySelect`, com a quantidade que já
-   * está no loot à direita (o retorno do Enter).
+   * Itens do catálogo no formato do `FuzzySelect`, com a quantidade que já está
+   * no loot à direita (o retorno do Enter). Equipamento e item mágico dividem o
+   * catálogo, então a lista é a mesma da aba Itens.
    */
   const lootOptions = $derived(
-    store.equipmentOfCampaigns(placeFilterId).map((item) => {
-      const inLoot = store.lootItems.find((row) => row.item_id === item.id);
-      return {
-        id: item.id,
-        label: item.title,
-        meta: [
-          inLoot ? `${inLoot.quantity} no loot` : '',
-          placeFilterId ? '' : campaignNameOf(item),
-        ]
-          .filter(Boolean)
-          .join(' · '),
-      };
-    }),
+    store.items
+      .filter((item) => !item.archived)
+      .map((item) => {
+        const inLoot = store.lootItems.find((row) => row.item_id === item.id);
+        return {
+          id: item.id,
+          label: itemName(item),
+          meta: [inLoot ? `${inLoot.quantity} no loot` : '', rarityLabel(item.rarity)]
+            .filter(Boolean)
+            .join(' · '),
+        };
+      }),
   );
 
   /** Shift+Enter na lista do loot: tira um; com um só, sai do loot. */
@@ -222,6 +223,8 @@
     void store.loadBestiary();
     void store.loadEncounterMonsters(current.id);
     void store.loadLootItems(current.id);
+    // O loot sai do catálogo de itens: a lista precisa estar carregada.
+    if (!store.itemsLoaded) void store.loadItems();
   });
 
   /** Vencimento efetivo em ISO (`yyyy-mm-dd`); `null` se o dia/mês estão vazios. */
@@ -749,8 +752,8 @@
                   <button
                     type="button"
                     class="item-name"
-                    title="Abrir o card de {item.name}"
-                    onclick={() => void store.openTask(item.item_id)}
+                    title="Abrir o item {item.name}"
+                    onclick={() => void store.openItem(item.item_id)}
                   >
                     {item.name}
                   </button>
@@ -792,8 +795,8 @@
             </ul>
             <FuzzySelect
               options={lootOptions}
-              placeholder="Adicionar item do acervo (Equipment)"
-              emptyText="Nenhum equipamento encontrado"
+              placeholder="Adicionar item do catálogo"
+              emptyText="Nenhum item encontrado"
               keepOpen
               onSelect={(id) => void store.addLootItem(task.id, id)}
               onRemove={(id) => void removeOneLootItem(id)}

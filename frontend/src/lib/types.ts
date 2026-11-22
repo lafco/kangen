@@ -334,12 +334,12 @@ export interface NpcSheet {
   updated_at: string;
 }
 
-/** Um item do loot: card da coluna Equipment com a quantidade no encontro. */
+/** Um item do loot: item do catálogo da Mesa com a quantidade no encontro. */
 export interface LootItem {
   id: string;
   /** Card do encontro. */
   task_id: string;
-  /** Card de equipamento do acervo. */
+  /** Item do catálogo (`dnd_items`). */
   item_id: string;
   quantity: number;
   position: number;

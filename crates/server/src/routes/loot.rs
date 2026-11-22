@@ -10,9 +10,11 @@ use uuid::Uuid;
 use crate::error::{AppError, AppResult};
 use crate::state::AppState;
 
-/// Colunas do item de loot, já com o título do card de equipamento.
+/// Colunas do item de loot, já com o nome do item do catálogo (em português
+/// quando a tradução existe).
 const COLUMNS: &str = "li.id, li.task_id, li.item_id, li.quantity, li.position, \
-     t.title AS name, li.created_at, li.updated_at";
+     COALESCE(NULLIF(i.translation->>'name', ''), i.name) AS name, \
+     li.created_at, li.updated_at";
 
 /// Lista o loot do encontro, na ordem em que foi montado.
 pub async fn list_loot_items(
@@ -23,8 +25,8 @@ pub async fn list_loot_items(
 
     let query = format!(
         "SELECT {COLUMNS} FROM loot_items li \
-         JOIN tasks t ON t.id = li.item_id \
-         WHERE li.task_id = $1 ORDER BY li.position, lower(t.title)"
+         JOIN dnd_items i ON i.id = li.item_id \
+         WHERE li.task_id = $1 ORDER BY li.position, lower(i.name)"
     );
     let rows = sqlx::query_as::<_, LootItem>(&query)
         .bind(task_id)
@@ -34,7 +36,7 @@ pub async fn list_loot_items(
     Ok(Json(rows))
 }
 
-/// Adiciona um card de equipamento ao loot do encontro.
+/// Adiciona um item do catálogo ao loot do encontro.
 ///
 /// Se o item já estiver no loot, a quantidade é somada (o mestre marca "mais
 /// uma poção" sem criar linha nova).
@@ -52,16 +54,14 @@ pub async fn add_loot_item(
         ));
     }
 
-    // O item precisa ser um card do mesmo projeto (o acervo da campanha).
-    let item: Option<Uuid> =
-        sqlx::query_scalar("SELECT id FROM tasks WHERE id = $1 AND project_id = $2")
-            .bind(payload.item_id)
-            .bind(project_id)
-            .fetch_optional(&state.pool)
-            .await?;
+    // O item precisa existir no catálogo da Mesa.
+    let item: Option<Uuid> = sqlx::query_scalar("SELECT id FROM dnd_items WHERE id = $1")
+        .bind(payload.item_id)
+        .fetch_optional(&state.pool)
+        .await?;
     if item.is_none() {
         return Err(AppError::BadRequest(
-            "o item é de outra campanha".into(),
+            "o item não está no catálogo".into(),
         ));
     }
 
@@ -135,11 +135,11 @@ pub async fn delete_loot_item(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Busca o item do loot já com o título do equipamento.
+/// Busca o item do loot já com o nome do item do catálogo.
 async fn fetch_row(state: &AppState, id: Uuid) -> AppResult<LootItem> {
     let query = format!(
         "SELECT {COLUMNS} FROM loot_items li \
-         JOIN tasks t ON t.id = li.item_id WHERE li.id = $1"
+         JOIN dnd_items i ON i.id = li.item_id WHERE li.id = $1"
     );
     sqlx::query_as::<_, LootItem>(&query)
         .bind(id)

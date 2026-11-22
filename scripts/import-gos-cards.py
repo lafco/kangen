@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
-"""Cards de Ghosts of Saltmarsh na campanha: backgrounds, itens, NPCs, facções,
-locais da cidade e da região.
+"""Cards de Ghosts of Saltmarsh na campanha: backgrounds, NPCs, facções, locais
+da cidade e da região.
+
+Os seis itens mágicos do livro (p. 229) não estão mais aqui: eles são itens do
+catálogo da Mesa (`dnd_items`), carregados pela migration
+`0055_itens_do_saltmarsh.sql`.
 
 Fonte: o PDF do livro. O texto é extraído coluna a coluna (`pdftotext -x -W`,
 porque o -layout embaralha as duas colunas da página) e limpo à mão: o OCR do
@@ -12,14 +16,14 @@ Uso:
 
     scripts/import-gos-cards.py                          # SQL de todos os cards
     scripts/import-gos-cards.py --kind npcs --out /tmp/x.sql
-    scripts/import-gos-cards.py --kind backgrounds --kind items
+    scripts/import-gos-cards.py --kind backgrounds --kind factions
 
 O SQL é de uma carga só (`ON CONFLICT DO NOTHING` sem chave única não protege
 nada): rodar de novo duplica os cards. Para atualizar um card, edite o texto
 aqui e recarregue depois de apagar os antigos da coluna.
 
-Seções e colunas: backgrounds -> Background, items -> Equipment, npcs -> NPCs,
-factions -> Misc, locations -> Locais, region -> Regiões. As duas colunas de
+Seções e colunas: backgrounds -> Background, npcs -> NPCs, factions -> Misc,
+locations -> Locais, region -> Regiões. As duas colunas de
 lugar são separadas: os locais mantêm o número do livro ("12 Torre Hoolwatch")
 e as regiões ganham número próprio, com as sub-áreas numeradas pela região
 ("03 Ilha da Abadia", "03.1 Dunas de Crânios").
@@ -34,7 +38,6 @@ import sys
 CAMPAIGN = "89b8f3b2-b9cf-42d6-afe5-468e6ee10036"  # projeto Ghost of Saltmarsh
 SECTIONS = {
     "backgrounds": "37ad821e-6ca5-4adc-ae0b-fa6715272a42",
-    "items": "49849362-987c-46c2-a9da-8df9f1b4b2d5",
     "npcs": "c81775db-32c6-45be-9e0a-73de05496b46",
     "factions": "972cf68f-aa1b-413a-9709-f36122f6c1e8",
     "locations": "65ec075d-efe4-4d78-8f89-8f0e32b14549",
@@ -44,7 +47,6 @@ SECTIONS = {
 # Posição inicial de cada grupo na coluna, para os cards ficarem agrupados.
 POSITIONS = {
     "backgrounds": 1000,
-    "items": 1000,
     "npcs": 2000,
     "factions": 3000,
     "locations": 1000,
@@ -421,62 +423,6 @@ Muitos soldados reformados do exército keolandês moram no sul, e você é mais
         "page": "p. 35",
         "notes": """ADAPTACAO PARA SALTMARSH
 Ainda jovem você perdeu um ou os dois pais numa tragédia no mar e cresceu contando com a bondade dos outros. Mais importante: os anos na rua deram a você a habilidade de se esgueirar sem ser notado, ouvindo fofocas e presenciando cenas que os outros preferiam manter em segredo. Escolha um membro do conselho de Saltmarsh: o mestre vai revelar um segredo sobre essa pessoa ou deixar você criar o detalhe de um favor que fez e deixou a pessoa em dívida (por exemplo, você ouviu ladrões planejando roubar Gellan Primewater).""",
-    },
-]
-
-ITEMS = [
-    {
-        "title": "Amuleto de Comando de Plantas (Charm of Plant Command)",
-        "page": "p. 229",
-        "notes": """Tipo: item maravilhoso, raro (requer sintonia)
-Aventura: O Destino de Tammeraut
-
-Um amuleto do tamanho de um punho, feito de um feixe de caules secos enrolados em fio de prata. Preso a uma tira de couro, costuma ser usado no pescoço ou no cinto.
-
-O amuleto tem 3 cargas. Enquanto o carrega, você pode gastar 1 carga com uma ação para conjurar falar com plantas. Durante a magia, também tem vantagem em testes de Carisma para influenciar o comportamento, o humor e a atitude de plantas. O amuleto recupera todas as cargas ao amanhecer.""",
-    },
-    {
-        "title": "Pedra da Sorte Amaldiçoada (Cursed Luckstone)",
-        "page": "p. 229",
-        "notes": """Tipo: item maravilhoso, incomum (requer sintonia)
-Aventura: O Segredo Sinistro de Saltmarsh
-
-Uma pedra de rio plana, cinza e preta, gravada com um símbolo arcano desconhecido e fria ao toque. Enquanto a carrega, você pode ganhar vantagem em um teste de atributo à sua escolha. A pedra não pode ser usada assim de novo até o próximo amanhecer.
-
-MALDICAO
-O item é amaldiçoado. Sintonizar-se a ele amaldiçoa você até que seja alvo de remover maldição ou magia semelhante. Enquanto estiver amaldiçoado, não consegue se livrar da pedra: ela volta imediatamente para o seu bolso ou mochila. Depois de usar a magia da pedra, seus próximos dois testes de atributo são feitos com desvantagem.""",
-    },
-    {
-        "title": "Elmo de Ação Submarina (Helm of Underwater Action)",
-        "page": "p. 229",
-        "notes": """Tipo: item maravilhoso, incomum (requer sintonia)
-Aventuras: Perigo em Dunwater; O Destino de Tammeraut
-
-Enquanto usar este elmo de latão, você pode respirar debaixo d'água, ganha visão no escuro com alcance de 18 metros e ganha deslocamento de natação de 9 metros.""",
-    },
-    {
-        "title": "Cachimbo da Lembrança (Pipe of Remembrance)",
-        "page": "p. 229",
-        "notes": """Tipo: item maravilhoso, comum
-Aventura: O Segredo Sinistro de Saltmarsh
-
-Este cachimbo longo e delicado de madeira tem um fornilho de pedra de rio polida. Quando aceso, a fumaça exalada não se dissipa: fica ao redor de quem o usa. Depois de 10 minutos, a fumaça forma figuras em movimento que reencenam os feitos mais impressionantes e heroicos do portador por 5 minutos. Terminada a apresentação, a fumaça se dissipa. O cachimbo não pode ser usado assim de novo até o próximo amanhecer.""",
-    },
-    {
-        "title": "Cápsula de Pressão (Pressure Capsule)",
-        "page": "p. 229",
-        "notes": """Tipo: item maravilhoso, comum
-Aventura: O Destino de Tammeraut
-
-Uma cápsula pequena feita de cera de abelha misturada com areia e plantas aquáticas encantadas. Quem a consome ignora os efeitos de nadar em profundidades maiores que 30 metros (veja "Ambientes Incomuns" no capítulo 5 do Guia do Mestre).""",
-    },
-    {
-        "title": "Estatueta de Adoração Sekolahiana (Sekolahian Worshiping Statuette)",
-        "page": "p. 229",
-        "notes": """Tipo: item maravilhoso, comum
-Aventura: O Inimigo Final
-
-Esculpida com perícia em arenito, esta estatueta de 30 cm mostra um tubarão se contorcendo na água com a boca aberta. Se qualquer animal marinho Miúdo chegar a 2,5 cm da boca da estatueta, o tubarão ganha vida por um instante e causa 1 de dano perfurante a ele. O tubarão não causa dano assim mais de uma vez por hora.""",
     },
 ]
 
@@ -1394,8 +1340,6 @@ def cards_of(kind: str) -> list[dict]:
     """Cards de um grupo."""
     if kind == "backgrounds":
         return BACKGROUNDS
-    if kind == "items":
-        return ITEMS
     if kind == "npcs":
         return NPCS
     if kind == "factions":
@@ -1461,10 +1405,10 @@ def main() -> int:
     parser.add_argument("--out", default="", help="arquivo .sql (padrão: stdout)")
     args = parser.parse_args()
 
-    kinds = args.kind or ["backgrounds", "items", "npcs", "factions", "locations", "region"]
+    kinds = args.kind or ["backgrounds", "npcs", "factions", "locations", "region"]
     lines = [
-        "-- Cards de Ghosts of Saltmarsh (backgrounds, itens, NPCs, facções,",
-        "-- locais e região), gerado por scripts/import-gos-cards.py.",
+        "-- Cards de Ghosts of Saltmarsh (backgrounds, NPCs, facções, locais e",
+        "-- região), gerado por scripts/import-gos-cards.py.",
         "BEGIN;",
     ]
     total = 0

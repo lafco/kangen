@@ -713,7 +713,7 @@ class Store {
   /**
    * Seções de qualquer projeto já visitado (o projeto carregado mais os que a
    * Mesa leu): as abas da Mesa precisam das colunas das campanhas para achar
-   * locais, facções e equipamento.
+   * locais e facções.
    */
   sectionsOf(projectId: string): Section[] {
     const list = this.sectionCache[projectId] ?? (projectId === this.selectedProjectId ? this.sections : []);
@@ -1101,7 +1101,7 @@ class Store {
     if (list) this.sectionCache = { ...this.sectionCache, [projectId]: list };
   }
 
-  /** Lê as seções de todas as campanhas (locais, facções e equipamento da Mesa). */
+  /** Lê as seções de todas as campanhas (locais da Mesa e facções). */
   async loadCampaignSections(): Promise<void> {
     const campaigns = this.campaigns;
     if (campaigns.length === 0) return;
@@ -1115,31 +1115,14 @@ class Store {
   }
 
   /**
-   * Campanha cujos locais e equipamento alimentam o card aberto: para um
-   * encontro/NPC da Mesa, a campanha etiquetada; senão, a campanha filtrada.
+   * Campanha cujos locais alimentam o card aberto: para um encontro/NPC da
+   * Mesa, a campanha etiquetada; senão, a campanha filtrada.
    */
   get cardCampaignId(): string | null {
     const task = this.editingTask;
     if (task && this.mesaSection('encontros')?.id === task.section_id) return task.campaign_id;
     if (task && this.mesaSection('npcs')?.id === task.section_id) return task.campaign_id;
     return this.selectedCampaignId;
-  }
-
-  /**
-   * Cards da coluna Equipment de uma campanha: é deles que sai o loot dos
-   * encontros (o card do equipamento é o item).
-   */
-  equipmentCardsOf(campaignId: string): Task[] {
-    if (!campaignId) return [];
-    return this.cardsOfSection('equipment', campaignId, (a, b) =>
-      a.title.localeCompare(b.title, 'pt-BR'),
-    );
-  }
-
-  /** Cards de equipamento da campanha do card aberto (ou do filtro). */
-  get equipmentCards(): Task[] {
-    const campaignId = this.cardCampaignId;
-    return campaignId ? this.equipmentCardsOf(campaignId) : [];
   }
 
   /**
@@ -1164,12 +1147,6 @@ class Store {
   placeCardsOfCampaigns(campaignId: string | null): Task[] {
     const ids = campaignId ? [campaignId] : this.campaigns.map((campaign) => campaign.id);
     return ids.flatMap((id) => this.placeCardsOfProject(id));
-  }
-
-  /** Equipamento de uma campanha, ou de todas: é a lista de itens do loot. */
-  equipmentOfCampaigns(campaignId: string | null): Task[] {
-    const ids = campaignId ? [campaignId] : this.campaigns.map((campaign) => campaign.id);
-    return ids.flatMap((id) => this.equipmentCardsOf(id));
   }
 
   /** Cards abertos de uma coluna do projeto, pelo nome (sem acento e caixa). */
@@ -1950,7 +1927,7 @@ class Store {
     if (list) this.lootItems = list;
   }
 
-  /** Adiciona um card de equipamento ao loot (soma se já estiver lá). */
+  /** Adiciona um item do catálogo ao loot (soma se já estiver lá). */
   async addLootItem(taskId: string, itemId: string, quantity = 1): Promise<void> {
     const created = await this.run(() => api.addLootItem(taskId, { item_id: itemId, quantity }));
     if (!created) return;

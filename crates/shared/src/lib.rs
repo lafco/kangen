@@ -29,18 +29,16 @@ pub const DEFAULT_PROJECT_PROFILE: &str = "me";
 
 /// Seções criadas junto com uma campanha (projeto do perfil `dnd`).
 ///
-/// São as colunas do acervo. As duas últimas (NPCs e Encontros) não aparecem
-/// no board: a Mesa mostra cada uma na própria aba, e a aba filtra os cards
-/// pela seção de mesmo nome — por isso elas existem mesmo sem aparecer.
-pub const DND_SECTION_NAMES: [&str; 8] = [
+/// São as colunas do acervo do livro. NPCs e Encontros não estão aqui: desde a
+/// `0051` os cards deles vivem no projeto interno da Mesa, cada um na própria
+/// aba. Equipamento também não: o item é do catálogo (`dnd_items`) e aparece na
+/// aba Itens da Mesa.
+pub const DND_SECTION_NAMES: [&str; 5] = [
     "Background",
     "Species",
     "Classes",
     "Feats",
-    "Equipment",
     "Misc",
-    "NPCs",
-    "Encontros",
 ];
 
 /// `true` se a string é uma frequência de recorrência válida.
@@ -720,21 +718,22 @@ pub struct NpcSheet {
 }
 
 // ---------------------------------------------------------------------------
-// Loot do encontro (itens do acervo + ouro)
+// Loot do encontro (itens do catálogo + ouro)
 // ---------------------------------------------------------------------------
 
-/// Um item de loot: um card da coluna Equipment da campanha, com a quantidade
-/// que o grupo pode pegar no encontro.
+/// Um item de loot: uma ficha do catálogo da Mesa (`dnd_items`), com a
+/// quantidade que o grupo pode pegar no encontro.
 #[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
 pub struct LootItem {
     pub id: Uuid,
     /// Card do encontro.
     pub task_id: Uuid,
-    /// Card de equipamento do acervo.
+    /// Item do catálogo da Mesa.
     pub item_id: Uuid,
     pub quantity: i32,
     pub position: f64,
-    /// Título do card de equipamento, para a lista do encontro.
+    /// Nome do item (em português quando já traduzido), para a lista do
+    /// encontro.
     pub name: String,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
@@ -2443,9 +2442,9 @@ pub fn is_valid_item_kind(kind: &str) -> bool {
 
 /// Equipamento ou item mágico do livro.
 ///
-/// Mesma forma dos outros catálogos: global, vem do import e a campanha só
-/// acrescenta `notes`, cor, ordem e arquivamento. Aparece na aba Itens da
-/// Mesa; a coluna Equipment do board continua sendo o acervo da campanha.
+/// Mesma forma dos outros catálogos: global, vem do import e o mestre só
+/// acrescenta `notes`, cor, ordem e arquivamento. Aparece na aba Itens da Mesa
+/// e é daqui que sai o loot dos encontros — o equipamento é o item.
 #[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
 pub struct DndItem {
     pub id: Uuid,

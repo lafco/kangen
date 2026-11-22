@@ -577,8 +577,9 @@ pub async fn give_loot_to_character(
     let (character_name, character_campaign) = character.ok_or(AppError::NotFound)?;
 
     let items = sqlx::query_as::<_, (String, i32)>(
-        "SELECT t.title, li.quantity FROM loot_items li \
-         JOIN tasks t ON t.id = li.item_id WHERE li.task_id = $1 ORDER BY li.position",
+        "SELECT COALESCE(NULLIF(i.translation->>'name', ''), i.name), li.quantity \
+         FROM loot_items li JOIN dnd_items i ON i.id = li.item_id \
+         WHERE li.task_id = $1 ORDER BY li.position",
     )
     .bind(encounter_id)
     .fetch_all(&state.pool)
