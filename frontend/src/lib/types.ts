@@ -1174,7 +1174,7 @@ export interface JournalEntry {
   updated_at: string;
 }
 
-/** Vínculo de uma sessão com um card ou uma ficha da campanha. */
+/** Vínculo de uma sessão com um card, uma ficha ou um alvo do catálogo. */
 export interface JournalLink {
   id: string;
   entry_id: string;
@@ -1195,16 +1195,35 @@ export interface JournalLink {
   item_id: string | null;
   /** Nome do item do catálogo. */
   item_name: string | null;
+  class_id: string | null;
+  /** Nome da classe do PHB 2024 (o do livro, em inglês). */
+  class_name: string | null;
+  species_id: string | null;
+  /** Nome da espécie do PHB 2024. */
+  species_name: string | null;
+  background_id: string | null;
+  /** Nome do antecedente do PHB 2024. */
+  background_name: string | null;
+  feat_id: string | null;
+  /** Nome do talento do PHB 2024. */
+  feat_name: string | null;
   created_at: string;
 }
 
-/** Informe um alvo — card, ficha, monstro, magia ou item —, nunca mais de um. */
+/**
+ * Informe um alvo — card, ficha, monstro, magia, item, classe, espécie,
+ * antecedente ou talento —, nunca mais de um.
+ */
 export interface CreateJournalLink {
   task_id?: string;
   character_id?: string;
   monster_id?: string;
   spell_id?: string;
   item_id?: string;
+  class_id?: string;
+  species_id?: string;
+  background_id?: string;
+  feat_id?: string;
 }
 
 export interface CreateJournalEntry {

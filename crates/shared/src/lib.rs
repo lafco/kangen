@@ -519,7 +519,8 @@ pub fn is_valid_journal_kind(kind: &str) -> bool {
 }
 
 /// Vínculo de uma nota com um card, uma ficha ou um alvo do catálogo (monstro,
-/// magia ou item): exatamente um dos cinco alvos vem preenchido.
+/// magia, item, classe, espécie, antecedente ou talento): exatamente um dos
+/// nove alvos vem preenchido.
 #[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
 pub struct JournalLink {
     pub id: Uuid,
@@ -542,11 +543,24 @@ pub struct JournalLink {
     pub item_id: Option<Uuid>,
     /// Nome do item do catálogo.
     pub item_name: Option<String>,
+    pub class_id: Option<Uuid>,
+    /// Nome da classe do PHB 2024 (o do livro, em inglês).
+    pub class_name: Option<String>,
+    pub species_id: Option<Uuid>,
+    /// Nome da espécie do PHB 2024.
+    pub species_name: Option<String>,
+    pub background_id: Option<Uuid>,
+    /// Nome do antecedente do PHB 2024.
+    pub background_name: Option<String>,
+    pub feat_id: Option<Uuid>,
+    /// Nome do talento do PHB 2024.
+    pub feat_name: Option<String>,
     pub created_at: DateTime<Utc>,
 }
 
 /// Cria um vínculo: informe um alvo — `task_id`, `character_id`, `monster_id`,
-/// `spell_id` ou `item_id` —, nunca mais de um.
+/// `spell_id`, `item_id`, `class_id`, `species_id`, `background_id` ou
+/// `feat_id` —, nunca mais de um.
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct CreateJournalLink {
     #[serde(default)]
@@ -559,6 +573,14 @@ pub struct CreateJournalLink {
     pub spell_id: Option<Uuid>,
     #[serde(default)]
     pub item_id: Option<Uuid>,
+    #[serde(default)]
+    pub class_id: Option<Uuid>,
+    #[serde(default)]
+    pub species_id: Option<Uuid>,
+    #[serde(default)]
+    pub background_id: Option<Uuid>,
+    #[serde(default)]
+    pub feat_id: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

@@ -5,6 +5,13 @@ import { positionBetween } from './position';
 import { sectionByScope } from './sectionSearch';
 import { linkKind, linkTargetId } from './noteTokens';
 import type { NoteTargetKind } from './noteTokens';
+import { monsterName } from './bestiary';
+import { spellName } from './spells';
+import { itemName } from './items';
+import { className } from './classes';
+import { speciesName } from './species';
+import { backgroundName } from './backgrounds';
+import { featName } from './feats';
 import { isHerAvatar, isMeAvatar } from './profileAvatars';
 import type { HerAvatar, MeAvatar } from './profileAvatars';
 import type {
@@ -1974,7 +1981,7 @@ class Store {
 
   /**
    * Se o vínculo aparece no perfil ativo. Card segue a regra dos projetos;
-   * ficha, monstro, magia e item são acervo do perfil `dnd`.
+   * ficha e catálogos da Mesa são acervo do perfil `dnd`.
    */
   isLinkVisible(link: JournalLink): boolean {
     if (link.task_id) {
@@ -2031,9 +2038,10 @@ class Store {
   }
 
   /**
-   * Título atual de um alvo de embutido (`![[card:…]]`): o do catálogo, com o
-   * rótulo gravado no token como reserva enquanto o alvo não está carregado.
-   * É a mesma regra do embutido e do resumo da grade de notas.
+   * Título atual de um alvo de embutido (`![[card:…]]`): o do catálogo, em
+   * português quando traduzido, com o rótulo gravado no token como reserva
+   * enquanto o alvo não está carregado. É a mesma regra do embutido e do resumo
+   * da grade de notas.
    */
   noteTargetTitle(kind: NoteTargetKind, id: string, fallback = ''): string {
     if (kind === 'card') return this.taskById(id)?.title || fallback;
@@ -2042,12 +2050,30 @@ class Store {
     }
     if (kind === 'monstro') {
       const monster = this.bestiary.find((candidate) => candidate.id === id);
-      return monster ? monster.translated_name || monster.name : fallback;
+      return monster ? monsterName(monster) : fallback;
     }
     if (kind === 'magia') {
-      return this.spells.find((candidate) => candidate.id === id)?.name || fallback;
+      const spell = this.spells.find((candidate) => candidate.id === id);
+      return spell ? spellName(spell) : fallback;
     }
-    return this.items.find((candidate) => candidate.id === id)?.name || fallback;
+    if (kind === 'item') {
+      const item = this.items.find((candidate) => candidate.id === id);
+      return item ? itemName(item) : fallback;
+    }
+    if (kind === 'classe') {
+      const cls = this.classes.find((candidate) => candidate.id === id);
+      return cls ? className(cls) : fallback;
+    }
+    if (kind === 'especie') {
+      const found = this.species.find((candidate) => candidate.id === id);
+      return found ? speciesName(found) : fallback;
+    }
+    if (kind === 'antecedente') {
+      const found = this.backgrounds.find((candidate) => candidate.id === id);
+      return found ? backgroundName(found) : fallback;
+    }
+    const feat = this.feats.find((candidate) => candidate.id === id);
+    return feat ? featName(feat) : fallback;
   }
 
   /** Remove um vínculo (a nota ou a sessão continua). */
@@ -2631,14 +2657,38 @@ class Store {
   /**
    * Vai para o board de um projeto comum (sai de Agenda/Notas). Se o projeto
    * selecionado for o container "Notas", escolhe o primeiro projeto comum.
+   *
+   * No perfil dnd a Mesa não tem board (as seções dela ficam nas abas da Mesa):
+   * aqui a tecla leva à primeira campanha e, repetida já sobre o board de uma
+   * campanha, cicla entre as campanhas.
    */
   goToBoard(): void {
+    // Já no board de uma campanha: `b` passa para a próxima em vez de ficar.
+    const cycling =
+      this.profile === 'dnd' &&
+      !this.showGlobalCalendar &&
+      !this.showJournal &&
+      !this.showCanvas &&
+      !this.showPlantas &&
+      !this.showMesa &&
+      this.view === 'board';
     this.showGlobalCalendar = false;
     this.showJournal = false;
     this.showCanvas = false;
     this.showPlantas = false;
     this.showMesa = false;
     this.view = 'board';
+    if (this.profile === 'dnd') {
+      const campaigns = this.campaigns;
+      if (campaigns.length === 0) return;
+      const current = campaigns.findIndex((p) => p.id === this.selectedProjectId);
+      const target =
+        cycling && current !== -1
+          ? campaigns[(current + 1) % campaigns.length]
+          : campaigns[0];
+      if (target.id !== this.selectedProjectId) void this.selectProject(target.id);
+      return;
+    }
     if (this.selectedProject?.is_journal || this.selectedProject?.id === this.plantasProject?.id) {
       const target = this.visibleProjects.find(
         (p) => !p.is_journal && !p.is_mesa && p.id !== this.plantasProject?.id,
@@ -2729,18 +2779,23 @@ class Store {
 
   /**
    * Carrega o que o `@` das notas busca: todos os cards, as fichas e os
-   * catálogos da Mesa (bestiário, magias, itens). Os cards são relidos a cada
-   * abertura do menu porque mudam o tempo todo; os catálogos ficam em cache.
+   * catálogos da Mesa (bestiário, magias, itens e o acervo do PHB 2024). Os
+   * cards são relidos a cada abertura do menu porque mudam o tempo todo; os
+   * catálogos ficam em cache.
    */
   async loadNoteTargets(): Promise<void> {
     const jobs: Promise<void>[] = [this.loadNoteTasks()];
-    // Ficha, monstro, magia e item são acervo do perfil `dnd`: fora dele o `@`
-    // só lista os cards do perfil ativo.
+    // Ficha e catálogos são acervo do perfil `dnd`: fora dele o `@` só lista os
+    // cards do perfil ativo.
     if (this.profile === 'dnd') {
       if (this.characters.length === 0) jobs.push(this.loadCharacters());
       if (this.bestiary.length === 0) jobs.push(this.loadBestiary());
       if (this.spells.length === 0) jobs.push(this.loadSpells());
       if (!this.itemsLoaded) jobs.push(this.loadItems());
+      if (this.classes.length === 0) jobs.push(this.loadClasses());
+      if (this.species.length === 0) jobs.push(this.loadSpecies());
+      if (this.backgrounds.length === 0) jobs.push(this.loadBackgrounds());
+      if (this.feats.length === 0) jobs.push(this.loadFeats());
     }
     await Promise.all(jobs);
   }

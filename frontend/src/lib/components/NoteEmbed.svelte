@@ -1,6 +1,10 @@
 <script lang="ts">
   import { store } from '../store.svelte.js';
   import Icon from './Icon.svelte';
+  import { className, spellcastingText } from '../classes';
+  import { speciesSize, speedLabel } from '../species';
+  import { backgroundFeat } from '../backgrounds';
+  import { featCategoryLabel } from '../feats';
   import {
     kindIcon,
     kindLabel,
@@ -44,6 +48,20 @@
   const item = $derived(
     kind === 'item' ? (store.items.find((candidate) => candidate.id === id) ?? null) : null,
   );
+  const dndClass = $derived(
+    kind === 'classe' ? (store.classes.find((candidate) => candidate.id === id) ?? null) : null,
+  );
+  const dndSpecies = $derived(
+    kind === 'especie' ? (store.species.find((candidate) => candidate.id === id) ?? null) : null,
+  );
+  const background = $derived(
+    kind === 'antecedente'
+      ? (store.backgrounds.find((candidate) => candidate.id === id) ?? null)
+      : null,
+  );
+  const feat = $derived(
+    kind === 'talento' ? (store.feats.find((candidate) => candidate.id === id) ?? null) : null,
+  );
 
   const title = $derived(
     store.noteTargetTitle(kind, id, (link ? linkLabel(link) : '') || label) || kindLabel(kind),
@@ -62,7 +80,8 @@
           ? (spell.color || 'var(--accent)')
           : item
             ? (item.color || 'var(--accent)')
-            : 'var(--accent)',
+            : (dndClass?.color ?? dndSpecies?.color ?? background?.color ?? feat?.color) ||
+              'var(--accent)',
   );
 
   /** Linha de apoio: projeto, seção, classe, nível, ND, tipo do item… */
@@ -86,6 +105,19 @@
     if (monster) return `ND ${monster.cr}`;
     if (spell) return spell.level === 0 ? 'Truque' : `${spell.level}º nível`;
     if (item) return item.rarity || item.item_type;
+    if (dndClass) {
+      const spell = spellcastingText(dndClass.spellcasting);
+      return [`d${dndClass.hit_die}`, spell ? `Conjuração: ${spell}` : '']
+        .filter(Boolean)
+        .join(' · ');
+    }
+    if (dndSpecies) {
+      return [speciesSize(dndSpecies.size), speedLabel(dndSpecies.speed)]
+        .filter(Boolean)
+        .join(' · ');
+    }
+    if (background) return backgroundFeat(background);
+    if (feat) return featCategoryLabel(feat.category) || feat.prerequisite;
     return '';
   });
 
@@ -99,7 +131,11 @@
     else if (kind === 'ficha') void store.openCharacter(id);
     else if (kind === 'monstro') void store.openMonster(id);
     else if (kind === 'magia') void store.openSpell(id);
-    else void store.openItem(id);
+    else if (kind === 'item') void store.openItem(id);
+    else if (kind === 'classe') void store.openClass(id);
+    else if (kind === 'especie') void store.openSpecies(id);
+    else if (kind === 'antecedente') void store.openBackground(id);
+    else void store.openFeat(id);
   }
 </script>
 

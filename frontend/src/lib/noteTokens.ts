@@ -4,7 +4,16 @@ import type { CreateJournalLink, JournalLink } from './types';
  * Alvos que uma nota pode embutir no texto. O card vira o token `card`; os
  * demais são os catálogos da Mesa e as fichas.
  */
-export type NoteTargetKind = 'card' | 'ficha' | 'monstro' | 'magia' | 'item';
+export type NoteTargetKind =
+  | 'card'
+  | 'ficha'
+  | 'monstro'
+  | 'magia'
+  | 'item'
+  | 'classe'
+  | 'especie'
+  | 'antecedente'
+  | 'talento';
 
 /** Um token `![[card:<id>|Rótulo]]` encontrado no texto da nota. */
 export interface NoteToken {
@@ -22,7 +31,8 @@ export interface NoteToken {
  * `![[card:<uuid>|Nome]]` — o rótulo é opcional e serve só de fallback: a
  * exibição usa o título atual do alvo, então renomear não quebra o vínculo.
  */
-const TOKEN_RE = /!\[\[(card|ficha|monstro|magia|item):([^|\]\n]+)(?:\|([^\]\n]*))?\]\]/g;
+const TOKEN_RE =
+  /!\[\[(card|ficha|monstro|magia|item|classe|especie|antecedente|talento):([^|\]\n]+)(?:\|([^\]\n]*))?\]\]/g;
 
 /** Todos os tokens de um texto, na ordem em que aparecem. */
 export function parseNoteTokens(text: string): NoteToken[] {
@@ -63,13 +73,17 @@ export function noteToken(kind: NoteTargetKind, id: string, label: string): stri
   return `![[${kind}:${id}|${text}]]`;
 }
 
-/** Corpo do vínculo que o servidor entende (exatamente um dos cinco). */
+/** Corpo do vínculo que o servidor entende (exatamente um dos nove). */
 export function linkBodyFromTarget(kind: NoteTargetKind, id: string): CreateJournalLink {
   if (kind === 'card') return { task_id: id };
   if (kind === 'ficha') return { character_id: id };
   if (kind === 'monstro') return { monster_id: id };
   if (kind === 'magia') return { spell_id: id };
-  return { item_id: id };
+  if (kind === 'item') return { item_id: id };
+  if (kind === 'classe') return { class_id: id };
+  if (kind === 'especie') return { species_id: id };
+  if (kind === 'antecedente') return { background_id: id };
+  return { feat_id: id };
 }
 
 /** Tipo do alvo de um vínculo existente. */
@@ -79,6 +93,10 @@ export function linkKind(link: JournalLink): NoteTargetKind | null {
   if (link.monster_id) return 'monstro';
   if (link.spell_id) return 'magia';
   if (link.item_id) return 'item';
+  if (link.class_id) return 'classe';
+  if (link.species_id) return 'especie';
+  if (link.background_id) return 'antecedente';
+  if (link.feat_id) return 'talento';
   return null;
 }
 
@@ -90,6 +108,10 @@ export function linkTargetId(link: JournalLink): string {
     link.monster_id ??
     link.spell_id ??
     link.item_id ??
+    link.class_id ??
+    link.species_id ??
+    link.background_id ??
+    link.feat_id ??
     ''
   );
 }
@@ -102,6 +124,10 @@ export function linkLabel(link: JournalLink): string {
     link.monster_name ??
     link.spell_name ??
     link.item_name ??
+    link.class_name ??
+    link.species_name ??
+    link.background_name ??
+    link.feat_name ??
     ''
   );
 }
@@ -112,14 +138,31 @@ export function kindLabel(kind: NoteTargetKind): string {
   if (kind === 'ficha') return 'Ficha';
   if (kind === 'monstro') return 'Monstro';
   if (kind === 'magia') return 'Magia';
-  return 'Item';
+  if (kind === 'item') return 'Item';
+  if (kind === 'classe') return 'Classe';
+  if (kind === 'especie') return 'Espécie';
+  if (kind === 'antecedente') return 'Antecedente';
+  return 'Talento';
 }
 
 /** Ícone do embutido (mesmos nomes do `Icon.svelte`). */
-export function kindIcon(kind: NoteTargetKind): 'card' | 'shield' | 'monster' | 'spell' | 'item' {
+export function kindIcon(kind: NoteTargetKind):
+  | 'card'
+  | 'shield'
+  | 'monster'
+  | 'spell'
+  | 'item'
+  | 'book'
+  | 'paw'
+  | 'scroll'
+  | 'award' {
   if (kind === 'card') return 'card';
   if (kind === 'ficha') return 'shield';
   if (kind === 'monstro') return 'monster';
   if (kind === 'magia') return 'spell';
-  return 'item';
+  if (kind === 'item') return 'item';
+  if (kind === 'classe') return 'book';
+  if (kind === 'especie') return 'paw';
+  if (kind === 'antecedente') return 'scroll';
+  return 'award';
 }

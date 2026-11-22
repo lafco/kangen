@@ -1,11 +1,20 @@
 <script lang="ts">
   import { store } from '../store.svelte.js';
   import { fold, rankFuzzy } from '../fuzzy';
+  import { monsterName } from '../bestiary';
+  import { spellName } from '../spells';
+  import { itemName } from '../items';
+  import { className } from '../classes';
+  import { speciesName } from '../species';
+  import { backgroundName } from '../backgrounds';
+  import { featCategoryLabel, featName } from '../feats';
   import TaskCard from './TaskCard.svelte';
   import Icon from './Icon.svelte';
   import Select from './Select.svelte';
   import NoteEditor from './NoteEditor.svelte';
   import {
+    kindIcon,
+    kindLabel,
     linkBodyFromTarget,
     linkKind,
     linkTargetId,
@@ -37,6 +46,17 @@
     id: string;
     label: string;
     hint: string;
+    /** Ícone da linha (os comandos do `/` não têm). */
+    icon?:
+      | 'card'
+      | 'shield'
+      | 'monster'
+      | 'spell'
+      | 'item'
+      | 'book'
+      | 'paw'
+      | 'scroll'
+      | 'award';
     /** Comando do `/` (só os comandos têm). */
     command?: string;
     /** Alvo do `@`: o vínculo que escolher o item cria. */
@@ -47,7 +67,11 @@
   interface LinkTarget {
     kind: NoteTargetKind;
     id: string;
+    /** Rótulo em português (o que o embutido mostra). */
     label: string;
+    /** Nome do livro em inglês, que também casa a busca. */
+    alt: string;
+    /** Tipo e dado extra, à direita da linha do menu. */
     hint: string;
   }
 
@@ -58,7 +82,88 @@
   ];
 
   /** Quantos alvos o `@` lista de uma vez. */
-  const MAX_TARGETS = 8;
+  const MAX_TARGETS = 12;
+
+  /**
+   * Sem tipo digitado, quantos alvos de cada tipo entram na lista. O catálogo
+   * tem centenas de itens: sem o teto, `@a` devolveria doze monstros e nenhuma
+   * magia.
+   */
+  const PER_KIND = 3;
+
+  /** Palavras que filtram o `@` por tipo (`classe mago`), em pt e em inglês. */
+  const KIND_ALIASES: [NoteTargetKind, string[]][] = [
+    ['card', ['card', 'cards']],
+    ['ficha', ['ficha', 'fichas', 'pc', 'pcs']],
+    ['monstro', ['monstro', 'monstros', 'monster', 'monsters']],
+    ['magia', ['magia', 'magias', 'spell', 'spells']],
+    ['item', ['item', 'itens', 'items']],
+    ['classe', ['classe', 'classes', 'class']],
+    ['especie', ['especie', 'especies', 'raca', 'racas', 'species']],
+    ['antecedente', ['antecedente', 'antecedentes', 'background', 'backgrounds']],
+    ['talento', ['talento', 'talentos', 'feat', 'feats']],
+  ];
+
+  /**
+   * Tipo a partir de uma palavra: o alias inteiro (`magia`, `pc`) ou um pedaço
+   * dele. O prefixo mínimo evita que `@ma` vire "só magias" no meio de uma
+   * busca por "Mage Armor"; quem digita `:` ou `*` já declarou a intenção, por
+   * isso esses aceitam pedaços menores.
+   */
+  function kindByWord(word: string, minLength: number): NoteTargetKind | null {
+    const key = fold(word);
+    if (!key) return null;
+    for (const [kind, aliases] of KIND_ALIASES) {
+      if (aliases.some((alias) => alias === key || (key.length >= minLength && alias.startsWith(key)))) {
+        return kind;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Separa o tipo do termo. Três formas, todas equivalentes:
+   *
+   * - `classe mago` — o tipo como primeira palavra;
+   * - `classe:mago` — colado no termo, como os escopos do `Ctrl+K`;
+   * - `mago*classe` — o termo primeiro e o tipo depois do `*` (ou
+   *   `classe*mago`: o `*` funciona nos dois sentidos).
+   *
+   * Sem tipo reconhecido, a consulta inteira é o termo: `:` e `*` soltos
+   * continuam sendo texto de busca.
+   */
+  function parseTargetQuery(query: string): { kind: NoteTargetKind | null; term: string } {
+    const trimmed = query.trim();
+    if (!trimmed) return { kind: null, term: '' };
+
+    // `mago*classe` e `*classe` (o `*` separa termo e tipo, em qualquer ordem).
+    // No meio da digitação (`mago*`) o `*` ainda não tem tipo depois: o texto
+    // antes dele continua sendo o termo, para a lista não piscar vazia.
+    const star = /^(.*?)\s*\*\s*(\S*)$/.exec(trimmed);
+    if (star) {
+      const right = kindByWord(star[2], 3);
+      if (right) return { kind: right, term: star[1].trim() };
+      const left = kindByWord(star[1], 3);
+      if (left) return { kind: left, term: star[2].trim() };
+      return { kind: null, term: star[1].trim() };
+    }
+
+    // `classe:mago`.
+    const colon = /^([^\s:*]+):(.*)$/.exec(trimmed);
+    if (colon) {
+      const kind = kindByWord(colon[1], 3);
+      if (kind) return { kind, term: colon[2].trim() };
+    }
+
+    // `classe mago` e `classe` sozinho.
+    const space = /^(\S+)(?:\s+(.*))?$/.exec(trimmed);
+    if (space) {
+      const kind = kindByWord(space[1], 4);
+      if (kind) return { kind, term: (space[2] ?? '').trim() };
+    }
+
+    return { kind: null, term: trimmed };
+  }
 
   const editors = new Map<string, NoteEditorHandle>();
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -126,21 +231,83 @@
         kind: 'card',
         id: task.id,
         label: task.title,
+        alt: '',
         hint: project ? `Card · ${project}` : 'Card',
       });
     }
     if (store.profile === 'dnd') {
       for (const character of store.characters) {
-        targets.push({ kind: 'ficha', id: character.id, label: character.name, hint: 'Ficha' });
+        targets.push({
+          kind: 'ficha',
+          id: character.id,
+          label: character.name,
+          alt: '',
+          hint: character.class ? `Ficha · ${character.class}` : 'Ficha',
+        });
       }
       for (const monster of store.bestiary) {
-        targets.push({ kind: 'monstro', id: monster.id, label: monster.name, hint: 'Monstro' });
+        targets.push({
+          kind: 'monstro',
+          id: monster.id,
+          label: monsterName(monster),
+          alt: monster.name,
+          hint: `Monstro · ND ${monster.cr}`,
+        });
       }
       for (const spell of store.spells) {
-        targets.push({ kind: 'magia', id: spell.id, label: spell.name, hint: 'Magia' });
+        targets.push({
+          kind: 'magia',
+          id: spell.id,
+          label: spellName(spell),
+          alt: spell.name,
+          hint: spell.level === 0 ? 'Magia · truque' : `Magia · ${spell.level}º nível`,
+        });
       }
       for (const item of store.items) {
-        targets.push({ kind: 'item', id: item.id, label: item.name, hint: 'Item' });
+        targets.push({
+          kind: 'item',
+          id: item.id,
+          label: itemName(item),
+          alt: item.name,
+          hint: item.rarity ? `Item · ${item.rarity}` : 'Item',
+        });
+      }
+      for (const cls of store.classes) {
+        targets.push({
+          kind: 'classe',
+          id: cls.id,
+          label: className(cls),
+          alt: cls.name,
+          hint: `Classe · d${cls.hit_die}`,
+        });
+      }
+      for (const species of store.species) {
+        targets.push({
+          kind: 'especie',
+          id: species.id,
+          label: speciesName(species),
+          alt: species.name,
+          hint: 'Espécie',
+        });
+      }
+      for (const background of store.backgrounds) {
+        targets.push({
+          kind: 'antecedente',
+          id: background.id,
+          label: backgroundName(background),
+          alt: background.name,
+          hint: 'Antecedente',
+        });
+      }
+      for (const feat of store.feats) {
+        const category = featCategoryLabel(feat.category);
+        targets.push({
+          kind: 'talento',
+          id: feat.id,
+          label: featName(feat),
+          alt: feat.name,
+          hint: category ? `Talento · ${category}` : 'Talento',
+        });
       }
     }
     return targets;
@@ -150,15 +317,60 @@
   const menuItems = $derived.by<MenuItem[]>(() => {
     const current = menu;
     if (!current) return [];
-    const query = current.query.trim();
     if (current.trigger === '/') {
-      const needle = query.toLowerCase();
+      const needle = current.query.trim().toLowerCase();
       return SLASH_COMMANDS.filter((command) => command.id.startsWith(needle));
     }
-    return rankFuzzy(query, linkTargets, (target) => target.label, MAX_TARGETS).map(
-      (match) => ({ ...match.item, target: match.item }),
+    const { kind: scope, term } = parseTargetQuery(current.query);
+    // Tipo digitado: a lista é só daquele tipo, sem o teto por tipo.
+    if (scope) {
+      const pool = linkTargets.filter((target) => target.kind === scope);
+      return rankFuzzy(
+        term,
+        pool,
+        (target) => target.label,
+        MAX_TARGETS,
+        (target) => target.alt,
+      ).map((match) => menuItemFor(match.item));
+    }
+    // Sem tipo: os melhores de cada tipo, para a lista nascer variada. Sem
+    // termo, um de cada tipo — assim `@` sozinho já mostra que classe, espécie,
+    // antecedente e talento existem como alvo.
+    const ranked = rankFuzzy(
+      term,
+      linkTargets,
+      (target) => target.label,
+      0,
+      (target) => target.alt,
     );
+    const cap = term.trim() === '' ? 1 : PER_KIND;
+    const perKind = new Map<NoteTargetKind, number>();
+    const picked: LinkTarget[] = [];
+    for (const match of ranked) {
+      const count = perKind.get(match.item.kind) ?? 0;
+      if (count >= cap) continue;
+      perKind.set(match.item.kind, count + 1);
+      picked.push(match.item);
+      if (picked.length >= MAX_TARGETS) break;
+    }
+    return picked.map(menuItemFor);
   });
+
+  /** Tipo digitado no `@` (`@classe mago`), só para o título do menu. */
+  const menuScope = $derived(
+    menu && menu.trigger === '@' ? parseTargetQuery(menu.query).kind : null,
+  );
+
+  /** Item do menu para um alvo, com o ícone do tipo. */
+  function menuItemFor(target: LinkTarget): MenuItem {
+    return {
+      id: `${target.kind}:${target.id}`,
+      label: target.label,
+      hint: target.hint,
+      icon: kindIcon(target.kind),
+      target,
+    };
+  }
 
   function pad(n: number): string {
     return n < 10 ? `0${n}` : String(n);
@@ -573,12 +785,7 @@
           <span class="arrow">‹</span>
           Todas as notas
         </button>
-        <div class="spacer"></div>
-        <button class="ghost danger" title="Apagar nota" onclick={() => removeNote(openNote)}>
-          ×
-        </button>
-      </div>
-      <article class="note-sheet">
+        <!-- Título na mesma linha do voltar: é o cabeçalho da nota aberta. -->
         <input
           class="note-title"
           value={openNote.title}
@@ -587,12 +794,17 @@
           onblur={(event) => saveNoteTitle(openNote, event.currentTarget.value)}
           onkeydown={blurOnEscape}
         />
+        <button class="ghost danger" title="Apagar nota" onclick={() => removeNote(openNote)}>
+          ×
+        </button>
+      </div>
+      <article class="note-sheet">
         {#key openNote.id}
           <NoteEditor
             class="note-text"
             value={openNote.content}
             entryId={openNote.id}
-            placeholder="Escreva a nota…  Digite / para comandos e @ para vincular."
+            placeholder="Escreva a nota…  Digite / para comandos e @ para vincular (ex.: @classe mago, @mago*classe)."
             ariaLabel="Texto da nota"
             onchange={(value) => onNoteChange(openNote, value)}
             onblur={(value) => onNoteBlur(openNote, value)}
@@ -770,15 +982,24 @@
 
 {#if menu && menuItems.length > 0 && editorVisible(menu.entryId)}
   <div class="slash-menu" style="top: {menu.top}px; left: {menu.left}px">
-    <small class="menu-title">{menu.trigger === '@' ? 'Vincular à nota' : 'Comandos'}</small>
+    <small class="menu-title">
+      {menu.trigger === '@'
+        ? menuScope
+          ? `Vincular · ${kindLabel(menuScope)}`
+          : 'Vincular à nota'
+        : 'Comandos'}
+    </small>
     {#each menuItems as item, index (item.id)}
       <button
         class="slash-item"
         class:active={index === menuIndex}
         onclick={() => applyMenuItem(menu!.entryId, item)}
       >
-        <span>{item.label}</span>
-        {#if item.hint}<small>{item.hint}</small>{/if}
+        {#if item.icon}
+          <span class="slash-icon"><Icon name={item.icon} size="0.95em" /></span>
+        {/if}
+        <span class="slash-label">{item.label}</span>
+        {#if item.hint}<small class="slash-hint">{item.hint}</small>{/if}
       </button>
     {/each}
   </div>
@@ -963,17 +1184,25 @@
     min-height: 0;
   }
 
+  /* A barra fica na mesma coluna do texto: o título alinha com as bordas da nota. */
   .note-bar {
-    display: flex;
+    display: grid;
+    grid-template-columns: 1fr minmax(0, 880px) 1fr;
     align-items: center;
     gap: 8px;
   }
 
   .note-bar .back {
     display: inline-flex;
+    flex: none;
     align-items: center;
+    justify-self: start;
     gap: 4px;
     font-size: 12px;
+  }
+
+  .note-bar .danger {
+    justify-self: end;
   }
 
   .note-bar .arrow {
@@ -981,8 +1210,20 @@
     line-height: 1;
   }
 
-  .note-bar .spacer {
-    flex: 1;
+  /* O título ocupa o meio da barra, na altura do botão de voltar. */
+  .note-bar input.note-title {
+    width: 100%;
+    min-width: 0;
+    font-size: 18px;
+    font-weight: 600;
+    border-color: transparent;
+    background: transparent;
+    padding: 2px 4px;
+  }
+
+  .note-bar input.note-title:focus {
+    border-color: var(--border);
+    background: var(--panel-2);
   }
 
   .note-sheet {
@@ -994,19 +1235,6 @@
     max-width: 880px;
     margin: 0 auto;
     min-height: 0;
-  }
-
-  .note-sheet input.note-title {
-    font-size: 18px;
-    font-weight: 600;
-    border-color: transparent;
-    background: transparent;
-    padding: 4px 2px;
-  }
-
-  .note-sheet input.note-title:focus {
-    border-color: var(--border);
-    background: var(--panel-2);
   }
 
   /* O editor é um componente: as classes passadas viram o root dele. */
@@ -1105,7 +1333,8 @@
   .slash-menu {
     position: fixed;
     z-index: 2000;
-    min-width: 220px;
+    min-width: 280px;
+    max-width: 420px;
     max-height: 320px;
     overflow-y: auto;
     display: flex;
@@ -1125,11 +1354,11 @@
     letter-spacing: 0.04em;
   }
 
+  /* Ícone do tipo, o nome e, à direita, o tipo com o dado extra. */
   .slash-item {
     display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 1px;
+    align-items: center;
+    gap: 7px;
     padding: 6px 8px;
     background: transparent;
     border: none;
@@ -1141,7 +1370,22 @@
     background: var(--accent-soft);
   }
 
-  .slash-item small {
+  .slash-icon {
+    display: inline-flex;
+    flex: none;
+    color: var(--muted);
+  }
+
+  .slash-label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .slash-hint {
+    flex: none;
     color: var(--muted);
     font-size: 11px;
   }

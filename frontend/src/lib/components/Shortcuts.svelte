@@ -122,7 +122,7 @@
         ['Ctrl+K', 'Command palette'],
         ['?', 'Ajuda'],
         ['/', 'Buscar (no board, termo/coluna filtra a coluna)'],
-        ['b', 'Visão Board'],
+        ['b', rpg ? 'Campanha: primeira / próxima' : 'Visão Board'],
         ['c', 'Canvas'],
         ...(rpg ? [] : ([['a', 'Visão Agenda'], ['p', 'Plantas']] as HelpItem[])),
         ['f', rpg ? 'Notas: grade de notas' : 'Notas: última nota / grade'],
@@ -489,9 +489,12 @@
     }
   }
 
-  /** Alterna entre os projetos com J/K (com ciclo), saindo de Agenda/Notas. */
+  /**
+   * Alterna entre os projetos com J/K (com ciclo), saindo de Agenda/Notas. O
+   * projeto interno da Mesa fica fora: o board dele não existe (só as abas).
+   */
   function switchProject(dir: number): void {
-    const projects = store.visibleProjects.filter((p) => !p.is_journal);
+    const projects = store.visibleProjects.filter((p) => !p.is_journal && !p.is_mesa);
     if (projects.length === 0) return;
     const current = projects.findIndex((p) => p.id === store.selectedProjectId);
     const index =
