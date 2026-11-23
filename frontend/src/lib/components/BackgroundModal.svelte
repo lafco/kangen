@@ -1,5 +1,6 @@
 <script lang="ts">
   import { autoGrow } from '../actions';
+  import { ESCAPE, escapeLayer } from '../escape';
   import { store } from '../store.svelte.js';
   import { richText } from '../bestiary.js';
   import { abilitiesText, backgroundText } from '../backgrounds.js';
@@ -17,16 +18,10 @@
   const skills = $derived((item?.skills ?? []).map(skillLabel).join(', '));
   const tools = $derived((item?.tools ?? []).join(', '));
 
-  /** Esc fecha o card. */
+  /** Esc fecha o card (só ele: a pilha de camadas cuida do que está por baixo). */
   $effect(() => {
     if (!item) return;
-    const onEscape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      event.preventDefault();
-      store.closeBackground();
-    };
-    window.addEventListener('keydown', onEscape);
-    return () => window.removeEventListener('keydown', onEscape);
+    return escapeLayer(ESCAPE.card, () => store.closeBackground());
   });
 
   /** Notas do mestre sobre o antecedente. */
@@ -137,7 +132,7 @@
   .overlay {
     position: fixed;
     inset: 0;
-    z-index: 60;
+    z-index: var(--z-card);
     display: flex;
     align-items: center;
     justify-content: center;

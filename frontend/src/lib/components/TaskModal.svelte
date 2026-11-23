@@ -1,6 +1,7 @@
 <script lang="ts">
   import { store } from '../store.svelte.js';
   import { autofocus, autoGrow } from '../actions';
+  import { ESCAPE, escapeLayer } from '../escape';
   import Icon from './Icon.svelte';
   import FuzzySelect from './FuzzySelect.svelte';
   import Select from './Select.svelte';
@@ -421,16 +422,11 @@
   });
 
   // Esc fecha o modal mesmo com o foco fora dele (ex.: aberto pela visão de
-  // calendário). Fica no `window` para garantir o fechamento em qualquer caso.
+  // calendário). Um card do catálogo aberto por cima responde antes: a pilha de
+  // camadas atende só a mais alta (ver `lib/escape.ts`).
   $effect(() => {
     if (!task) return;
-    const onEscape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      event.preventDefault();
-      saveAndClose();
-    };
-    window.addEventListener('keydown', onEscape);
-    return () => window.removeEventListener('keydown', onEscape);
+    return escapeLayer(ESCAPE.sheet, () => void saveAndClose());
   });
 
   /** Monta a data ISO (`yyyy-mm-dd`) a partir dos campos; `null` se inválida. */
@@ -1053,7 +1049,7 @@
   .overlay {
     position: fixed;
     inset: 0;
-    z-index: 100;
+    z-index: var(--z-sheet);
     display: flex;
     align-items: flex-start;
     justify-content: center;

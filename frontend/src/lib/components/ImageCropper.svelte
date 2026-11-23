@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { ESCAPE, escapeLayer } from '../escape';
+
   /**
    * Recorte de retrato: o arquivo escolhido é exibido num quadro quadrado que
    * se pode arrastar (centralizar) e ampliar; ao confirmar, o quadro é desenhado
@@ -119,17 +121,9 @@
     );
   }
 
-  // Esc cancela, em captura para não fechar a ficha aberta por baixo.
-  $effect(() => {
-    const onEscape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      event.preventDefault();
-      event.stopPropagation();
-      onCancel();
-    };
-    window.addEventListener('keydown', onEscape, true);
-    return () => window.removeEventListener('keydown', onEscape, true);
-  });
+  // Esc cancela o recorte, não a ficha aberta por baixo: a camada fica no topo
+  // da pilha (ver `lib/escape.ts`).
+  $effect(() => escapeLayer(ESCAPE.dialog, onCancel));
 </script>
 
 <div class="overlay">
@@ -191,7 +185,7 @@
   .overlay {
     position: fixed;
     inset: 0;
-    z-index: 120;
+    z-index: var(--z-dialog);
     display: flex;
     align-items: center;
     justify-content: center;

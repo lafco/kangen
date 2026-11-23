@@ -1,6 +1,7 @@
 <script lang="ts">
   import { store } from '../store.svelte.js';
   import { autoGrow } from '../actions';
+  import { ESCAPE, escapeLayer } from '../escape';
   import Icon from './Icon.svelte';
   import Select from './Select.svelte';
   import FuzzySelect from './FuzzySelect.svelte';
@@ -356,18 +357,11 @@
   // Fechar a ficha no meio do recorte não deixa o arquivo preso na memória.
   $effect(() => () => dropCrop());
 
-  // Esc fecha só a ficha: o listener em captura impede que o modal do card
-  // (aberto por baixo) também trate a tecla e feche junto.
+  // Esc fecha só a ficha: a pilha de camadas atende primeiro o card do catálogo
+  // aberto por cima (ver `lib/escape.ts`).
   $effect(() => {
     if (!task) return;
-    const onEscape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      event.preventDefault();
-      event.stopPropagation();
-      close();
-    };
-    window.addEventListener('keydown', onEscape, true);
-    return () => window.removeEventListener('keydown', onEscape, true);
+    return escapeLayer(ESCAPE.sheetRaised, close);
   });
 </script>
 
@@ -822,7 +816,7 @@
   .overlay {
     position: fixed;
     inset: 0;
-    z-index: 110;
+    z-index: var(--z-sheet-raised);
     display: flex;
     align-items: flex-start;
     justify-content: center;

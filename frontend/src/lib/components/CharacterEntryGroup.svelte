@@ -4,7 +4,7 @@
   import CombatStrip from './CombatStrip.svelte';
   import Icon from './Icon.svelte';
   import { entriesOf, spellLevelLabel } from '../dnd';
-  import { levelShort, schoolText } from '../spells.js';
+  import { castingTimeText, levelShort, rangeText, schoolText } from '../spells.js';
   import FuzzySelect from './FuzzySelect.svelte';
   import type { CharacterEntry, EntryKind } from '../types';
 
@@ -91,7 +91,7 @@
 
   function patchOptionalText(
     entry: CharacterEntry,
-    field: 'casting_time' | 'range' | 'atk_bonus' | 'damage',
+    field: 'atk_bonus' | 'damage',
     event: Event,
   ) {
     const value = (event.currentTarget as HTMLInputElement).value;
@@ -100,13 +100,28 @@
     }
   }
 
-  function patchLevel(entry: CharacterEntry, event: Event) {
-    const value = Number((event.currentTarget as HTMLSelectElement).value);
-    if (value !== entry.level) void store.updateCharacterEntry(entry.id, { level: value });
+  /** Marcadores da magia na ordem em que o livro os imprime. */
+  const SPELL_FLAGS = [
+    { key: 'concentration', label: 'C', title: 'Concentração' },
+    { key: 'ritual', label: 'R', title: 'Ritual' },
+    { key: 'material', label: 'M', title: 'Material' },
+  ] as const;
+
+  /**
+   * Tempo e alcance numa linha só. Passam pelo vocabulário da magia porque o
+   * banco guarda o texto do livro em inglês ("1 bonus action", "60 feet").
+   */
+  function spellMeta(entry: CharacterEntry): string {
+    const parts = [
+      castingTimeText(entry.casting_time ?? ''),
+      rangeText(entry.range ?? ''),
+    ];
+    return parts.filter((part) => part.trim() !== '').join(' · ');
   }
 
-  function patchFlag(entry: CharacterEntry, field: 'concentration' | 'ritual' | 'material') {
-    void store.updateCharacterEntry(entry.id, { [field]: !entry[field] });
+  /** Só os marcadores que a magia tem: chip apagado só ocupava espaço. */
+  function spellFlags(entry: CharacterEntry) {
+    return SPELL_FLAGS.filter((flag) => entry[flag.key]);
   }
 </script>
 
@@ -133,17 +148,9 @@
           }}
         >
           {#if kind === 'spell'}
-            <select
-              class="level"
-              value={entry.level ?? 0}
-              aria-label="Nível da magia {entry.name}"
-              disabled={!canEditRow}
-              onchange={(event) => patchLevel(entry, event)}
-            >
-              {#each [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as level (level)}
-                <option value={level}>{spellLevelLabel(level)}</option>
-              {/each}
-            </select>
+            <!-- Magia do catálogo: nível, tempo, alcance e marcadores são dados
+                 do livro, então aparecem como texto, sem campo para editar. -->
+            <span class="level">{spellLevelLabel(entry.level ?? 0)}</span>
           {/if}
 
           <div class="name-row">
@@ -197,39 +204,11 @@
           {/if}
 
           {#if kind === 'spell'}
-            <input
-              class="short"
-              value={entry.casting_time ?? ''}
-            readonly={!canEditRow}
-              placeholder="Tempo"
-              aria-label="Tempo de conjuração de {entry.name}"
-              onchange={(event) => patchOptionalText(entry, 'casting_time', event)}
-            />
-            <input
-              class="short"
-              value={entry.range ?? ''}
-            readonly={!canEditRow}
-              placeholder="Alcance"
-              aria-label="Alcance de {entry.name}"
-              onchange={(event) => patchOptionalText(entry, 'range', event)}
-            />
-            <div class="flags" role="group" aria-label="Marcadores de {entry.name}">
-              {#each [{ key: 'concentration', label: 'C' }, { key: 'ritual', label: 'R' }, { key: 'material', label: 'M' }] as flag (flag.key)}
-                <button
-                  type="button"
-                  class="flag"
-                  class:on={entry[flag.key as 'concentration' | 'ritual' | 'material']}
-                  title={flag.key === 'concentration'
-                    ? 'Concentração'
-                    : flag.key === 'ritual'
-                      ? 'Ritual'
-                      : 'Material'}
-                  aria-pressed={entry[flag.key as 'concentration' | 'ritual' | 'material']}
-                  disabled={!canEditRow}
-                  onclick={() => patchFlag(entry, flag.key as 'concentration' | 'ritual' | 'material')}
-                >
-                  {flag.label}
-                </button>
+            {@const meta = spellMeta(entry)}
+            <span class="spell-meta" title={meta}>{meta}</span>
+            <div class="flags">
+              {#each spellFlags(entry) as flag (flag.key)}
+                <span class="flag" title={flag.title}>{flag.label}</span>
               {/each}
             </div>
           {/if}
@@ -361,8 +340,10 @@
     gap: 6px;
   }
 
+  /* Magia: nível, nome, tempo/alcance, marcadores, notas e remover. Os dados
+     do livro são texto, então a linha cabe sem quebrar o botão de remover. */
   .entry.spell {
-    grid-template-columns: 96px 2fr 1fr 1fr auto auto;
+    grid-template-columns: auto minmax(0, 2fr) auto auto minmax(0, 1fr) auto;
   }
 
   /* Arma em leitura: o resumo ocupa as duas colunas dos campos de texto. */
@@ -378,15 +359,28 @@
     grid-template-columns: 2fr 3fr auto;
   }
 
-  .entry input,
-  .entry select {
+  .entry input {
     padding: 5px 7px;
     font-size: 12px;
   }
 
+  /* Nível da magia e tempo/alcance: texto, não campo. */
+  .entry .level,
+  .entry .spell-meta {
+    padding: 5px 0;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  .entry .spell-meta {
+    max-width: 16em;
+    overflow: hidden;
+    color: var(--muted);
+    text-overflow: ellipsis;
+  }
+
   /* Linha em leitura: some a moldura e o texto ganha destaque. */
-  .entry.readonly input:read-only,
-  .entry.readonly select:disabled {
+  .entry.readonly input:read-only {
     border-color: transparent;
     background: transparent;
     padding-left: 0;
@@ -394,33 +388,24 @@
     color: var(--text);
   }
 
-  .entry.readonly .flag {
-    --btn-bg: transparent;
-    --btn-border: transparent;
-    --btn-fg: var(--muted);
-  }
-
   .flags {
     display: flex;
     gap: 4px;
   }
 
+  /* Marcador da magia: só leitura, então é selo de uma letra. */
   .flag {
-    --btn-bg: transparent;
-    --btn-bg-hover: color-mix(in srgb, var(--text) 8%, transparent);
-    --btn-border: var(--border);
-    --btn-fg: var(--muted);
-    width: 26px;
+    display: inline-flex;
+    align-items: center;
     justify-content: center;
-    padding: 4px 0;
-    font-size: 11px;
+    min-width: 18px;
+    padding: 1px 4px;
+    border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+    border-radius: 4px;
+    background: var(--accent-soft);
+    font-size: 10px;
     font-weight: 600;
-  }
-
-  .flag.on {
-    --btn-bg: var(--accent-soft);
-    --btn-border: color-mix(in srgb, var(--accent) 45%, transparent);
-    --btn-fg: var(--text);
+    cursor: help;
   }
 
   .remove {

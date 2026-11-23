@@ -2,6 +2,7 @@
   import { tick } from 'svelte';
   import { store } from '../store.svelte.js';
   import { autofocus, autoGrow, sheetField } from '../actions';
+  import { ESCAPE, escapeLayer } from '../escape';
   import NumberField from './NumberField.svelte';
   import Icon from './Icon.svelte';
   import Select from './Select.svelte';
@@ -464,9 +465,9 @@
 
   $effect(() => {
     if (!character) return;
-    const onEscape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      event.preventDefault();
+    // Card do catálogo aberto por cima responde antes: a pilha de camadas cuida
+    // disso (ver `lib/escape.ts`).
+    return escapeLayer(ESCAPE.sheet, () => {
       if (fieldEditing) {
         endField(fieldEditing);
         return;
@@ -476,9 +477,7 @@
         return;
       }
       store.closeCharacter();
-    };
-    window.addEventListener('keydown', onEscape);
-    return () => window.removeEventListener('keydown', onEscape);
+    });
   });
 </script>
 
@@ -921,7 +920,7 @@
   .overlay {
     position: fixed;
     inset: 0;
-    z-index: 100;
+    z-index: var(--z-sheet);
     display: flex;
     align-items: flex-start;
     justify-content: center;

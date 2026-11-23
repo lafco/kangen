@@ -1,5 +1,6 @@
 <script lang="ts">
   import { autoGrow } from '../actions';
+  import { ESCAPE, escapeLayer } from '../escape';
   import { store } from '../store.svelte.js';
   import {
     ABILITIES as ABILITY_LABELS,
@@ -152,17 +153,12 @@
    * Esc fecha a ficha.
    *
    * Com a ficha de uma magia aberta por cima (chip de conjuração), o Esc é
-   * dela: sem isso, uma tecla fecharia as duas.
+   * dela: a pilha de camadas atende primeiro quem está por cima (ver
+   * `lib/escape.ts`).
    */
   $effect(() => {
-    if (!monster || store.spellInView) return;
-    const onEscape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      event.preventDefault();
-      store.closeMonster();
-    };
-    window.addEventListener('keydown', onEscape);
-    return () => window.removeEventListener('keydown', onEscape);
+    if (!monster) return;
+    return escapeLayer(ESCAPE.card, () => store.closeMonster());
   });
 
   /** Notas do DM: texto livre salvo no monstro. */
@@ -445,7 +441,7 @@
   .overlay {
     position: fixed;
     inset: 0;
-    z-index: 1900;
+    z-index: var(--z-card);
     display: flex;
     align-items: flex-start;
     justify-content: center;

@@ -13,6 +13,14 @@
   --danger-text: #ffd7d7;
   --ok: #3ddc84;
   --warn: #ffcc66;
+  /* Camadas de sobreposição do perfil RPG (maior é mais por cima). A ficha
+     fica acima da página, o card do catálogo acima da ficha e o recorte acima
+     de todos. As mesmas alturas ordenam as camadas de `Escape`, em
+     `lib/escape.ts`. */
+  --z-sheet: 100;
+  --z-sheet-raised: 110;
+  --z-card: 2050;
+  --z-dialog: 2200;
   color-scheme: dark;
 }
 

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { store } from '../store.svelte.js';
   import { MESA_SEARCH_IDS, MESA_TAB_GROUPS, nextMesaTab } from '../mesa.js';
+  import { ESCAPE, escapeLayer } from '../escape';
   import type { MesaView } from '../types';
   import CommandPalette from './CommandPalette.svelte';
 
@@ -510,11 +511,6 @@
   }
 
   function onKeydown(event: KeyboardEvent): void {
-    if (store.helpOpen && event.key === 'Escape') {
-      event.preventDefault();
-      store.helpOpen = false;
-      return;
-    }
     // Command palette: Ctrl/Cmd+K (funciona mesmo digitando).
     if ((event.metaKey || event.ctrlKey) && (event.key === 'k' || event.key === 'K')) {
       event.preventDefault();
@@ -532,13 +528,6 @@
       return;
     }
     if (paletteOpen) return;
-    // Esc devolve o foco ao app a partir da busca do `/`, sem apagar o termo:
-    // assim as teclas globais voltam a funcionar sem o mouse.
-    if (event.key === 'Escape' && isPageSearch(event.target)) {
-      event.preventDefault();
-      event.target.blur();
-      return;
-    }
     // Na busca da aba da Mesa: Enter sai do campo com o primeiro resultado
     // focado e as setas andam pela lista sem tirar o foco de onde se digita.
     if (store.showMesa && isPageSearch(event.target)) {
@@ -576,21 +565,6 @@
     if (store.checklistTaskId) return;
     // O menu de um `Select` aberto responde às setas e ao Enter sozinho.
     if (selectMenuOpen()) return;
-    // Na Mesa, o Enter abre a sessão pondo o cursor no título: `Esc` sai do
-    // campo e devolve o foco para a navegação. Nos modais o `Esc` é deles, e
-    // os guards acima já saíram.
-    if (store.showMesa && event.key === 'Escape' && isTyping(event.target)) {
-      event.preventDefault();
-      (event.target as HTMLElement).blur();
-      return;
-    }
-    // Nas Notas, `Esc` fora dos campos (que têm o próprio Esc para sair) volta
-    // da nota aberta para a grade.
-    if (store.showJournal && store.journalOpenNoteId && event.key === 'Escape') {
-      event.preventDefault();
-      if (!isTyping(event.target)) store.closeNote();
-      return;
-    }
     if (isTyping(event.target)) return;
 
     switch (event.key) {
@@ -766,6 +740,50 @@
         break;
     }
   }
+
+  /**
+   * Esc na página. Fichas e cards do catálogo têm camada própria e respondem
+   * antes; aqui fica o que é da página: sair da busca, do título da sessão da
+   * Mesa e da nota aberta nas Notas.
+   */
+  function onPageEscape(target: EventTarget | null): boolean {
+    // A paleta de comandos trata a tecla no próprio campo.
+    if (paletteOpen) return false;
+    // Esc devolve o foco ao app a partir da busca do `/`, sem apagar o termo:
+    // assim as teclas globais voltam a funcionar sem o mouse.
+    if (isPageSearch(target)) {
+      target.blur();
+      return true;
+    }
+    // Modal aberto: a tecla é dele (e a camada dele é a de cima).
+    if (store.editingTaskId || store.editingCharacterId || store.checklistTaskId) return false;
+    if (selectMenuOpen()) return false;
+    // Na Mesa o Enter abre a sessão pondo o cursor no título: `Esc` sai do
+    // campo e devolve o foco para a navegação.
+    if (store.showMesa && isTyping(target)) {
+      (target as HTMLElement).blur();
+      return true;
+    }
+    // Nas Notas, `Esc` fora dos campos (que têm o próprio Esc para sair) volta
+    // da nota aberta para a grade.
+    if (store.showJournal && store.journalOpenNoteId) {
+      if (isTyping(target)) return false;
+      store.closeNote();
+      return true;
+    }
+    return false;
+  }
+
+  /** Ajuda aberta responde ao Esc antes da página. */
+  $effect(() => {
+    if (!store.helpOpen) return;
+    return escapeLayer(ESCAPE.help, () => {
+      store.helpOpen = false;
+    });
+  });
+
+  /** Página: a camada de baixo, atrás de qualquer ficha ou card. */
+  $effect(() => escapeLayer(ESCAPE.page, (event) => onPageEscape(event.target)));
 </script>
 
 <svelte:window onkeydown={onKeydown} />

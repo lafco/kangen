@@ -1,5 +1,6 @@
 <script lang="ts">
   import { autoGrow } from '../actions';
+  import { ESCAPE, escapeLayer } from '../escape';
   import { store } from '../store.svelte.js';
   import { richText } from '../bestiary.js';
   import {
@@ -56,16 +57,10 @@
   /** Nome da magia como o livro imprime: "V, S, M (…)". */
   const components = $derived(spell?.components ?? '');
 
-  /** Esc fecha a ficha. */
+  /** Esc fecha o card (só ele: a pilha de camadas cuida do que está por baixo). */
   $effect(() => {
     if (!spell) return;
-    const onEscape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      event.preventDefault();
-      store.closeSpell();
-    };
-    window.addEventListener('keydown', onEscape);
-    return () => window.removeEventListener('keydown', onEscape);
+    return escapeLayer(ESCAPE.card, () => store.closeSpell());
   });
 
   /** Notas do mestre: como a magia funciona nesta mesa. */
@@ -209,7 +204,7 @@
   .overlay {
     position: fixed;
     inset: 0;
-    z-index: 1900;
+    z-index: var(--z-card);
     display: flex;
     align-items: flex-start;
     justify-content: center;

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { autoGrow } from '../actions';
+  import { ESCAPE, escapeLayer } from '../escape';
   import { store } from '../store.svelte.js';
   import { richText } from '../bestiary.js';
   import { featBody, featCategoryColor, featCategoryLabel, featName, featPrerequisite } from '../feats.js';
@@ -10,16 +11,10 @@
   const category = $derived(featCategoryLabel(item?.category ?? ''));
   const prerequisite = $derived(item ? featPrerequisite(item) : '');
 
-  /** Esc fecha o card. */
+  /** Esc fecha o card (só ele: a pilha de camadas cuida do que está por baixo). */
   $effect(() => {
     if (!item) return;
-    const onEscape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      event.preventDefault();
-      store.closeFeat();
-    };
-    window.addEventListener('keydown', onEscape);
-    return () => window.removeEventListener('keydown', onEscape);
+    return escapeLayer(ESCAPE.card, () => store.closeFeat());
   });
 
   /** Notas do mestre sobre o talento. */
@@ -107,7 +102,7 @@
   .overlay {
     position: fixed;
     inset: 0;
-    z-index: 60;
+    z-index: var(--z-card);
     display: flex;
     align-items: center;
     justify-content: center;
