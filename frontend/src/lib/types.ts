@@ -1573,6 +1573,11 @@ export interface Character {
   intelligence: number;
   wisdom: number;
   charisma: number;
+  /**
+   * `{ability: amount}` do aumento de atributo do antecedente já aplicado
+   * (`{con: 2, wis: 1}`); `{}` = escolha ainda pendente na ficha.
+   */
+  ability_increase: Partial<Record<Ability, number>>;
   /** `{ability: boolean}` com as resistências proficientes. */
   saving_throws: Partial<Record<Ability, boolean>>;
   /** `{skill: grau}`. Perícia ausente conta como `none`. */
@@ -1638,6 +1643,8 @@ export interface UpdateCharacter {
   intelligence?: number;
   wisdom?: number;
   charisma?: number;
+  /** `{ability: amount}` do aumento de atributo do antecedente; `{}` limpa. */
+  ability_increase?: Partial<Record<Ability, number>>;
   saving_throws?: Partial<Record<Ability, boolean>>;
   skills?: Partial<Record<SkillKey, SkillProficiency>>;
   armor_training?: Partial<Record<ArmorTraining, boolean>>;
@@ -1666,6 +1673,8 @@ export interface CharacterEntry {
   name: string;
   /** Magia do catálogo, quando a linha é uma magia e está vinculada. */
   spell_id: string | null;
+  /** Item do catálogo, quando a linha é equipamento e está vinculada. */
+  item_id: string | null;
   /** Magias: 0 = truque; `null` nos outros tipos. */
   level: number | null;
   casting_time: string | null;
@@ -1689,6 +1698,10 @@ export interface CharacterEntry {
 export interface CreateCharacterEntry {
   kind: EntryKind;
   name: string;
+  /** Magia do catálogo: o servidor copia nome, nível, tempo e marcadores. */
+  spell_id?: string | null;
+  /** Item do catálogo: o servidor copia o nome e entra com quantidade 1. */
+  item_id?: string | null;
   level?: number | null;
   casting_time?: string | null;
   range?: string | null;
@@ -1708,6 +1721,8 @@ export interface UpdateCharacterEntry {
   name?: string;
   /** `null` desfaz o vínculo e mantém o texto da ficha. */
   spell_id?: string | null;
+  /** `null` desfaz o vínculo e mantém o nome que ficou na ficha. */
+  item_id?: string | null;
   level?: number | null;
   casting_time?: string | null;
   range?: string | null;

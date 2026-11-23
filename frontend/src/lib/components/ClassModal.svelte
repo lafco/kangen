@@ -1,8 +1,10 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import { autoGrow } from '../actions';
   import { ESCAPE, escapeLayer } from '../escape';
   import { store } from '../store.svelte.js';
   import { richText } from '../bestiary.js';
+  import { fold } from '../fuzzy.js';
   import {
     abilitiesText,
     armorText,
@@ -44,6 +46,37 @@
   const progression = $derived(progressionText(cls?.spellcasting ?? {}));
   const subclass = $derived(cls ? subclassText(cls) : '');
 
+  /**
+   * Subclasse pedida pela ficha: o card abre já nela, sem caçar na lista.
+   * O nome pode chegar em português ou no do livro.
+   */
+  const focusSubclass = $derived(store.classFocusSubclass);
+
+  const focusIndex = $derived.by(() => {
+    const needle = fold(focusSubclass ?? '');
+    if (needle === '' || !cls) return -1;
+    const translated = classSubclasses(cls);
+    return cls.subclasses.findIndex(
+      (raw, index) =>
+        fold(translated[index]?.name ?? raw.name) === needle ||
+        fold(raw.name) === needle ||
+        fold(raw.short_name) === needle,
+    );
+  });
+
+  let modalEl = $state<HTMLDivElement | null>(null);
+
+  // Rola até a subclasse focada quando o card termina de renderizar.
+  $effect(() => {
+    if (!cls || focusIndex < 0) return;
+    const index = focusIndex;
+    void tick().then(() => {
+      modalEl?.querySelectorAll<HTMLElement>('.subclass')[index]?.scrollIntoView({
+        block: 'start',
+      });
+    });
+  });
+
   /** Esc fecha o card (só ele: a pilha de camadas cuida do que está por baixo). */
   $effect(() => {
     if (!cls) return;
@@ -84,6 +117,7 @@
       aria-modal="true"
       aria-label="Classe {nome}"
       style="--c-color: {cls.color || 'var(--accent)'}"
+      bind:this={modalEl}
     >
       <header>
         <div class="titles">
@@ -205,8 +239,8 @@
       {#if subclasses.length > 0}
         <section class="subclasses">
           <h3>{tituloSubclasse || 'Subclasses'}</h3>
-          {#each subclasses as item (item.name)}
-            <details class="subclass">
+          {#each subclasses as item, index (item.name)}
+            <details class="subclass" open={index === focusIndex}>
               <summary>
                 <span class="sub-name">{item.name}</span>
                 {#if item.page}<small>p. {item.page}</small>{/if}

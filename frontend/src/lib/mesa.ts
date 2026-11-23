@@ -5,7 +5,7 @@ import type { MesaView } from './types';
  *
  * É a fonte única: a Mesa monta a barra de abas daqui e o keymap global usa a
  * mesma ordem para andar de aba em aba (`[` / `]`) e para os atalhos de grupo
- * (`p`, `e`, `s`, `m`). As notas não são aba da Mesa: ficam na visão Notas da
+ * (`d`, `e`, `s`, `m`). As notas não são aba da Mesa: ficam na visão Notas da
  * sidebar.
  */
 export type MesaTab = { id: MesaView; label: string };
@@ -14,7 +14,7 @@ export type MesaTabGroup = { key: string | null; tabs: MesaTab[] };
 export const MESA_TAB_GROUPS: MesaTabGroup[] = [
   { key: 's', tabs: [{ id: 'sessoes', label: 'Sessões' }] },
   {
-    key: 'p',
+    key: 'd',
     tabs: [
       { id: 'pcs', label: 'PCs' },
       { id: 'npcs', label: 'NPCs' },
@@ -22,7 +22,7 @@ export const MESA_TAB_GROUPS: MesaTabGroup[] = [
   },
   { key: 'e', tabs: [{ id: 'encontros', label: 'Encontros' }] },
   {
-    key: 'm',
+    key: 'z',
     tabs: [
       { id: 'itens', label: 'Itens' },
       { id: 'magias', label: 'Magias' },

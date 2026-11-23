@@ -160,6 +160,10 @@ pub async fn update_character(
             qb.push(format!(", {column} = ")).push_bind(score);
         }
     }
+    if let Some(value) = payload.ability_increase {
+        validate_ability_increase(&value)?;
+        qb.push(", ability_increase = ").push_bind(value);
+    }
     if let Some(value) = payload.saving_throws {
         validate_saving_throws(&value)?;
         qb.push(", saving_throws = ").push_bind(value);
@@ -386,10 +390,18 @@ pub async fn create_entry(
         Some(spell_id) => Some(spell_for_entry(&state, spell_id).await?),
         None => None,
     };
+    // Equipamento vindo do catálogo: copia o nome; a quantidade padrão é 1.
+    let linked_item = match payload.item_id {
+        Some(item_id) => Some(item_for_entry(&state, item_id).await?),
+        None => None,
+    };
 
-    let name = match &linked {
-        Some(spell) => spell.name.clone(),
-        None => payload.name.trim().to_string(),
+    let name = if let Some(spell) = &linked {
+        spell.name.clone()
+    } else if let Some(item_name) = &linked_item {
+        item_name.clone()
+    } else {
+        payload.name.trim().to_string()
     };
     if name.is_empty() {
         return Err(AppError::BadRequest("nome é obrigatório".into()));
@@ -405,6 +417,11 @@ pub async fn create_entry(
     let material = linked
         .as_ref()
         .map(|spell| !spell.material.trim().is_empty());
+    let quantity = if linked_item.is_some() {
+        payload.quantity.or(Some(1))
+    } else {
+        payload.quantity
+    };
 
     let position = match payload.position {
         Some(position) => position,
@@ -422,10 +439,11 @@ pub async fn create_entry(
 
     let entry = sqlx::query_as::<_, CharacterEntry>(
         "INSERT INTO character_entries \
-            (id, character_id, kind, name, spell_id, level, casting_time, range, concentration, \
-             ritual, material, atk_bonus, damage, quantity, notes, position) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, COALESCE($9, false), COALESCE($10, false), \
-                 COALESCE($11, false), $12, $13, $14, COALESCE($15, ''), $16) \
+            (id, character_id, kind, name, spell_id, item_id, level, casting_time, range, \
+             concentration, ritual, material, atk_bonus, damage, quantity, notes, position) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, COALESCE($10, false), \
+                 COALESCE($11, false), COALESCE($12, false), $13, $14, $15, COALESCE($16, ''), \
+                 $17) \
          RETURNING *",
     )
     .bind(Uuid::new_v4())
@@ -433,6 +451,7 @@ pub async fn create_entry(
     .bind(kind)
     .bind(name)
     .bind(payload.spell_id)
+    .bind(payload.item_id)
     .bind(level)
     .bind(normalize_opt(casting_time.or(payload.casting_time)))
     .bind(normalize_opt(range.or(payload.range)))
@@ -441,7 +460,7 @@ pub async fn create_entry(
     .bind(material.or(payload.material))
     .bind(normalize_opt(payload.atk_bonus))
     .bind(normalize_opt(payload.damage))
-    .bind(payload.quantity)
+    .bind(quantity)
     .bind(payload.notes)
     .bind(position)
     .fetch_one(&state.pool)
@@ -484,6 +503,19 @@ pub async fn update_entry(
             // Desvincular mantém o texto: a magia vira de casa.
             None => {
                 qb.push(", spell_id = ").push_bind(None::<Uuid>);
+            }
+        }
+    }
+    if let Some(item_id) = payload.item_id {
+        match item_id {
+            Some(item_id) => {
+                let name = item_for_entry(&state, item_id).await?;
+                qb.push(", item_id = ").push_bind(Some(item_id));
+                qb.push(", name = ").push_bind(name);
+            }
+            // Desvincular mantém o nome: o item vira de casa.
+            None => {
+                qb.push(", item_id = ").push_bind(None::<Uuid>);
             }
         }
     }
@@ -624,6 +656,26 @@ fn validate_coins(value: &Value) -> AppResult<()> {
     Ok(())
 }
 
+/// `{ability: amount}` do aumento de atributo do antecedente.
+///
+/// A alocação é livre na forma (`{con: 2, wis: 1}`), mas só entra atributo
+/// conhecido, com inteiro positivo: zero ou negativo não é aumento.
+fn validate_ability_increase(value: &Value) -> AppResult<()> {
+    for (key, amount) in object_of(value)? {
+        if !is_valid_ability(key) {
+            return Err(AppError::BadRequest(format!(
+                "atributo desconhecido no aumento: {key}"
+            )));
+        }
+        if !amount.as_i64().is_some_and(|amount| amount > 0) {
+            return Err(AppError::BadRequest(format!(
+                "aumento de {key} deve ser um inteiro positivo"
+            )));
+        }
+    }
+    Ok(())
+}
+
 /// Vazio (não conjura) ou um dos seis atributos.
 fn validate_spellcasting_ability(value: &str) -> AppResult<()> {
     let value = value.trim().to_lowercase();
@@ -679,4 +731,19 @@ async fn spell_for_entry(state: &AppState, spell_id: Uuid) -> AppResult<Spell> {
         .fetch_optional(&state.pool)
         .await?
         .ok_or_else(|| AppError::BadRequest("magia não existe no catálogo".into()))
+}
+
+/// Nome do item do catálogo usado para preencher a linha da ficha.
+///
+/// O catálogo guarda o texto do livro em inglês e a tradução à parte; a ficha
+/// usa o nome traduzido quando existir, como a aba Itens.
+async fn item_for_entry(state: &AppState, item_id: Uuid) -> AppResult<String> {
+    sqlx::query_scalar::<_, String>(
+        "SELECT COALESCE(NULLIF(translation->>'name', ''), name) \
+           FROM dnd_items WHERE id = $1",
+    )
+    .bind(item_id)
+    .fetch_optional(&state.pool)
+    .await?
+    .ok_or_else(|| AppError::BadRequest("item não existe no catálogo".into()))
 }

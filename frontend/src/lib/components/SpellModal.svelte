@@ -57,7 +57,7 @@
   /** Nome da magia como o livro imprime: "V, S, M (…)". */
   const components = $derived(spell?.components ?? '');
 
-  /** Esc fecha o card (só ele: a pilha de camadas cuida do que está por baixo). */
+  /** Esc fecha a ficha (só ela: a pilha de camadas cuida do que está por baixo). */
   $effect(() => {
     if (!spell) return;
     return escapeLayer(ESCAPE.card, () => store.closeSpell());

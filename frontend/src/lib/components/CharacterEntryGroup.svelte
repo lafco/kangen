@@ -37,13 +37,15 @@
     })),
   );
 
-  /** Vincula a magia do catálogo: o servidor copia a ficha do livro. */
+  /**
+   * Vincula a magia do catálogo: o servidor copia a ficha do livro. A escolha
+   * não fecha o seletor — preencher as magias do personagem é escolher várias.
+   */
   async function addFromCatalog(spellId: string) {
     if (saving) return;
     saving = true;
     await store.createCharacterEntry(kind, '', { spell_id: spellId });
     saving = false;
-    adding = false;
   }
 
   /** Abre a ficha da magia vinculada. */
@@ -77,11 +79,16 @@
     inputEl?.blur();
   }
 
+  /** Fecha o composer sem criar nada. */
+  function cancelAdd() {
+    adding = false;
+    draftName = '';
+  }
+
   function onKeydown(event: KeyboardEvent) {
     if (event.key !== 'Escape') return;
     event.preventDefault();
-    adding = false;
-    draftName = '';
+    cancelAdd();
   }
 
   function patchText(entry: CharacterEntry, field: 'name' | 'notes', event: Event) {
@@ -241,35 +248,38 @@
   {/if}
 
   {#if adding}
-    <form class="add-row" onsubmit={submit}>
-      {#if fromCatalog}
-        <FuzzySelect
-          options={spellOptions}
-          placeholder="Escolher do catálogo de magias"
-          emptyText="Nenhuma magia encontrada"
-          onSelect={(id) => void addFromCatalog(id)}
+    {#if fromCatalog}
+      <!-- Magia só entra pelo catálogo: o seletor ocupa a linha inteira e o
+           Escape (com a lista fechada) sai do composer, tratado aqui porque o
+           keydown sobe da lista. -->
+      <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+      <div class="add-row catalog" onkeydown={onKeydown} role="group" aria-label={title}>
+        <div class="picker">
+          <FuzzySelect
+            options={spellOptions}
+            placeholder="Escolher do catálogo de magias"
+            emptyText="Nenhuma magia encontrada"
+            keepOpen
+            onSelect={(id) => void addFromCatalog(id)}
+          />
+        </div>
+        <button type="button" class="ghost" onclick={cancelAdd}>Pronto</button>
+      </div>
+    {:else}
+      <form class="add-row" onsubmit={submit}>
+        <input
+          bind:this={inputEl}
+          bind:value={draftName}
+          {placeholder}
+          aria-label={placeholder}
+          onkeydown={onKeydown}
         />
-        <span class="or">ou</span>
-      {/if}
-      <input
-        bind:this={inputEl}
-        bind:value={draftName}
-        placeholder={fromCatalog ? 'Magia de casa (texto livre)' : placeholder}
-        aria-label={fromCatalog ? 'Magia de casa' : placeholder}
-        onkeydown={onKeydown}
-      />
-      <button type="submit" class="primary" disabled={!draftName.trim() || saving}>
-        Adicionar
-      </button>
-      <button
-        type="button"
-        class="ghost"
-        onclick={() => {
-          adding = false;
-          draftName = '';
-        }}>Cancelar</button
-      >
-    </form>
+        <button type="submit" class="primary" disabled={!draftName.trim() || saving}>
+          Adicionar
+        </button>
+        <button type="button" class="ghost" onclick={cancelAdd}>Cancelar</button>
+      </form>
+    {/if}
   {:else if editable}
     <button type="button" class="ghost add" onclick={startAdd}>
       <Icon name="plus" size="0.85em" />
@@ -319,9 +329,14 @@
     --btn-fg: var(--accent);
   }
 
-  .or {
-    color: var(--muted);
-    font-size: 11px;
+  /* Seletor do catálogo: ocupa a linha e encolhe junto com ela. */
+  .add-row.catalog {
+    align-items: center;
+  }
+
+  .picker {
+    flex: 1 1 auto;
+    min-width: 0;
   }
 
   .entries {

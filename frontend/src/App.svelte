@@ -183,7 +183,11 @@
 <BackgroundModal />
 <FeatModal />
 <ItemModal />
-<NpcSheet />
+<!-- Ficha de NPC aberta dentro da lista da Mesa é renderizada por ela; aqui
+     fica só a modal, usada pelos outros pontos de acesso. -->
+{#if !(store.npcSheetInline && store.showMesa)}
+  <NpcSheet />
+{/if}
 <CombatPanel />
 <CategoryManager />
 <Settings />

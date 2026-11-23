@@ -322,5 +322,73 @@ export function summonStats(monster: Monster, level: number): SummonStats {
   };
 }
 
+// --- Equipamento ------------------------------------------------------------
+
+/** Alternativa do livro: "A", "B"... (`''` = lista sem alternativas). */
+export interface EquipmentGroup {
+  label: string;
+  items: string[];
+}
+
+/** Uma linha do equipamento: o cabeçalho da escolha e as alternativas. */
+export interface EquipmentLine {
+  /** "Escolha A ou B", sem os dois pontos (`''` = sem escolha). */
+  header: string;
+  groups: EquipmentGroup[];
+}
+
+/** Prefixo de escolha do livro: "Escolha A ou B:", "Choose A or B:". */
+const EQUIPMENT_HEADER = /^(?:escolha|choose)[^:]*:\s*/i;
+
+/** Marcador da alternativa: "(A)", "ou (B)". */
+const EQUIPMENT_LABEL = /^(?:ou\s+|or\s+)?\(([a-z])\)\s*/i;
+
+/**
+ * Itens de um trecho: o livro separa por vírgula e fecha com "e 4 PO"/"and
+ * 4 GP", então o conectivo na frente de um número também vira separador.
+ */
+function equipmentItems(text: string): string[] {
+  return (
+    text
+      .replace(/\s+(?:e|and)\s+(?=\d)/gi, ',')
+      .split(',')
+      .map((item) => item.trim())
+      .filter((item) => item !== '')
+  );
+}
+
+/**
+ * Equipamento da ficha em lista: cada linha do texto vira um grupo de itens.
+ *
+ * O campo é texto livre, e o autofill joga nele o que o livro imprime
+ * ("Escolha A ou B: (A) Couro, Adaga e 9 PO; ou (B) 90 PO"). A leitura da ficha
+ * mostra isso como lista compacta: cabeçalho da escolha, cada alternativa com
+ * seu marcador e os itens soltos. Texto sem marcador cai numa lista só.
+ */
+export function equipmentLines(text: string): EquipmentLine[] {
+  const lines: EquipmentLine[] = [];
+  for (const raw of text.split(/\r?\n/)) {
+    let rest = raw.trim();
+    if (rest === '') continue;
+
+    const head = EQUIPMENT_HEADER.exec(rest);
+    const header = head ? head[0].replace(/:\s*$/, '').trim() : '';
+    if (head) rest = rest.slice(head[0].length);
+
+    const groups: EquipmentGroup[] = [];
+    for (const part of rest.split(';')) {
+      let chunk = part.trim();
+      if (chunk === '') continue;
+      const label = EQUIPMENT_LABEL.exec(chunk);
+      if (label) chunk = chunk.slice(label[0].length);
+      const items = equipmentItems(chunk);
+      if (items.length === 0) continue;
+      groups.push({ label: label ? label[1].toUpperCase() : '', items });
+    }
+    if (groups.length > 0) lines.push({ header, groups });
+  }
+  return lines;
+}
+
 // O resumo de ataques do monstro virou `combat.rs` no servidor: o mesmo parser
 // serve monstro, magia e arma, e a tela só desenha.

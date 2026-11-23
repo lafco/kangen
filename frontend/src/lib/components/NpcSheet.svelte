@@ -52,6 +52,12 @@
     };
   }
 
+  /**
+   * `true` = card maximizado na lista da Mesa: ocupa o lugar da grade e o
+   * "Voltar" a devolve. `false` (padrão) = modal por cima da tela.
+   */
+  let { inline = false }: { inline?: boolean } = $props();
+
   const task = $derived(store.editingNpcTask);
   const sheet = $derived(store.editingNpcSheet);
 
@@ -63,6 +69,15 @@
   let syncedTaskId: string | null = null;
   /** Ficha da última sincronização: a lista pode chegar depois da ficha abrir. */
   let syncedSheetId: string | null = null;
+  /**
+   * `edit` = rascunho: nada vai para o servidor até o Salvar, e o Cancelar
+   * devolve a ficha (e as magias) ao que era quando a edição começou.
+   */
+  let mode = $state<'view' | 'edit'>('view');
+  /** Magias da ficha no começo da edição: é a lista que o Cancelar devolve. */
+  let spellSnapshot: { spell_id: string; usage: string }[] = [];
+  /** Se as magias foram mexidas na edição: sem isso o Cancelar não as toca. */
+  let spellsTouched = $state(false);
 
   /** Seletor de arquivo do retrato e a imagem em recorte (URL local). */
   let portraitInput = $state<HTMLInputElement | null>(null);
@@ -77,6 +92,8 @@
     if (!current) {
       syncedTaskId = null;
       syncedSheetId = null;
+      mode = 'view';
+      spellSnapshot = [];
       return;
     }
     const sheetId = currentSheet?.id ?? null;
@@ -86,13 +103,17 @@
       title = current.title;
       sectionId = current.section_id;
       draft = currentSheet ? { ...currentSheet } : emptySheet(current.id);
+      // Ficha que ainda não existe abre pronta para preencher; as demais
+      // abrem em leitura.
+      mode = currentSheet ? 'view' : 'edit';
+      spellSnapshot = [];
       return;
     }
     // A ficha chega do servidor depois de a ficha abrir (lista carregando):
-    // adota o que veio, sem tocar no que já está em edição.
+    // adota o que veio, sem tocar no que já está sendo editado.
     if (sheetId !== syncedSheetId) {
       syncedSheetId = sheetId;
-      if (currentSheet) draft = { ...currentSheet };
+      if (currentSheet && (mode === 'view' || draft.id === '')) draft = { ...currentSheet };
     }
   });
 
@@ -216,21 +237,129 @@
   /** Grava o campo que saiu de foco; a ficha nasce na primeira gravação. */
   function save<K extends keyof UpdateNpcSheet>(key: K, value: UpdateNpcSheet[K]) {
     if (!task) return;
+    // Em edição quem grava é o Salvar: até lá o rascunho só existe na tela.
+    if (mode === 'edit') return;
     void store.updateNpcSheet({ [key]: value } as UpdateNpcSheet, task.id);
   }
 
   function saveTitle() {
     if (!task) return;
     const value = title.trim();
-    if (value === '' || value === task.title) {
+    if (value === '') {
       title = task.title;
       return;
     }
+    if (mode === 'edit' || value === task.title) return;
     void store.updateTask(task.id, { title: value });
   }
 
+  /** O rascunho inteiro, como o Salvar o manda para o servidor de uma vez. */
+  function payload(): UpdateNpcSheet {
+    return {
+      alias: draft.alias,
+      portrait_url: draft.portrait_url,
+      color: draft.color,
+      occupation: draft.occupation,
+      faction_id: draft.faction_id,
+      place_id: draft.place_id,
+      attitude: draft.attitude,
+      status: draft.status,
+      summary: draft.summary,
+      appearance: draft.appearance,
+      personality: draft.personality,
+      motivation: draft.motivation,
+      history: draft.history,
+      hooks: draft.hooks,
+      monster_id: draft.monster_id,
+      species_id: draft.species_id,
+      class_id: draft.class_id,
+      class_level: draft.class_level,
+    };
+  }
+
+  /** Entra no modo edição guardando as magias de agora (o Cancelar as devolve). */
+  function startEdit() {
+    spellSnapshot = store.npcSpells.map((link) => ({
+      spell_id: link.spell_id,
+      usage: link.usage,
+    }));
+    spellsTouched = false;
+    mode = 'edit';
+  }
+
+  /** Grava o rascunho inteiro (título do card incluso). */
+  async function persist(): Promise<void> {
+    if (!task) return;
+    const value = title.trim();
+    if (value !== '' && value !== task.title) await store.updateTask(task.id, { title: value });
+    await store.updateNpcSheet(payload(), task.id);
+  }
+
+  /** Salvar: grava e volta a ficha para leitura. */
+  async function saveEdit(): Promise<void> {
+    if (mode !== 'edit') return;
+    await persist();
+    mode = 'view';
+    spellsTouched = false;
+  }
+
+  /** Cancelar: descarta o rascunho e devolve as magias ao começo da edição. */
+  async function cancelEdit(): Promise<void> {
+    if (mode !== 'edit') return;
+    if (task) title = task.title;
+    draft = sheet ? { ...sheet } : emptySheet(task?.id ?? '');
+    mode = 'view';
+    if (!spellsTouched) return;
+    spellsTouched = false;
+    await restoreSpells();
+  }
+
+  /**
+   * Volta a lista de magias ao instantâneo do começo da edição: tira as que
+   * entraram e devolve as que saíram. Fora do rascunho, é o único pedaço da
+   * ficha que o Cancelar precisa desfazer peça por peça.
+   */
+  async function restoreSpells(): Promise<void> {
+    if (!task) return;
+    const taskId = task.id;
+    const key = (link: { spell_id: string; usage: string }) => `${link.spell_id}:${link.usage}`;
+    const before = new Set(spellSnapshot.map(key));
+    for (const link of [...store.npcSpells]) {
+      if (!before.has(key(link))) await store.removeNpcSpell(taskId, link.id);
+    }
+    for (const snapshot of spellSnapshot) {
+      if (!store.npcSpells.some((link) => key(link) === key(snapshot))) {
+        await store.addNpcSpell(taskId, snapshot.spell_id, snapshot.usage);
+      }
+    }
+  }
+
+  /**
+   * Fecha a ficha. O elemento em foco sai da tela sem disparar `blur`: por isso
+   * a saída grava o campo antes, em vez de perder o que estava sendo digitado.
+   */
   function close() {
+    const active = document.activeElement;
+    if (
+      active instanceof HTMLInputElement ||
+      active instanceof HTMLTextAreaElement ||
+      active instanceof HTMLSelectElement
+    ) {
+      active.blur();
+    }
     store.closeNpcSheet();
+  }
+
+  /**
+   * Fechar (Voltar, ×, fundo ou Esc) em edição grava antes de sair, como na
+   * ficha do PC: quem quer descartar o que mexeu usa o "Cancelar".
+   */
+  function requestClose() {
+    if (mode === 'edit') {
+      void saveEdit().then(close);
+      return;
+    }
+    close();
   }
 
   /**
@@ -339,11 +468,13 @@
 
   function addSpell(id: string) {
     if (!task) return;
+    if (mode === 'edit') spellsTouched = true;
     void store.addNpcSpell(task.id, id, nextUsage);
   }
 
   function removeSpell(id: string) {
     if (!task) return;
+    if (mode === 'edit') spellsTouched = true;
     void store.removeNpcSpell(task.id, id);
   }
 
@@ -361,15 +492,24 @@
   // aberto por cima (ver `lib/escape.ts`).
   $effect(() => {
     if (!task) return;
-    return escapeLayer(ESCAPE.sheetRaised, close);
+    return escapeLayer(ESCAPE.sheetRaised, requestClose);
   });
 </script>
 
 {#if task}
-  <div class="overlay">
-    <button class="backdrop" aria-label="Fechar" onclick={close}></button>
+  <!-- No modo inline não há fundo escurecido: o card cresce no lugar da lista. -->
+  <div class="overlay" class:inline>
+    {#if !inline}
+      <button class="backdrop" aria-label="Fechar" onclick={requestClose}></button>
+    {/if}
 
-    <div class="modal" role="dialog" aria-modal="true" aria-label="Ficha de NPC">
+    <div
+      class="modal"
+      class:inline
+      role={inline ? 'region' : 'dialog'}
+      aria-modal={inline ? undefined : 'true'}
+      aria-label="Ficha de NPC"
+    >
       <header>
         <div class="heading">
           <input
@@ -387,11 +527,17 @@
             {#if monster}· usa o stat block de {monster.name}{/if}
           </span>
         </div>
-        <button class="ghost" aria-label="Fechar ficha" onclick={close}>×</button>
+        <button
+          class="ghost"
+          aria-label={inline ? 'Voltar para a lista' : 'Fechar ficha'}
+          onclick={requestClose}
+        >
+          {inline ? 'Voltar' : '×'}
+        </button>
       </header>
 
       <div class="body">
-        <section>
+        <section class="identity">
           <h3>Identidade</h3>
           <div class="portrait-row">
             <Portrait url={draft.portrait_url} name={title} color={draft.color} size={56} />
@@ -414,6 +560,50 @@
             />
           </div>
           <div class="grid">
+            <!-- Classe do catálogo, com o nível na classe junto: a mesma dupla da
+                 ficha de PC, ao lado do retrato. -->
+            <div class="class-field">
+              Classe
+              {#if linkedClass}
+                <div class="origin-item">
+                  <button
+                    type="button"
+                    class="origin-name"
+                    title="Abrir a classe"
+                    onclick={() => void store.openClass(linkedClass.id)}
+                  >
+                    <span class="origin-title">{linkedClass.name}</span>
+                  </button>
+                  <label class="level-field">
+                    nível
+                    <input
+                      type="number"
+                      class="level"
+                      min="1"
+                      max="20"
+                      value={draft.class_level ?? ''}
+                      aria-label="Nível na classe"
+                      onchange={saveClassLevel}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    class="ghost danger"
+                    title="Desfazer o vínculo com a classe"
+                    onclick={clearClass}
+                  >
+                    ×
+                  </button>
+                </div>
+              {:else}
+                <FuzzySelect
+                  options={classOptions}
+                  placeholder="Classe (PHB 2024)"
+                  emptyText="Nenhuma classe encontrada"
+                  onSelect={setClass}
+                />
+              {/if}
+            </div>
             <label>
               Apelido
               <input
@@ -572,49 +762,9 @@
                 onSelect={setSpecies}
               />
             {/if}
-
-            {#if linkedClass}
-              <div class="origin-item">
-                <button
-                  type="button"
-                  class="origin-name"
-                  title="Abrir a classe"
-                  onclick={() => void store.openClass(linkedClass.id)}
-                >
-                  <span class="origin-title">{linkedClass.name}</span>
-                </button>
-                <label class="level-field">
-                  nível
-                  <input
-                    type="number"
-                    class="level"
-                    min="1"
-                    max="20"
-                    value={draft.class_level ?? ''}
-                    aria-label="Nível na classe"
-                    onchange={saveClassLevel}
-                  />
-                </label>
-                <button
-                  type="button"
-                  class="ghost danger"
-                  title="Desfazer o vínculo com a classe"
-                  onclick={clearClass}
-                >
-                  ×
-                </button>
-              </div>
-            {:else}
-              <FuzzySelect
-                options={classOptions}
-                placeholder="Classe (PHB 2024)"
-                emptyText="Nenhuma classe encontrada"
-                onSelect={setClass}
-              />
-            {/if}
           </div>
           <small class="hint">
-            A espécie e a classe vêm dos catálogos do PHB 2024; o nível na classe vai de 1 a 20.
+            A espécie vem do catálogo do PHB 2024.
           </small>
         </section>
 
@@ -793,11 +943,30 @@
 
       <footer>
         <Icon name="card" size="0.95em" />
-        <span>Mesmo card do board · salvo ao sair do campo</span>
+        <span>
+          {mode === 'edit'
+            ? 'Rascunho · nada foi gravado ainda'
+            : 'Mesmo card do board · salvo ao sair do campo'}
+        </span>
         <span class="spacer"></span>
         <button type="button" class="ghost mini danger" onclick={() => void removeCard()}>
           Remover
         </button>
+        {#if mode === 'edit'}
+          <button type="button" class="ghost mini" onclick={() => void cancelEdit()}>
+            Cancelar
+          </button>
+          <button
+            type="button"
+            class="primary mini"
+            onclick={() => void saveEdit()}
+            disabled={!title.trim()}
+          >
+            Salvar
+          </button>
+        {:else}
+          <button type="button" class="ghost mini" onclick={startEdit}>Editar</button>
+        {/if}
       </footer>
     </div>
   </div>
@@ -822,6 +991,19 @@
     justify-content: center;
     padding: 32px 16px;
     overflow-y: auto;
+  }
+
+  /* Card maximizado: sai da tela e ocupa o espaço que a lista tinha. */
+  .overlay.inline {
+    position: static;
+    inset: auto;
+    z-index: auto;
+    flex: 1 1 auto;
+    min-height: 0;
+    padding: 0;
+    overflow: hidden;
+    /* O card estica na altura disponível; quem rola é o corpo da ficha. */
+    align-items: stretch;
   }
 
   .backdrop {
@@ -852,6 +1034,16 @@
     border-radius: 12px;
     background: var(--panel);
     box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+  }
+
+  /* Na lista, o card usa a largura e a altura disponíveis (a rolagem é do
+     corpo da ficha, como no modal). */
+  .modal.inline {
+    flex: 1 1 auto;
+    max-width: none;
+    max-height: none;
+    min-height: 0;
+    box-shadow: none;
   }
 
   header {
@@ -992,6 +1184,36 @@
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
     gap: 8px;
+  }
+
+  /* Classe e nível ocupam a linha inteira da grade: a pílula com o nome da
+     classe e o nível precisa da largura toda, como no campo de busca. */
+  .class-field {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  /* Identidade: retrato e botão da imagem numa coluna, os campos na outra.
+     Em tela estreita o retrato volta para cima. */
+  .identity {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 8px 12px;
+    align-items: start;
+  }
+
+  .identity > h3 {
+    grid-column: 1 / -1;
+  }
+
+  @media (max-width: 560px) {
+    .identity {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
 
   .portrait-row {

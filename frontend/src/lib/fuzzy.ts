@@ -23,6 +23,41 @@ export interface FuzzyMatch<T> {
 }
 
 /**
+ * Opção de um campo "fuzzy" ligado a um id (item do catálogo, card, monstro).
+ *
+ * `meta` é o contexto à direita: a raridade de um item, a quantidade que já
+ * está na lista, o CR de um monstro.
+ */
+export interface FuzzyOption {
+  id: string;
+  label: string;
+  meta?: string;
+}
+
+/**
+ * Linha pronta para a lista suspensa (`FuzzyMenu`).
+ *
+ * Os campos "fuzzy" do app têm regras de escolha diferentes (o `FuzzySelect`
+ * devolve um id, o `FuzzyField` escreve texto), mas desenham a mesma lista:
+ * cada um monta as suas `FuzzyRow` e o componente cuida do realce e do clique.
+ */
+export interface FuzzyRow {
+  /** Identificador único da linha (chave do `{#each}`). */
+  key: string;
+  /** Texto que casa a busca e recebe o realce. */
+  label: string;
+  /** Índices, no `label`, dos caracteres que casaram. */
+  hits: number[];
+  /** Contexto à direita (raridade, "3 no loot"…). */
+  meta?: string;
+  /**
+   * Ação em vez de opção (criar card, usar o texto digitado): o rótulo é este
+   * texto, sem realce.
+   */
+  action?: string;
+}
+
+/**
  * Pontua `query` contra `text`. Retorna `null` se `query` não for uma
  * subsequência de `text` (ou seja, nem todos os caracteres aparecem em ordem).
  */

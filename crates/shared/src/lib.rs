@@ -1485,6 +1485,9 @@ pub struct Character {
     pub intelligence: i32,
     pub wisdom: i32,
     pub charisma: i32,
+    /// `{ability: amount}` do aumento de atributo do antecedente já aplicado
+    /// (`{"con": 2, "wis": 1}`); `{}` = escolha ainda pendente.
+    pub ability_increase: serde_json::Value,
     /// `{ability: bool}` com as resistências proficientes.
     pub saving_throws: serde_json::Value,
     /// `{skill: "none"|"prof"|"expert"}`.
@@ -1581,6 +1584,9 @@ pub struct UpdateCharacter {
     pub wisdom: Option<i32>,
     #[serde(default)]
     pub charisma: Option<i32>,
+    /// `{ability: amount}` do aumento de atributo do antecedente; `{}` limpa.
+    #[serde(default)]
+    pub ability_increase: Option<serde_json::Value>,
     #[serde(default)]
     pub saving_throws: Option<serde_json::Value>,
     #[serde(default)]
@@ -1632,6 +1638,9 @@ pub struct CreateCharacterEntry {
     /// Magia do catálogo: copia nome, nível, tempo, alcance e marcadores.
     #[serde(default)]
     pub spell_id: Option<Uuid>,
+    /// Equipamento do catálogo: copia o nome e entra com quantidade 1.
+    #[serde(default)]
+    pub item_id: Option<Uuid>,
     #[serde(default)]
     pub level: Option<i32>,
     #[serde(default)]
@@ -1666,6 +1675,9 @@ pub struct UpdateCharacterEntry {
     /// `null` desfaz o vínculo e mantém o texto que ficou na ficha.
     #[serde(default, deserialize_with = "double_option")]
     pub spell_id: Option<Option<Uuid>>,
+    /// `null` desfaz o vínculo e mantém o nome que ficou na ficha.
+    #[serde(default, deserialize_with = "double_option")]
+    pub item_id: Option<Option<Uuid>>,
     #[serde(default, deserialize_with = "double_option")]
     pub level: Option<Option<i32>>,
     #[serde(default, deserialize_with = "double_option")]
@@ -1700,6 +1712,8 @@ pub struct CharacterEntry {
     pub name: String,
     /// Magia do catálogo, quando a linha é uma magia e está vinculada.
     pub spell_id: Option<Uuid>,
+    /// Item do catálogo, quando a linha é equipamento e está vinculada.
+    pub item_id: Option<Uuid>,
     /// Magias: 0 = truque.
     pub level: Option<i32>,
     pub casting_time: Option<String>,

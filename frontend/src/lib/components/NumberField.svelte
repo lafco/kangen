@@ -21,7 +21,10 @@
     onStart,
     onEnd,
     bare = false,
-    /** `lg` para o número do atributo; `hero` para CA e PV; `compact` para espaços de magia. */
+    /**
+     * `lg` para o número do atributo; `hero` para CA e PV; `compact` para
+     * espaços de magia; `coin` para a carteira, que já desenha a caixa.
+     */
     variant = 'default',
   }: {
     label?: string;
@@ -36,7 +39,7 @@
     onStart?: () => void;
     onEnd?: () => void;
     bare?: boolean;
-    variant?: 'default' | 'lg' | 'hero' | 'compact';
+    variant?: 'default' | 'lg' | 'hero' | 'compact' | 'coin';
   } = $props();
 
   function clamp(next: number): number {
@@ -76,6 +79,7 @@
   class:variant-lg={variant === 'lg'}
   class:variant-hero={variant === 'hero'}
   class:variant-compact={variant === 'compact'}
+  class:variant-coin={variant === 'coin'}
 >
   {#if label}<span class="label">{label}</span>{/if}
   <div class="stepper">
@@ -320,6 +324,34 @@
   }
 
   .variant-compact .step {
+    width: 16px;
+    height: 16px;
+    font-size: 11px;
+  }
+
+  /* Moeda: a caixa quem desenha é o campo da carteira, então aqui não há
+     moldura e o número fica à esquerda, encostado na sigla. */
+  .variant-coin .stepper {
+    padding: 0;
+    border-color: transparent;
+    background: transparent;
+  }
+
+  .variant-coin .stepper input,
+  .variant-coin.readonly .stepper input {
+    padding: 3px 0;
+    text-align: left;
+    font-size: 13px;
+    font-weight: 500;
+  }
+
+  .variant-coin.readonly .stepper input {
+    color: var(--text);
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  .variant-coin .step {
     width: 16px;
     height: 16px;
     font-size: 11px;

@@ -48,10 +48,10 @@
       ['j / k', 'Item abaixo / acima'],
       ['Enter', 'Abrir o item focado'],
       ['[ / ]', 'Aba anterior / seguinte'],
-      ['p', 'PCs e NPCs (alterna)'],
+      ['d', 'PCs e NPCs (alterna)'],
       ['e', 'Encontros'],
       ['s', 'Sessões'],
-      ['m', 'Itens, Magias e Bestiário (alterna)'],
+      ['z', 'Itens, Magias e Bestiário (alterna)'],
       ['n', 'Novo item da aba'],
       ['/', 'Buscar na aba (Enter foca o 1o resultado)'],
       ['Esc', 'Sair da busca'],
@@ -590,16 +590,23 @@
         event.preventDefault();
         void store.openCanvas();
         break;
-      case 'p':
-        event.preventDefault();
-        if (store.profile === 'dnd') void store.focusMesaTabs(MESA_GROUPS.p);
-        else void store.openPlantas();
-        break;
-      case 'm':
-        // No RPG o `m` é o grupo Itens/Magias/Bestiário; fora dele não há nada aqui.
+      case 'd':
+        // O `d` é o grupo PCs/NPCs, que só existe no RPG.
         if (store.profile !== 'dnd') break;
         event.preventDefault();
-        void store.focusMesaTabs(MESA_GROUPS.m);
+        void store.focusMesaTabs(MESA_GROUPS.d);
+        break;
+      case 'p':
+        // Fora do RPG o `p` é a visão Plantas.
+        if (store.profile === 'dnd') break;
+        event.preventDefault();
+        void store.openPlantas();
+        break;
+      case 'z':
+        // No RPG o `z` é o grupo Itens/Magias/Bestiário; fora dele não há nada aqui.
+        if (store.profile !== 'dnd') break;
+        event.preventDefault();
+        void store.focusMesaTabs(MESA_GROUPS.z);
         break;
       case 'e':
       case 's': {

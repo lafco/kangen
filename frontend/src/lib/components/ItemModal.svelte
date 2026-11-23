@@ -181,6 +181,8 @@
   .overlay {
     position: fixed;
     inset: 0;
+    /* Ficha do item consultada de dentro de outra tela: equipamento da ficha
+       de PC e loot do encontro abrem este card por cima do modal de origem. */
     z-index: var(--z-card);
     display: flex;
     align-items: center;

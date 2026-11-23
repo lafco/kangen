@@ -7,7 +7,7 @@
   import type { Task } from '../types';
   import { attitudeLabel, npcIdentityLine, statusLabel } from '../npc.js';
 
-  let { task, mode = 'board', global = false, showProject = false, doneTarget = false, draggable = true, showNotes = false }: {
+  let { task, mode = 'board', global = false, showProject = false, doneTarget = false, draggable = true, showNotes = false, sheetInline = false }: {
     task: Task;
     mode?: 'board' | 'calendar';
     global?: boolean;
@@ -18,6 +18,8 @@
     draggable?: boolean;
     /** Mostra a nota do card truncada (timeline das plantas). */
     showNotes?: boolean;
+    /** Abre a ficha do NPC maximizada na lista, em vez de numa modal. */
+    sheetInline?: boolean;
   } = $props();
 
   let dragOver = $state(false);
@@ -531,7 +533,7 @@
   ondrop={onDrop}
   onclick={() => store.selectTask(task.id)}
   ondblclick={() =>
-    global ? store.openTaskInProject(task.project_id, task.id) : store.openTask(task.id)}
+    global ? store.openTaskInProject(task.project_id, task.id, sheetInline) : store.openTask(task.id, sheetInline)}
   oncontextmenu={openMenu}
 >
   <div class="top">

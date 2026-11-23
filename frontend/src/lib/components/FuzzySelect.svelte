@@ -1,13 +1,6 @@
 <script lang="ts">
-  import { rankFuzzy } from '../fuzzy.js';
-
-  /** Uma opção selecionável (ex.: um card existente). */
-  interface FuzzyOption {
-    id: string;
-    label: string;
-    /** Texto secundário à direita (ex.: "3 no encontro"). */
-    meta?: string;
-  }
+  import { rankFuzzy, type FuzzyOption, type FuzzyRow } from '../fuzzy.js';
+  import FuzzyMenu from './FuzzyMenu.svelte';
 
   let {
     options,
@@ -46,7 +39,6 @@
   let query = $state('');
   let open = $state(false);
   let active = $state(0);
-  let menuEl = $state<HTMLDivElement | null>(null);
 
   const matches = $derived(rankFuzzy(query, options, (o) => o.label, MAX));
 
@@ -70,18 +62,14 @@
     return list;
   });
 
-  /** Fatia o texto em trechos marcados/não marcados para realçar o casamento. */
-  function segments(text: string, indices: number[]) {
-    const hits = new Set(indices);
-    const parts: { text: string; hit: boolean }[] = [];
-    Array.from(text).forEach((char, i) => {
-      const hit = hits.has(i);
-      const last = parts[parts.length - 1];
-      if (last && last.hit === hit) last.text += char;
-      else parts.push({ text: char, hit });
-    });
-    return parts;
-  }
+  /** As mesmas linhas no formato que o `FuzzyMenu` desenha. */
+  const menuRows = $derived.by<FuzzyRow[]>(() =>
+    rows.map((row) =>
+      row.kind === 'match'
+        ? { key: row.item.id, label: row.item.label, hits: row.indices, meta: row.item.meta }
+        : { key: '__create__', label: '', hits: [], action: createLabel ? createLabel(query.trim()) : `Criar "${query.trim()}"` },
+    ),
+  );
 
   function choose(index: number) {
     const row = rows[index];
@@ -147,13 +135,6 @@
       open = false;
     }
   }
-
-  // Mantém a opção destacada visível ao navegar com as setas.
-  $effect(() => {
-    const index = active;
-    if (!open || !menuEl) return;
-    menuEl.querySelectorAll<HTMLElement>('.option')[index]?.scrollIntoView({ block: 'nearest' });
-  });
 </script>
 
 <div class="fuzzy">
@@ -176,112 +157,20 @@
     {onkeydown}
   />
 
-  {#if open}
-    <div class="menu" role="listbox" id={menuId} bind:this={menuEl}>
-      {#each rows as row, i (row.kind === 'match' ? row.item.id : '__create__')}
-        <button
-          type="button"
-          class="option"
-          class:active={i === active}
-          class:create={row.kind === 'create'}
-          role="option"
-          aria-selected={i === active}
-          onmousedown={(event) => event.preventDefault()}
-          onclick={() => choose(i)}
-          onmouseenter={() => (active = i)}
-        >
-          {#if row.kind === 'create'}
-            {createLabel ? createLabel(query.trim()) : `Criar "${query.trim()}"`}
-          {:else}
-            <span class="label">
-              {#each segments(row.item.label, row.indices) as part}{#if part.hit}<mark
-                    >{part.text}</mark
-                  >{:else}{part.text}{/if}{/each}
-            </span>
-            {#if row.item.meta}<span class="meta">{row.item.meta}</span>{/if}
-          {/if}
-        </button>
-      {/each}
-
-      {#if rows.length === 0}
-        <div class="empty">{emptyText}</div>
-      {/if}
-    </div>
-  {/if}
+  <FuzzyMenu
+    anchor={inputEl}
+    {open}
+    rows={menuRows}
+    {active}
+    listId={menuId}
+    {emptyText}
+    onPick={choose}
+    onHover={(index) => (active = index)}
+  />
 </div>
 
 <style>
-  .fuzzy {
-    position: relative;
-  }
-
   .fuzzy input {
     width: 100%;
-  }
-
-  .menu {
-    position: absolute;
-    z-index: 5;
-    top: calc(100% + 4px);
-    left: 0;
-    right: 0;
-    max-height: 240px;
-    overflow-y: auto;
-    padding: 4px;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    background: var(--panel);
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
-  }
-
-  .option {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-    width: 100%;
-    padding: 6px 8px;
-    border-color: transparent;
-    border-radius: 6px;
-    background: transparent;
-    text-align: left;
-    word-break: break-word;
-  }
-
-  .option .label {
-    flex: 1;
-    min-width: 0;
-  }
-
-  .option .meta {
-    flex: none;
-    color: var(--muted);
-    font-size: 11px;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .option.active {
-    background: var(--accent-soft);
-    border-color: var(--accent);
-  }
-
-  .option.create {
-    color: var(--muted);
-  }
-
-  mark {
-    padding: 0;
-    background: transparent;
-    color: var(--accent);
-    font-weight: 600;
-  }
-
-  .empty {
-    padding: 8px;
-    color: var(--muted);
-    font-size: 13px;
-    text-align: center;
   }
 </style>

@@ -6,6 +6,7 @@
  * card e o modal exibem. Nada de regra: só a conversão de unidade e o rótulo.
  */
 import { pick } from './content.svelte.js';
+import { fold } from './fuzzy.js';
 import type { DndItemSummary, ItemTranslation, ItemKind } from './types';
 
 /** Libras -> quilos, como no resto do app (pés -> metros no bestiário). */
@@ -226,4 +227,69 @@ export function itemAttunement(item: {
   translation?: ItemTranslation;
 }): string {
   return pick(item.translation?.attunement, item.attunement);
+}
+
+// ---------------------------------------------------------------------------
+// Equipamento inicial do livro
+// ---------------------------------------------------------------------------
+
+/** Parêntese que só remete ao resto do livro ("o mesmo acima", "qualquer"). */
+const BOOK_REFERENCE =
+  /\((?:[^)]*(?:mesmo|acima|qualquer|same as above|\bany\b|chosen for)[^)]*)\)$/i;
+
+/**
+ * Quantidade e nome de um item do equipamento inicial.
+ *
+ * O livro escreve a quantidade na frente ("4 Adagas", "2 Poções") ou entre
+ * parênteses ("Flechas (20)", "Pergaminho (10 folhas)"). O parêntese que não é
+ * número continua no nome — "Foco Arcano (cristal)" é a variante do foco, não
+ * uma quantidade —, menos quando só remete a outra linha do livro ("Jogo (o
+ * mesmo acima)").
+ */
+export function splitEquipmentItem(text: string): { name: string; quantity: number } {
+  let name = text.trim();
+  let quantity = 1;
+
+  const leading = /^(\d+)\s+(.+)$/.exec(name);
+  if (leading) {
+    quantity = Number(leading[1]);
+    name = leading[2].trim();
+  } else {
+    const trailing = /\s*\((\d+)(?:\s+\p{L}+)?\)$/u.exec(name);
+    if (trailing) {
+      quantity = Number(trailing[1]);
+      name = name.slice(0, trailing.index).trim();
+    }
+  }
+
+  name = name.replace(BOOK_REFERENCE, '').trim();
+  return { name, quantity };
+}
+
+/**
+ * Item do catálogo pelo nome do livro, para o equipamento inicial entrar na
+ * ficha como o do modo manual (vinculado, abrindo a ficha do item).
+ *
+ * O casamento é pelo nome sem acento e sem caixa, ignorando a variante entre
+ * parênteses ("Arrows (20)", "Arcane Focus (crystal)") e aceitando o plural do
+ * livro. O que não casa (categorias como "Armas simples", escolhas como "um
+ * Instrumento Musical à sua escolha") volta `null` e vira linha de texto.
+ */
+export function findCatalogItem(
+  items: readonly DndItemSummary[],
+  name: string,
+): DndItemSummary | null {
+  const base = fold(name.replace(/\s*\(.*\)$/, '').trim());
+  if (base === '') return null;
+
+  const same = (candidate: string) => fold(candidate) === base;
+  const exact = items.find((item) => same(item.name) || same(itemName(item)));
+  if (exact) return exact;
+
+  // "Handaxes" (plural do livro) casa com o "Handaxe" do catálogo.
+  const singular = base.replace(/s$/, '');
+  if (singular === base) return null;
+  return (
+    items.find((item) => fold(item.name) === singular || fold(itemName(item)) === singular) ?? null
+  );
 }

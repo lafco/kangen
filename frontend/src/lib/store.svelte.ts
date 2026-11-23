@@ -222,12 +222,19 @@ class Store {
   selectedCampaignId = $state<string | null>(null);
   /** Ficha aberta no modal de edição. */
   editingCharacterId = $state<string | null>(null);
+  /**
+   * A ficha aberta é um card maximizado na lista da Mesa, não uma modal: ela
+   * ocupa o lugar da listagem e o "Voltar" devolve a grade.
+   */
+  characterInline = $state(false);
   /** Blocos repetíveis (características, armas, magias) da ficha aberta. */
   characterEntries = $state<CharacterEntry[]>([]);
   /** Ficha recém-criada: abre direto no modo de edição. */
   startEditingCharacter = $state(false);
   /** Card de NPC aberto na ficha, e a ficha em edição. */
   editingNpcTaskId = $state<string | null>(null);
+  /** Mesmo caso da ficha de PC: aberta dentro da lista, como card maximizado. */
+  npcSheetInline = $state(false);
   /** Fichas de NPC da campanha em exibição. */
   npcSheets = $state<NpcSheet[]>([]);
   /** Seções do projeto interno da Mesa (NPCs e Encontros), mesmo fora dele. */
@@ -248,6 +255,8 @@ class Store {
   classes = $state<DndClass[]>([]);
   /** Classe aberta no card completo (subclasses, features, tabela). */
   classInView = $state<DndClass | null>(null);
+  /** Subclasse que o card da classe deve abrir já expandida (vem da ficha). */
+  classFocusSubclass = $state<string | null>(null);
   /** Espécies do PHB 2024 (catálogo global da coluna Species). */
   species = $state<DndSpecies[]>([]);
   /** Espécie aberta no card completo (traços, resistências). */
@@ -1407,8 +1416,12 @@ class Store {
     if (list) this.classes = list;
   }
 
-  /** Abre o card completo da classe, com a tabela e as subclasses. */
-  async openClass(id: string): Promise<void> {
+  /**
+   * Abre o card completo da classe, com a tabela e as subclasses. Com
+   * `subclassName`, o card abre com aquela subclasse expandida.
+   */
+  async openClass(id: string, subclassName?: string): Promise<void> {
+    this.classFocusSubclass = subclassName?.trim() ? subclassName.trim() : null;
     const found = this.classes.find((item) => item.id === id);
     if (found) this.classInView = found;
     const fresh = await this.run(() => api.getClass(id));
@@ -1417,6 +1430,7 @@ class Store {
 
   closeClass(): void {
     this.classInView = null;
+    this.classFocusSubclass = null;
   }
 
   /** Notas do mestre sobre a classe (como rodar, casa com a campanha). */
@@ -2117,6 +2131,9 @@ class Store {
   /** Troca de aba na Mesa; sessões, encontros e catálogos carregam ao abrir. */
   setMesaView(view: MesaView): void {
     if (this.mesaView !== view) this.mesaActiveId = null;
+    // Trocar de aba devolve a listagem: o card maximizado fecha junto.
+    if (this.characterInline) this.closeCharacter();
+    if (this.npcSheetInline) this.closeNpcSheet();
     this.mesaView = view;
     if (view === 'sessoes') void this.loadSessions();
     if (view === 'bestiario') void this.loadBestiary();
@@ -2156,13 +2173,15 @@ class Store {
   }
 
   /** Abre a ficha do card de NPC; a ficha nasce no primeiro campo editado. */
-  openNpcSheet(taskId: string): void {
+  openNpcSheet(taskId: string, inline = false): void {
+    this.npcSheetInline = inline;
     this.editingNpcTaskId = taskId;
     void this.loadNpcSpells(taskId);
   }
 
   closeNpcSheet(): void {
     this.editingNpcTaskId = null;
+    this.npcSheetInline = false;
     this.npcSpells = [];
   }
 
@@ -2252,15 +2271,21 @@ class Store {
     await this.updateCharacter(id, { archived: !character.archived });
   }
 
-  async openCharacter(id: string): Promise<void> {
+  /**
+   * Abre a ficha. `inline` estende o card na lista da Mesa, no lugar da grade;
+   * sem ele a ficha aparece na modal, como os outros pontos de acesso pedem.
+   */
+  async openCharacter(id: string, inline = false): Promise<void> {
     // Troca de ficha: limpa os blocos da anterior antes de buscar os novos.
     if (this.editingCharacterId !== id) this.characterEntries = [];
+    this.characterInline = inline;
     this.editingCharacterId = id;
     await this.loadCharacterEntries(id);
   }
 
   closeCharacter(): void {
     this.editingCharacterId = null;
+    this.characterInline = false;
     this.characterEntries = [];
   }
 
@@ -2282,7 +2307,9 @@ class Store {
   ): Promise<CharacterEntry | undefined> {
     const characterId = this.editingCharacterId;
     const value = name.trim();
-    if (!characterId || !value) return undefined;
+    // Magia ou item do catálogo chega sem nome: o servidor copia o do livro.
+    const linked = extra.spell_id != null || extra.item_id != null;
+    if (!characterId || (!value && !linked)) return undefined;
     const entry = await this.run(() =>
       api.createCharacterEntry(characterId, { kind, name: value, ...extra }),
     );
@@ -2307,6 +2334,27 @@ class Store {
     });
     if (!done) return;
     this.characterEntries = this.characterEntries.filter((e) => e.id !== id);
+  }
+
+  /**
+   * Soma equipamento do catálogo na ficha aberta.
+   *
+   * O chip é do item, não da unidade: item já na ficha soma na quantidade em
+   * vez de abrir outra linha. É o mesmo caminho do campo da ficha e da escolha
+   * A/B do equipamento inicial do livro.
+   */
+  async addEquipmentItem(itemId: string, quantity = 1): Promise<void> {
+    const amount = Math.max(1, Math.trunc(quantity));
+    const existing = this.characterEntries.find(
+      (entry) => entry.kind === 'equipment' && entry.item_id === itemId,
+    );
+    if (existing) {
+      await this.updateCharacterEntry(existing.id, {
+        quantity: (existing.quantity ?? 1) + amount,
+      });
+      return;
+    }
+    await this.createCharacterEntry('equipment', '', { item_id: itemId, quantity: amount });
   }
 
   // --- Aba Plantas (linha do tempo) ------------------------------------------
@@ -3978,7 +4026,11 @@ class Store {
     });
   }
 
-  openTask(id: string): void {
+  /**
+   * Abre o card. `inline` é a listagem da Mesa: o card de NPC maximiza na
+   * própria lista em vez de abrir a ficha na modal.
+   */
+  openTask(id: string, inline = false): void {
     // Card de NPC abre a ficha direto: ela é o editor completo do card.
     const task = this.taskById(id);
     if (task && task.project_id !== this.selectedProjectId) {
@@ -3986,18 +4038,18 @@ class Store {
       void this.loadSectionsFor(task.project_id);
     }
     if (task && this.isNpcCard(task)) {
-      this.openNpcSheet(id);
+      this.openNpcSheet(id, inline);
       return;
     }
     this.editingTaskId = id;
   }
 
   /** Abre uma tarefa de qualquer projeto (ex.: clicada no calendário global). */
-  async openTaskInProject(projectId: string, taskId: string): Promise<void> {
+  async openTaskInProject(projectId: string, taskId: string, inline = false): Promise<void> {
     if (projectId !== this.selectedProjectId) {
       await this.selectProject(projectId);
     }
-    this.openTask(taskId);
+    this.openTask(taskId, inline);
   }
 
   closeTask(): void {

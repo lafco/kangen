@@ -1025,8 +1025,9 @@ mod tests {
             character_id: uuid::Uuid::nil(),
             kind: "weapon".to_string(),
             name: name.to_string(),
-            // Arma escrita à mão nos testes: não vem do catálogo de magias.
+            // Arma escrita à mão nos testes: não vem de catálogo.
             spell_id: None,
+            item_id: None,
             level: None,
             casting_time: None,
             range: None,

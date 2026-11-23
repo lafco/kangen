@@ -4,6 +4,7 @@
   import { ESCAPE, escapeLayer } from '../escape';
   import Icon from './Icon.svelte';
   import FuzzySelect from './FuzzySelect.svelte';
+  import ItemChips from './ItemChips.svelte';
   import Select from './Select.svelte';
   import { crText, hpShort } from '../bestiary.js';
   import { itemName, rarityLabel } from '../items.js';
@@ -165,6 +166,16 @@
             .join(' · '),
         };
       }),
+  );
+
+  /** Itens do loot no formato dos chips (`ItemChips`). */
+  const lootChips = $derived(
+    store.lootItems.map((item) => ({
+      id: item.id,
+      itemId: item.item_id,
+      name: item.name,
+      quantity: item.quantity,
+    })),
   );
 
   /** Shift+Enter na lista do loot: tira um; com um só, sai do loot. */
@@ -742,60 +753,21 @@
                 PO
               </label>
             </h3>
-            <ul>
-              {#each store.lootItems as item (item.id)}
-                <li>
-                  <button
-                    type="button"
-                    class="item-name"
-                    title="Abrir o item {item.name}"
-                    onclick={() => void store.openItem(item.item_id)}
-                  >
-                    {item.name}
-                  </button>
-                  <div class="qty">
-                    <button
-                      type="button"
-                      class="ghost mini"
-                      title="Um a menos"
-                      aria-label="Um {item.name} a menos"
-                      disabled={item.quantity <= 1}
-                      onclick={() => void store.updateLootItemQuantity(item.id, item.quantity - 1)}
-                    >
-                      −
-                    </button>
-                    <span class="count">{item.quantity}</span>
-                    <button
-                      type="button"
-                      class="ghost mini"
-                      title="Um a mais"
-                      aria-label="Um {item.name} a mais"
-                      onclick={() => void store.updateLootItemQuantity(item.id, item.quantity + 1)}
-                    >
-                      +
-                    </button>
-                  </div>
-                  <button
-                    type="button"
-                    class="ghost danger"
-                    title="Tirar do loot"
-                    aria-label="Tirar {item.name} do loot"
-                    onclick={() => void store.removeLootItem(item.id)}
-                  >
-                    ×
-                  </button>
-                </li>
-              {:else}
-                <li class="empty">Nenhum item no loot</li>
-              {/each}
-            </ul>
-            <FuzzySelect
+            <!-- Os mesmos chips da ficha de PC: o item vinculado abre a ficha
+                 do catálogo e a quantidade se edita no próprio chip. -->
+            <ItemChips
+              items={lootChips}
               options={lootOptions}
+              editable
+              label="Loot do encontro"
               placeholder="Adicionar item do catálogo"
               emptyText="Nenhum item encontrado"
-              keepOpen
-              onSelect={(id) => void store.addLootItem(task.id, id)}
-              onRemove={(id) => void removeOneLootItem(id)}
+              emptyLabel="Nenhum item no loot"
+              onAdd={(id) => void store.addLootItem(task.id, id)}
+              onOpen={(id) => void store.openItem(id)}
+              onQuantity={(id, quantity) => void store.updateLootItemQuantity(id, quantity)}
+              onRemove={(id) => void store.removeLootItem(id)}
+              onRemoveOne={(id) => void removeOneLootItem(id)}
             />
           </section>
         {/if}
@@ -1279,7 +1251,9 @@
   }
 
 
-  .encounter-monsters :global(.fuzzy) {
+  /* Só a busca de monstro é filha direta da seção; o loot traz a sua no
+     `ItemChips`, que já espaça os chips do campo. */
+  .encounter-monsters > :global(.fuzzy) {
     margin-top: 6px;
   }
 
