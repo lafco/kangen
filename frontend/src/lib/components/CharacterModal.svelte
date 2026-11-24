@@ -38,15 +38,18 @@
     resourceMax,
     speciesAutofill,
     speciesTraitKey,
+    subclassResources,
+    subclassSpellCatalog,
+    subclassSpellRows,
     usedOf,
     type AbilityBlock,
     type AbilityChoice,
     type AppliedSnapshot,
-    type Autofill,
     type EquipmentChoice,
     type EquipmentOption,
     type HpMode,
     type PendingChoice,
+    type SubclassPicks,
     type TraitsChoice,
   } from '../autofill.js';
   import {
@@ -140,6 +143,7 @@
     armor_training: Partial<Record<ArmorTraining, boolean>>;
     weapon_profs: string;
     tool_profs: string;
+    resistances: string;
     languages: string;
     coins: Record<CoinKey, number>;
     spellcasting_ability: string;
@@ -211,6 +215,7 @@
       armor_training: { ...character.armor_training },
       weapon_profs: character.weapon_profs,
       tool_profs: character.tool_profs,
+      resistances: character.resistances,
       languages: character.languages,
       coins: coinsOf(character),
       spellcasting_ability: character.spellcasting_ability,
@@ -290,6 +295,7 @@
       armor_training: {},
       weapon_profs: '',
       tool_profs: '',
+      resistances: '',
       languages: '',
       coins: { cp: 0, sp: 0, ep: 0, gp: 0, pp: 0 },
       spellcasting_ability: '',
@@ -529,17 +535,6 @@
   /** Subclasse da ficha: o vínculo manda; o texto do campo é o que se lê. */
   const matchedSubclass = $derived(subclassByKey() ?? subclassByText(draft.subclass));
 
-  /** Fontes do catálogo casadas com os campos da ficha. */
-  const matchedSources = $derived.by(() => {
-    const sources: Autofill[] = [];
-    if (matchedClass) sources.push(classAutofill(matchedClass));
-    if (matchedBackground) sources.push(backgroundAutofill(matchedBackground));
-    if (matchedSpecies) sources.push(speciesAutofill(matchedSpecies));
-    return sources;
-  });
-
-  /** O que o livro deixa para o jogador, visível na ficha. */
-  const catalogPending = $derived(matchedSources.flatMap((source) => source.pending));
 
   /** Linhas de talento já na ficha: é o que fecha a pendência do talento de origem. */
   const featEntries = $derived(entriesOf(store.characterEntries, 'feat'));
@@ -575,8 +570,8 @@
 
   /** Pendência com a escolha de perícias já resolvida pelo rascunho. */
   interface PendingRow extends PendingChoice {
-    /** Opções que ainda podem ser escolhidas (sem antecedente e sem as já gastas). */
-    options?: SkillKey[];
+    /** Perícias que ainda podem ser escolhidas (sem antecedente e sem as já gastas). */
+    skillOptions?: SkillKey[];
     /** Quantas já foram marcadas. */
     chosen?: number;
     /** Talento do catálogo que casa com o nome do antecedente. */
@@ -599,11 +594,19 @@
       for (const key of choices.skills?.[item.source] ?? []) claimed.add(key);
     }
     for (const item of catalogPending) {
+      // Aviso que o jogador já marcou como resolvido.
+      if (item.id !== undefined && dismissedIds.has(item.id)) continue;
       // Escolha A/B do equipamento: resolvida quando a escolha está registrada
       // na ficha (`autofill.choices.equipment`), não pelo texto do campo — o
       // equipamento inicial vira linha de equipamento, e o campo é prosa.
       if (item.equipment) {
         if (changingEquipment || !choices.equipment?.[item.equipment.key]) rows.push(item);
+        continue;
+      }
+      // Resistência à escolha da espécie: resolvida quando o campo diz alguma
+      // coisa (fixa ou escolhida). O campo é texto livre, como o de armas.
+      if (item.id === 'species:resist') {
+        if (draft.resistances.trim() === '') rows.push(item);
         continue;
       }
       // Aumento de atributo: a alocação gravada na ficha é a marca de resolvido.
@@ -650,25 +653,25 @@
         // não fecha classe e espécie, e um chip não pode aparecer ligado sem
         // contar para esta linha.
         const own = new Set(recorded);
-        const options = pick.options.filter(
+        const skillOptions = pick.options.filter(
           (key) => !backgroundSkills.has(key) && (own.has(key) || !claimed.has(key)),
         );
         const chosen = recorded.filter((key) => degree(key) !== 'none');
         if (chosen.length >= pick.count) continue;
-        rows.push({ ...item, options, chosen: chosen.length });
+        rows.push({ ...item, skillOptions, chosen: chosen.length });
         continue;
       }
       // Ficha antiga (sem escolha registrada): a conta sai do que está marcado,
       // como antes. A primeira escolha passa a ser registrada no clique.
-      const options = pick.options.filter(
+      const skillOptions = pick.options.filter(
         (key) => !backgroundSkills.has(key) && !claimed.has(key),
       );
-      const marked = options.filter((key) => degree(key) !== 'none');
+      const marked = skillOptions.filter((key) => degree(key) !== 'none');
       // A pendência consome só o que ela pede: o excedente (perícia marcada
       // além do que a classe dá, por exemplo) fica livre para a próxima.
       for (const key of marked.slice(0, pick.count)) claimed.add(key);
       if (marked.length >= pick.count) continue;
-      rows.push({ ...item, options, chosen: marked.length });
+      rows.push({ ...item, skillOptions, chosen: marked.length });
     }
     return rows;
   });
@@ -735,10 +738,14 @@
       species: matchedSpecies,
       background: matchedBackground,
       level: draft.level,
+      subclassKey: draft.subclass_key,
       conMod: abilityModifier(draft.constitution),
       hpMode,
     }),
   );
+
+  /** O que o livro deixa para o jogador, visível na ficha. */
+  const catalogPending = $derived(projection.pending);
 
   /**
    * Fontes que resolveram no catálogo.
@@ -820,6 +827,13 @@
     return book;
   }
 
+  /** Nome traduzido de uma subclasse a partir do nome do livro. */
+  function subclassLabel(bookName: string): string {
+    if (!matchedClass) return bookName;
+    const index = matchedClass.subclasses.findIndex((item) => item.name === bookName);
+    return classSubclasses(matchedClass)[index]?.name ?? bookName;
+  }
+
   /** Nome traduzido de um traço de espécie. */
   function traitNameOf(species: DndSpecies, book: string): string {
     const index = species.traits.findIndex((item) => item.name === book);
@@ -865,16 +879,23 @@
       source.choice.options.flatMap((option) => rowsOf(source, option)),
     );
 
+    // Magias concedidas pela subclasse: entram como linha de magia vinculada,
+    // resolvidas pelo nome do livro no servidor (`spell_name`).
+    const picks = choices.subclassSpells ?? {};
+    const granted = subclassSpellRows(matchedClass, draft.subclass_key, draft.level, picks);
+
     return {
       desired: {
         rows: [
           ...deriveEntries({ ...base, level: draft.level }).rows,
+          ...granted,
           ...chosen,
         ],
       },
       catalog: {
         rows: [
           ...deriveEntries({ ...base, level: 20 }).rows,
+          ...subclassSpellCatalog(matchedClass, draft.subclass_key),
           ...everyOption,
         ],
       },
@@ -910,8 +931,45 @@
   /** Reabrir a pendência do equipamento para trocar a alternativa escolhida. */
   let changingEquipment = $state(false);
 
-  /** Recursos de classe que se gastam (Fúrias, Focus, Invocações…). */
-  const classResources = $derived(deriveResources(matchedClass, draft.level));
+  /** Avisos que o jogador já resolveu por fora, e a lista de reabrir. */
+  const dismissedIds = $derived(new Set(choices.dismissed ?? []));
+  let showDismissed = $state(false);
+
+  /** Avisos dispensados (continuam computáveis; só saem da lista). */
+  const dismissedRows = $derived(
+    catalogPending.filter((item) => item.id !== undefined && dismissedIds.has(item.id)),
+  );
+
+  /** Marca o aviso como resolvido — e ele para de aparecer. */
+  function dismissPending(id: string): void {
+    choices = { ...choices, dismissed: [...new Set([...(choices.dismissed ?? []), id])] };
+    void applyPatch({}, { autofill: autofillState(applied) });
+  }
+
+  /** Devolve o aviso à lista. */
+  function restorePending(id: string): void {
+    choices = { ...choices, dismissed: (choices.dismissed ?? []).filter((item) => item !== id) };
+    void applyPatch({}, { autofill: autofillState(applied) });
+  }
+
+  /**
+   * Trocar a fonte invalida as dispensas dela.
+   *
+   * Uma classe nova não herda "ferramentas resolvidas" da anterior: o aviso
+   * volta a pedir o que é da fonte de agora.
+   */
+  function releaseDismissed(prefixes: string[]): void {
+    const list = choices.dismissed ?? [];
+    const next = list.filter((id) => !prefixes.some((prefix) => id.startsWith(prefix)));
+    if (next.length === list.length) return;
+    choices = { ...choices, dismissed: next };
+  }
+
+  /** Recursos que se gastam: os da classe e os da subclasse (dado de energia). */
+  const classResources = $derived([
+    ...deriveResources(matchedClass, draft.level),
+    ...subclassResources(matchedClass, draft.subclass_key, draft.level),
+  ]);
 
   /** Marca (ou desmarca) usos de um recurso: o teto é do livro, o gasto é seu. */
   function setResource(key: string, count: number, max: number): void {
@@ -1034,6 +1092,7 @@
     draft.class_id = item.id;
     if (changed) {
       releaseSkills('class');
+      releaseDismissed(['class:', 'subclass:']);
       draft.subclass = '';
       draft.subclass_key = '';
     }
@@ -1050,7 +1109,10 @@
     draft.background_id = item.id;
     // O talento de origem é do antecedente: trocar de antecedente devolve a
     // pendência (a linha do talento antigo continua em Talentos, à vista).
-    if (changed) choices = { ...choices, feat: {} };
+    if (changed) {
+      choices = { ...choices, feat: {} };
+      releaseDismissed(['background:feat']);
+    }
     void applyPatch(linkPatch());
   }
 
@@ -1059,7 +1121,10 @@
     if (!item) return;
     const changed = draft.species_id !== null && draft.species_id !== item.id;
     draft.species_id = item.id;
-    if (changed) releaseSkills('species');
+    if (changed) {
+      releaseSkills('species');
+      releaseDismissed(['species:']);
+    }
     void applyPatch({ ...linkPatch(), ...(changed ? { skills: draft.skills } : {}) });
     void dropForeignTraits(item.id);
   }
@@ -1067,8 +1132,41 @@
   /** Subclasse escolhida no catálogo: guarda o nome do livro, que é o vínculo. */
   function fillFromSubclass(name: string) {
     const item = subclassByText(name);
+    const changed = item !== null && item.key !== draft.subclass_key;
     draft.subclass_key = item?.key ?? '';
+    // A variante de magias concedidas era da subclasse anterior.
+    if (changed) choices = { ...choices, subclassSpells: {} };
     void saveLinks();
+  }
+
+  /**
+   * Escolher a subclasse pela pendência.
+   *
+   * Grava o texto traduzido (o que a ficha mostra) e o nome do livro (o
+   * vínculo, que sobrevive à tradução); a projeção faz o resto — características,
+   * magias concedidas, conjuração própria e recursos.
+   */
+  function pickSubclass(bookName: string) {
+    if (!matchedClass) return;
+    const index = matchedClass.subclasses.findIndex((item) => item.name === bookName);
+    if (index < 0) return;
+    const translated = classSubclasses(matchedClass)[index]?.name ?? bookName;
+    draft.subclass = translated;
+    draft.subclass_key = bookName;
+    choices = { ...choices, subclassSpells: {} };
+    void applyPatch(
+      { subclass: translated, subclass_key: bookName },
+      { autofill: autofillState(applied) },
+    );
+  }
+
+  /** Variante de magias concedidas (tipo de terreno do Círculo da Terra). */
+  function pickVariant(key: string, option: string) {
+    choices = {
+      ...choices,
+      subclassSpells: { ...(choices.subclassSpells ?? {}), [key]: option },
+    };
+    void applyPatch({}, { autofill: autofillState(applied) });
   }
 
   /**
@@ -1832,7 +1930,7 @@
               <ul>
                 {#each pendingRows as item, index (item.label + index)}
                   <li>
-                    {#if item.options}
+                    {#if item.skillOptions}
                       <!-- Escolha de perícia: o detalhe do livro fica no title e
                            as opções viram botões, sem repetir a lista em texto. -->
                       <span class="pending-line" title={item.detail}>
@@ -1840,7 +1938,7 @@
                         <span class="pick-count">{item.chosen}/{item.pick?.count}</span>
                       </span>
                       <span class="pick">
-                        {#each item.options as key (key)}
+                        {#each item.skillOptions as key (key)}
                           <button
                             type="button"
                             class="chip"
@@ -1851,6 +1949,42 @@
                               : `Desmarcar ${skillLabel(key)}`}
                             onclick={() => pickSkill(key, item.source)}
                           >{skillLabel(key)}</button>
+                        {/each}
+                      </span>
+                    {:else if item.variants}
+                      <!-- Variante de magia concedida (Círculo da Terra): o
+                           clique grava a escolha e as magias dela entram. -->
+                      <span class="pending-line" title={item.detail}>
+                        <b>{item.label}:</b>
+                        {item.detail}
+                      </span>
+                      <span class="pick">
+                        {#each item.variants.options as option (option)}
+                          <button
+                            type="button"
+                            class="chip"
+                            class:on={choices.subclassSpells?.[item.variants!.key] === option}
+                            aria-pressed={choices.subclassSpells?.[item.variants!.key] === option}
+                            title="Usar as magias de {option}"
+                            onclick={() => pickVariant(item.variants!.key, option)}
+                          >{option}</button>
+                        {/each}
+                      </span>
+                    {:else if item.options}
+                      <!-- Escolha de nome do catálogo (subclasse): o chip grava
+                           o texto na ficha e o vínculo com o livro. -->
+                      <span class="pending-line" title={item.detail}>
+                        <b>{item.label}:</b>
+                        {item.detail}
+                      </span>
+                      <span class="pick">
+                        {#each item.options as book (book)}
+                          <button
+                            type="button"
+                            class="chip"
+                            title="Escolher {subclassLabel(book)}"
+                            onclick={() => pickSubclass(book)}
+                          >{subclassLabel(book)}</button>
                         {/each}
                       </span>
                     {:else if item.equipment}
@@ -1957,9 +2091,50 @@
                     {:else}
                       <span class="pending-line"><b>{item.label}:</b> {item.detail}</span>
                     {/if}
+                    {#if item.id && !item.equipment}
+                      <button
+                        type="button"
+                        class="chip done"
+                        title="Marcar como resolvido — não avisar de novo"
+                        aria-label="Marcar {item.label} como resolvido"
+                        onclick={() => dismissPending(item.id!)}
+                      >✓</button>
+                    {/if}
                   </li>
                 {/each}
               </ul>
+            </div>
+          {/if}
+
+          {#if dismissedRows.length > 0}
+            <!-- Aviso resolvido por fora (ferramenta comprada, resistência
+                 anotada): sai da lista, mas continua aqui para voltar. -->
+            <div class="pending dismissed">
+              <span class="pending-title">
+                <button
+                  type="button"
+                  class="link"
+                  title="Mostrar ou esconder os avisos que você marcou como resolvidos"
+                  onclick={() => (showDismissed = !showDismissed)}
+                >{dismissedRows.length} resolvido{dismissedRows.length > 1 ? 's' : ''} {showDismissed ? '−' : '+'}</button>
+              </span>
+              {#if showDismissed}
+                <ul>
+                  {#each dismissedRows as item (item.id)}
+                    <li>
+                      <span class="pending-line"><b>{item.label}:</b> {item.detail}</span>
+                      <span class="pick">
+                        <button
+                          type="button"
+                          class="chip"
+                          title="Voltar a mostrar este aviso"
+                          onclick={() => restorePending(item.id!)}
+                        >Voltar a avisar</button>
+                      </span>
+                    </li>
+                  {/each}
+                </ul>
+              {/if}
             </div>
           {/if}
 
@@ -2313,6 +2488,12 @@
               Ferramentas
               <input bind:value={draft.tool_profs} use:sheetField={{ key: 'tool_profs', editable: canEdit('tool_profs'), onStart: () => beginField('tool_profs'), onEnd: () => endField('tool_profs') }} placeholder="Ferramentas de ladrão" />
             </label>
+            <!-- Resistência a dano: a fixa da espécie entra sozinha; a que o
+                 livro deixa escolher o jogador escreve aqui. -->
+            <label class="wide">
+              Resistências
+              <input bind:value={draft.resistances} use:sheetField={{ key: 'resistances', editable: canEdit('resistances'), onStart: () => beginField('resistances'), onEnd: () => endField('resistances') }} placeholder="veneno, fogo" />
+            </label>
             <!-- Idiomas e tendência na mesma linha: a tendência é um texto
                  curto e não precisa de um campo inteiro só para ela. -->
             <div class="pair">
@@ -2581,6 +2762,50 @@
     background: none;
     border-color: transparent;
     text-decoration: underline;
+  }
+
+  /* Aviso resolvido: fora da lista, em cinza, com o botão de reabrir. */
+  .pending.dismissed {
+    border-left-color: color-mix(in srgb, var(--muted) 40%, transparent);
+    background: color-mix(in srgb, var(--muted) 6%, transparent);
+  }
+
+  .pending.dismissed .pending-title {
+    color: var(--muted);
+  }
+
+  .pending.dismissed .link {
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--muted);
+    font: inherit;
+    letter-spacing: inherit;
+    text-transform: inherit;
+  }
+
+  .pending.dismissed .link:hover {
+    color: var(--text);
+    text-decoration: underline;
+  }
+
+  /* O "✓ resolvido" fica no canto da linha, discreto. */
+  .pending li {
+    position: relative;
+    padding-right: 20px;
+  }
+
+  .chip.done {
+    position: absolute;
+    top: 0;
+    right: 0;
+    padding: 0 5px;
+    color: var(--muted);
+  }
+
+  .chip.done:hover {
+    --btn-fg: var(--accent);
+    --btn-border-hover: var(--accent);
   }
 
   /* Tabela da classe no nível: linha compacta, para consultar na rodada. */

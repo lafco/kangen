@@ -9,6 +9,7 @@ function emptyState(): SheetState {
     speed: '',
     weapon_profs: '',
     tool_profs: '',
+    resistances: '',
     spellcasting_ability: '',
     hp_max: 0,
     hit_dice_max: 0,
@@ -194,6 +195,26 @@ describe('reconcile: espaços de magia', () => {
     // continua com o total do jogador, e só ele aparece nos conflitos.
     expect(result.patch.spell_slots?.['2']).toEqual(slots(5));
     expect(result.overrides).toContain('spell_slots.2');
+  });
+});
+
+describe('reconcile: resistências', () => {
+  it('a resistência fixa da espécie entra no campo', () => {
+    const result = reconcile(emptyState(), { resistances: 'veneno' }, {});
+    expect(result.patch.resistances).toBe('veneno');
+  });
+
+  it('a escolha do jogador fica e vira divergência', () => {
+    const state = { ...emptyState(), resistances: 'fogo' };
+    const result = reconcile(state, { resistances: 'veneno' }, {});
+    expect(result.patch.resistances).toBeUndefined();
+    expect(result.overrides).toEqual(['resistances']);
+  });
+
+  it('trocar de espécie limpa a resistência que o livro tinha posto', () => {
+    const state = { ...emptyState(), resistances: 'veneno' };
+    const result = reconcile(state, {}, { resistances: 'veneno' }, { sources: { species: true } });
+    expect(result.patch.resistances).toBe('');
   });
 });
 

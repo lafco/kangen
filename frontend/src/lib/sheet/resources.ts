@@ -35,6 +35,11 @@ export interface Resource {
   kind: ResourceKind;
   /** Valor do livro no nível ("3", "1d6", "+2"). */
   value: string;
+  /**
+   * Dado do recurso, quando o livro dá os dois ("4d6" de energia psíquica):
+   * o número é o teto de usos e o dado vai ao lado do marcador.
+   */
+  die?: string;
 }
 
 /**

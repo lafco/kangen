@@ -10,6 +10,7 @@
  * - `derive`: projeção por nível (campos, números, tabela e pendências);
  * - `entries`: características e traços que o livro cria por nível;
  * - `resources`: recursos de classe que se gastam (Fúrias, Focus, Invocações…);
+ * - `subclass`: magias concedidas, conjuração própria e recursos da subclasse;
  * - `apply`: reconcile de três vias entre ficha, projeção e snapshot aplicado;
  * - `labels`: textos curtos das prévias;
  * - `types`: as formas que circulam entre eles.
@@ -26,4 +27,5 @@ export * from './equipment';
 export * from './labels';
 export * from './numbers';
 export * from './resources';
+export * from './subclass';
 export * from './sources';

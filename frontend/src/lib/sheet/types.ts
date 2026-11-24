@@ -28,6 +28,8 @@ export interface SheetPatch {
   skills?: SkillKey[];
   weapon_profs?: string;
   tool_profs?: string;
+  /** Resistências a dano ("veneno"); a escolha é do jogador, a fixa é do livro. */
+  resistances?: string;
   spellcasting_ability?: string;
   /**
    * Texto do equipamento inicial como o livro o imprime.
@@ -57,6 +59,11 @@ export interface SkillPick {
 
 /** Escolha (ou dado) que o livro deixa para o jogador preencher à mão. */
 export interface PendingChoice {
+  /**
+   * Id estável da pendência (`class:tools`, `species:resist`): é o que o
+   * jogador dispensa quando resolve por fora, e o que sobrevive à tradução.
+   */
+  id?: string;
   /** Rótulo curto ("Perícias", "Talento de origem"). */
   label: string;
   /**
@@ -77,6 +84,16 @@ export interface PendingChoice {
   feat?: FeatChoice;
   /** Presente quando a espécie traz traços: a ficha os põe em Traços de espécie. */
   traits?: TraitsChoice;
+  /**
+   * Escolha entre variantes nomeadas (tipo de terreno do Círculo da Terra):
+   * a chave guarda a escolha, as opções viram botões.
+   */
+  variants?: { key: string; options: string[] };
+  /**
+   * Escolha entre nomes do catálogo (subclasse): o clique grava no campo da
+   * ficha (`label`) e a pendência fecha.
+   */
+  options?: string[];
 }
 
 /**
@@ -170,6 +187,8 @@ export interface SheetDerived {
   speed?: string;
   weapon_profs?: string;
   tool_profs?: string;
+  /** Resistências a dano ("veneno"); a escolha é do jogador, a fixa é do livro. */
+  resistances?: string;
   spellcasting_ability?: string;
   /** PV máximos pela média; ausente no modo `rolled` ou sem classe. */
   hp_max?: number;

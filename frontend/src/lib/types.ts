@@ -822,6 +822,25 @@ export interface DndFeature {
   body: string;
 }
 
+/**
+ * Magias que a subclasse concede, por nível de personagem.
+ *
+ * Vem de `additionalSpells` do livro, não do texto da característica: o
+ * `prepared` é sempre preparada (domínio, juramento, patrono, círculo), o
+ * `known` é conhecida (o livro a dá, mas não é "sempre preparada") e o
+ * `expanded` é só a lista de onde escolher (Cavaleiro Arcano) — não é concessão.
+ *
+ * `name` existe quando a concessão depende de uma variante (Círculo da Terra:
+ * "Arid Land", "Polar Land"…); nesse caso só as magias da variante escolhida
+ * entram na ficha.
+ */
+export interface DndSubclassSpells {
+  name?: string;
+  prepared?: Record<string, string[]>;
+  known?: Record<string, string[]>;
+  expanded?: Record<string, string[]>;
+}
+
 /** Uma subclasse do PHB 2024, com as características por nível. */
 export interface DndSubclass {
   name: string;
@@ -829,6 +848,20 @@ export interface DndSubclass {
   page: number | null;
   description: string;
   features: DndFeature[];
+  /**
+   * Conjuração própria da subclasse (Cavaleiro Arcano, Ladino Arcano):
+   * `{ability: "int", progression: "1/3"}`. Sem isto, esses dois não conjuram
+   * na ficha, porque a classe não conjura.
+   */
+  caster?: { ability?: string; progression?: string };
+  /** Magias concedidas por nível (com variante, quando há). */
+  spells?: DndSubclassSpells[];
+  /**
+   * Tabelas da subclasse, no mesmo formato da tabela da classe: os espaços do
+   * Cavaleiro Arcano/Ladino Arcano e os dados de energia do Guerreiro Psíquico e
+   * do Soulknife.
+   */
+  tables?: { groups: DndTableGroup[] };
 }
 
 /** Um grupo da tabela de níveis (a classe e, para conjuradores, as magias). */
@@ -1555,6 +1588,16 @@ export interface AutofillChoices {
   equipment?: Partial<Record<'class' | 'background', string>>;
   /** Perícia de classe: a fonte que a pediu -> as chaves escolhidas. */
   skills?: Partial<Record<'class' | 'species', SkillKey[]>>;
+  /**
+   * Variante de magias concedidas pela subclasse (Círculo da Terra):
+   * `<classe>:<subclasse>` -> "Arid Land".
+   */
+  subclassSpells?: Record<string, string>;
+  /**
+   * Avisos do livro que o jogador já resolveu por fora: ids como
+   * `class:tools`, `species:resist`. Saem da lista, mas continuam computáveis.
+   */
+  dismissed?: string[];
   /** Talento de origem: a fonte que o concede -> o id do talento. */
   feat?: Partial<Record<'background', string>>;
 }
@@ -1637,6 +1680,8 @@ export interface Character {
   armor_training: Partial<Record<ArmorTraining, boolean>>;
   weapon_profs: string;
   tool_profs: string;
+  /** Resistências a dano em texto livre ("veneno", "fogo, frio"). */
+  resistances: string;
   languages: string;
   appearance: string;
   backstory: string;
@@ -1713,6 +1758,7 @@ export interface UpdateCharacter {
   armor_training?: Partial<Record<ArmorTraining, boolean>>;
   weapon_profs?: string;
   tool_profs?: string;
+  resistances?: string;
   languages?: string;
   appearance?: string;
   backstory?: string;
@@ -1774,8 +1820,8 @@ export type EntryOrigin = 'manual' | 'class' | 'subclass' | 'species' | 'backgro
 
 /** Uma linha que a projeção do livro quer na ficha. */
 export interface DerivedEntryInput {
-  /** `feature`, `trait` ou `equipment`. */
-  kind: 'feature' | 'trait' | 'equipment';
+  /** `feature`, `trait`, `equipment` ou `spell` (magia concedida). */
+  kind: 'feature' | 'trait' | 'equipment' | 'spell';
   origin: EntryOrigin;
   /** Identidade estável (`class:<uuid>:Rage`, `equipment:class:A:0`). */
   origin_key: string;
@@ -1784,6 +1830,12 @@ export interface DerivedEntryInput {
   position?: number;
   /** Equipamento: item do catálogo que o chip abre. */
   item_id?: string | null;
+  /**
+   * Magia: nome do livro em inglês. O servidor resolve o catálogo e copia nome
+   * traduzido, nível, tempo e marcadores — o cliente não precisa carregar as
+   * 393 magias só para criar a linha.
+   */
+  spell_name?: string | null;
   /** Equipamento: quantidade da linha. */
   quantity?: number | null;
 }

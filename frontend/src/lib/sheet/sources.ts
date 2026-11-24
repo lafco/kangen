@@ -77,6 +77,7 @@ export function classAutofill(cls: DndClass): Autofill {
   if (cls.skill_count > 0) {
     const options = skillKeysOf(cls.skill_options);
     pending.push({
+      id: 'class:skills',
       label: 'Perícias',
       detail: skillChoiceText(cls),
       source: 'class',
@@ -84,17 +85,27 @@ export function classAutofill(cls: DndClass): Autofill {
     });
   }
   for (const tool of cls.tool_proficiencies.filter(isChoice)) {
-    pending.push({ label: 'Ferramentas', detail: toolChoiceText(tool), source: 'class' });
+    pending.push({
+      id: 'class:tools',
+      label: 'Ferramentas',
+      detail: toolChoiceText(tool),
+      source: 'class',
+    });
   }
   const equipmentChoice = equipmentChoiceOf(equipment, className(cls), cls.starting_equipment, 'class');
   if (equipmentChoice) {
     pending.push({
+      id: 'class:equipment',
       label: 'Equipamento',
       detail: `escolha a opção ${equipmentOptionLetters(equipmentChoice)} do livro`,
       equipment: equipmentChoice,
     });
   } else if (equipmentIsChoice(equipment)) {
-    pending.push({ label: 'Equipamento', detail: 'escolha a opção A ou B do livro' });
+    pending.push({
+      id: 'class:equipment',
+      label: 'Equipamento',
+      detail: 'escolha a opção A ou B do livro',
+    });
   }
 
   return { patch, pending };
@@ -117,6 +128,7 @@ export function backgroundAutofill(background: DndBackground): Autofill {
   const blocks = background.abilities ?? [];
   if (blocks.length > 0) {
     pending.push({
+      id: 'background:abilities',
       label: 'Aumento de atributo',
       detail: `${backgroundAbilitiesText(blocks)} à sua escolha`,
       abilities: {
@@ -135,6 +147,7 @@ export function backgroundAutofill(background: DndBackground): Autofill {
   const feat = backgroundFeat(background).trim();
   if (feat !== '') {
     pending.push({
+      id: 'background:feat',
       label: 'Talento de origem',
       detail: feat,
       source: 'background',
@@ -150,12 +163,17 @@ export function backgroundAutofill(background: DndBackground): Autofill {
   );
   if (equipmentChoice) {
     pending.push({
+      id: 'background:equipment',
       label: 'Equipamento',
       detail: `escolha a opção ${equipmentOptionLetters(equipmentChoice)} do livro`,
       equipment: equipmentChoice,
     });
   } else if (equipmentIsChoice(equipment)) {
-    pending.push({ label: 'Equipamento', detail: 'escolha a opção A ou B do livro' });
+    pending.push({
+      id: 'background:equipment',
+      label: 'Equipamento',
+      detail: 'escolha a opção A ou B do livro',
+    });
   }
 
   return { patch, pending };
@@ -181,6 +199,7 @@ export function speciesAutofill(species: DndSpecies): Autofill {
         : `escolha ${speciesSkillChoice(species)}`;
     const options = skillKeysOf(species.skill_options);
     pending.push({
+      id: 'species:skills',
       label: 'Perícias',
       detail,
       source: 'species',
@@ -193,12 +212,18 @@ export function speciesAutofill(species: DndSpecies): Autofill {
 
   if (species.resist_choices.length > 0) {
     const options = species.resist_choices.map(damageText).join(', ');
-    pending.push({ label: 'Resistência', detail: `escolha entre ${options}`, source: 'species' });
+    pending.push({
+      id: 'species:resist',
+      label: 'Resistência',
+      detail: `escolha entre ${options}`,
+      source: 'species',
+    });
   }
 
   const traits = speciesTraits(species).filter((trait) => trait.name.trim() !== '');
   if (traits.length > 0) {
     pending.push({
+      id: 'species:traits',
       label: 'Traços de espécie',
       detail: traits.map((trait) => trait.name).join(', '),
       traits: { items: traits, speciesId: species.id },

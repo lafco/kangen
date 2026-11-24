@@ -16,7 +16,10 @@
  * quer, sem olhar para o que a ficha tem.
  */
 import { backgroundAutofill, classAutofill, speciesAutofill } from './sources';
+import { subclassPending } from './subclass';
 import { hitPoints } from './numbers';
+import { damageText } from '../species';
+import { slotTotals, subclassCasting } from './subclass';
 import { classTable } from '../classes';
 import type { DndBackground, DndClass, DndSpecies } from '../types';
 import type { HpMode, PendingChoice, SheetDerived } from './types';
@@ -28,6 +31,8 @@ export interface SheetInputs {
   background: DndBackground | null;
   /** Nível na classe (1-20). */
   level: number;
+  /** Subclasse escolhida, pelo nome do livro (vazio = sem subclasse). */
+  subclassKey?: string;
   /** Modificador de Constituição, que entra em cada dado de vida. */
   conMod: number;
   /** `average` = média do livro; `rolled` = o jogador rolou, não mexer em PV. */
@@ -82,27 +87,6 @@ function columnIndex(cls: DndClass, name: string): { group: number; column: numb
     if (column >= 0) return { group, column };
   }
   return null;
-}
-
-/**
- * Espaços de magia por nível de magia, na linha do nível.
- *
- * Conjurador pleno, meio conjurador e pacto com tabela de 9 colunas saem daqui;
- * o Bruxo (`Spell Slots` + `Slot Level`, sem coluna por nível) não cabe no
- * campo de 9 níveis da ficha e sai como aviso em `notes`.
- */
-function spellSlotTotals(cls: DndClass, level: number): Record<string, number> | null {
-  const index = slotGroupIndex(cls);
-  if (index < 0) return null;
-  const group = cls.level_table.groups[index];
-  const row = group.rows[level - 1];
-  if (!row) return null;
-  const totals: Record<string, number> = {};
-  group.columns.forEach((column, i) => {
-    const value = Number(cellValue(row[i]));
-    if (Number.isFinite(value) && value > 0) totals[column.trim()] = value;
-  });
-  return totals;
 }
 
 /** "1 espaço de nível 3", "2 espaços de nível 5" — o aviso do Bruxo. */
@@ -189,8 +173,17 @@ export function deriveSheet(inputs: SheetInputs): SheetProjection {
     }
     // Tabela sem espaços neste nível (nenhuma célula positiva) não projeta
     // nada: projetar `{}` faria o reconcile zerar os espaços da ficha.
-    const slots = spellSlotTotals(cls, level);
-    if (slots && Object.keys(slots).length > 0) derived.spell_slots = slots;
+    const slots = slotTotals(cls.level_table.groups, level);
+    if (Object.keys(slots).length > 0) derived.spell_slots = slots;
+
+    // Subclasse que conjura sem a classe conjurar (Cavaleiro Arcano, Ladino
+    // Arcano): atributo e tabela de espaços vêm da subclasse. A classe manda
+    // quando ela própria conjura.
+    const casting = subclassCasting(cls, inputs.subclassKey ?? '', level);
+    if (!derived.spellcasting_ability && casting.ability) {
+      derived.spellcasting_ability = casting.ability;
+    }
+    if (!derived.spell_slots && casting.slots) derived.spell_slots = casting.slots;
     const pact = pactNote(cls, level);
     if (pact) notes.push(pact);
     table.push(...tableHints(cls, level));
@@ -217,7 +210,15 @@ export function deriveSheet(inputs: SheetInputs): SheetProjection {
     pending.push(...source.pending);
     if (source.patch.size) derived.size = source.patch.size;
     if (source.patch.speed) derived.speed = source.patch.speed;
+    // Resistência fixa do livro ("veneno"); a que é à escolha fica como
+    // pendência e o jogador escreve no campo.
+    if (species.resist.length > 0) {
+      derived.resistances = species.resist.map(damageText).join(', ');
+    }
   }
+
+  const subclass = subclassPending(cls, level, inputs.subclassKey ?? '');
+  if (subclass) pending.push(subclass);
 
   return { derived, pending, table, notes };
 }

@@ -8,6 +8,8 @@
  */
 import type { DndBackground, DndClass, DndSpecies } from '../types';
 import barbarian from './__fixtures__/barbarian.json';
+import cleric from './__fixtures__/cleric.json';
+import fighter from './__fixtures__/fighter.json';
 import warlock from './__fixtures__/warlock.json';
 import wizard from './__fixtures__/wizard.json';
 import dwarf from './__fixtures__/dwarf.json';
@@ -18,6 +20,12 @@ export const BARBARIAN = barbarian as unknown as DndClass;
 
 /** Mago do PHB 2024 (d6, INT, conjurador pleno). */
 export const WIZARD = wizard as unknown as DndClass;
+
+/** Clérigo do PHB 2024: domínios com magias concedidas. */
+export const CLERIC = cleric as unknown as DndClass;
+
+/** Guerreiro do PHB 2024: Cavaleiro Arcano (conjura 1/3) e Psi Warrior (dados). */
+export const FIGHTER = fighter as unknown as DndClass;
 
 /** Bruxo do PHB 2024 (magia de pacto, sem coluna por nível de magia). */
 export const WARLOCK = warlock as unknown as DndClass;

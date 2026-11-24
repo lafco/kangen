@@ -29,6 +29,7 @@ export interface SheetState {
   speed: string;
   weapon_profs: string;
   tool_profs: string;
+  resistances: string;
   spellcasting_ability: string;
   hp_max: number;
   hit_dice_max: number;
@@ -51,6 +52,7 @@ const FIELD_SOURCE: Record<string, 'class' | 'background' | 'species'> = {
   weapon_profs: 'class',
   // Ferramentas somam classe e antecedente; limpar pela classe é o caso comum.
   tool_profs: 'class',
+  resistances: 'species',
   spellcasting_ability: 'class',
   hp_max: 'class',
   hit_dice_max: 'class',
@@ -91,6 +93,7 @@ const TEXT_FIELDS = [
   'speed',
   'weapon_profs',
   'tool_profs',
+  'resistances',
   'spellcasting_ability',
 ] as const;
 

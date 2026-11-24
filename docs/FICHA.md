@@ -28,6 +28,7 @@ escolhas (autofill.choices)       deriveResources(...)
 | `frontend/src/lib/sheet/apply.ts` | merge de três vias; é o único lugar que decide sobrescrever ou respeitar |
 | `frontend/src/lib/sheet/entries.ts` | características/traços por nível e o diff para o servidor |
 | `frontend/src/lib/sheet/resources.ts` | recursos que se gastam (Fúrias, Focus, Invocações) lidos da tabela do nível |
+| `frontend/src/lib/sheet/subclass.ts` | magias concedidas, conjuração própria e recursos da subclasse |
 | `frontend/src/lib/sheet/equipment.ts` | equipamento inicial: alternativas, itens com `item_id`, chaves estáveis |
 | `frontend/src/lib/sheet/numbers.ts`, `labels.ts` | PV pela média e textos curtos |
 | `frontend/src/lib/autofill.ts` | barril: os componentes importam daqui |
@@ -42,6 +43,9 @@ escolhas (autofill.choices)       deriveResources(...)
 | modo de PV (`average`/`rolled`) | `characters.autofill.hp_mode` | jogador |
 | escolhas (equipamento A/B, perícia de classe, talento) | `characters.autofill.choices` | jogador |
 | usos gastos de recursos de classe | `characters.resources` | jogador (o teto é derivado) |
+| resistência a dano | `characters.resistances` | livro preenche a fixa da espécie; a escolhida é do jogador |
+| avisos marcados como resolvidos | `characters.autofill.choices.dismissed` | jogador |
+| variante de magias da subclasse (terreno) | `characters.autofill.choices.subclassSpells` | jogador |
 | características, traços e equipamento inicial | `character_entries` | livro cria/apaga as intocadas (`origin_key`), jogador edita |
 
 ## Invariantes (o que os testes protegem)
@@ -60,6 +64,30 @@ escolhas (autofill.choices)       deriveResources(...)
    linha existente; editar a linha é do jogador.
 6. **Só o intocado sai.** Descer de nível apaga a característica que o livro não
    pede mais apenas se ninguém mexeu nela.
+
+## Subclasse
+
+O import (`scripts/import-classes.py`) grava, dentro de `dnd_classes.subclasses`:
+
+- `features`: as características por nível (já usadas desde a fase 4);
+- `spells`: `additionalSpells` do livro em forma normalizada (`prepared`,
+  `known`, `expanded`, com `name` quando a concessão é por variante);
+- `tables`: `subclassTableGroups` (espaços do Cavaleiro Arcano/Ladino Arcano,
+  dados de energia do Guerreiro Psíquico e do Soulknife);
+- `caster`: `{ability, progression}` de quem conjura sem a classe conjurar.
+
+A ficha usa isso em `sheet/subclass.ts`: magias concedidas viram linhas de magia
+vinculadas (o servidor resolve o catálogo pelo `spell_name` do livro), o atributo
+e os espaços da subclasse entram quando a classe não conjura, e o par
+"… Die Size"/"… Die Number" vira recurso com pips e dado. A escolha da subclasse
+aparece como aviso no nível em que o livro manda escolher.
+
+## Avisos
+
+Cada aviso tem `id` estável (`class:tools`, `species:resist`, `subclass:spells`).
+O que o jogador resolve por fora entra em `choices.dismissed` e sai da lista, com
+"N resolvidos" para reabrir. Trocar classe/espécie/antecedente/subclasse descarta
+as dispensas daquela fonte — a fonte nova não herda "resolvido" da antiga.
 
 ## Como estender
 
@@ -80,7 +108,11 @@ Não precisa de migração: `characters.resources` é um mapa aberto.
 **Fonte nova de blocos** (ex.: antecedente que dá característica):
 1. `deriveEntries` ganha a fonte, com `origin_key` = `fonte:<id>:<nome do livro>`.
 2. `deriveEntries` devolve `notesFor` quando a linha deve nascer com texto.
-3. O endpoint `POST /characters/{id}/entries/reconcile` já é genérico.
+3. O endpoint `POST /characters/{id}/entries/reconcile` já é genérico (aceita
+   `item_id`, `quantity` e `spell_name` para equipamento e magia).
+
+**Aviso novo**: dê um `id` estável em `sources.ts`/`subclass.ts`. Sem id ele não
+pode ser marcado como resolvido.
 
 ## Desenvolvimento
 
@@ -98,8 +130,9 @@ um reimport do livro, repita o `select to_jsonb(...) | jq` que está no plano
 
 ## O que ainda não está coberto
 
-- Recursos de subclasse (Canalizar Divindade por dom, Superioridade de Batalha):
-  o livro os imprime em texto corrido, não em coluna por nível.
+- Battle Master (Superioridade de Batalha) e proficiências de subclasse: o livro
+  imprime em texto corrido, então ficam como dica e o aviso pode ser marcado como
+  resolvido — sem regex em prosa.
 - Multiclasse: o schema (`class_id` + `level`) é o caso de uma linha de uma
   futura `character_classes`; a projeção assume uma classe só.
 - Integração de `CharacterModal.svelte` (pendências e efeitos) não tem teste

@@ -1,0 +1,789 @@
+{
+  "id": "fad768f6-6f01-4efb-931b-9948352bf680",
+  "name": "Cleric",
+  "source": "XPHB",
+  "hit_die": 8,
+  "features": [
+    {
+      "level": 1,
+      "name": "Spellcasting"
+    },
+    {
+      "level": 1,
+      "name": "Divine Order"
+    },
+    {
+      "level": 1,
+      "name": "Protector"
+    },
+    {
+      "level": 1,
+      "name": "Thaumaturge"
+    },
+    {
+      "level": 2,
+      "name": "Channel Divinity"
+    },
+    {
+      "level": 2,
+      "name": "Divine Spark"
+    },
+    {
+      "level": 2,
+      "name": "Turn Undead"
+    },
+    {
+      "level": 3,
+      "name": "Cleric Subclass"
+    },
+    {
+      "level": 4,
+      "name": "Ability Score Improvement"
+    },
+    {
+      "level": 5,
+      "name": "Sear Undead"
+    },
+    {
+      "level": 7,
+      "name": "Blessed Strikes"
+    },
+    {
+      "level": 7,
+      "name": "Divine Strike"
+    },
+    {
+      "level": 7,
+      "name": "Potent Spellcasting"
+    },
+    {
+      "level": 8,
+      "name": "Ability Score Improvement"
+    },
+    {
+      "level": 10,
+      "name": "Divine Intervention"
+    },
+    {
+      "level": 12,
+      "name": "Ability Score Improvement"
+    },
+    {
+      "level": 14,
+      "name": "Improved Blessed Strikes"
+    },
+    {
+      "level": 16,
+      "name": "Ability Score Improvement"
+    },
+    {
+      "level": 19,
+      "name": "Epic Boon"
+    },
+    {
+      "level": 20,
+      "name": "Greater Divine Intervention"
+    }
+  ],
+  "subclasses": [
+    {
+      "name": "Life Domain",
+      "short_name": "Life",
+      "caster": null,
+      "spells": [
+        {
+          "prepared": {
+            "3": [
+              "aid",
+              "bless",
+              "cure wounds",
+              "lesser restoration"
+            ],
+            "5": [
+              "mass healing word",
+              "revivify"
+            ],
+            "7": [
+              "aura of life",
+              "death ward"
+            ],
+            "9": [
+              "greater restoration",
+              "mass cure wounds"
+            ]
+          }
+        }
+      ],
+      "tables": null,
+      "features": [
+        {
+          "level": 3,
+          "name": "Life Domain Spells"
+        },
+        {
+          "level": 3,
+          "name": "Disciple of Life"
+        },
+        {
+          "level": 3,
+          "name": "Preserve Life"
+        },
+        {
+          "level": 6,
+          "name": "Blessed Healer"
+        },
+        {
+          "level": 17,
+          "name": "Supreme Healing"
+        }
+      ]
+    },
+    {
+      "name": "Light Domain",
+      "short_name": "Light",
+      "caster": null,
+      "spells": [
+        {
+          "prepared": {
+            "3": [
+              "burning hands",
+              "faerie fire",
+              "scorching ray",
+              "see invisibility"
+            ],
+            "5": [
+              "daylight",
+              "fireball"
+            ],
+            "7": [
+              "arcane eye",
+              "wall of fire"
+            ],
+            "9": [
+              "flame strike",
+              "scrying"
+            ]
+          }
+        }
+      ],
+      "tables": null,
+      "features": [
+        {
+          "level": 3,
+          "name": "Light Domain Spells"
+        },
+        {
+          "level": 3,
+          "name": "Radiance of the Dawn"
+        },
+        {
+          "level": 3,
+          "name": "Warding Flare"
+        },
+        {
+          "level": 6,
+          "name": "Improved Warding Flare"
+        },
+        {
+          "level": 17,
+          "name": "Corona of Light"
+        }
+      ]
+    },
+    {
+      "name": "Trickery Domain",
+      "short_name": "Trickery",
+      "caster": null,
+      "spells": [
+        {
+          "prepared": {
+            "3": [
+              "charm person",
+              "disguise self",
+              "invisibility",
+              "pass without trace"
+            ],
+            "5": [
+              "hypnotic pattern",
+              "nondetection"
+            ],
+            "7": [
+              "confusion",
+              "dimension door"
+            ],
+            "9": [
+              "dominate person",
+              "modify memory"
+            ]
+          }
+        }
+      ],
+      "tables": null,
+      "features": [
+        {
+          "level": 3,
+          "name": "Trickery Domain Spells"
+        },
+        {
+          "level": 3,
+          "name": "Blessing of the Trickster"
+        },
+        {
+          "level": 3,
+          "name": "Invoke Duplicity"
+        },
+        {
+          "level": 6,
+          "name": "Trickster's Transposition"
+        },
+        {
+          "level": 17,
+          "name": "Improved Duplicity"
+        }
+      ]
+    },
+    {
+      "name": "War Domain",
+      "short_name": "War",
+      "caster": null,
+      "spells": [
+        {
+          "prepared": {
+            "3": [
+              "guiding bolt",
+              "magic weapon",
+              "shield of faith",
+              "spiritual weapon"
+            ],
+            "5": [
+              "crusader's mantle",
+              "spirit guardians"
+            ],
+            "7": [
+              "fire shield",
+              "freedom of movement"
+            ],
+            "9": [
+              "hold monster",
+              "steel wind strike"
+            ]
+          }
+        }
+      ],
+      "tables": null,
+      "features": [
+        {
+          "level": 3,
+          "name": "War Domain Spells"
+        },
+        {
+          "level": 3,
+          "name": "War Priest"
+        },
+        {
+          "level": 3,
+          "name": "Guided Strike"
+        },
+        {
+          "level": 6,
+          "name": "War God's Blessing"
+        },
+        {
+          "level": 17,
+          "name": "Avatar of Battle"
+        }
+      ]
+    }
+  ],
+  "level_table": {
+    "groups": [
+      {
+        "rows": [
+          [
+            "0",
+            "3",
+            "4"
+          ],
+          [
+            "2",
+            "3",
+            "5"
+          ],
+          [
+            "2",
+            "3",
+            "6"
+          ],
+          [
+            "2",
+            "4",
+            "7"
+          ],
+          [
+            "2",
+            "4",
+            "9"
+          ],
+          [
+            "3",
+            "4",
+            "10"
+          ],
+          [
+            "3",
+            "4",
+            "11"
+          ],
+          [
+            "3",
+            "4",
+            "12"
+          ],
+          [
+            "3",
+            "4",
+            "14"
+          ],
+          [
+            "3",
+            "5",
+            "15"
+          ],
+          [
+            "3",
+            "5",
+            "16"
+          ],
+          [
+            "3",
+            "5",
+            "16"
+          ],
+          [
+            "3",
+            "5",
+            "17"
+          ],
+          [
+            "3",
+            "5",
+            "17"
+          ],
+          [
+            "3",
+            "5",
+            "18"
+          ],
+          [
+            "3",
+            "5",
+            "18"
+          ],
+          [
+            "3",
+            "5",
+            "19"
+          ],
+          [
+            "4",
+            "5",
+            "20"
+          ],
+          [
+            "4",
+            "5",
+            "21"
+          ],
+          [
+            "4",
+            "5",
+            "22"
+          ]
+        ],
+        "title": "",
+        "columns": [
+          "Channel Divinity",
+          "Cantrips",
+          "Prepared Spells"
+        ]
+      },
+      {
+        "rows": [
+          [
+            "2",
+            "—",
+            "—",
+            "—",
+            "—",
+            "—",
+            "—",
+            "—",
+            "—"
+          ],
+          [
+            "3",
+            "—",
+            "—",
+            "—",
+            "—",
+            "—",
+            "—",
+            "—",
+            "—"
+          ],
+          [
+            "4",
+            "2",
+            "—",
+            "—",
+            "—",
+            "—",
+            "—",
+            "—",
+            "—"
+          ],
+          [
+            "4",
+            "3",
+            "—",
+            "—",
+            "—",
+            "—",
+            "—",
+            "—",
+            "—"
+          ],
+          [
+            "4",
+            "3",
+            "2",
+            "—",
+            "—",
+            "—",
+            "—",
+            "—",
+            "—"
+          ],
+          [
+            "4",
+            "3",
+            "3",
+            "—",
+            "—",
+            "—",
+            "—",
+            "—",
+            "—"
+          ],
+          [
+            "4",
+            "3",
+            "3",
+            "1",
+            "—",
+            "—",
+            "—",
+            "—",
+            "—"
+          ],
+          [
+            "4",
+            "3",
+            "3",
+            "2",
+            "—",
+            "—",
+            "—",
+            "—",
+            "—"
+          ],
+          [
+            "4",
+            "3",
+            "3",
+            "3",
+            "1",
+            "—",
+            "—",
+            "—",
+            "—"
+          ],
+          [
+            "4",
+            "3",
+            "3",
+            "3",
+            "2",
+            "—",
+            "—",
+            "—",
+            "—"
+          ],
+          [
+            "4",
+            "3",
+            "3",
+            "3",
+            "2",
+            "1",
+            "—",
+            "—",
+            "—"
+          ],
+          [
+            "4",
+            "3",
+            "3",
+            "3",
+            "2",
+            "1",
+            "—",
+            "—",
+            "—"
+          ],
+          [
+            "4",
+            "3",
+            "3",
+            "3",
+            "2",
+            "1",
+            "1",
+            "—",
+            "—"
+          ],
+          [
+            "4",
+            "3",
+            "3",
+            "3",
+            "2",
+            "1",
+            "1",
+            "—",
+            "—"
+          ],
+          [
+            "4",
+            "3",
+            "3",
+            "3",
+            "2",
+            "1",
+            "1",
+            "1",
+            "—"
+          ],
+          [
+            "4",
+            "3",
+            "3",
+            "3",
+            "2",
+            "1",
+            "1",
+            "1",
+            "—"
+          ],
+          [
+            "4",
+            "3",
+            "3",
+            "3",
+            "2",
+            "1",
+            "1",
+            "1",
+            "1"
+          ],
+          [
+            "4",
+            "3",
+            "3",
+            "3",
+            "3",
+            "1",
+            "1",
+            "1",
+            "1"
+          ],
+          [
+            "4",
+            "3",
+            "3",
+            "3",
+            "3",
+            "2",
+            "1",
+            "1",
+            "1"
+          ],
+          [
+            "4",
+            "3",
+            "3",
+            "3",
+            "3",
+            "2",
+            "2",
+            "1",
+            "1"
+          ]
+        ],
+        "title": "Spell Slots per Spell Level",
+        "columns": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9"
+        ]
+      }
+    ]
+  },
+  "skill_count": 2,
+  "source_page": 68,
+  "translation": {
+    "name": "Clérigo",
+    "starting_equipment": "Escolha A ou B: (A) Camisa de Malha, Escudo, Maça, Símbolo Sagrado, Pacote de Sacerdote, 7 PO; ou (B) 110 PO",
+    "subclass_title": "Subclasse de Clérigo",
+    "level_table": [
+      {
+        "title": "",
+        "columns": [
+          "Canalizar Divindade",
+          "Truques",
+          "Magias Preparadas"
+        ]
+      },
+      {
+        "title": "Espaços de Magia por Nível de Magia",
+        "columns": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9"
+        ]
+      }
+    ],
+    "features": [
+      {
+        "name": "Conjuração"
+      },
+      {
+        "name": "Ordem Divina"
+      },
+      {
+        "name": "Protetor"
+      },
+      {
+        "name": "Taumaturgo"
+      },
+      {
+        "name": "Canalizar Divindade"
+      },
+      {
+        "name": "Faísca Divina"
+      },
+      {
+        "name": "Expulsar Mortos-Vivos"
+      },
+      {
+        "name": "Subclasse de Clérigo"
+      },
+      {
+        "name": "Incremento de Valor de Atributo"
+      },
+      {
+        "name": "Purificar Mortos-Vivos"
+      },
+      {
+        "name": "Golpes Abençoados"
+      },
+      {
+        "name": "Golpe Divino"
+      },
+      {
+        "name": "Conjuração Potente"
+      },
+      {
+        "name": "Incremento de Valor de Atributo"
+      },
+      {
+        "name": "Intervenção Divina"
+      },
+      {
+        "name": "Incremento de Valor de Atributo"
+      },
+      {
+        "name": "Golpes Abençoados Aprimorados"
+      },
+      {
+        "name": "Incremento de Valor de Atributo"
+      },
+      {
+        "name": "Dádiva Épica"
+      },
+      {
+        "name": "Intervenção Divina Maior"
+      }
+    ],
+    "subclasses": [
+      {
+        "name": "Domínio da Vida"
+      },
+      {
+        "name": "Domínio da Luz"
+      },
+      {
+        "name": "Domínio do Engano"
+      },
+      {
+        "name": "Domínio da Guerra"
+      }
+    ]
+  },
+  "spellcasting": {
+    "ability": "wis",
+    "progression": "full"
+  },
+  "saving_throws": [
+    "wis",
+    "cha"
+  ],
+  "skill_options": [
+    "history",
+    "insight",
+    "medicine",
+    "persuasion",
+    "religion"
+  ],
+  "armor_training": [
+    "light",
+    "medium",
+    "shield"
+  ],
+  "subclass_title": "Cleric Subclass",
+  "subclass_levels": [
+    3,
+    6,
+    17
+  ],
+  "primary_abilities": [
+    "wis"
+  ],
+  "starting_equipment": "Choose A or B: (A) Chain Shirt, Shield, Mace, Holy Symbol, Priest's Pack, 7 GP; or (B) 110 GP",
+  "tool_proficiencies": [],
+  "weapon_proficiencies": [
+    "simple"
+  ]
+}
