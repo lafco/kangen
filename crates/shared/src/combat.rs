@@ -1028,6 +1028,11 @@ mod tests {
             // Arma escrita à mão nos testes: não vem de catálogo.
             spell_id: None,
             item_id: None,
+            feat_id: None,
+            species_id: None,
+            // Linha escrita à mão nos testes: não vem de catálogo.
+            origin: "manual".to_string(),
+            origin_key: None,
             level: None,
             casting_time: None,
             range: None,

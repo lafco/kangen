@@ -1461,6 +1461,26 @@ pub struct Character {
     pub subclass: String,
     pub species: String,
     pub background: String,
+    /// Classe do catálogo; `None` = nome escrito à mão (homebrew).
+    ///
+    /// O texto em `class` continua sendo o que a ficha mostra; o id é a
+    /// identidade que sobrevive a renomear ou retraduzir o catálogo.
+    pub class_id: Option<Uuid>,
+    /// Subclasse pelo nome do livro ("Path of the Berserker"); vazio = sem.
+    ///
+    /// As subclasses moram dentro do JSONB da classe, sem id: o nome do livro é
+    /// o único identificador estável à tradução.
+    pub subclass_key: String,
+    /// Espécie do catálogo; `None` = escrita à mão.
+    pub species_id: Option<Uuid>,
+    /// Antecedente do catálogo; `None` = escrito à mão.
+    pub background_id: Option<Uuid>,
+    /// Memória do preenchimento automático (`0065_ficha_autofill.sql`):
+    /// `{version, hp_mode, applied, choices}`.
+    pub autofill: serde_json::Value,
+    /// Usos gastos dos recursos de classe (`0067_ficha_recursos.sql`):
+    /// `{"rage": 2}`. O teto vem do livro e não é gravado.
+    pub resources: serde_json::Value,
     pub xp: i32,
     pub size: String,
     /// Texto livre ("9 m", "9 m, voo 18 m").
@@ -1542,6 +1562,24 @@ pub struct UpdateCharacter {
     pub species: Option<String>,
     #[serde(default)]
     pub background: Option<String>,
+    /// `null` volta a ficha para classe escrita à mão.
+    #[serde(default, deserialize_with = "double_option")]
+    pub class_id: Option<Option<Uuid>>,
+    /// Nome da subclasse no livro; string vazia limpa.
+    #[serde(default)]
+    pub subclass_key: Option<String>,
+    /// `null` volta a ficha para espécie escrita à mão.
+    #[serde(default, deserialize_with = "double_option")]
+    pub species_id: Option<Option<Uuid>>,
+    /// `null` volta a ficha para antecedente escrito à mão.
+    #[serde(default, deserialize_with = "double_option")]
+    pub background_id: Option<Option<Uuid>>,
+    /// Snapshot do preenchimento automático; `{}` limpa a memória.
+    #[serde(default)]
+    pub autofill: Option<serde_json::Value>,
+    /// Usos gastos dos recursos de classe; `{}` zera todos.
+    #[serde(default)]
+    pub resources: Option<serde_json::Value>,
     #[serde(default)]
     pub xp: Option<i32>,
     #[serde(default)]
@@ -1641,6 +1679,19 @@ pub struct CreateCharacterEntry {
     /// Equipamento do catálogo: copia o nome e entra com quantidade 1.
     #[serde(default)]
     pub item_id: Option<Uuid>,
+    /// Talento do catálogo: só vincula (o nome da ficha pode trazer a variante,
+    /// como "Iniciado em Magia (Clérigo)").
+    #[serde(default)]
+    pub feat_id: Option<Uuid>,
+    /// Espécie do catálogo que deu origem a um traço da ficha: só vincula.
+    #[serde(default)]
+    pub species_id: Option<Uuid>,
+    /// `manual` (padrão) ou a fonte que derivou a linha do catálogo.
+    #[serde(default)]
+    pub origin: Option<String>,
+    /// Identidade estável da linha derivada; `None` em linha escrita à mão.
+    #[serde(default)]
+    pub origin_key: Option<String>,
     #[serde(default)]
     pub level: Option<i32>,
     #[serde(default)]
@@ -1675,9 +1726,15 @@ pub struct UpdateCharacterEntry {
     /// `null` desfaz o vínculo e mantém o texto que ficou na ficha.
     #[serde(default, deserialize_with = "double_option")]
     pub spell_id: Option<Option<Uuid>>,
-    /// `null` desfaz o vínculo e mantém o nome que ficou na ficha.
+    /// Item do catálogo, quando a linha é equipamento e está vinculada.
     #[serde(default, deserialize_with = "double_option")]
     pub item_id: Option<Option<Uuid>>,
+    /// `null` desfaz o vínculo e mantém o nome que ficou na ficha.
+    #[serde(default, deserialize_with = "double_option")]
+    pub feat_id: Option<Option<Uuid>>,
+    /// `null` desfaz o vínculo do traço com a espécie e mantém o texto.
+    #[serde(default, deserialize_with = "double_option")]
+    pub species_id: Option<Option<Uuid>>,
     #[serde(default, deserialize_with = "double_option")]
     pub level: Option<Option<i32>>,
     #[serde(default, deserialize_with = "double_option")]
@@ -1714,6 +1771,16 @@ pub struct CharacterEntry {
     pub spell_id: Option<Uuid>,
     /// Item do catálogo, quando a linha é equipamento e está vinculada.
     pub item_id: Option<Uuid>,
+    /// Talento do catálogo, quando a linha é um talento e está vinculada.
+    pub feat_id: Option<Uuid>,
+    /// Espécie do catálogo, quando a linha é um traço vindo dela.
+    pub species_id: Option<Uuid>,
+    /// De onde a linha veio: `manual`, `class`, `subclass`, `species` ou
+    /// `background`. Derivada do catálogo é recalculada; manual nunca é tocada.
+    pub origin: String,
+    /// Identidade estável da linha derivada (`class:<uuid>:Rage`); `None` em
+    /// linha escrita à mão.
+    pub origin_key: Option<String>,
     /// Magias: 0 = truque.
     pub level: Option<i32>,
     pub casting_time: Option<String>,
@@ -1759,6 +1826,53 @@ pub const CHARACTER_ENTRY_KINDS: [&str; 7] = [
 
 pub fn is_valid_character_entry_kind(kind: &str) -> bool {
     CHARACTER_ENTRY_KINDS.contains(&kind)
+}
+
+/// De onde um bloco da ficha veio: a mão do jogador ou um catálogo.
+pub const CHARACTER_ENTRY_ORIGINS: [&str; 5] =
+    ["manual", "class", "subclass", "species", "background"];
+
+pub fn is_valid_character_entry_origin(origin: &str) -> bool {
+    CHARACTER_ENTRY_ORIGINS.contains(&origin)
+}
+
+/// Uma linha que a projeção do livro quer na ficha.
+///
+/// O cliente manda o que o catálogo diz (nome traduzido, texto quando é traço
+/// curto) e a chave estável; o servidor só cria o que falta.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DerivedEntryInput {
+    /// `feature`, `trait` ou `equipment`.
+    pub kind: String,
+    /// `class`, `subclass`, `species` ou `background`.
+    pub origin: String,
+    /// Identidade estável da linha (`class:<uuid>:Rage`,
+    /// `equipment:class:A:0`).
+    pub origin_key: String,
+    pub name: String,
+    #[serde(default)]
+    pub notes: String,
+    #[serde(default)]
+    pub position: i32,
+    /// Equipamento do catálogo: o item que o chip abre na ficha.
+    #[serde(default)]
+    pub item_id: Option<Uuid>,
+    /// Equipamento: quantidade da linha ("4 Adagas").
+    #[serde(default)]
+    pub quantity: Option<i32>,
+}
+
+/// Reconciliação dos blocos derivados de uma ficha, numa transação só.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct ReconcileCharacterEntries {
+    /// Linhas que devem existir: as que faltam são criadas, as que já existem
+    /// não são tocadas (nome e texto podem ter sido editados na ficha).
+    #[serde(default)]
+    pub upsert: Vec<DerivedEntryInput>,
+    /// Linhas derivadas que saem (intocadas e fora da projeção do nível).
+    /// Linha escrita à mão (`origin_key` nulo) nunca é apagada por aqui.
+    #[serde(default)]
+    pub remove: Vec<Uuid>,
 }
 
 // ---------------------------------------------------------------------------

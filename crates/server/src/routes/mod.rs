@@ -28,7 +28,7 @@ mod uploads;
 use axum::http::header;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, patch};
+use axum::routing::{get, patch, post};
 use axum::Router;
 use sqlx::PgPool;
 use tower_http::services::ServeDir;
@@ -333,6 +333,10 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/characters/{character_id}/entries",
             get(characters::list_entries).post(characters::create_entry),
+        )
+        .route(
+            "/characters/{character_id}/entries/reconcile",
+            post(characters::reconcile_entries),
         )
         .route(
             "/character-entries/{entry_id}",

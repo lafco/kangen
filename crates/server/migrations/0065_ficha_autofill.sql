@@ -1,0 +1,34 @@
+-- Memória do preenchimento automático: o que o livro já aplicou na ficha.
+--
+-- A ficha deriva campos do catálogo (resistências, treinamento, proficiências,
+-- tamanho, deslocamento, PV, dados de vida, espaços de magia), e precisa saber
+-- distinguir "campo ainda é o valor do livro" de "campo editado à mão" para
+-- recalcular quando classe, espécie, antecedente ou nível mudam sem apagar o
+-- que o jogador escreveu. Isso é o merge de três vias de `sheet/apply.ts`, e o
+-- terceiro termo é este snapshot.
+--
+-- Forma (versionada para poder evoluir):
+--
+--     {
+--       "version": 1,
+--       "hp_mode": "average" | "rolled",
+--       "applied": { "hp_max": 23, "saving_throws": ["strength"], ... },
+--       "choices": { "equipment": {"class": "A"}, "skills": {...} }
+--     }
+--
+-- `applied` guarda o que o livro **quis** em cada campo, não o que a ficha
+-- ficou: é o que faz um campo em override continuar em override em vez de a
+-- ficha tentar reaplicar a cada abertura.
+--
+-- `hp_mode` é por personagem porque o livro oferece as duas contas: a média ao
+-- lado do dado e a rolagem na mesa. Com `rolled`, a projeção não escreve PV.
+--
+-- `choices` ainda está vazio: as escolhas do jogador (equipamento A/B, perícia
+-- de classe) hoje vivem no texto da ficha e passam a morar aqui na fase 5 do
+-- plano (`~/epics/ficha-autofill/plan.md`).
+--
+-- `{}` = ficha que ainda não foi projetada (todas as existentes). A primeira
+-- projeção preenche `applied` sem sobrescrever nada que já esteja preenchido.
+
+ALTER TABLE characters
+    ADD COLUMN autofill jsonb NOT NULL DEFAULT '{}'::jsonb;
