@@ -2139,9 +2139,11 @@
             </div>
           {/if}
 
-          {#if dismissedRows.length > 0}
+          {#if dismissedRows.length > 0 && mode === 'edit'}
             <!-- Aviso resolvido por fora (ferramenta comprada, resistência
-                 anotada): sai da lista, mas continua aqui para voltar. -->
+                 anotada): sai da lista, mas continua aqui para voltar. Só na
+                 edição: na leitura a ficha fica limpa, sem o histórico de aviso
+                 que não pede mais nada. -->
             <div class="pending dismissed">
               <span class="pending-title">
                 <button
