@@ -1,0 +1,448 @@
+{
+  "id": "afb63fc3-02d1-485b-a9f0-ab8d0f97b41d",
+  "name": "Barbarian",
+  "source": "XPHB",
+  "hit_die": 12,
+  "features": [
+    {
+      "level": 1,
+      "name": "Rage"
+    },
+    {
+      "level": 1,
+      "name": "Unarmored Defense"
+    },
+    {
+      "level": 1,
+      "name": "Weapon Mastery"
+    },
+    {
+      "level": 2,
+      "name": "Danger Sense"
+    },
+    {
+      "level": 2,
+      "name": "Reckless Attack"
+    },
+    {
+      "level": 3,
+      "name": "Barbarian Subclass"
+    },
+    {
+      "level": 3,
+      "name": "Primal Knowledge"
+    },
+    {
+      "level": 4,
+      "name": "Ability Score Improvement"
+    },
+    {
+      "level": 5,
+      "name": "Extra Attack"
+    },
+    {
+      "level": 5,
+      "name": "Fast Movement"
+    },
+    {
+      "level": 7,
+      "name": "Feral Instinct"
+    },
+    {
+      "level": 7,
+      "name": "Instinctive Pounce"
+    },
+    {
+      "level": 8,
+      "name": "Ability Score Improvement"
+    },
+    {
+      "level": 9,
+      "name": "Brutal Strike"
+    },
+    {
+      "level": 11,
+      "name": "Relentless Rage"
+    },
+    {
+      "level": 12,
+      "name": "Ability Score Improvement"
+    },
+    {
+      "level": 13,
+      "name": "Improved Brutal Strike"
+    },
+    {
+      "level": 15,
+      "name": "Persistent Rage"
+    },
+    {
+      "level": 16,
+      "name": "Ability Score Improvement"
+    },
+    {
+      "level": 17,
+      "name": "Improved Brutal Strike"
+    },
+    {
+      "level": 18,
+      "name": "Indomitable Might"
+    },
+    {
+      "level": 19,
+      "name": "Epic Boon"
+    },
+    {
+      "level": 20,
+      "name": "Primal Champion"
+    }
+  ],
+  "subclasses": [
+    {
+      "name": "Path of the Berserker",
+      "short_name": "Berserker",
+      "features": [
+        {
+          "level": 3,
+          "name": "Frenzy"
+        },
+        {
+          "level": 6,
+          "name": "Mindless Rage"
+        },
+        {
+          "level": 10,
+          "name": "Retaliation"
+        },
+        {
+          "level": 14,
+          "name": "Intimidating Presence"
+        }
+      ]
+    },
+    {
+      "name": "Path of the Wild Heart",
+      "short_name": "Wild Heart",
+      "features": [
+        {
+          "level": 3,
+          "name": "Animal Speaker"
+        },
+        {
+          "level": 3,
+          "name": "Rage of the Wilds"
+        },
+        {
+          "level": 6,
+          "name": "Aspect of the Wilds"
+        },
+        {
+          "level": 10,
+          "name": "Nature Speaker"
+        },
+        {
+          "level": 14,
+          "name": "Power of the Wilds"
+        }
+      ]
+    },
+    {
+      "name": "Path of the World Tree",
+      "short_name": "World Tree",
+      "features": [
+        {
+          "level": 3,
+          "name": "Vitality of the Tree"
+        },
+        {
+          "level": 6,
+          "name": "Branches of the Tree"
+        },
+        {
+          "level": 10,
+          "name": "Battering Roots"
+        },
+        {
+          "level": 14,
+          "name": "Travel Along the Tree"
+        }
+      ]
+    },
+    {
+      "name": "Path of the Zealot",
+      "short_name": "Zealot",
+      "features": [
+        {
+          "level": 3,
+          "name": "Divine Fury"
+        },
+        {
+          "level": 3,
+          "name": "Warrior of the Gods"
+        },
+        {
+          "level": 6,
+          "name": "Fanatical Focus"
+        },
+        {
+          "level": 10,
+          "name": "Zealous Presence"
+        },
+        {
+          "level": 14,
+          "name": "Rage of the Gods"
+        }
+      ]
+    }
+  ],
+  "level_table": {
+    "groups": [
+      {
+        "rows": [
+          [
+            "2",
+            "+2",
+            "2"
+          ],
+          [
+            "2",
+            "+2",
+            "2"
+          ],
+          [
+            "3",
+            "+2",
+            "2"
+          ],
+          [
+            "3",
+            "+2",
+            "3"
+          ],
+          [
+            "3",
+            "+2",
+            "3"
+          ],
+          [
+            "4",
+            "+2",
+            "3"
+          ],
+          [
+            "4",
+            "+2",
+            "3"
+          ],
+          [
+            "4",
+            "+2",
+            "3"
+          ],
+          [
+            "4",
+            "+3",
+            "3"
+          ],
+          [
+            "4",
+            "+3",
+            "4"
+          ],
+          [
+            "4",
+            "+3",
+            "4"
+          ],
+          [
+            "5",
+            "+3",
+            "4"
+          ],
+          [
+            "5",
+            "+3",
+            "4"
+          ],
+          [
+            "5",
+            "+3",
+            "4"
+          ],
+          [
+            "5",
+            "+3",
+            "4"
+          ],
+          [
+            "5",
+            "+4",
+            "4"
+          ],
+          [
+            "6",
+            "+4",
+            "4"
+          ],
+          [
+            "6",
+            "+4",
+            "4"
+          ],
+          [
+            "6",
+            "+4",
+            "4"
+          ],
+          [
+            "6",
+            "+4",
+            "4"
+          ]
+        ],
+        "title": "",
+        "columns": [
+          "Rages",
+          "Rage Damage",
+          "Weapon Mastery"
+        ]
+      }
+    ]
+  },
+  "skill_count": 2,
+  "source_page": 50,
+  "translation": {
+    "name": "Bárbaro",
+    "starting_equipment": "Escolha A ou B: (A) Machado Grande, 4 Machados de Mão, Pacote de Explorador e 15 PO; ou (B) 75 PO",
+    "subclass_title": "Subclasse de Bárbaro",
+    "level_table": [
+      {
+        "title": "",
+        "columns": [
+          "Fúrias",
+          "Dano de Fúria",
+          "Maestria de Arma"
+        ]
+      }
+    ],
+    "features": [
+      {
+        "name": "Fúria"
+      },
+      {
+        "name": "Defesa sem Armadura"
+      },
+      {
+        "name": "Maestria de Arma"
+      },
+      {
+        "name": "Sentido de Perigo"
+      },
+      {
+        "name": "Ataque Imprudente"
+      },
+      {
+        "name": "Subclasse de Bárbaro"
+      },
+      {
+        "name": "Conhecimento Primordial"
+      },
+      {
+        "name": "Incremento de Valor de Atributo"
+      },
+      {
+        "name": "Ataque Extra"
+      },
+      {
+        "name": "Movimento Rápido"
+      },
+      {
+        "name": "Instinto Selvagem"
+      },
+      {
+        "name": "Investida Instintiva"
+      },
+      {
+        "name": "Incremento de Valor de Atributo"
+      },
+      {
+        "name": "Golpe Brutal"
+      },
+      {
+        "name": "Fúria Implacável"
+      },
+      {
+        "name": "Incremento de Valor de Atributo"
+      },
+      {
+        "name": "Golpe Brutal Aprimorado"
+      },
+      {
+        "name": "Fúria Persistente"
+      },
+      {
+        "name": "Incremento de Valor de Atributo"
+      },
+      {
+        "name": "Golpe Brutal Aprimorado"
+      },
+      {
+        "name": "Poder Indomável"
+      },
+      {
+        "name": "Dádiva Épica"
+      },
+      {
+        "name": "Campeão Primordial"
+      }
+    ],
+    "subclasses": [
+      {
+        "name": "Caminho do Berserker"
+      },
+      {
+        "name": "Caminho do Coração Selvagem"
+      },
+      {
+        "name": "Caminho da Árvore do Mundo"
+      },
+      {
+        "name": "Caminho do Zelote"
+      }
+    ]
+  },
+  "spellcasting": {},
+  "saving_throws": [
+    "str",
+    "con"
+  ],
+  "skill_options": [
+    "animal_handling",
+    "athletics",
+    "intimidation",
+    "nature",
+    "perception",
+    "survival"
+  ],
+  "armor_training": [
+    "light",
+    "medium",
+    "shield"
+  ],
+  "subclass_title": "Barbarian Subclass",
+  "subclass_levels": [
+    3,
+    6,
+    10,
+    14
+  ],
+  "primary_abilities": [
+    "str"
+  ],
+  "starting_equipment": "Choose A or B: (A) Greataxe, 4 Handaxe, Explorer's Pack, and 15 GP; or (B) 75 GP",
+  "tool_proficiencies": [],
+  "weapon_proficiencies": [
+    "simple",
+    "martial"
+  ]
+}

@@ -1,0 +1,57 @@
+{
+  "id": "5ad51e12-a1d4-4d6f-897b-8629121a13cc",
+  "name": "Dwarf",
+  "size": "M",
+  "speed": 30,
+  "resist": [
+    "poison"
+  ],
+  "source": "XPHB",
+  "traits": [
+    {
+      "body": "You have Darkvision with a range of 120 feet.",
+      "name": "Darkvision"
+    },
+    {
+      "body": "You have Resistance to Poison damage. You also have Advantage on saving throws you make to avoid or end the Poisoned condition.",
+      "name": "Dwarven Resilience"
+    },
+    {
+      "body": "Your Hit Point maximum increases by 1, and it increases by 1 again whenever you gain a level.",
+      "name": "Dwarven Toughness"
+    },
+    {
+      "body": "As a Bonus Action, you gain Tremorsense with a range of 60 feet for 10 minutes. You must be on a stone surface or touching a stone surface to use this Tremorsense. The stone can be natural or worked.\n\nYou can use this Bonus Action a number of times equal to your Proficiency Bonus, and you regain all expended uses when you finish a Long Rest.",
+      "name": "Stonecunning"
+    }
+  ],
+  "darkvision": 120,
+  "skill_count": 0,
+  "source_page": 188,
+  "translation": {
+    "name": "Anão",
+    "traits": [
+      {
+        "name": "Visão no Escuro",
+        "body": "Você tem Visão no Escuro com alcance de 36 m."
+      },
+      {
+        "name": "Resiliência Anã",
+        "body": "Você tem Resistência a dano de Veneno. Você também tem vantagem em testes de resistência feitos para evitar ou encerrar a condição Envenenado."
+      },
+      {
+        "name": "Robustez Anã",
+        "body": "Seu máximo de Pontos de Vida aumenta em 1, e aumenta em 1 novamente sempre que você ganha um nível."
+      },
+      {
+        "name": "Conhecimento em Pedra",
+        "body": "Como uma Ação Bônus, você ganha Percepção de Tremores com alcance de 18 m por 10 minutos. Você deve estar sobre uma superfície de pedra ou tocando uma superfície de pedra para usar essa Percepção de Tremores. A pedra pode ser natural ou trabalhada.\n\nVocê pode usar essa Ação Bônus um número de vezes igual ao seu bônus de proficiência, e recupera todos os usos gastos ao terminar um Descanso Longo."
+      }
+    ]
+  },
+  "skill_options": [],
+  "creature_types": [
+    "humanoid"
+  ],
+  "resist_choices": []
+}

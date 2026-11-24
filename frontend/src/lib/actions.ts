@@ -50,10 +50,19 @@ export const composerKeys: Action<HTMLElement, () => void> = (node, onCancel) =>
  * Campo de ficha: liga/desliga `readonly` (ou `disabled`, em checkbox), tira do
  * alcance do Tab quando só leitura, e avisa o pai no duplo clique e na saída do
  * campo. O visual de leitura vem do atributo, no CSS da ficha.
+ *
+ * O nó vai junto no `onStart` porque um grupo (moedas, espaços de magia) tem
+ * vários campos com a mesma chave: quem recebe o aviso precisa saber qual deles
+ * foi clicado para focar o certo.
  */
 export const sheetField: Action<
   HTMLElement,
-  { key: string; editable: boolean; onStart?: () => void; onEnd?: () => void }
+  {
+    key: string;
+    editable: boolean;
+    onStart?: (node: HTMLElement) => void;
+    onEnd?: () => void;
+  }
 > = (node, params) => {
   let current = params;
 
@@ -70,7 +79,7 @@ export const sheetField: Action<
   }
 
   function onDblClick() {
-    current.onStart?.();
+    current.onStart?.(node);
   }
 
   function onBlur() {

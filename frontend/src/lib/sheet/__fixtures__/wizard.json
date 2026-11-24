@@ -1,0 +1,613 @@
+{
+  "id": "654e4736-54c5-4be2-94e0-96ffa60da766",
+  "name": "Wizard",
+  "source": "XPHB",
+  "hit_die": 6,
+  "features": [
+    {
+      "level": 1,
+      "name": "Spellcasting"
+    },
+    {
+      "level": 1,
+      "name": "Ritual Adept"
+    },
+    {
+      "level": 1,
+      "name": "Arcane Recovery"
+    },
+    {
+      "level": 2,
+      "name": "Scholar"
+    },
+    {
+      "level": 3,
+      "name": "Wizard Subclass"
+    },
+    {
+      "level": 4,
+      "name": "Ability Score Improvement"
+    },
+    {
+      "level": 5,
+      "name": "Memorize Spell"
+    },
+    {
+      "level": 8,
+      "name": "Ability Score Improvement"
+    },
+    {
+      "level": 12,
+      "name": "Ability Score Improvement"
+    },
+    {
+      "level": 16,
+      "name": "Ability Score Improvement"
+    },
+    {
+      "level": 18,
+      "name": "Spell Mastery"
+    },
+    {
+      "level": 19,
+      "name": "Epic Boon"
+    },
+    {
+      "level": 20,
+      "name": "Signature Spells"
+    }
+  ],
+  "subclasses": [
+    {
+      "name": "Abjurer",
+      "short_name": "Abjurer",
+      "features": [
+        {
+          "level": 3,
+          "name": "Abjuration Savant"
+        },
+        {
+          "level": 3,
+          "name": "Arcane Ward"
+        },
+        {
+          "level": 6,
+          "name": "Projected Ward"
+        },
+        {
+          "level": 10,
+          "name": "Spell Breaker"
+        },
+        {
+          "level": 14,
+          "name": "Spell Resistance"
+        }
+      ]
+    },
+    {
+      "name": "Diviner",
+      "short_name": "Diviner",
+      "features": [
+        {
+          "level": 3,
+          "name": "Divination Savant"
+        },
+        {
+          "level": 3,
+          "name": "Portent"
+        },
+        {
+          "level": 6,
+          "name": "Expert Divination"
+        },
+        {
+          "level": 10,
+          "name": "The Third Eye"
+        },
+        {
+          "level": 14,
+          "name": "Greater Portent"
+        }
+      ]
+    },
+    {
+      "name": "Evoker",
+      "short_name": "Evoker",
+      "features": [
+        {
+          "level": 3,
+          "name": "Evocation Savant"
+        },
+        {
+          "level": 3,
+          "name": "Potent Cantrip"
+        },
+        {
+          "level": 6,
+          "name": "Sculpt Spells"
+        },
+        {
+          "level": 10,
+          "name": "Empowered Evocation"
+        },
+        {
+          "level": 14,
+          "name": "Overchannel"
+        }
+      ]
+    },
+    {
+      "name": "Illusionist",
+      "short_name": "Illusionist",
+      "features": [
+        {
+          "level": 3,
+          "name": "Illusion Savant"
+        },
+        {
+          "level": 3,
+          "name": "Improved Illusions"
+        },
+        {
+          "level": 6,
+          "name": "Phantasmal Creatures"
+        },
+        {
+          "level": 10,
+          "name": "Illusory Self"
+        },
+        {
+          "level": 14,
+          "name": "Illusory Reality"
+        }
+      ]
+    }
+  ],
+  "level_table": {
+    "groups": [
+      {
+        "rows": [
+          [
+            "3",
+            "4"
+          ],
+          [
+            "3",
+            "5"
+          ],
+          [
+            "3",
+            "6"
+          ],
+          [
+            "4",
+            "7"
+          ],
+          [
+            "4",
+            "9"
+          ],
+          [
+            "4",
+            "10"
+          ],
+          [
+            "4",
+            "11"
+          ],
+          [
+            "4",
+            "12"
+          ],
+          [
+            "4",
+            "14"
+          ],
+          [
+            "5",
+            "15"
+          ],
+          [
+            "5",
+            "16"
+          ],
+          [
+            "5",
+            "16"
+          ],
+          [
+            "5",
+            "17"
+          ],
+          [
+            "5",
+            "18"
+          ],
+          [
+            "5",
+            "19"
+          ],
+          [
+            "5",
+            "21"
+          ],
+          [
+            "5",
+            "22"
+          ],
+          [
+            "5",
+            "23"
+          ],
+          [
+            "5",
+            "24"
+          ],
+          [
+            "5",
+            "25"
+          ]
+        ],
+        "title": "",
+        "columns": [
+          "Cantrips",
+          "Prepared Spells"
+        ]
+      },
+      {
+        "rows": [
+          [
+            "2",
+            "—",
+            "—",
+            "—",
+            "—",
+            "—",
+            "—",
+            "—",
+            "—"
+          ],
+          [
+            "3",
+            "—",
+            "—",
+            "—",
+            "—",
+            "—",
+            "—",
+            "—",
+            "—"
+          ],
+          [
+            "4",
+            "2",
+            "—",
+            "—",
+            "—",
+            "—",
+            "—",
+            "—",
+            "—"
+          ],
+          [
+            "4",
+            "3",
+            "—",
+            "—",
+            "—",
+            "—",
+            "—",
+            "—",
+            "—"
+          ],
+          [
+            "4",
+            "3",
+            "2",
+            "—",
+            "—",
+            "—",
+            "—",
+            "—",
+            "—"
+          ],
+          [
+            "4",
+            "3",
+            "3",
+            "—",
+            "—",
+            "—",
+            "—",
+            "—",
+            "—"
+          ],
+          [
+            "4",
+            "3",
+            "3",
+            "1",
+            "—",
+            "—",
+            "—",
+            "—",
+            "—"
+          ],
+          [
+            "4",
+            "3",
+            "3",
+            "2",
+            "—",
+            "—",
+            "—",
+            "—",
+            "—"
+          ],
+          [
+            "4",
+            "3",
+            "3",
+            "3",
+            "1",
+            "—",
+            "—",
+            "—",
+            "—"
+          ],
+          [
+            "4",
+            "3",
+            "3",
+            "3",
+            "2",
+            "—",
+            "—",
+            "—",
+            "—"
+          ],
+          [
+            "4",
+            "3",
+            "3",
+            "3",
+            "2",
+            "1",
+            "—",
+            "—",
+            "—"
+          ],
+          [
+            "4",
+            "3",
+            "3",
+            "3",
+            "2",
+            "1",
+            "—",
+            "—",
+            "—"
+          ],
+          [
+            "4",
+            "3",
+            "3",
+            "3",
+            "2",
+            "1",
+            "1",
+            "—",
+            "—"
+          ],
+          [
+            "4",
+            "3",
+            "3",
+            "3",
+            "2",
+            "1",
+            "1",
+            "—",
+            "—"
+          ],
+          [
+            "4",
+            "3",
+            "3",
+            "3",
+            "2",
+            "1",
+            "1",
+            "1",
+            "—"
+          ],
+          [
+            "4",
+            "3",
+            "3",
+            "3",
+            "2",
+            "1",
+            "1",
+            "1",
+            "—"
+          ],
+          [
+            "4",
+            "3",
+            "3",
+            "3",
+            "2",
+            "1",
+            "1",
+            "1",
+            "1"
+          ],
+          [
+            "4",
+            "3",
+            "3",
+            "3",
+            "3",
+            "1",
+            "1",
+            "1",
+            "1"
+          ],
+          [
+            "4",
+            "3",
+            "3",
+            "3",
+            "3",
+            "2",
+            "1",
+            "1",
+            "1"
+          ],
+          [
+            "4",
+            "3",
+            "3",
+            "3",
+            "3",
+            "2",
+            "2",
+            "1",
+            "1"
+          ]
+        ],
+        "title": "Spell Slots per Spell Level",
+        "columns": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9"
+        ]
+      }
+    ]
+  },
+  "skill_count": 2,
+  "source_page": 164,
+  "translation": {
+    "name": "Mago",
+    "starting_equipment": "Escolha A ou B: (A) 2 Adagas, Foco Arcano (Bordão), Túnica, Livro de Magias, Pacote de Erudito e 5 PO; ou (B) 55 PO",
+    "subclass_title": "Subclasse de Mago",
+    "level_table": [
+      {
+        "title": "",
+        "columns": [
+          "Truques",
+          "Magias Preparadas"
+        ]
+      },
+      {
+        "title": "Espaços de Magia por Nível de Magia",
+        "columns": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9"
+        ]
+      }
+    ],
+    "features": [
+      {
+        "name": "Conjuração"
+      },
+      {
+        "name": "Adepto de Ritual"
+      },
+      {
+        "name": "Recuperação Arcana"
+      },
+      {
+        "name": "Estudioso"
+      },
+      {
+        "name": "Subclasse de Mago"
+      },
+      {
+        "name": "Incremento de Valor de Atributo"
+      },
+      {
+        "name": "Memorizar Magia"
+      },
+      {
+        "name": "Incremento de Valor de Atributo"
+      },
+      {
+        "name": "Incremento de Valor de Atributo"
+      },
+      {
+        "name": "Incremento de Valor de Atributo"
+      },
+      {
+        "name": "Maestria em Magia"
+      },
+      {
+        "name": "Dádiva Épica"
+      },
+      {
+        "name": "Magias Assinatura"
+      }
+    ],
+    "subclasses": [
+      {
+        "name": "Abjurador"
+      },
+      {
+        "name": "Adivinho"
+      },
+      {
+        "name": "Evocador"
+      },
+      {
+        "name": "Ilusionista"
+      }
+    ]
+  },
+  "spellcasting": {
+    "ability": "int",
+    "progression": "full"
+  },
+  "saving_throws": [
+    "int",
+    "wis"
+  ],
+  "skill_options": [
+    "arcana",
+    "history",
+    "insight",
+    "investigation",
+    "medicine",
+    "nature",
+    "religion"
+  ],
+  "armor_training": [],
+  "subclass_title": "Wizard Subclass",
+  "subclass_levels": [
+    3,
+    6,
+    10,
+    14
+  ],
+  "primary_abilities": [
+    "int"
+  ],
+  "starting_equipment": "Choose A or B: (A) 2 Dagger, Arcane Focus (Quarterstaff), Robe, Spellbook, Scholar's Pack, and 5 GP; or (B) 55 GP",
+  "tool_proficiencies": [],
+  "weapon_proficiencies": [
+    "simple"
+  ]
+}

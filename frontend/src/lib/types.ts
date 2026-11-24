@@ -1539,6 +1539,36 @@ export type EntryKind =
  * Ficha de personagem: página 1 da ficha oficial de DnD 2024.
  * Listas repetíveis (armas, magias, características) ficam em `CharacterEntry`.
  */
+/**
+ * Memória do preenchimento automático da ficha.
+ *
+ * `applied` é o snapshot do último valor **derivado** por campo, e é o que
+ * separa "campo intocado" de "campo editado à mão" no recalculo. Por isso ele
+ * guarda o que o livro queria, não o que a ficha ficou.
+ */
+/** O que o jogador escolheu onde o livro oferece opções. */
+export interface AutofillChoices {
+  /**
+   * Equipamento inicial: `{class: 'A'}` — a marca da alternativa escolhida,
+   * por fonte (classe e antecedente têm a sua).
+   */
+  equipment?: Partial<Record<'class' | 'background', string>>;
+  /** Perícia de classe: a fonte que a pediu -> as chaves escolhidas. */
+  skills?: Partial<Record<'class' | 'species', SkillKey[]>>;
+  /** Talento de origem: a fonte que o concede -> o id do talento. */
+  feat?: Partial<Record<'background', string>>;
+}
+
+export interface AutofillState {
+  /** Versão do formato, para poder evoluir sem adivinhar. */
+  version?: number;
+  /** `average` = média do livro; `rolled` = o jogador rolou o PV. */
+  hp_mode?: 'average' | 'rolled';
+  applied?: Record<string, unknown>;
+  /** Escolhas do jogador (equipamento A/B, perícia de classe…). */
+  choices?: AutofillChoices;
+}
+
 export interface Character {
   id: string;
   /** Campanha da ficha; `null` = sem campanha. É etiqueta de filtro. */
@@ -1549,6 +1579,27 @@ export interface Character {
   subclass: string;
   species: string;
   background: string;
+  /** Classe do catálogo; `null` = nome escrito à mão (homebrew). */
+  class_id: string | null;
+  /**
+   * Subclasse pelo nome do livro ("Path of the Berserker"); vazio = sem.
+   * As subclasses moram dentro do JSONB da classe, sem id próprio.
+   */
+  subclass_key: string;
+  /** Espécie do catálogo; `null` = escrita à mão. */
+  species_id: string | null;
+  /** Antecedente do catálogo; `null` = escrito à mão. */
+  background_id: string | null;
+  /**
+   * Memória do preenchimento automático: modo de PV, último valor derivado por
+   * campo e as escolhas do jogador. Ver `sheet/apply.ts` (merge de três vias).
+   */
+  autofill: AutofillState;
+  /**
+   * Usos gastos dos recursos de classe (`{"rage": 2}`); o teto vem do livro.
+   * A chave é o rótulo da coluna da tabela de níveis, normalizado.
+   */
+  resources: Record<string, number>;
   xp: number;
   size: string;
   /** Texto livre ("9 m", "9 m, voo 18 m"). */
@@ -1622,6 +1673,18 @@ export interface UpdateCharacter {
   subclass?: string;
   species?: string;
   background?: string;
+  /** `null` volta a ficha para classe escrita à mão. */
+  class_id?: string | null;
+  /** Nome da subclasse no livro; string vazia limpa. */
+  subclass_key?: string;
+  /** `null` volta a ficha para espécie escrita à mão. */
+  species_id?: string | null;
+  /** `null` volta a ficha para antecedente escrito à mão. */
+  background_id?: string | null;
+  /** Snapshot do preenchimento automático; `{}` limpa a memória. */
+  autofill?: AutofillState;
+  /** Usos gastos dos recursos de classe; `{}` zera todos. */
+  resources?: Record<string, number>;
   xp?: number;
   size?: string;
   speed?: string;
@@ -1675,6 +1738,17 @@ export interface CharacterEntry {
   spell_id: string | null;
   /** Item do catálogo, quando a linha é equipamento e está vinculada. */
   item_id: string | null;
+  /** Talento do catálogo, quando a linha é um talento e está vinculada. */
+  feat_id: string | null;
+  /** Espécie do catálogo, quando a linha é um traço vindo dela. */
+  species_id: string | null;
+  /**
+   * De onde a linha veio: `manual`, `class`, `subclass`, `species` ou
+   * `background`. Derivada do catálogo pode ser recalculada; manual não.
+   */
+  origin: EntryOrigin;
+  /** Identidade estável da linha derivada (`class:<uuid>:Rage`). */
+  origin_key: string | null;
   /** Magias: 0 = truque; `null` nos outros tipos. */
   level: number | null;
   casting_time: string | null;
@@ -1695,6 +1769,32 @@ export interface CharacterEntry {
   combat: CombatStat[];
 }
 
+/** De onde um bloco da ficha veio: a mão do jogador ou um catálogo. */
+export type EntryOrigin = 'manual' | 'class' | 'subclass' | 'species' | 'background';
+
+/** Uma linha que a projeção do livro quer na ficha. */
+export interface DerivedEntryInput {
+  /** `feature`, `trait` ou `equipment`. */
+  kind: 'feature' | 'trait' | 'equipment';
+  origin: EntryOrigin;
+  /** Identidade estável (`class:<uuid>:Rage`, `equipment:class:A:0`). */
+  origin_key: string;
+  name: string;
+  notes?: string;
+  position?: number;
+  /** Equipamento: item do catálogo que o chip abre. */
+  item_id?: string | null;
+  /** Equipamento: quantidade da linha. */
+  quantity?: number | null;
+}
+
+/** Reconciliação dos blocos derivados, numa transação no servidor. */
+export interface ReconcileCharacterEntries {
+  upsert?: DerivedEntryInput[];
+  /** Ids de linhas derivadas que saem (intocadas e fora da projeção). */
+  remove?: string[];
+}
+
 export interface CreateCharacterEntry {
   kind: EntryKind;
   name: string;
@@ -1702,6 +1802,14 @@ export interface CreateCharacterEntry {
   spell_id?: string | null;
   /** Item do catálogo: o servidor copia o nome e entra com quantidade 1. */
   item_id?: string | null;
+  /** Talento do catálogo: só vincula; o nome digitado (a variante) vale mais. */
+  feat_id?: string | null;
+  /** `manual` (padrão) ou a fonte que derivou a linha do catálogo. */
+  origin?: EntryOrigin;
+  /** Identidade estável da linha derivada; ausente em linha manual. */
+  origin_key?: string | null;
+  /** Espécie do catálogo que deu origem a um traço: só vincula. */
+  species_id?: string | null;
   level?: number | null;
   casting_time?: string | null;
   range?: string | null;
@@ -1723,6 +1831,10 @@ export interface UpdateCharacterEntry {
   spell_id?: string | null;
   /** `null` desfaz o vínculo e mantém o nome que ficou na ficha. */
   item_id?: string | null;
+  /** `null` desfaz o vínculo e mantém o nome que ficou na ficha. */
+  feat_id?: string | null;
+  /** `null` desfaz o vínculo do traço com a espécie e mantém o texto. */
+  species_id?: string | null;
   level?: number | null;
   casting_time?: string | null;
   range?: string | null;

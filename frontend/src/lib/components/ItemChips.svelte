@@ -166,7 +166,7 @@
     gap: 2px;
     max-width: 100%;
     min-height: 24px;
-    padding: 1px 2px 1px 9px;
+    padding: 1px 2px;
     border: 1px solid var(--border);
     border-radius: 999px;
     background: var(--panel-2);
@@ -179,11 +179,14 @@
     border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
   }
 
+  /* O respiro do nome fica nele, não no chip: assim ele é o mesmo dos dois
+     lados quando o chip não tem quantidade nem remover, e com os botões o
+     espaço não some do lado direito. */
   .chip .name {
     max-width: 200px;
     overflow: hidden;
     border: none;
-    padding: 0;
+    padding: 0 7px;
     background: transparent;
     color: var(--text);
     font: inherit;
@@ -206,6 +209,17 @@
     font-size: 11px;
     font-variant-numeric: tabular-nums;
     text-align: center;
+  }
+
+  /* Quantidade do chip em leitura ("×3"): encosta no nome e deixa o respiro
+     do lado da borda, que é o que o chip sem quantidade já tem. Direto no
+     chip (e não dentro do `.qty`) porque na edição o número mora entre o − e
+     o +, onde o espaçamento é outro. */
+  .chip > .count {
+    min-width: 0;
+    margin-left: -3px;
+    padding-right: 7px;
+    text-align: right;
   }
 
   .chip .step {

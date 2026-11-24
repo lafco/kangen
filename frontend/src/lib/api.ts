@@ -15,6 +15,7 @@ import type {
   CreateCategory,
   CreateCharacter,
   CreateCharacterEntry,
+  ReconcileCharacterEntries,
   CreateJournalEntry,
   CreateJournalLink,
   CreatePlanta,
@@ -366,6 +367,9 @@ export const api = {
     request<CharacterEntry[]>('GET', `/characters/${characterId}/entries`),
   createCharacterEntry: (characterId: string, body: CreateCharacterEntry) =>
     request<CharacterEntry>('POST', `/characters/${characterId}/entries`, body),
+  /** Reconcilia as linhas derivadas (características por nível) numa transação. */
+  reconcileCharacterEntries: (characterId: string, body: ReconcileCharacterEntries) =>
+    request<CharacterEntry[]>('POST', `/characters/${characterId}/entries/reconcile`, body),
   updateCharacterEntry: (id: string, body: UpdateCharacterEntry) =>
     request<CharacterEntry>('PATCH', `/character-entries/${id}`, body),
   deleteCharacterEntry: (id: string) =>

@@ -1,10 +1,12 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { store } from '../store.svelte.js';
+  import { autoGrow } from '../actions';
   import CombatStrip from './CombatStrip.svelte';
   import Icon from './Icon.svelte';
   import { entriesOf, spellLevelLabel } from '../dnd';
   import { castingTimeText, levelShort, rangeText, schoolText } from '../spells.js';
+  import { featCategoryLabel, featName } from '../feats.js';
   import FuzzySelect from './FuzzySelect.svelte';
   import type { CharacterEntry, EntryKind } from '../types';
 
@@ -14,7 +16,18 @@
     title,
     placeholder,
     editable = false,
-  }: { kind: EntryKind; title: string; placeholder: string; editable?: boolean } = $props();
+    staleIds = new Set<string>(),
+  }: {
+    kind: EntryKind;
+    title: string;
+    placeholder: string;
+    editable?: boolean;
+    /**
+     * Linhas derivadas do livro que o nível atual não pede mais e que ficaram
+     * na ficha por terem sido editadas (o recálculo nunca apaga edição).
+     */
+    staleIds?: Set<string>;
+  } = $props();
 
   let adding = $state(false);
   let saving = $state(false);
@@ -25,8 +38,30 @@
 
   const entries = $derived(entriesOf(store.characterEntries, kind));
 
-  /** Só o grupo de magias oferece escolher do catálogo. */
-  const fromCatalog = $derived(kind === 'spell');
+  /**
+   * Magias na ordem da ficha de conjurador: nível e, dentro dele, nome.
+   *
+   * A posição da linha é a ordem de criação, que serve para os outros grupos;
+   * para magia o que se procura na mesa é o nível.
+   */
+  const spellEntries = $derived(
+    [...entries].sort(
+      (a, b) =>
+        (a.level ?? 0) - (b.level ?? 0) || a.name.localeCompare(b.name, 'pt-BR'),
+    ),
+  );
+
+  /** Magias e talentos entram pelo catálogo; o resto é texto livre. */
+  const fromCatalog = $derived(kind === 'spell' || kind === 'feat');
+
+  /**
+   * Característica e traço trazem o texto do livro inteiro na linha.
+   *
+   * Nesses dois grupos as notas são o corpo do traço (Markdown de um parágrafo
+   * a uma lista inteira), então viram `<textarea>` que cresce com o conteúdo —
+   * uma linha de `<input>` esconderia o texto que o jogador precisa ler na mesa.
+   */
+  const longNotes = $derived(kind === 'trait' || kind === 'feature');
 
   const spellOptions = $derived(
     store.spells.map((spell) => ({
@@ -37,20 +72,58 @@
     })),
   );
 
+  /** Talentos do livro, com a categoria: "Iniciado em Magia (Origem)". */
+  const featOptions = $derived(
+    store.feats.map((feat) => ({
+      id: feat.id,
+      label: `${featName(feat)}${feat.category ? ` (${featCategoryLabel(feat.category)})` : ''}`,
+    })),
+  );
+
+  const catalogOptions = $derived(kind === 'feat' ? featOptions : spellOptions);
+
+  const catalogPlaceholder = $derived(
+    kind === 'feat' ? 'Escolher do catálogo de talentos' : 'Escolher do catálogo de magias',
+  );
+
+  const catalogEmpty = $derived(
+    kind === 'feat' ? 'Nenhum talento encontrado' : 'Nenhuma magia encontrada',
+  );
+
   /**
-   * Vincula a magia do catálogo: o servidor copia a ficha do livro. A escolha
-   * não fecha o seletor — preencher as magias do personagem é escolher várias.
+   * Vincula o item do catálogo: o servidor copia a ficha do livro. A escolha
+   * não fecha o seletor — preencher as magias (ou talentos) do personagem é
+   * escolher vários.
    */
-  async function addFromCatalog(spellId: string) {
+  async function addFromCatalog(id: string) {
     if (saving) return;
     saving = true;
-    await store.createCharacterEntry(kind, '', { spell_id: spellId });
+    if (kind === 'feat') await store.createCharacterEntry(kind, '', { feat_id: id });
+    else await store.createCharacterEntry(kind, '', { spell_id: id });
     saving = false;
   }
 
-  /** Abre a ficha da magia vinculada. */
-  function openSpell(entry: CharacterEntry) {
+  /** Abre a ficha da magia, do talento ou da espécie vinculada. */
+  function openLinked(entry: CharacterEntry) {
     if (entry.spell_id) void store.openSpell(entry.spell_id);
+    else if (entry.feat_id) void store.openFeat(entry.feat_id);
+    else if (entry.species_id) void store.openSpecies(entry.species_id);
+  }
+
+  /** Se a linha aponta para o catálogo (dica do botão de abrir). */
+  function linkedTitle(entry: CharacterEntry): string {
+    if (entry.spell_id) return 'Abrir a magia no catálogo';
+    if (entry.feat_id) return 'Abrir o talento no catálogo';
+    return 'Abrir a espécie no catálogo';
+  }
+
+  /** O catálogo do grupo já foi carregado? */
+  function loadCatalog(): void {
+    if (kind === 'feat') {
+      if (store.feats.length === 0) void store.loadFeats();
+      return;
+    }
+    if (store.spells.length === 0) void store.loadSpells();
   }
 
   /** Se a linha aceita edição agora. */
@@ -59,7 +132,7 @@
   }
 
   async function startAdd() {
-    if (fromCatalog && store.spells.length === 0) void store.loadSpells();
+    if (fromCatalog) loadCatalog();
     adding = true;
     draftName = '';
     await tick();
@@ -92,7 +165,7 @@
   }
 
   function patchText(entry: CharacterEntry, field: 'name' | 'notes', event: Event) {
-    const value = (event.currentTarget as HTMLInputElement).value;
+    const value = (event.currentTarget as HTMLInputElement | HTMLTextAreaElement).value;
     if (value !== entry[field]) void store.updateCharacterEntry(entry.id, { [field]: value });
   }
 
@@ -130,6 +203,14 @@
   function spellFlags(entry: CharacterEntry) {
     return SPELL_FLAGS.filter((flag) => entry[flag.key]);
   }
+
+  /** Dica do chip: nome, nível, tempo/alcance e as notas quando houver. */
+  function spellTitle(entry: CharacterEntry): string {
+    const head = `${entry.name} (${spellLevelLabel(entry.level ?? 0)}${
+      spellMeta(entry) ? ` · ${spellMeta(entry)}` : ''
+    })`;
+    return entry.notes.trim() ? `${head} — ${entry.notes.trim()}` : head;
+  }
 </script>
 
 <!-- Grupo vazio não ocupa espaço na leitura; no modo edição aparece para
@@ -138,7 +219,69 @@
 <section>
   <h3>{title}</h3>
 
-  {#if entries.length > 0}
+  {#if kind === 'spell' && entries.length > 0}
+    <!-- Magia em chip: a linha inteira é o botão que abre a magia no catálogo
+         (como o chip do equipamento), com o resumo de combate do livro ao
+         lado do nome. Duas colunas no lugar de uma linha gigante por magia. -->
+    <div class="spell-grid">
+      {#each spellEntries as entry (entry.id)}
+        {@const meta = spellMeta(entry)}
+        <div class="spell-cell">
+          <div class="spell-chip">
+            <button
+              type="button"
+              class="spell-open"
+              title={spellTitle(entry)}
+              aria-label="Abrir {entry.name} no catálogo"
+              onclick={() => openLinked(entry)}
+            >
+              <span class="level">{spellLevelLabel(entry.level ?? 0)}</span>
+              <span class="name">{entry.name}</span>
+              {#if entry.combat.length > 0}
+                <span class="spell-combat">
+                  <CombatStrip
+                    stats={entry.combat}
+                    density="compact"
+                    showRange={false}
+                    label="Combate de {entry.name}"
+                  />
+                </span>
+              {:else}
+                <span class="spell-meta">{meta}</span>
+              {/if}
+              {#if spellFlags(entry).length > 0}
+                <span class="flags">
+                  {#each spellFlags(entry) as flag (flag.key)}
+                    <span class="flag" title={flag.title}>{flag.label}</span>
+                  {/each}
+                </span>
+              {/if}
+            </button>
+            {#if editable}
+              <button
+                type="button"
+                class="ghost remove"
+                title="Remover"
+                aria-label="Remover {entry.name}"
+                onclick={() => void store.deleteCharacterEntry(entry.id)}
+              >
+                <Icon name="trash" size="0.8em" />
+              </button>
+            {/if}
+          </div>
+          {#if editable}
+            <input
+              class="notes"
+              value={entry.notes}
+              placeholder="Notas"
+              aria-label="Notas de {entry.name}"
+              onchange={(event) => patchText(entry, 'notes', event)}
+            />
+          {/if}
+        </div>
+      {/each}
+    </div>
+  {:else if entries.length > 0}
     <ul class="entries">
       {#each entries as entry (entry.id)}
         {@const canEditRow = rowEditable(entry.id)}
@@ -154,12 +297,6 @@
             }
           }}
         >
-          {#if kind === 'spell'}
-            <!-- Magia do catálogo: nível, tempo, alcance e marcadores são dados
-                 do livro, então aparecem como texto, sem campo para editar. -->
-            <span class="level">{spellLevelLabel(entry.level ?? 0)}</span>
-          {/if}
-
           <div class="name-row">
             <input
               class="name"
@@ -168,13 +305,19 @@
               aria-label="Nome de {title.toLowerCase()}"
               onchange={(event) => patchText(entry, 'name', event)}
             />
-            {#if entry.spell_id}
+            {#if staleIds.has(entry.id)}
+              <span
+                class="badge-old"
+                title="Veio do livro em outro nível e continua na ficha porque você editou. Apague se não valer mais."
+              >antiga</span>
+            {/if}
+            {#if entry.spell_id || entry.feat_id || entry.species_id}
               <button
                 type="button"
                 class="ghost spell-link"
-                title="Abrir a magia no catálogo"
+                title={linkedTitle(entry)}
                 aria-label="Abrir {entry.name} no catálogo"
-                onclick={() => openSpell(entry)}
+                onclick={() => openLinked(entry)}
               >
                 <Icon name="card" size="0.85em" />
               </button>
@@ -210,24 +353,27 @@
             {/if}
           {/if}
 
-          {#if kind === 'spell'}
-            {@const meta = spellMeta(entry)}
-            <span class="spell-meta" title={meta}>{meta}</span>
-            <div class="flags">
-              {#each spellFlags(entry) as flag (flag.key)}
-                <span class="flag" title={flag.title}>{flag.label}</span>
-              {/each}
-            </div>
+          {#if longNotes}
+            <textarea
+              class="notes"
+              rows="1"
+              value={entry.notes}
+              readonly={!canEditRow}
+              placeholder="Notas"
+              aria-label="Notas de {entry.name}"
+              use:autoGrow={entry.notes}
+              onchange={(event) => patchText(entry, 'notes', event)}
+            ></textarea>
+          {:else}
+            <input
+              class="notes"
+              value={entry.notes}
+              readonly={!canEditRow}
+              placeholder="Notas"
+              aria-label="Notas de {entry.name}"
+              onchange={(event) => patchText(entry, 'notes', event)}
+            />
           {/if}
-
-          <input
-            class="notes"
-            value={entry.notes}
-            readonly={!canEditRow}
-            placeholder="Notas"
-            aria-label="Notas de {entry.name}"
-            onchange={(event) => patchText(entry, 'notes', event)}
-          />
 
           {#if canEditRow}
             <button
@@ -249,16 +395,16 @@
 
   {#if adding}
     {#if fromCatalog}
-      <!-- Magia só entra pelo catálogo: o seletor ocupa a linha inteira e o
-           Escape (com a lista fechada) sai do composer, tratado aqui porque o
-           keydown sobe da lista. -->
+      <!-- Magia e talento só entram pelo catálogo: o seletor ocupa a linha
+           inteira e o Escape (com a lista fechada) sai do composer, tratado
+           aqui porque o keydown sobe da lista. -->
       <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
       <div class="add-row catalog" onkeydown={onKeydown} role="group" aria-label={title}>
         <div class="picker">
           <FuzzySelect
-            options={spellOptions}
-            placeholder="Escolher do catálogo de magias"
-            emptyText="Nenhuma magia encontrada"
+            options={catalogOptions}
+            placeholder={catalogPlaceholder}
+            emptyText={catalogEmpty}
             keepOpen
             onSelect={(id) => void addFromCatalog(id)}
           />
@@ -339,6 +485,19 @@
     min-width: 0;
   }
 
+  /* Linha de nível anterior que ficou por ter sido editada. */
+  .badge-old {
+    flex: none;
+    padding: 0 5px;
+    border: 1px solid color-mix(in srgb, var(--warn) 55%, transparent);
+    border-radius: 999px;
+    color: var(--warn);
+    font-size: 9px;
+    letter-spacing: 0.04em;
+    line-height: 1.6;
+    text-transform: uppercase;
+  }
+
   .entries {
     display: flex;
     flex-direction: column;
@@ -348,17 +507,125 @@
     list-style: none;
   }
 
+  /* Magia em chip: a linha inteira é o botão que abre a magia, então cada uma
+     ocupa o mesmo tanto do equipamento. Duas colunas quando couber — são
+     poucas magias por nível e a ficha tem largura de sobra. */
+  .spell-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+    gap: 4px 6px;
+  }
+
+  .spell-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+  }
+
+  .spell-chip {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    min-width: 0;
+    border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--border));
+    border-radius: 999px;
+    background: var(--panel-2);
+    overflow: hidden;
+  }
+
+  .spell-open {
+    --btn-bg: transparent;
+    --btn-bg-hover: transparent;
+    --btn-border: transparent;
+    --btn-fg: var(--text);
+    flex: 1 1 auto;
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    min-width: 0;
+    padding: 3px 4px 3px 9px;
+    border-radius: 0;
+    font-size: 12px;
+    font-weight: 400;
+    text-align: left;
+  }
+
+  .spell-open:hover .name {
+    color: var(--accent);
+  }
+
+  .spell-open .level {
+    flex: none;
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+  }
+
+  .spell-open .name {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    font-weight: 500;
+    text-overflow: ellipsis;
+  }
+
+  /* Resumo de combate (resistência, dados, tipo): ocupa o resto do chip e
+     reticencia em vez de empurrar a borda. */
+  .spell-combat,
+  .spell-meta {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--muted);
+    font-size: 11px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .spell-open .flags {
+    flex: none;
+    gap: 3px;
+  }
+
+  /* Marcador da magia no chip: só a letra, sem moldura. */
+  .spell-open .flag {
+    min-width: 0;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    font-size: 10px;
+  }
+
+  .spell-chip .remove {
+    flex: none;
+    width: 19px;
+    height: 19px;
+    padding: 0;
+    justify-content: center;
+    border-color: transparent;
+    background: transparent;
+    color: var(--muted);
+  }
+
+  .spell-chip .remove:hover {
+    background: var(--danger-bg);
+    color: var(--danger-text);
+  }
+
+  /* Notas da magia: só no modo edição, numa linha por baixo do chip. */
+  .spell-cell .notes {
+    padding: 3px 9px;
+    font-size: 11px;
+  }
+
   .entry {
     display: grid;
     grid-template-columns: 2fr 1fr 1fr 1fr auto;
     align-items: center;
     gap: 6px;
-  }
-
-  /* Magia: nível, nome, tempo/alcance, marcadores, notas e remover. Os dados
-     do livro são texto, então a linha cabe sem quebrar o botão de remover. */
-  .entry.spell {
-    grid-template-columns: auto minmax(0, 2fr) auto auto minmax(0, 1fr) auto;
   }
 
   /* Arma em leitura: o resumo ocupa as duas colunas dos campos de texto. */
@@ -374,28 +641,28 @@
     grid-template-columns: 2fr 3fr auto;
   }
 
-  .entry input {
+  /* Característica e traço têm notas longas: o nome fica no topo da linha, ao
+     lado da primeira linha do texto, em vez de flutuar no meio do parágrafo. */
+  .entry.feature,
+  .entry.trait {
+    align-items: start;
+  }
+
+  .entry input,
+  .entry textarea {
     padding: 5px 7px;
     font-size: 12px;
   }
 
-  /* Nível da magia e tempo/alcance: texto, não campo. */
-  .entry .level,
-  .entry .spell-meta {
-    padding: 5px 0;
-    font-size: 12px;
-    white-space: nowrap;
-  }
-
-  .entry .spell-meta {
-    max-width: 16em;
-    overflow: hidden;
-    color: var(--muted);
-    text-overflow: ellipsis;
+  /* Corpo do traço: quebra de linha de Markdown aparece como no livro. */
+  .entry textarea.notes {
+    line-height: 1.4;
+    white-space: pre-wrap;
   }
 
   /* Linha em leitura: some a moldura e o texto ganha destaque. */
-  .entry.readonly input:read-only {
+  .entry.readonly input:read-only,
+  .entry.readonly textarea:read-only {
     border-color: transparent;
     background: transparent;
     padding-left: 0;

@@ -30,6 +30,7 @@
     onStart,
     onEnd,
     onPick,
+    onFreeText,
   }: {
     value?: string;
     suggestions: Suggestion[];
@@ -43,6 +44,14 @@
     onEnd?: () => void;
     /** Chamado ao escolher uma sugestão (não no texto livre). */
     onPick?: (label: string) => void;
+    /**
+     * Chamado ao escolher o texto livre ("Usar ...").
+     *
+     * É o que permite à ficha distinguir "escolhi no catálogo" de "digitei algo
+     * que o catálogo não tem": o vínculo com o item do catálogo só vale no
+     * primeiro caso, e o segundo zera o vínculo.
+     */
+    onFreeText?: (text: string) => void;
   } = $props();
 
   const menuId = $props.id();
@@ -97,8 +106,10 @@
     value = label;
     typed = '';
     open = false;
-    // Só a escolha do catálogo avisa o pai; texto livre é só texto.
+    // Só a escolha do catálogo avisa o pai com o item; texto livre avisa que
+    // não é do catálogo, para o pai desfazer o vínculo.
     if (row.kind === 'match') onPick?.(label);
+    else onFreeText?.(row.text);
   }
 
   function onkeydown(event: KeyboardEvent) {

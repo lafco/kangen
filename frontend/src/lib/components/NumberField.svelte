@@ -36,7 +36,8 @@
     clickStep?: boolean;
     fieldKey: string;
     ariaLabel: string;
-    onStart?: () => void;
+    /** Recebe o campo clicado: grupos repetem a chave em vários campos. */
+    onStart?: (node: HTMLElement) => void;
     onEnd?: () => void;
     bare?: boolean;
     variant?: 'default' | 'lg' | 'hero' | 'compact' | 'coin';

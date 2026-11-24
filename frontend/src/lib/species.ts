@@ -4,7 +4,7 @@
  * O import guarda os códigos do livro (`humanoid`, `M`, pés); aqui ficam as
  * tabelas de-para e a conversão para metros que os cards exibem.
  */
-import { KINDS, meters, sizeText } from './bestiary';
+import { KINDS, meters, SIZE_ORDER, sizeText } from './bestiary';
 import { SKILLS } from './dnd';
 import { mergeBlocks, pick } from './content.svelte.js';
 import type { DndSpecies, DndSpeciesTrait, SpeciesTranslation } from './types';
@@ -20,6 +20,25 @@ export function creatureTypeText(codes: string[]): string {
 /** Tamanho ("M" -> "Médio"; "S/M" -> "Pequeno ou Médio"). */
 export function speciesSize(size: string): string {
   return sizeText(size);
+}
+
+/**
+ * Tamanho que a ficha assume quando a espécie deixa a escolha para o jogador.
+ *
+ * O livro escreve "Médio ou Pequeno" ("S/M" no import) e a ficha tem um
+ * tamanho só: entra o maior da lista, que é o padrão da espécie — Pequeno é a
+ * variante deliberada. Espécie de tamanho único devolve o dela.
+ */
+export function speciesDefaultSize(size: string): string {
+  const codes = (size ?? '')
+    .split('/')
+    .map((part) => part.trim().toUpperCase())
+    .filter(Boolean);
+  if (codes.length <= 1) return codes.length === 1 ? speciesSize(codes[0]) : '';
+  const largest = codes.reduce((best, code) =>
+    SIZE_ORDER.indexOf(code) > SIZE_ORDER.indexOf(best) ? code : best,
+  );
+  return speciesSize(largest);
 }
 
 /** Deslocamento em metros; vazio quando não há valor. */

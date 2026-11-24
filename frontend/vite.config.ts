@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url';
-import { defineConfig } from 'vite';
+import { defineConfig } from 'vitest/config';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 
 // O dev server faz proxy para o kangen-server (padrão 127.0.0.1:8787),
@@ -37,5 +37,11 @@ export default defineConfig({
         minute: '2-digit',
       }),
     ),
+  },
+  // Os testes cobrem os módulos puros da ficha derivada (`src/lib/sheet/`):
+  // parsers do livro, PV e fontes. Rodam no node, sem DOM e sem servidor.
+  test: {
+    environment: 'node',
+    include: ['src/**/*.test.ts'],
   },
 });

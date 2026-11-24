@@ -35,6 +35,39 @@ export const ABILITIES: AbilityOption[] = [
   { key: 'charisma', label: 'Carisma', short: 'CAR' },
 ];
 
+/**
+ * Abreviação do livro em inglês como chave da ficha.
+ *
+ * O catálogo guarda o que o livro imprime (`str`, `dex`, `con`, `int`, `wis`,
+ * `cha`) em `saving_throws`, `spellcasting.ability`, na tabela de atributos
+ * principais e nos aumentos do antecedente. Sem esta tabela, só `int` e `con`
+ * coincidiriam com o rótulo em português — os outros quatro apareciam como
+ * "STR", "DEX" na interface.
+ */
+export const ABILITY_CODES: Record<string, Ability> = {
+  str: 'strength',
+  dex: 'dexterity',
+  con: 'constitution',
+  int: 'intelligence',
+  wis: 'wisdom',
+  cha: 'charisma',
+};
+
+/**
+ * Código do atributo como chave da ficha: o do livro (`str`), a própria chave
+ * (`strength`) ou a sigla em português (`FOR`). `null` no que não é atributo.
+ */
+export function abilityKeyOf(code: string | undefined): Ability | null {
+  const needle = (code ?? '').trim().toLowerCase();
+  if (needle === '') return null;
+  const short = ABILITY_CODES[needle];
+  if (short) return short;
+  const found = ABILITIES.find(
+    (ability) => ability.key === needle || ability.short.toLowerCase() === needle,
+  );
+  return found ? found.key : null;
+}
+
 export interface SkillOption {
   key: SkillKey;
   label: string;

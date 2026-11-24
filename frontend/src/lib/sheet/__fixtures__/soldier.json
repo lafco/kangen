@@ -1,0 +1,48 @@
+{
+  "id": "714e8648-172b-43a2-89a0-5fcf70deb4c9",
+  "feat": "Savage Attacker",
+  "name": "Soldier",
+  "tools": [],
+  "skills": [
+    "athletics",
+    "intimidation"
+  ],
+  "source": "XPHB",
+  "abilities": [
+    {
+      "from": [
+        "str",
+        "dex",
+        "con"
+      ],
+      "weights": [
+        2,
+        1
+      ]
+    },
+    {
+      "from": [
+        "str",
+        "dex",
+        "con"
+      ],
+      "weights": [
+        1,
+        1,
+        1
+      ]
+    }
+  ],
+  "equipment": "Choose A or B: (A) Spear, Shortbow, Arrow, Gaming Set (same as above), Healer's Kit, Quiver, Traveler's Clothes, 14 GP; or (B) 50 GP",
+  "source_page": 185,
+  "translation": {
+    "name": "Soldado",
+    "feat": "Atacante Selvagem",
+    "equipment": "Escolha A ou B: (A) Lança, Arco Curto, Flecha, Conjunto de Jogos (o mesmo acima), Kit de Curandeiro, Aljava, Roupas de Viajante, 14 PO; ou (B) 50 PO"
+  },
+  "ability_options": [
+    "str",
+    "dex",
+    "con"
+  ]
+}

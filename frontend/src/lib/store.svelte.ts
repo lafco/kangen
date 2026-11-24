@@ -25,6 +25,7 @@ import type {
   CharacterEntry,
   ChecklistItem,
   CreatePlantaCultivo,
+  ReconcileCharacterEntries,
   UpdateCharacter,
   UpdateCharacterEntry,
   UpdateJournalEntry,
@@ -2308,7 +2309,7 @@ class Store {
     const characterId = this.editingCharacterId;
     const value = name.trim();
     // Magia ou item do catálogo chega sem nome: o servidor copia o do livro.
-    const linked = extra.spell_id != null || extra.item_id != null;
+    const linked = extra.spell_id != null || extra.item_id != null || extra.feat_id != null;
     if (!characterId || (!value && !linked)) return undefined;
     const entry = await this.run(() =>
       api.createCharacterEntry(characterId, { kind, name: value, ...extra }),
@@ -2319,6 +2320,19 @@ class Store {
       entry,
     ];
     return entry;
+  }
+
+  /**
+   * Reconcilia as linhas derivadas da ficha aberta (características por nível).
+   *
+   * O diff é calculado no cliente, que tem o catálogo; o servidor aplica tudo
+   * numa transação e devolve a lista pronta.
+   */
+  async reconcileCharacterEntries(payload: ReconcileCharacterEntries): Promise<void> {
+    const characterId = this.editingCharacterId;
+    if (!characterId) return;
+    const entries = await this.run(() => api.reconcileCharacterEntries(characterId, payload));
+    if (entries && characterId === this.editingCharacterId) this.characterEntries = entries;
   }
 
   async updateCharacterEntry(id: string, patch: UpdateCharacterEntry): Promise<void> {

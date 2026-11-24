@@ -5,7 +5,7 @@
  * ficam as tabelas de-para que o card e o modal exibem. Nada de regra: só o
  * que o PHB 2024 imprime, traduzido.
  */
-import { ABILITIES, ARMOR_TRAINING_OPTIONS, SKILLS } from './dnd';
+import { ABILITIES, ARMOR_TRAINING_OPTIONS, SKILLS, abilityKeyOf } from './dnd';
 import { mergeBlocks, pick } from './content.svelte.js';
 import type {
   ClassTranslation,
@@ -18,12 +18,15 @@ import type {
 
 /** Sigla do atributo (`str` -> FOR), para caber na linha do card. */
 export function abilityShort(code: string): string {
-  return ABILITIES.find((ability) => ability.key === code)?.short ?? code.toUpperCase();
+  const key = abilityKeyOf(code);
+  if (!key) return code.toUpperCase();
+  return ABILITIES.find((ability) => ability.key === key)?.short ?? code.toUpperCase();
 }
 
 /** Nome do atributo (`str` -> Força). */
 export function abilityLabel(code: string): string {
-  return ABILITIES.find((ability) => ability.key === code)?.label ?? code;
+  const key = abilityKeyOf(code);
+  return key ? (ABILITIES.find((ability) => ability.key === key)?.label ?? code) : code;
 }
 
 /** "Força, Destreza" a partir dos códigos. */

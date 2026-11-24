@@ -5,6 +5,7 @@
  * pré-requisito no inglês impresso; aqui ficam o rótulo da categoria e a
  * tradução dos termos fixos do pré-requisito ("Level 4" -> "Nível 4").
  */
+import { fold } from './fuzzy.js';
 import { pick } from './content.svelte.js';
 import type { DndFeat, FeatCategory, FeatTranslation } from './types';
 
@@ -70,6 +71,34 @@ export function prerequisiteText(prerequisite: string): string {
 /** Nome do talento em português quando já traduzido. */
 export function featName(feat: { name: string; translation?: FeatTranslation }): string {
   return pick(feat.translation?.name, feat.name);
+}
+
+/**
+ * Nome sem a variante entre parênteses.
+ *
+ * O livro lista a escolha junto do talento ("Magic Initiate (Cleric)",
+ * "Iniciado em Magia (Clérigo)") e o catálogo guarda só o talento — é o
+ * parêntese que sai para os dois lados se encontrarem.
+ */
+export function featBaseName(name: string): string {
+  return name.replace(/\s*\([^)]*\)\s*$/, '').trim();
+}
+
+/**
+ * Talento do catálogo para o nome que o antecedente imprime.
+ *
+ * Compara sem acento, sem caixa e sem o parêntese da variante, no nome
+ * traduzido e no original do livro. `null` = o talento não está no catálogo
+ * (antecedente de outra fonte): a ficha cria a linha só com o texto.
+ */
+export function featForName(name: string, feats: DndFeat[]): DndFeat | null {
+  const needle = fold(featBaseName(name));
+  if (needle === '') return null;
+  return (
+    feats.find((feat) => fold(featBaseName(featName(feat))) === needle) ??
+    feats.find((feat) => fold(featBaseName(feat.name)) === needle) ??
+    null
+  );
 }
 
 /** Pré-requisito em português; sem tradução, vale a tabela de termos fixos. */

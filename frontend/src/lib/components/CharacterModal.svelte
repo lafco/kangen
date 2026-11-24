@@ -12,26 +12,42 @@
   import Portrait from './Portrait.svelte';
   import ImageCropper from './ImageCropper.svelte';
   import { fold } from '../fuzzy.js';
-  import { findCatalogItem, splitEquipmentItem } from '../items.js';
-  import { className, classSubclasses, abilityShort, skillLabel } from '../classes.js';
-  import { backgroundName } from '../backgrounds.js';
-  import { speciesName } from '../species.js';
+  import { featBaseName, featForName } from '../feats.js';
+  import { findCatalogItem, itemName, splitEquipmentItem } from '../items.js';
   import {
-    applyEquipmentChoice,
+    className,
+    classFeatures,
+    classSubclasses,
+    abilityShort,
+    skillLabel,
+  } from '../classes.js';
+  import { backgroundName } from '../backgrounds.js';
+  import { speciesName, speciesTraits } from '../species.js';
+  import {
     backgroundAutofill,
     classAutofill,
-    equipmentHasChoice,
+    deriveEntries,
+    deriveResources,
+    deriveSheet,
     equipmentOptionLetters,
+    equipmentOptionRows,
+    equipmentSources,
     hitDieHint,
-    hitPoints,
+    planEntryReconcile,
+    reconcile,
+    resourceMax,
     speciesAutofill,
+    speciesTraitKey,
+    usedOf,
     type AbilityBlock,
     type AbilityChoice,
+    type AppliedSnapshot,
     type Autofill,
     type EquipmentChoice,
     type EquipmentOption,
+    type HpMode,
     type PendingChoice,
-    type SheetPatch,
+    type TraitsChoice,
   } from '../autofill.js';
   import {
     ABILITIES,
@@ -61,7 +77,10 @@
     Character,
     DndBackground,
     DndClass,
+    DerivedEntryInput,
     DndSpecies,
+    DndSpeciesTrait,
+    AutofillChoices,
     CoinKey,
     SkillKey,
     SkillProficiency,
@@ -84,6 +103,16 @@
     subclass: string;
     species: string;
     background: string;
+    /** Classe do catálogo; `null` = nome escrito à mão (homebrew). */
+    class_id: string | null;
+    /** Subclasse pelo nome do livro; vazio = sem. */
+    subclass_key: string;
+    /** Espécie do catálogo; `null` = escrita à mão. */
+    species_id: string | null;
+    /** Antecedente do catálogo; `null` = escrito à mão. */
+    background_id: string | null;
+    /** Usos gastos dos recursos de classe (`{"rage": 2}`). */
+    resources: Record<string, number>;
     xp: number;
     size: string;
     speed: string;
@@ -151,6 +180,11 @@
       subclass: character.subclass,
       species: character.species,
       background: character.background,
+      class_id: character.class_id,
+      subclass_key: character.subclass_key,
+      resources: { ...character.resources },
+      species_id: character.species_id,
+      background_id: character.background_id,
       xp: character.xp,
       size: character.size,
       speed: character.speed,
@@ -194,6 +228,12 @@
 
   let draft = $state<Draft>(emptyDraft());
   let syncedId = $state<string | null>(null);
+  /** Snapshot do último valor que o livro aplicou em cada campo. */
+  let applied = $state<AppliedSnapshot>({});
+  /** `average` = média do livro; `rolled` = PV rolado na mesa. */
+  let hpMode = $state<HpMode>('average');
+  /** O que o jogador escolheu onde o livro oferece opções (A/B, perícia…). */
+  let choices = $state<AutofillChoices>({});
   let confirmingRemove = $state(false);
   /** `view` = ficha pronta para ler; `edit` = todos os campos liberados. */
   let mode = $state<'view' | 'edit'>('view');
@@ -219,6 +259,11 @@
       subclass: '',
       species: '',
       background: '',
+      class_id: null,
+      subclass_key: '',
+      resources: {},
+      species_id: null,
+      background_id: null,
       xp: 0,
       size: '',
       speed: '',
@@ -269,6 +314,9 @@
     if (current.id === syncedId) return;
     syncedId = current.id;
     draft = draftOf(current);
+    applied = { ...(current.autofill?.applied ?? {}) };
+    hpMode = current.autofill?.hp_mode === 'rolled' ? 'rolled' : 'average';
+    choices = { ...(current.autofill?.choices ?? {}) };
     confirmingRemove = false;
     // Ficha recém-criada abre pronta para preencher; as demais abrem em leitura.
     mode = store.startEditingCharacter ? 'edit' : 'view';
@@ -305,6 +353,10 @@
     if (store.classes.length === 0) void store.loadClasses();
     if (store.backgrounds.length === 0) void store.loadBackgrounds();
     if (store.species.length === 0) void store.loadSpecies();
+    // O talento de origem precisa da lista para virar vínculo com o livro.
+    if (store.feats.length === 0) void store.loadFeats();
+    // O equipamento inicial vira linha com `item_id`: precisa do catálogo.
+    if (!store.itemsLoaded) void store.loadItems();
   });
 
   const classOptions = $derived(
@@ -324,7 +376,18 @@
     );
   }
 
-  const matchedClass = $derived(matchClass(draft.class));
+  /** Classe pelo vínculo guardado na ficha (`null` = sem vínculo ou catálogo fora). */
+  const classById = $derived(
+    draft.class_id ? (store.classes.find((item) => item.id === draft.class_id) ?? null) : null,
+  );
+
+  /**
+   * Classe da ficha: o vínculo manda; o texto é o que o jogador lê.
+   *
+   * Assim renomear ou retraduzir o catálogo não quebra a ficha, e ficha antiga
+   * (sem id) continua casando pelo texto até o vínculo ser gravado.
+   */
+  const matchedClass = $derived(classById ?? matchClass(draft.class));
 
   /** Antecedente do catálogo que casa com o texto do campo (`null` = livre). */
   function matchBackground(name: string): DndBackground | null {
@@ -337,7 +400,15 @@
     );
   }
 
-  const matchedBackground = $derived(matchBackground(draft.background));
+/** Antecedente pelo vínculo guardado na ficha. */
+  const backgroundById = $derived(
+    draft.background_id
+      ? (store.backgrounds.find((item) => item.id === draft.background_id) ?? null)
+      : null,
+  );
+
+  /** Antecedente da ficha: o vínculo manda, o texto é o que o jogador lê. */
+  const matchedBackground = $derived(backgroundById ?? matchBackground(draft.background));
 
   const backgroundOptions = $derived(
     store.backgrounds
@@ -356,7 +427,15 @@
     );
   }
 
-  const matchedSpecies = $derived(matchSpecies(draft.species));
+/** Espécie pelo vínculo guardado na ficha. */
+  const speciesById = $derived(
+    draft.species_id
+      ? (store.species.find((item) => item.id === draft.species_id) ?? null)
+      : null,
+  );
+
+  /** Espécie da ficha: o vínculo manda, o texto é o que o jogador lê. */
+  const matchedSpecies = $derived(speciesById ?? matchSpecies(draft.species));
 
   const speciesOptions = $derived(
     store.species
@@ -383,28 +462,70 @@
     });
   });
 
+  /** Nome da subclasse no livro: é ele que fica guardado como vínculo. */
+  type SubclassMatch = { cls: DndClass; name: string; key: string };
+
+  /** Catálogo em que a subclasse é procurada: a classe da ficha, ou todas. */
+  function subclassPool(): DndClass[] {
+    return matchedClass ? [matchedClass] : store.classes.filter((item) => !item.archived);
+  }
+
   /**
-   * Subclasse escrita no campo, com a classe a que pertence. Ficha antiga pode
-   * citar uma subclasse de outra classe: a busca cai no catálogo inteiro.
+   * Subclasse pelo vínculo guardado na ficha (`subclass_key`).
+   *
+   * O nome do livro é o identificador estável: sobrevive à tradução e não
+   * depende de o campo ainda mostrar o mesmo texto.
    */
-  const matchedSubclass = $derived.by(() => {
-    const needle = fold(draft.subclass.trim());
+  function subclassByKey(): SubclassMatch | null {
+    const key = draft.subclass_key.trim();
+    if (key === '') return null;
+    for (const cls of subclassPool()) {
+      const translated = classSubclasses(cls);
+      const index = cls.subclasses.findIndex(
+        (raw) => raw.name === key || raw.short_name === key,
+      );
+      if (index >= 0) {
+        return {
+          cls,
+          name: translated[index]?.name ?? cls.subclasses[index].name,
+          key: cls.subclasses[index].name,
+        };
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Subclasse pelo texto do campo, traduzido ou no original.
+   *
+   * Ficha antiga não tem vínculo; e a subclasse digitada à mão (fora do
+   * catálogo) nunca vai ter. Quando a classe é texto livre, a busca cai no
+   * catálogo inteiro.
+   */
+  function subclassByText(text: string): SubclassMatch | null {
+    const needle = fold(text.trim());
     if (needle === '') return null;
-    const pool = matchedClass ? [matchedClass] : store.classes.filter((item) => !item.archived);
-    for (const item of pool) {
-      const translated = classSubclasses(item);
-      const index = item.subclasses.findIndex(
+    for (const cls of subclassPool()) {
+      const translated = classSubclasses(cls);
+      const index = cls.subclasses.findIndex(
         (raw, i) =>
           fold(translated[i]?.name ?? raw.name) === needle ||
           fold(raw.name) === needle ||
           fold(raw.short_name) === needle,
       );
       if (index >= 0) {
-        return { cls: item, name: translated[index]?.name ?? item.subclasses[index].name };
+        return {
+          cls,
+          name: translated[index]?.name ?? cls.subclasses[index].name,
+          key: cls.subclasses[index].name,
+        };
       }
     }
     return null;
-  });
+  }
+
+  /** Subclasse da ficha: o vínculo manda; o texto do campo é o que se lê. */
+  const matchedSubclass = $derived(subclassByKey() ?? subclassByText(draft.subclass));
 
   /** Fontes do catálogo casadas com os campos da ficha. */
   const matchedSources = $derived.by(() => {
@@ -417,6 +538,24 @@
 
   /** O que o livro deixa para o jogador, visível na ficha. */
   const catalogPending = $derived(matchedSources.flatMap((source) => source.pending));
+
+  /** Linhas de talento já na ficha: é o que fecha a pendência do talento de origem. */
+  const featEntries = $derived(entriesOf(store.characterEntries, 'feat'));
+
+  /** Traços já na ficha: é o que fecha a pendência dos traços da espécie. */
+  const traitEntries = $derived(entriesOf(store.characterEntries, 'trait'));
+
+  /**
+   * Traços do livro que ainda não estão na ficha.
+   *
+   * O casamento é por nome (sem acento e sem caixa), como o resto do catálogo:
+   * o traço escrito à mão que repete o do livro também fecha a pendência, e
+   * apagar uma linha da ficha só reabre a pendência daquele traço.
+   */
+  function missingTraits(choice: TraitsChoice): DndSpeciesTrait[] {
+    const taken = new Set(traitEntries.map((entry) => fold(entry.name)));
+    return choice.items.filter((trait) => !taken.has(fold(trait.name)));
+  }
 
   /** Grau de proficiência da perícia no rascunho. */
   function degree(key: SkillKey): SkillProficiency {
@@ -438,6 +577,8 @@
     options?: SkillKey[];
     /** Quantas já foram marcadas. */
     chosen?: number;
+    /** Talento do catálogo que casa com o nome do antecedente. */
+    featId?: string;
   }
 
   /**
@@ -449,12 +590,18 @@
     // Perícia escolhida uma vez não fecha duas pendências (classe e espécie
     // podem oferecer a mesma lista).
     const claimed = new Set<SkillKey>();
+    // O que o jogador já escolheu fica reservado antes de qualquer inferência:
+    // é a escolha registrada que fecha a pendência, não a contagem de marcas.
     for (const item of catalogPending) {
-      // Escolha A/B do equipamento: a linha só existe enquanto o texto do livro
-      // está no campo — escolher troca esse trecho pelos itens, e é isso que
-      // fecha a pendência (sem estado extra, e sem voltar ao reabrir a ficha).
+      if (item.source !== 'class' && item.source !== 'species') continue;
+      for (const key of choices.skills?.[item.source] ?? []) claimed.add(key);
+    }
+    for (const item of catalogPending) {
+      // Escolha A/B do equipamento: resolvida quando a escolha está registrada
+      // na ficha (`autofill.choices.equipment`), não pelo texto do campo — o
+      // equipamento inicial vira linha de equipamento, e o campo é prosa.
       if (item.equipment) {
-        if (equipmentHasChoice(draft.equipment, item.equipment)) rows.push(item);
+        if (!choices.equipment?.[item.equipment.key]) rows.push(item);
         continue;
       }
       // Aumento de atributo: a alocação gravada na ficha é a marca de resolvido.
@@ -462,14 +609,55 @@
         if (Object.keys(draft.ability_increase).length === 0) rows.push(item);
         continue;
       }
+      // Talento de origem: resolvido quando a linha já está em Talentos. O
+      // vínculo com o catálogo fecha mesmo que o jogador tenha renomeado a
+      // linha; o nome sem a variante cobre a linha criada antes do vínculo.
+      if (item.feat) {
+        const feat = featForName(item.feat.name, store.feats);
+        const needle = fold(featBaseName(item.feat.name));
+        const taken = featEntries.some(
+          (entry) =>
+            fold(featBaseName(entry.name)) === needle ||
+            (feat !== null && entry.feat_id === feat.id),
+        );
+        if (!taken && !choices.feat?.background) rows.push({ ...item, featId: feat?.id });
+        continue;
+      }
+      // Traços da espécie: resolvido quando todos já estão em Traços de
+      // espécie. A linha só oferece o que falta, e sai quando não falta nada.
+      if (item.traits) {
+        const missing = missingTraits(item.traits);
+        if (missing.length > 0) {
+          rows.push({ ...item, traits: { ...item.traits, items: missing } });
+        }
+        continue;
+      }
       const pick = item.pick;
       if (!pick) {
         rows.push(item);
         continue;
       }
-      // O que outra pendência já gastou some da lista: a mesma proficiência
-      // não fecha classe e espécie, e um chip não pode aparecer ligado sem
-      // contar para esta linha.
+      // Escolha registrada: ela é a verdade desta pendência. A perícia que o
+      // jogador desmarcou depois sai da conta e a linha volta a pedir.
+      const recorded =
+        item.source === 'class' || item.source === 'species'
+          ? choices.skills?.[item.source]
+          : undefined;
+      if (recorded) {
+        // O que outra pendência já gastou some da lista: a mesma proficiência
+        // não fecha classe e espécie, e um chip não pode aparecer ligado sem
+        // contar para esta linha.
+        const own = new Set(recorded);
+        const options = pick.options.filter(
+          (key) => !backgroundSkills.has(key) && (own.has(key) || !claimed.has(key)),
+        );
+        const chosen = recorded.filter((key) => degree(key) !== 'none');
+        if (chosen.length >= pick.count) continue;
+        rows.push({ ...item, options, chosen: chosen.length });
+        continue;
+      }
+      // Ficha antiga (sem escolha registrada): a conta sai do que está marcado,
+      // como antes. A primeira escolha passa a ser registrada no clique.
       const options = pick.options.filter(
         (key) => !backgroundSkills.has(key) && !claimed.has(key),
       );
@@ -484,118 +672,379 @@
   });
 
   /**
-   * O que o catálogo traz, já filtrado pelo que a ficha ainda não tem: nada é
-   * sobrescrito. Resistências, treinamento e perícias somam o que falta; texto
-   * entra só com o campo vazio.
+   * Vínculos com o catálogo que mudaram no rascunho.
+   *
+   * Entram na gravação junto do resto: escolher a classe em leitura grava o id
+   * no mesmo PATCH, senão o vínculo se perderia ao reabrir a ficha.
    */
-  function mergeAutofill(source: SheetPatch): Partial<Draft> {
+  function linkPatch(): Partial<Draft> {
     const patch: Partial<Draft> = {};
-
-    const missingSaves = (source.saving_throws ?? []).filter((key) => !draft.saving_throws[key]);
-    if (missingSaves.length > 0) {
-      const next: Partial<Record<Ability, boolean>> = { ...draft.saving_throws };
-      for (const key of missingSaves) next[key] = true;
-      patch.saving_throws = next;
-    }
-
-    const missingArmor = (source.armor_training ?? []).filter((key) => !draft.armor_training[key]);
-    if (missingArmor.length > 0) {
-      const next: Partial<Record<ArmorTraining, boolean>> = { ...draft.armor_training };
-      for (const key of missingArmor) next[key] = true;
-      patch.armor_training = next;
-    }
-
-    const missingSkills = (source.skills ?? []).filter(
-      (key) => (draft.skills[key] ?? 'none') === 'none',
-    );
-    if (missingSkills.length > 0) {
-      const next: Partial<Record<SkillKey, SkillProficiency>> = { ...draft.skills };
-      for (const key of missingSkills) next[key] = 'prof';
-      patch.skills = next;
-    }
-
-    if (source.weapon_profs && draft.weapon_profs.trim() === '') {
-      patch.weapon_profs = source.weapon_profs;
-    }
-    if (source.tool_profs && draft.tool_profs.trim() === '') {
-      patch.tool_profs = source.tool_profs;
-    }
-    if (source.spellcasting_ability && draft.spellcasting_ability.trim() === '') {
-      patch.spellcasting_ability = source.spellcasting_ability;
-    }
-    // Equipamento de classe e de antecedente convivem no campo: cada um entra
-    // como uma linha (o autofill não sobrescreve o que já está lá).
-    if (source.equipment) {
-      const incoming = source.equipment.trim();
-      const current = draft.equipment.trim();
-      const already = current
-        .split(/\r?\n/)
-        .some((line) => line.replace(/\s+/g, ' ').trim() === incoming.replace(/\s+/g, ' ').trim());
-      if (incoming !== '' && !already) {
-        patch.equipment = current === '' ? incoming : `${current}\n${incoming}`;
-      }
-    }
-    if (source.size && draft.size.trim() === '') patch.size = source.size;
-    if (source.speed && draft.speed.trim() === '') patch.speed = source.speed;
-
+    if (!character) return patch;
+    if (draft.class_id !== character.class_id) patch.class_id = draft.class_id;
+    if (draft.subclass_key !== character.subclass_key) patch.subclass_key = draft.subclass_key;
+    if (draft.species_id !== character.species_id) patch.species_id = draft.species_id;
+    if (draft.background_id !== character.background_id) patch.background_id = draft.background_id;
     return patch;
   }
 
+  /** Memória do autofill no formato que o servidor guarda. */
+  function autofillState(snapshot: AppliedSnapshot): NonNullable<UpdateCharacter['autofill']> {
+    return {
+      ...(character?.autofill ?? {}),
+      version: 1,
+      hp_mode: hpMode,
+      applied: snapshot,
+      choices,
+    };
+  }
+
   /**
-   * Escolher no catálogo preenche a ficha na hora: o que o livro fixa entra
-   * sozinho, e o que ele deixa para o jogador aparece nas pendências.
+   * Aplica um patch no rascunho e, em leitura, grava na hora.
+   *
+   * Em edição quem grava é o Salvar: o rascunho já carrega a memória do
+   * autofill, e `payload()` a envia junto.
    */
-  async function applyAutofill(source: SheetPatch, cls?: DndClass) {
-    const patch = { ...mergeAutofill(source), ...(cls ? hitPointsPatch(cls) : {}) };
-    if (Object.keys(patch).length === 0) return;
-    draft = { ...draft, ...patch };
-    // Em leitura a ficha grava por campo: o que veio junto vai num patch só.
+  async function applyPatch(patch: Partial<Draft>, extra: Partial<UpdateCharacter> = {}) {
+    const hasPatch = Object.keys(patch).length > 0;
+    if (!hasPatch && Object.keys(extra).length === 0) return;
+    if (hasPatch) draft = { ...draft, ...patch };
     if (mode === 'view' && character) {
-      await store.updateCharacter(character.id, patch as UpdateCharacter);
+      await store.updateCharacter(character.id, { ...patch, ...extra } as UpdateCharacter);
     }
   }
 
-  /**
-   * PV e dados de vida pela média do livro, só em campo zerado: o que o
-   * jogador rolar (ou já tiver) nunca é sobrescrito.
-   */
-  function hitPointsPatch(cls: DndClass): Partial<Draft> {
-    const patch: Partial<Draft> = {};
-    const level = Math.max(1, int(draft.level, 1));
-    const max = hitPoints(cls, level, abilityModifier(draft.constitution));
-    const nextMax = int(draft.hp_max) === 0 ? max : int(draft.hp_max);
-    if (int(draft.hit_dice_max) === 0) patch.hit_dice_max = level;
-    if (int(draft.hp_max) === 0) patch.hp_max = nextMax;
-    if (int(draft.hp_current) === 0) patch.hp_current = nextMax;
-    return patch;
+  /** Grava só os vínculos, na hora, quando a ficha está em leitura. */
+  async function saveLinks() {
+    if (mode !== 'view' || !character) return;
+    const patch = linkPatch();
+    if (Object.keys(patch).length === 0) return;
+    await store.updateCharacter(character.id, patch as UpdateCharacter);
   }
 
-  /** Ficha + classe que já tiveram os PV preenchidos pela média do livro. */
-  let hpFilledFor = $state<string | null>(null);
+  /**
+   * O que o livro quer nesta ficha, no nível e nos vínculos de agora.
+   *
+   * Puro: depende só do catálogo e do que o jogador escolheu, nunca do que a
+   * ficha já tem — é o `reconcile` logo abaixo que decide o que sobrescrever.
+   */
+  const projection = $derived(
+    deriveSheet({
+      cls: matchedClass,
+      species: matchedSpecies,
+      background: matchedBackground,
+      level: draft.level,
+      conMod: abilityModifier(draft.constitution),
+      hpMode,
+    }),
+  );
 
-  $effect(() => {
-    const cls = matchedClass;
-    const id = character?.id;
-    if (!cls || !id) return;
-    const key = `${id}:${cls.id}`;
-    if (hpFilledFor === key) return;
-    hpFilledFor = key;
-    void applyAutofill({}, cls);
+  /**
+   * Fontes que resolveram no catálogo.
+   *
+   * Campo de fonte que não resolveu (classe caseira, item apagado do catálogo)
+   * não é limpo pelo reconcile: "não há livro" não é "o livro deixou de dizer".
+   */
+  const projectionSources = $derived({
+    class: draft.class.trim() === '' || matchedClass !== null,
+    background: draft.background.trim() === '' || matchedBackground !== null,
+    species: draft.species.trim() === '' || matchedSpecies !== null,
   });
 
+  /**
+   * O catálogo da ficha já carregou?
+   *
+   * Sem isso a projeção sairia vazia e o reconcile limparia os campos da ficha.
+   * Enquanto as listas não chegam, nada de recalcular.
+   */
+  function catalogsLoaded(): boolean {
+    if (draft.class.trim() !== '' && store.classes.length === 0) return false;
+    if (draft.species.trim() !== '' && store.species.length === 0) return false;
+    if (draft.background.trim() !== '' && store.backgrounds.length === 0) return false;
+    return true;
+  }
+
+  /**
+   * O que aplicar na ficha agora, e o que o jogador já tinha editado.
+   *
+   * Merge de três vias (`sheet/apply.ts`): campo intocado acompanha o livro,
+   * campo editado fica como está e aparece em `overrides`.
+   */
+  const reconciled = $derived(
+    reconcile(draft, projection.derived, applied, { sources: projectionSources }),
+  );
+
+  /** Campos em que a ficha tem valor próprio, diferente do livro. */
+  const overrides = $derived(reconciled.overrides);
+
+  /** Nome do campo no aviso de divergência ("PV máximo", "Espaços de 3º"). */
+  function overrideLabel(field: string): string {
+    if (field.startsWith('spell_slots.')) return `Espaços de ${field.split('.')[1]}º`;
+    const labels: Record<string, string> = {
+      size: 'Tamanho',
+      speed: 'Deslocamento',
+      weapon_profs: 'Armas',
+      tool_profs: 'Ferramentas',
+      spellcasting_ability: 'Habilidade de conjuração',
+      hp_max: 'PV máximo',
+      saving_throws: 'Resistências',
+      armor_training: 'Treinamento de armadura',
+      skills: 'Perícias',
+    };
+    return labels[field] ?? field;
+  }
+
+  /** Os conflitos com o livro, já com nome legível. */
+  const overrideLabels = $derived(overrides.map(overrideLabel));
+
+  $effect(() => {
+    if (!catalogsLoaded()) return;
+    const result = reconciled;
+    const changed = Object.keys(result.patch).length > 0;
+    const sameSnapshot = stable(result.applied) === stable(applied);
+    if (!changed && sameSnapshot) return;
+    applied = result.applied;
+    void applyPatch(result.patch, { autofill: autofillState(result.applied) });
+  });
+
+  /** Nome traduzido de uma característica de classe ou de subclasse. */
+  function featureNameOf(cls: DndClass, book: string): string {
+    const own = cls.features.findIndex((item) => item.name === book);
+    if (own >= 0) return classFeatures(cls)[own]?.name ?? book;
+    const subclasses = classSubclasses(cls);
+    for (const [index, subclass] of cls.subclasses.entries()) {
+      const inside = subclass.features.findIndex((item) => item.name === book);
+      if (inside >= 0) return subclasses[index]?.features[inside]?.name ?? book;
+    }
+    return book;
+  }
+
+  /** Nome traduzido de um traço de espécie. */
+  function traitNameOf(species: DndSpecies, book: string): string {
+    const index = species.traits.findIndex((item) => item.name === book);
+    return index >= 0 ? (speciesTraits(species)[index]?.name ?? book) : book;
+  }
+
+  /**
+   * Características e traços que o livro pede para esta ficha.
+   *
+   * `desired` é o nível atual; `catalog` é o livro inteiro (nível 20) e serve
+   * para reconhecer uma linha de nível anterior como intocada.
+   */
+  const entryProjection = $derived.by(() => {
+    const base = {
+      cls: matchedClass,
+      species: matchedSpecies,
+      subclassKey: draft.subclass_key,
+      featureName: featureNameOf,
+      traitName: traitNameOf,
+    };
+
+    // Equipamento inicial: cada alternativa escolhida vira linha de
+    // equipamento com `item_id`, como se o jogador as tivesse adicionado à mão.
+    const sources = equipmentSources(matchedClass, matchedBackground);
+    const rowsOf = (source: (typeof sources)[number], option: (typeof source.choice.options)[number]) =>
+      equipmentOptionRows(source, option, {
+        itemId: (book) => findCatalogItem(store.items, book)?.id ?? null,
+        itemName: (book, fallback) => {
+          const item = findCatalogItem(store.items, book);
+          return item ? itemName(item) : fallback;
+        },
+        split: splitEquipmentItem,
+      });
+    const chosen = sources.flatMap((source) => {
+      const label = choices.equipment?.[source.key];
+      if (!label) return [];
+      const option = source.choice.options.find((item) => item.label === label);
+      return option ? rowsOf(source, option) : [];
+    });
+    // O catálogo leva todas as alternativas: é por ele que o reconcile sabe que
+    // uma linha da alternativa antiga está intocada e pode sair.
+    const everyOption = sources.flatMap((source) =>
+      source.choice.options.flatMap((option) => rowsOf(source, option)),
+    );
+
+    return {
+      desired: {
+        rows: [
+          ...deriveEntries({ ...base, level: draft.level }).rows,
+          ...chosen,
+        ],
+      },
+      catalog: {
+        rows: [
+          ...deriveEntries({ ...base, level: 20 }).rows,
+          ...everyOption,
+        ],
+      },
+    };
+  });
+
+  /**
+   * Texto que a linha criada leva.
+   *
+   * Só traço de espécie traz o corpo do livro (é curto e a ficha o mostra); a
+   * característica de classe entra só com o nome e abre no card da classe —
+   * vinte e três características com o texto inteiro pesariam em toda abertura.
+   */
+  function entryNotes(row: DerivedEntryInput): string {
+    if (row.kind !== 'trait' || !matchedSpecies) return '';
+    const index = matchedSpecies.traits.findIndex(
+      (trait) => speciesTraitKey(matchedSpecies.id, trait.name) === row.origin_key,
+    );
+    return index >= 0 ? (speciesTraits(matchedSpecies)[index]?.body ?? '') : '';
+  }
+
+  /** Recursos de classe que se gastam (Fúrias, Focus, Invocações…). */
+  const classResources = $derived(deriveResources(matchedClass, draft.level));
+
+  /** Marca (ou desmarca) usos de um recurso: o teto é do livro, o gasto é seu. */
+  function setResource(key: string, count: number, max: number): void {
+    const current = usedOf(draft.resources[key], max);
+    const next = current === count ? count - 1 : count;
+    draft.resources = { ...draft.resources, [key]: Math.max(0, Math.min(max, next)) };
+    autosave({ resources: draft.resources });
+  }
+
+  /** O que criar e o que apagar nos blocos da ficha, agora. */
+  const entryPlan = $derived(
+    planEntryReconcile(store.characterEntries, entryProjection.desired, entryProjection.catalog, {
+      notesFor: entryNotes,
+    }),
+  );
+
+  /** Linhas de nível anterior mantidas por edição: a lista mostra "antiga". */
+  const staleEntryIds = $derived(new Set(entryPlan.stale.map((entry) => entry.id)));
+
+  /** Último plano já enviado ao servidor, para não repetir a cada render. */
+  let entriesSynced = $state<string | null>(null);
+
+  $effect(() => {
+    if (!character || !catalogsLoaded()) return;
+    const plan = entryPlan;
+    if (plan.upsert.length === 0 && plan.remove.length === 0) return;
+    // A chave é o próprio plano: depois que o servidor responde, a lista chega
+    // e o plano fica vazio. Repetir o mesmo plano (servidor fora, por exemplo)
+    // não vira laço — só a próxima mudança de nível/classe tenta de novo.
+    const key = stable({ upsert: plan.upsert, remove: plan.remove });
+    if (entriesSynced === key) return;
+    entriesSynced = key;
+    void store.reconcileCharacterEntries({ upsert: plan.upsert, remove: plan.remove });
+  });
+
+  /**
+   * "Usar o livro": a ficha assume a projeção por inteiro, inclusive nos
+   * campos que o jogador tinha editado. O que o livro não define não é tocado.
+   */
+  async function recalcFromBook() {
+    const result = reconcile(draft, projection.derived, applied, {
+      force: true,
+      sources: projectionSources,
+    });
+    applied = result.applied;
+    await applyPatch(result.patch, { autofill: autofillState(result.applied) });
+  }
+
+  /**
+   * Modo de PV: média do livro ou o que o jogador rolou.
+   *
+   * Escolher a média assume a conta do livro na hora — é o que o jogador está
+   * pedindo ao trocar o modo. Com `rolled`, a projeção solta o PV e o número
+   * da ficha passa a ser só dele.
+   */
+  async function setHpMode(next: HpMode) {
+    if (hpMode === next) return;
+    hpMode = next;
+    const max = projection.derived.hp_max;
+    if (next !== 'average' || max === undefined) {
+      await applyPatch({}, { autofill: autofillState(applied) });
+      return;
+    }
+    applied = { ...applied, hp_max: max };
+    await applyPatch({ hp_max: max }, { autofill: autofillState(applied) });
+  }
+
+  /**
+   * Solta a escolha de perícia de uma fonte que mudou.
+   *
+   * A perícia volta a "nenhuma" só quando ainda é o que a fonte marcou — a que
+   * o jogador subiu para especialista (ou marcou por conta própria) fica. Sem
+   * isso, trocar de classe deixaria perícias da classe antiga marcadas.
+   */
+  function releaseSkills(source: 'class' | 'species'): void {
+    const recorded = choices.skills?.[source] ?? [];
+    if (recorded.length === 0) return;
+    const skills = { ...draft.skills };
+    for (const key of recorded) {
+      if (skills[key] === 'prof') skills[key] = 'none';
+    }
+    draft.skills = skills;
+    choices = { ...choices, skills: { ...(choices.skills ?? {}), [source]: [] } };
+  }
+
+  /**
+   * Escolher a classe no catálogo grava o vínculo junto do texto.
+   *
+   * Trocar de classe apaga a subclasse: ela era da classe anterior, e deixá-la
+   * resolvida mostraria "Caminho do Berserker" num Bruxo. O texto some junto
+   * porque a escolha é do jogador, e ele a refaz na nova classe.
+   */
   function fillFromClass(name: string) {
     const item = matchClass(name);
-    if (item) void applyAutofill(classAutofill(item).patch, item);
+    if (!item) return;
+    const changed = draft.class_id !== null && draft.class_id !== item.id;
+    draft.class_id = item.id;
+    if (changed) {
+      releaseSkills('class');
+      draft.subclass = '';
+      draft.subclass_key = '';
+    }
+    void applyPatch({
+      ...linkPatch(),
+      ...(changed ? { subclass: '', subclass_key: '', skills: draft.skills } : {}),
+    });
   }
 
   function fillFromBackground(name: string) {
     const item = matchBackground(name);
-    if (item) void applyAutofill(backgroundAutofill(item).patch);
+    if (!item) return;
+    const changed = draft.background_id !== null && draft.background_id !== item.id;
+    draft.background_id = item.id;
+    // O talento de origem é do antecedente: trocar de antecedente devolve a
+    // pendência (a linha do talento antigo continua em Talentos, à vista).
+    if (changed) choices = { ...choices, feat: {} };
+    void applyPatch(linkPatch());
   }
 
   function fillFromSpecies(name: string) {
     const item = matchSpecies(name);
-    if (item) void applyAutofill(speciesAutofill(item).patch);
+    if (!item) return;
+    const changed = draft.species_id !== null && draft.species_id !== item.id;
+    draft.species_id = item.id;
+    if (changed) releaseSkills('species');
+    void applyPatch({ ...linkPatch(), ...(changed ? { skills: draft.skills } : {}) });
+    void dropForeignTraits(item.id);
+  }
+
+  /** Subclasse escolhida no catálogo: guarda o nome do livro, que é o vínculo. */
+  function fillFromSubclass(name: string) {
+    const item = subclassByText(name);
+    draft.subclass_key = item?.key ?? '';
+    void saveLinks();
+  }
+
+  /**
+   * Nome livre no campo: a ficha deixa de apontar para o catálogo.
+   *
+   * Sem isso o id antigo continuaria mandando no preenchimento automático,
+   * mesmo com o campo dizendo outra coisa — a ficha mostraria os dados da
+   * classe que ficou para trás.
+   */
+  function clearLink(field: 'class' | 'background' | 'species' | 'subclass') {
+    if (field === 'class') draft.class_id = null;
+    else if (field === 'background') draft.background_id = null;
+    else if (field === 'species') draft.species_id = null;
+    else draft.subclass_key = '';
+    void saveLinks();
   }
 
   const spellcastingOptions = $derived([
@@ -635,12 +1084,13 @@
     out.coins = coins;
     const slots: Record<string, SpellSlot> = {};
     for (const level of SPELL_LEVELS) {
-      const slot = draft.spell_slots[String(level)];
-      const total = int(slot?.total ?? 0);
-      const expended = int(slot?.expended ?? 0);
-      if (total > 0 || expended > 0) slots[String(level)] = { total, expended };
+      const slot = slotOf(level);
+      if (slot.total > 0 || slot.expended > 0) slots[String(level)] = slot;
     }
     out.spell_slots = slots;
+    // A memória do autofill é do servidor: vai junto com a ficha salva.
+    out.autofill = autofillState(applied);
+    out.resources = draft.resources;
     return out as UpdateCharacter;
   }
 
@@ -650,12 +1100,14 @@
   }
 
   /** Abre a edição de um único campo, com o foco e o texto selecionado. */
-  async function beginField(key: string) {
+  async function beginField(key: string, node?: HTMLElement) {
     if (mode === 'edit') return;
     fieldEditing = key;
     // Espera o campo ficar editável (readonly sai) antes de focar.
     await tick();
-    const el = modalEl?.querySelector<HTMLElement>(`[data-field="${key}"]`);
+    // `node` é o campo clicado: um grupo (moedas, espaços de magia) repete a
+    // mesma chave em vários campos, e a busca acharia sempre o primeiro.
+    const el = node ?? modalEl?.querySelector<HTMLElement>(`[data-field="${key}"]`);
     el?.focus();
     if (el instanceof HTMLInputElement) el.select();
   }
@@ -824,7 +1276,7 @@
   const SKILL_DEGREES: SkillProficiency[] = ['none', 'prof', 'expert'];
 
   /** Grava na hora o que a ficha em leitura mexe direto (sem Salvar). */
-  function autosave(patch: Partial<Draft>) {
+  function autosave(patch: Partial<Draft> & Partial<UpdateCharacter>) {
     if (mode === 'view' && character) {
       void store.updateCharacter(character.id, patch as UpdateCharacter);
     }
@@ -843,56 +1295,118 @@
    * Clique numa perícia da pendência do livro: marca proficiente; clicar de
    * novo na mesma desmarca, para a escolha poder ser refeita.
    */
-  function pickSkill(key: SkillKey) {
+  /**
+   * Perícia da pendência do livro: marca (ou desmarca) e registra a escolha.
+   *
+   * A escolha vai para `autofill.choices.skills`, na fonte que a pediu: é ela
+   * que fecha a pendência e que a troca de classe/espécie sabe limpar. Sem o
+   * registro, a ficha voltaria a adivinhar pela contagem de marcas.
+   */
+  function pickSkill(key: SkillKey, source?: PendingChoice['source']) {
     const next: SkillProficiency = degree(key) === 'none' ? 'prof' : 'none';
     draft.skills = { ...draft.skills, [key]: next };
-    autosave({ skills: draft.skills });
+    if (source === 'class' || source === 'species') {
+      const current = choices.skills?.[source] ?? [];
+      const list = next === 'prof' ? [...current, key] : current.filter((item) => item !== key);
+      choices = {
+        ...choices,
+        skills: { ...(choices.skills ?? {}), [source]: [...new Set(list)] },
+      };
+    }
+    autosave({ skills: draft.skills, autofill: autofillState(applied) });
+  }
+
+  /**
+   * Talento de origem entra como linha do grupo Talentos.
+   *
+   * O nome é o do antecedente, com a variante que o livro imprime ("Iniciado
+   * em Magia (Clérigo)"): é ela que diz qual lista de magias foi escolhida.
+   * Quando o catálogo tem o talento, a linha nasce vinculada e o card do livro
+   * abre pela própria ficha.
+   */
+  async function addFeat(item: PendingRow) {
+    if (!item.feat) return;
+    await store.createCharacterEntry('feat', item.feat.name, {
+      feat_id: item.featId ?? null,
+    });
+    choices = {
+      ...choices,
+      feat: { ...(choices.feat ?? {}), background: item.featId ?? item.feat.name },
+    };
+    // Em leitura a pendência fecha na hora; em edição, vai com o Salvar.
+    await applyPatch({}, { autofill: autofillState(applied) });
+  }
+
+  /**
+   * Traços da espécie entram como linhas do grupo Traços de espécie.
+   *
+   * Cada linha é um retrato do livro — nome e corpo nas notas, que a ficha
+   * pode editar — e nasce vinculada à espécie (`species_id`): é o vínculo que
+   * abre o card da espécie pelo próprio traço e que deixa a troca de espécie
+   * limpar o que veio do livro. Só entra o que falta, então clicar duas vezes
+   * (ou depois de apagar um traço) não duplica linha.
+   */
+  async function addSpeciesTraits(choice: TraitsChoice) {
+    for (const trait of missingTraits(choice)) {
+      // A chave vem do nome do livro, para o recálculo reconhecer a linha como
+      // derivada (e não como traço escrito à mão).
+      const book = matchedSpecies?.traits.find(
+        (item, index) => speciesTraits(matchedSpecies)[index]?.name === trait.name,
+      );
+      await store.createCharacterEntry('trait', trait.name, {
+        notes: trait.body,
+        species_id: choice.speciesId,
+        origin: 'species',
+        origin_key: book ? speciesTraitKey(choice.speciesId, book.name) : null,
+      });
+    }
+  }
+
+  /**
+   * Troca de espécie: saem os traços que vieram do livro de outra espécie.
+   *
+   * A linha escrita à mão (`species_id` nulo) e a da espécie escolhida ficam.
+   * Sem isso, escolher Anão depois de Elfo deixaria os dois conjuntos na ficha.
+   */
+  async function dropForeignTraits(speciesId: string) {
+    const foreign = traitEntries.filter(
+      (entry) => entry.species_id !== null && entry.species_id !== speciesId,
+    );
+    for (const entry of foreign) await store.deleteCharacterEntry(entry.id);
   }
 
   /**
    * Escolha A/B do equipamento inicial.
    *
-   * Os itens da alternativa entram na ficha como no modo manual: casados com o
-   * catálogo (quantidade do livro incluída) e com o chip abrindo a ficha do
-   * item. O que o livro nomeia por categoria ("Armas simples", "um Instrumento
-   * Musical à sua escolha") não casa e entra como texto, com a quantidade lida
-   * do próprio nome. A alternativa que é só ouro ("(B) 75 PO") soma na carteira
-   * e não cria item. O trecho do livro sai do texto, e é isso que fecha a
-   * pendência, inclusive depois de reabrir a ficha.
+   * A escolha fica registrada em `autofill.choices.equipment` (é ela que fecha
+   * a pendência) e as moedas da alternativa entram na carteira uma vez só.
+   *
+   * Os itens não são criados aqui: a projeção do nível lê a escolha e monta as
+   * linhas de equipamento com `item_id`, que o reconcile cria em transação —
+   * mesmo caminho das características. Trocar a alternativa deixa as chaves
+   * antigas fora da projeção, e o reconcile apaga só as linhas intocadas.
    */
   async function pickEquipment(choice: EquipmentChoice, option: EquipmentOption) {
     if (!store.itemsLoaded) await store.loadItems();
 
-    // Sem itens no trecho: o `applyEquipmentChoice` só remove a linha do livro.
-    const equipment = applyEquipmentChoice(draft.equipment, choice, {
-      ...option,
-      items: [],
-      coins: [],
-    });
-    const coins = { ...draft.coins };
-    for (const { key, amount } of option.coins) coins[key] = int(coins[key]) + amount;
-    draft.equipment = equipment;
-    draft.coins = coins;
-    // Grava na hora nos dois modos: os chips vão para o servidor em seguida, e
-    // o texto/ouro não podem ficar esperando o Salvar (o Cancelar devolveria a
-    // escolha do livro com os itens já criados).
-    if (character) {
-      void store.updateCharacter(character.id, { equipment, coins } as UpdateCharacter);
-    }
+    const first = !choices.equipment?.[choice.key];
+    choices = {
+      ...choices,
+      equipment: { ...(choices.equipment ?? {}), [choice.key]: option.label },
+    };
 
-    // O catálogo guarda o nome do livro em inglês: é o `altItems` que casa.
-    const alt = option.altItems ?? option.items;
-    for (const [index, label] of option.items.entries()) {
-      const book = splitEquipmentItem(alt[index] ?? label);
-      const item = findCatalogItem(store.items, book.name);
-      if (item) {
-        await store.addEquipmentItem(item.id, book.quantity);
-        continue;
-      }
-      const local = splitEquipmentItem(label);
-      if (local.name !== '') {
-        await store.createCharacterEntry('equipment', local.name, { quantity: local.quantity });
-      }
+    // O ouro da alternativa entra na carteira na primeira vez: trocar de A para
+    // B e voltar não pode multiplicar as moedas.
+    const coins = { ...draft.coins };
+    if (first) {
+      for (const { key, amount } of option.coins) coins[key] = int(coins[key]) + amount;
+    }
+    const patch = { coins, autofill: autofillState(applied) };
+    draft = { ...draft, coins };
+    // Grava na hora mesmo em edição: as linhas de equipamento vão para o
+    // servidor em seguida, e a escolha não pode ficar esperando o Salvar.
+    if (character) {
+      await store.updateCharacter(character.id, patch as UpdateCharacter);
     }
   }
 
@@ -985,6 +1499,33 @@
     autosave({ [field]: next } as Partial<Draft>);
   }
 
+  /**
+   * Espaços de um nível como a ficha os mostra: gastos presos entre 0 e o total.
+   *
+   * O total vem do campo e o gasto das caixinhas; baixar o total abaixo do que
+   * já foi gasto não pode deixar a ficha com mais riscos do que espaços.
+   */
+  function slotOf(level: number): SpellSlot {
+    const slot = draft.spell_slots[String(level)] ?? { total: 0, expended: 0 };
+    const total = Math.min(20, Math.max(0, int(slot.total)));
+    return { total, expended: Math.min(total, Math.max(0, int(slot.expended))) };
+  }
+
+  /**
+   * Clique numa caixinha de espaço de magia: marca até aquela; clicar na última
+   * marcada devolve uma. Grava na hora também em leitura, que é quando se gasta
+   * espaço no meio da rodada.
+   */
+  function setSlotPip(level: number, count: number) {
+    const key = String(level);
+    const slot = slotOf(level);
+    const next = slot.expended === count ? count - 1 : count;
+    const value = Math.max(0, Math.min(slot.total, next));
+    if (value === slot.expended) return;
+    draft.spell_slots = { ...draft.spell_slots, [key]: { ...slot, expended: value } };
+    autosave({ spell_slots: payload().spell_slots });
+  }
+
   function toggleArmor(key: ArmorTraining) {
     draft.armor_training = { ...draft.armor_training, [key]: !draft.armor_training[key] };
   }
@@ -1008,9 +1549,10 @@
         return;
       }
       if (mode === 'edit') {
-        // Esc sai salvando: perder o preenchimento inteiro por engano é pior
-        // que sair. Quem quer descartar usa o "Cancelar".
-        void save();
+        // Editando, Esc grava e volta para a leitura — não fecha a ficha. Sair
+        // da ficha no meio do preenchimento é um passo a mais para quem só
+        // queria largar o teclado; quem quer fechar usa × ou o fundo.
+        void backToView();
         return;
       }
       store.closeCharacter();
@@ -1115,6 +1657,7 @@
                 onStart={() => beginField('class')}
                 onEnd={() => endField('class')}
                 onPick={fillFromClass}
+                onFreeText={() => clearLink('class')}
               />
             </label>
             <label>
@@ -1141,6 +1684,8 @@
                 editable={canEdit('subclass')}
                 onStart={() => beginField('subclass')}
                 onEnd={() => endField('subclass')}
+                onPick={fillFromSubclass}
+                onFreeText={() => clearLink('subclass')}
               />
             </label>
             <label>
@@ -1168,6 +1713,7 @@
                 onStart={() => beginField('species')}
                 onEnd={() => endField('species')}
                 onPick={fillFromSpecies}
+                onFreeText={() => clearLink('species')}
               />
             </label>
             <label>
@@ -1195,6 +1741,7 @@
                 onStart={() => beginField('background')}
                 onEnd={() => endField('background')}
                 onPick={fillFromBackground}
+                onFreeText={() => clearLink('background')}
               />
             </label>
             <NumberField label="XP" bind:value={draft.xp} fieldKey="xp" ariaLabel="XP" editable={canEdit('xp')} onStart={() => beginField('xp')} onEnd={() => endField('xp')} clickStep={mode === 'view' && fieldEditing === 'xp'} min={0} />
@@ -1207,6 +1754,31 @@
               <input bind:value={draft.speed} use:sheetField={{ key: 'speed', editable: canEdit('speed'), onStart: () => beginField('speed'), onEnd: () => endField('speed') }} placeholder="9 m" />
             </label>
           </div>
+
+          {#if overrides.length > 0}
+            <!-- Recalcular não sobrescreve o que o jogador escreveu: os campos
+                 em conflito aparecem aqui, com a saída de assumir o livro. -->
+            <div class="pending">
+              <span class="pending-title">Do livro, diferente do que você preencheu</span>
+              <ul>
+                <li>
+                  <span class="pending-line" title={overrideLabels.join(', ')}>
+                    {overrideLabels.length === 1
+                      ? `${overrideLabels[0]} está diferente do livro`
+                      : `${overrideLabels.length} campos diferentes do livro: ${overrideLabels.join(', ')}`}
+                  </span>
+                  <span class="pick">
+                    <button
+                      type="button"
+                      class="chip"
+                      title="Assumir os valores do livro nos campos que ele define"
+                      onclick={() => void recalcFromBook()}
+                    >Usar o livro</button>
+                  </span>
+                </li>
+              </ul>
+            </div>
+          {/if}
 
           {#if pendingRows.length > 0}
             <div class="pending">
@@ -1231,14 +1803,15 @@
                             title={degree(key) === 'none'
                               ? `Marcar ${skillLabel(key)} como proficiente`
                               : `Desmarcar ${skillLabel(key)}`}
-                            onclick={() => pickSkill(key)}
+                            onclick={() => pickSkill(key, item.source)}
                           >{skillLabel(key)}</button>
                         {/each}
                       </span>
                     {:else if item.equipment}
                       <!-- Escolha A/B do livro: cada alternativa é um botão com
-                           os itens dela; escolher troca o texto do livro pela
-                           alternativa e soma as moedas na carteira. -->
+                           os itens dela. Escolher registra a marca, soma as
+                           moedas na carteira e deixa a projeção criar as linhas
+                           de equipamento (com o item do catálogo). -->
                       <span class="pending-line" title={item.detail}>
                         <b>{item.label} ({item.equipment.source}):</b>
                         escolha {equipmentOptionLetters(item.equipment)}
@@ -1299,6 +1872,41 @@
                             onclick={() => startAbilityBlock(abilityBlock!)}
                           >limpar</button>
                         {/if}
+                      </span>
+                    {:else if item.feat}
+                      <!-- Talento de origem: o clique cria a linha no grupo
+                           Talentos, com o vínculo ao talento do livro quando o
+                           catálogo o tem. É a linha que fecha a pendência. -->
+                      <span class="pending-line" title={item.detail}>
+                        <b>{item.label}:</b>
+                        {item.feat.name}
+                      </span>
+                      <span class="pick">
+                        <button
+                          type="button"
+                          class="chip"
+                          title={item.featId
+                            ? 'Adicionar aos talentos, com o texto do livro'
+                            : 'Adicionar aos talentos'}
+                          onclick={() => void addFeat(item)}
+                        >Adicionar aos talentos</button>
+                      </span>
+                    {:else if item.traits}
+                      <!-- Traços da espécie: o clique cria as linhas do grupo
+                           Traços de espécie, com o texto do livro nas notas. -->
+                      <span class="pending-line" title={item.traits.items.map((trait) => trait.name).join(', ')}>
+                        <b>{item.label}:</b>
+                        {item.traits.items.length === 1
+                          ? 'falta 1 traço'
+                          : `faltam ${item.traits.items.length} traços`}
+                      </span>
+                      <span class="pick">
+                        <button
+                          type="button"
+                          class="chip"
+                          title="Adicionar aos traços de espécie, com o texto do livro"
+                          onclick={() => void addSpeciesTraits(item.traits!)}
+                        >Adicionar aos traços</button>
                       </span>
                     {:else}
                       <span class="pending-line"><b>{item.label}:</b> {item.detail}</span>
@@ -1429,7 +2037,70 @@
                 {/each}
               </span>
             </div>
+
+            <!-- Recursos de classe que se gastam na mesa. O teto vem da tabela
+                 de níveis do livro; o que está marcado é o que já foi usado. -->
+            {#each classResources as resource (resource.key)}
+              {@const max = resourceMax(resource)}
+              {#if max !== null}
+                {@const used = usedOf(draft.resources[resource.key], max)}
+                <div
+                  class="resource"
+                  title="{resource.label}: {used} de {max} usados (máximo do nível {draft.level})"
+                >
+                  <span class="resource-label">{resource.label}</span>
+                  <span class="pips" role="group" aria-label="{resource.label} gastos">
+                    {#each Array(max) as _, index (index)}
+                      <button
+                        type="button"
+                        class="pip mark"
+                        class:on={index < used}
+                        aria-pressed={index < used}
+                        aria-label="Marcar {index + 1} de {max} {resource.label} como usados"
+                        title="{resource.label} usados: {index + 1}"
+                        onclick={() => setResource(resource.key, index + 1, max)}
+                      ></button>
+                    {/each}
+                  </span>
+                </div>
+              {:else}
+                <div class="resource" title="{resource.label} no nível {draft.level}">
+                  <span class="resource-label">{resource.label}</span>
+                  <span class="die">{resource.value}</span>
+                </div>
+              {/if}
+            {/each}
           </div>
+          <!-- Como o PV é mantido: a média impressa no livro ou o que foi
+               rolado na mesa. É escolha do jogador, por personagem. -->
+          <button
+            type="button"
+            class="hp-mode"
+            title={hpMode === 'average'
+              ? 'PV pela média do livro. Clique para manter o valor rolado na mesa.'
+              : 'PV rolado na mesa: a ficha não recalcula. Clique para usar a média do livro.'}
+            onclick={() => void setHpMode(hpMode === 'average' ? 'rolled' : 'average')}
+          >
+            PV: {hpMode === 'average' ? 'média do livro' : 'rolado'}
+          </button>
+          {#if projection.table.length > 0 || projection.notes.length > 0}
+            <!-- A tabela da classe no nível: o que se consulta toda rodada
+                 (Fúrias, Truques, Invocações) sem abrir o card do livro. -->
+            <div class="from-book">
+              <span class="from-book-title">
+                Do livro no nível {draft.level}
+                {#if matchedClass}· {className(matchedClass)}{/if}
+              </span>
+              <ul>
+                {#each projection.table as hint (hint.label)}
+                  <li><b>{hint.label}</b> {hint.value}</li>
+                {/each}
+                {#each projection.notes as note (note.label)}
+                  <li title={note.value}><b>{note.label}</b> {note.value}</li>
+                {/each}
+              </ul>
+            </div>
+          {/if}
           <div class="grid">
             <NumberField label="CA base" bind:value={draft.ac} fieldKey="ac" ariaLabel="CA base" editable={canEdit('ac')} onStart={() => beginField('ac')} onEnd={() => endField('ac')} clickStep={mode === 'view' && fieldEditing === 'ac'} min={0} />
             <NumberField label="Escudo" bind:value={draft.shield_bonus} fieldKey="shield_bonus" ariaLabel="Escudo" editable={canEdit('shield_bonus')} onStart={() => beginField('shield_bonus')} onEnd={() => endField('shield_bonus')} clickStep={mode === 'view' && fieldEditing === 'shield_bonus'} />
@@ -1484,13 +2155,9 @@
 
         <section>
           <h3>Perícias</h3>
-          <p class="legend">
-            {#if mode === 'edit'}
-              Use + e − para mudar a proficiência.
-            {:else}
-              Duplo clique numa perícia libera o + e o − dela.
-            {/if}
-          </p>
+          {#if mode === 'edit'}
+            <p class="legend">Use + e − para mudar a proficiência.</p>
+          {/if}
           <div class="skill-groups">
             {#each SKILL_GROUPS as group (group.ability)}
               <div class="skill-group">
@@ -1602,34 +2269,48 @@
           </div>
           <div class="slots">
             <span class="group-name">Espaços de magia</span>
+            <!-- Uma linha por nível, como o DV: as caixinhas são o que se gasta.
+                 O total fica no fim da linha (duplo clique libera o campo) e é
+                 ele que cria as caixinhas. -->
             <div class="slot-grid">
               {#each SPELL_LEVELS as level (level)}
-                <div class="slot">
+                {@const slot = slotOf(level)}
+                <div
+                  class="slot"
+                  title="Espaços de nível {level}: {slot.expended} de {slot.total} usados"
+                >
                   <span class="slot-level">{level}º</span>
-                  <NumberField
-                    bare
-                    variant="compact"
-                    min={0}
-                    bind:value={draft.spell_slots[String(level)].total}
-                    fieldKey="spell_slots"
-                    ariaLabel="Espaços totais de nível {level}"
-                    editable={canEdit('spell_slots')}
-                    onStart={() => beginField('spell_slots')}
-                    onEnd={() => endField('spell_slots')}
-                    clickStep={mode === 'view' && fieldEditing === 'spell_slots'}
-                  />
-                  <NumberField
-                    bare
-                    variant="compact"
-                    min={0}
-                    bind:value={draft.spell_slots[String(level)].expended}
-                    fieldKey="spell_slots"
-                    ariaLabel="Espaços gastos de nível {level}"
-                    editable={canEdit('spell_slots')}
-                    onStart={() => beginField('spell_slots')}
-                    onEnd={() => endField('spell_slots')}
-                    clickStep={mode === 'view' && fieldEditing === 'spell_slots'}
-                  />
+                  {#if slot.total > 0}
+                    <span class="pips" role="group" aria-label="Espaços de nível {level} usados">
+                      {#each Array(slot.total) as _, index (index)}
+                        <button
+                          type="button"
+                          class="pip mark slot-pip"
+                          class:on={index < slot.expended}
+                          aria-pressed={index < slot.expended}
+                          aria-label="Marcar {index + 1} de {slot.total} espaços de nível {level} como usados"
+                          title="Espaços de nível {level} usados: {index + 1}"
+                          onclick={() => setSlotPip(level, index + 1)}
+                        ></button>
+                      {/each}
+                    </span>
+                    <span class="resource-sep">/</span>
+                  {/if}
+                  <div class="slot-total">
+                    <NumberField
+                      bare
+                      variant="compact"
+                      min={0}
+                      max={20}
+                      bind:value={draft.spell_slots[String(level)].total}
+                      fieldKey="spell_slots"
+                      ariaLabel="Espaços totais de nível {level}"
+                      editable={canEdit('spell_slots')}
+                      onStart={(node) => beginField('spell_slots', node)}
+                      onEnd={() => endField('spell_slots')}
+                      clickStep={mode === 'view' && fieldEditing === 'spell_slots'}
+                    />
+                  </div>
                 </div>
               {/each}
             </div>
@@ -1642,6 +2323,7 @@
             title={group.title}
             placeholder={group.placeholder}
             editable={mode === 'edit'}
+            staleIds={staleEntryIds}
           />
         {/each}
 
@@ -1816,6 +2498,55 @@
     background: none;
     border-color: transparent;
     text-decoration: underline;
+  }
+
+  /* Tabela da classe no nível: linha compacta, para consultar na rodada. */
+  .from-book {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 6px 10px;
+    border-left: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+    border-radius: 0 6px 6px 0;
+    background: color-mix(in srgb, var(--accent) 6%, transparent);
+    color: var(--muted);
+    font-size: 11px;
+  }
+
+  .from-book-title {
+    color: var(--accent);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .from-book ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 12px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .from-book b {
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  /* Modo de PV: botão de estado, do lado do bloco de recursos. */
+  .hp-mode {
+    --btn-bg: transparent;
+    --btn-bg-hover: color-mix(in srgb, var(--accent) 14%, transparent);
+    --btn-border: color-mix(in srgb, var(--text) 18%, transparent);
+    --btn-border-hover: var(--accent);
+    --btn-fg: var(--muted);
+    align-self: flex-start;
+    padding: 1px 8px;
+    border-radius: 999px;
+    font-size: 10px;
+    line-height: 1.6;
   }
 
   /* Pendências do livro: o que o catálogo não tem como preencher sozinho. */
@@ -2540,32 +3271,53 @@
     gap: 6px;
   }
 
+  /* Espaços de magia: o desenho compacto do DV — caixinhas de gasto antes do
+     total, uma linha por nível. Em tela larga cabem os nove níveis numa linha
+     só; estreito, o grid quebra em duas colunas em vez de esticar. */
   .slot-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
     gap: 4px;
   }
 
   .slot {
     display: flex;
     align-items: center;
-    gap: 6px;
-    padding: 4px 6px;
+    gap: 4px;
+    padding: 2px 6px;
     border: 1px solid var(--border);
     border-radius: 7px;
     background: var(--panel-2);
+    min-width: 0;
   }
 
   .slot-level {
     color: var(--text);
-    font-size: 12px;
+    font-size: 11px;
     font-weight: 600;
-    min-width: 22px;
+    min-width: 17px;
   }
 
-  .slot :global(.number-field) {
-    flex: 1;
-    min-width: 0;
+  .slot .pips {
+    flex-wrap: wrap;
+    gap: 2px;
+  }
+
+  /* Alvo menor que o do DV: são até quatro caixinhas por nível. */
+  .slot-pip {
+    width: 9px;
+    height: 9px;
+    border-radius: 2px;
+  }
+
+  .slot .resource-sep {
+    font-size: 11px;
+  }
+
+  .slot-total {
+    flex: 0 0 auto;
+    width: 34px;
+    margin-left: auto;
   }
 
   /* Idiomas e tendência na mesma linha, com mais espaço para a lista de

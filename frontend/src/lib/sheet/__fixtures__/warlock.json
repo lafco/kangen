@@ -1,0 +1,460 @@
+{
+  "id": "580d08bd-747e-4149-b340-843ac7ec180e",
+  "name": "Warlock",
+  "source": "XPHB",
+  "hit_die": 8,
+  "features": [
+    {
+      "level": 1,
+      "name": "Eldritch Invocations"
+    },
+    {
+      "level": 1,
+      "name": "Pact Magic"
+    },
+    {
+      "level": 1,
+      "name": "Eldritch Invocation Options"
+    },
+    {
+      "level": 2,
+      "name": "Magical Cunning"
+    },
+    {
+      "level": 3,
+      "name": "Warlock Subclass"
+    },
+    {
+      "level": 4,
+      "name": "Ability Score Improvement"
+    },
+    {
+      "level": 8,
+      "name": "Ability Score Improvement"
+    },
+    {
+      "level": 9,
+      "name": "Contact Patron"
+    },
+    {
+      "level": 11,
+      "name": "Mystic Arcanum"
+    },
+    {
+      "level": 12,
+      "name": "Ability Score Improvement"
+    },
+    {
+      "level": 13,
+      "name": "Mystic Arcanum"
+    },
+    {
+      "level": 15,
+      "name": "Mystic Arcanum"
+    },
+    {
+      "level": 16,
+      "name": "Ability Score Improvement"
+    },
+    {
+      "level": 17,
+      "name": "Mystic Arcanum"
+    },
+    {
+      "level": 19,
+      "name": "Epic Boon"
+    },
+    {
+      "level": 20,
+      "name": "Eldritch Master"
+    }
+  ],
+  "subclasses": [
+    {
+      "name": "Archfey Patron",
+      "short_name": "Archfey",
+      "features": [
+        {
+          "level": 3,
+          "name": "Archfey Spells"
+        },
+        {
+          "level": 3,
+          "name": "Steps of the Fey"
+        },
+        {
+          "level": 6,
+          "name": "Misty Escape"
+        },
+        {
+          "level": 10,
+          "name": "Beguiling Defenses"
+        },
+        {
+          "level": 14,
+          "name": "Bewitching Magic"
+        }
+      ]
+    },
+    {
+      "name": "Celestial Patron",
+      "short_name": "Celestial",
+      "features": [
+        {
+          "level": 3,
+          "name": "Celestial Spells"
+        },
+        {
+          "level": 3,
+          "name": "Healing Light"
+        },
+        {
+          "level": 6,
+          "name": "Radiant Soul"
+        },
+        {
+          "level": 10,
+          "name": "Celestial Resilience"
+        },
+        {
+          "level": 14,
+          "name": "Searing Vengeance"
+        }
+      ]
+    },
+    {
+      "name": "Fiend Patron",
+      "short_name": "Fiend",
+      "features": [
+        {
+          "level": 3,
+          "name": "Fiend Spells"
+        },
+        {
+          "level": 3,
+          "name": "Dark One's Blessing"
+        },
+        {
+          "level": 6,
+          "name": "Dark One's Own Luck"
+        },
+        {
+          "level": 10,
+          "name": "Fiendish Resilience"
+        },
+        {
+          "level": 14,
+          "name": "Hurl Through Hell"
+        }
+      ]
+    },
+    {
+      "name": "Great Old One Patron",
+      "short_name": "Great Old One",
+      "features": [
+        {
+          "level": 3,
+          "name": "Great Old One Spells"
+        },
+        {
+          "level": 3,
+          "name": "Awakened Mind"
+        },
+        {
+          "level": 3,
+          "name": "Psychic Spells"
+        },
+        {
+          "level": 6,
+          "name": "Clairvoyant Combatant"
+        },
+        {
+          "level": 10,
+          "name": "Eldritch Hex"
+        },
+        {
+          "level": 10,
+          "name": "Thought Shield"
+        },
+        {
+          "level": 14,
+          "name": "Create Thrall"
+        }
+      ]
+    }
+  ],
+  "level_table": {
+    "groups": [
+      {
+        "rows": [
+          [
+            "1",
+            "2",
+            "2",
+            "1",
+            "1"
+          ],
+          [
+            "3",
+            "2",
+            "3",
+            "2",
+            "1"
+          ],
+          [
+            "3",
+            "2",
+            "4",
+            "2",
+            "2"
+          ],
+          [
+            "3",
+            "3",
+            "5",
+            "2",
+            "2"
+          ],
+          [
+            "5",
+            "3",
+            "6",
+            "2",
+            "3"
+          ],
+          [
+            "5",
+            "3",
+            "7",
+            "2",
+            "3"
+          ],
+          [
+            "6",
+            "3",
+            "8",
+            "2",
+            "4"
+          ],
+          [
+            "6",
+            "3",
+            "9",
+            "2",
+            "4"
+          ],
+          [
+            "7",
+            "3",
+            "10",
+            "2",
+            "5"
+          ],
+          [
+            "7",
+            "4",
+            "10",
+            "2",
+            "5"
+          ],
+          [
+            "7",
+            "4",
+            "11",
+            "3",
+            "5"
+          ],
+          [
+            "8",
+            "4",
+            "11",
+            "3",
+            "5"
+          ],
+          [
+            "8",
+            "4",
+            "12",
+            "3",
+            "5"
+          ],
+          [
+            "8",
+            "4",
+            "12",
+            "3",
+            "5"
+          ],
+          [
+            "9",
+            "4",
+            "13",
+            "3",
+            "5"
+          ],
+          [
+            "9",
+            "4",
+            "13",
+            "3",
+            "5"
+          ],
+          [
+            "9",
+            "4",
+            "14",
+            "4",
+            "5"
+          ],
+          [
+            "10",
+            "4",
+            "14",
+            "4",
+            "5"
+          ],
+          [
+            "10",
+            "4",
+            "15",
+            "4",
+            "5"
+          ],
+          [
+            "10",
+            "4",
+            "15",
+            "4",
+            "5"
+          ]
+        ],
+        "title": "",
+        "columns": [
+          "Invocations",
+          "Cantrips",
+          "Prepared Spells",
+          "Spell Slots",
+          "Slot Level"
+        ]
+      }
+    ]
+  },
+  "skill_count": 2,
+  "source_page": 152,
+  "translation": {
+    "name": "Bruxo",
+    "starting_equipment": "Escolha A ou B: (A) Armadura de Couro, Foice, 2 Adagas, Foco Arcano (orbe), Livro (saber oculto), Pacote de Estudioso e 15 PO; ou (B) 100 PO",
+    "subclass_title": "Subclasse de Bruxo",
+    "level_table": [
+      {
+        "title": "",
+        "columns": [
+          "Invocações",
+          "Truques",
+          "Magias Preparadas",
+          "Espaços de Magia",
+          "Nível do Espaço"
+        ]
+      }
+    ],
+    "features": [
+      {
+        "name": "Invocações Sobrenaturais"
+      },
+      {
+        "name": "Magia de Pacto"
+      },
+      {
+        "name": "Opções de Invocação Sobrenatural"
+      },
+      {
+        "name": "Astúcia Mágica"
+      },
+      {
+        "name": "Subclasse de Bruxo"
+      },
+      {
+        "name": "Incremento de Valor de Atributo"
+      },
+      {
+        "name": "Incremento de Valor de Atributo"
+      },
+      {
+        "name": "Contatar Patrono"
+      },
+      {
+        "name": "Arcano Místico"
+      },
+      {
+        "name": "Incremento de Valor de Atributo"
+      },
+      {
+        "name": "Arcano Místico"
+      },
+      {
+        "name": "Arcano Místico"
+      },
+      {
+        "name": "Incremento de Valor de Atributo"
+      },
+      {
+        "name": "Arcano Místico"
+      },
+      {
+        "name": "Dádiva Épica"
+      },
+      {
+        "name": "Mestre Sobrenatural"
+      }
+    ],
+    "subclasses": [
+      {
+        "name": "Patrono Arquiférico"
+      },
+      {
+        "name": "Patrono Celestial"
+      },
+      {
+        "name": "Patrono Ínfero"
+      },
+      {
+        "name": "Patrono do Grande Antigo"
+      }
+    ]
+  },
+  "spellcasting": {
+    "ability": "cha",
+    "progression": "pact"
+  },
+  "saving_throws": [
+    "wis",
+    "cha"
+  ],
+  "skill_options": [
+    "arcana",
+    "deception",
+    "history",
+    "intimidation",
+    "investigation",
+    "nature",
+    "religion"
+  ],
+  "armor_training": [
+    "light"
+  ],
+  "subclass_title": "Warlock Subclass",
+  "subclass_levels": [
+    3,
+    6,
+    10,
+    14
+  ],
+  "primary_abilities": [
+    "cha"
+  ],
+  "starting_equipment": "Choose A or B: (A) Leather Armor, Sickle, 2 Dagger, Arcane Focus (orb), Book (occult lore), Scholar's Pack, and 15 GP; or (B) 100 GP",
+  "tool_proficiencies": [],
+  "weapon_proficiencies": [
+    "simple"
+  ]
+}
