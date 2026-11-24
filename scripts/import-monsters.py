@@ -12,6 +12,8 @@ Uso:
 
     scripts/import-monsters.py                     # baixa/usa cache e escreve o SQL
     scripts/import-monsters.py --source gos        # só Ghosts of Saltmarsh
+    scripts/import-monsters.py --source mm --only Orc Duergar "Swarm of Quippers"
+                                                   # ficha avulsa do MM 2014
     scripts/import-monsters.py --preview "Adult Red Dragon" "Lich" "Goblin Warrior"
     scripts/import-monsters.py --out /tmp/monsters.sql
 
@@ -40,8 +42,15 @@ from dnd5e import array, download, quote, render, render_entries, render_entry, 
 
 SOURCES = ["xmm", "xphb", "gos"]
 
+# Fontes fora do import padrão. O MM 2014 entra só sob demanda (`--source mm`):
+# ele repete monstros que o XMM 2024 já traz com nome novo, e importar as duas
+# versões duplicaria o bestiário. Serve para as criaturas que o XMM largou —
+# orc, duergar, quipper, thug — usadas nos encontros de Saltmarsh.
+EXTRA_SOURCES = ["mm"]
+
 # Rótulo de cada livro no cabeçalho do SQL gerado.
 SOURCE_LABELS = {
+    "mm": "MM 2014 (MM)",
     "xmm": "MM 2024 (XMM)",
     "xphb": "PHB 2024 (XPHB)",
     "gos": "Ghosts of Saltmarsh (GoS)",
@@ -623,8 +632,15 @@ def main() -> int:
     parser.add_argument(
         "--source",
         action="append",
-        choices=SOURCES,
-        help="fonte a importar; repetível (padrão: todas)",
+        choices=SOURCES + EXTRA_SOURCES,
+        help="fonte a importar; repetível (padrão: todas as do import normal)",
+    )
+    parser.add_argument(
+        "--only",
+        nargs="*",
+        default=None,
+        metavar="NOME",
+        help="importa só estes monstros (nome exato, sem diferenciar maiúsculas)",
     )
     args = parser.parse_args()
 
@@ -652,6 +668,14 @@ def main() -> int:
 
     if without_block:
         warn(f"{len(without_block)} sem ficha (fora do import): " + ", ".join(sorted(without_block)))
+
+    if args.only:
+        wanted = {name.lower() for name in args.only}
+        found = {monster["name"].lower() for monster in monsters if monster["name"].lower() in wanted}
+        missing = sorted(wanted - found)
+        if missing:
+            warn("não encontrados na fonte escolhida: " + ", ".join(missing))
+        monsters = [monster for monster in monsters if monster["name"].lower() in wanted]
 
     rows = [monster_row(monster, lairs) for monster in monsters]
     rows.sort(key=lambda row: (row["source"], row["name"]))
