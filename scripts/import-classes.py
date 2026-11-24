@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -191,6 +192,99 @@ def level_table(cls: dict) -> dict:
     return {"groups": groups}
 
 
+def column_label(raw: str) -> str:
+    """Rótulo de coluna com o nome completo do `@tip` quando houver.
+
+    A marcação `{@tip Curto|Nome completo}` é usada nas tabelas de subclasse
+    para o dado de energia ("Die Size" / "Psionic Energy Die Size"): o rótulo
+    curto não diz de quem é o dado, e a ficha precisa do completo.
+    """
+    match = re.fullmatch(r"\s*\{@tip ([^}|]+)\|([^}]+)\}\s*", raw)
+    if match:
+        return match.group(2).strip()
+    return render(raw).strip()
+
+
+def subclass_tables(subclass: dict) -> dict:
+    """Tabelas da subclasse (espaços do EK/AT, dados de energia).
+
+    Mesmo formato da tabela da classe (`{groups: [{title, columns, rows}]}`),
+    para a ficha ler as duas com o mesmo código. `rowsSpellProgression` é a
+    tabela de espaços de magia do Cavaleiro Arcano e do Ladino Arcano.
+    """
+    groups = []
+    for group in subclass.get("subclassTableGroups") or []:
+        columns = [column_label(label) for label in group.get("colLabels", [])]
+        if "rowsSpellProgression" in group:
+            rows = [
+                [cell_text(value, empty="—") for value in row]
+                for row in group["rowsSpellProgression"]
+            ]
+        else:
+            rows = [[cell_text(value) for value in row] for row in group.get("rows", [])]
+        groups.append(
+            {
+                "title": render(group.get("title", "")).strip(),
+                "columns": columns,
+                "rows": rows,
+            }
+        )
+    return {"groups": groups}
+
+
+def spell_ref(ref: str) -> str:
+    """`cure wounds|xphb` -> `cure wounds` (o nome que o catálogo guarda em caixa)."""
+    return ref.split("|")[0].strip().lower()
+
+
+def subclass_spells(subclass: dict) -> list[dict]:
+    """Magias que a subclasse concede, por nível.
+
+    O 5e.tools guarda isso estruturado em `additionalSpells`, melhor que o texto
+    da característica (que repete a mesma tabela em Markdown):
+
+    - `prepared`: sempre preparada (domínio, juramento, patrono, círculo);
+    - `known`: conhecida (o livro a dá de graça, mas não é "sempre preparada");
+    - `expanded`: lista de onde escolher (Cavaleiro Arcano) — não é concessão;
+    - `innate`: uso por descanso, fica de fora (a ficha trata como dica da
+      característica, sem linha de magia).
+
+    O bloco pode ter `name` (Círculo da Terra: "Arid Land"), que vira a escolha
+    de variante na ficha.
+    """
+    out = []
+    for block in subclass.get("additionalSpells") or []:
+        entry: dict = {}
+        if block.get("name"):
+            entry["name"] = block["name"]
+        for key in ("prepared", "known", "expanded"):
+            levels = block.get(key)
+            if not isinstance(levels, dict):
+                continue
+            normalized = {}
+            for level, values in levels.items():
+                if not isinstance(values, list):
+                    continue
+                names = [spell_ref(value) for value in values if isinstance(value, str)]
+                if names:
+                    normalized[str(level)] = names
+            if normalized:
+                entry[key] = normalized
+        if any(key in entry for key in ("prepared", "known", "expanded")):
+            out.append(entry)
+    return out
+
+
+def subclass_casting(subclass: dict) -> dict:
+    """Conjuração própria da subclasse (Cavaleiro Arcano, Ladino Arcano)."""
+    out = {}
+    if subclass.get("spellcastingAbility"):
+        out["ability"] = subclass["spellcastingAbility"]
+    if subclass.get("casterProgression"):
+        out["progression"] = subclass["casterProgression"]
+    return out
+
+
 def feature_body(feature: dict) -> str:
     return render_entries(feature.get("entries", [])).strip()
 
@@ -331,6 +425,9 @@ def subclasses_of(data: dict, cls: dict) -> list[dict]:
             add(ref)
 
         features.sort(key=lambda feature: feature["level"])
+        caster = subclass_casting(subclass)
+        spells = subclass_spells(subclass)
+        tables = subclass_tables(subclass)
         out.append(
             {
                 "name": subclass["name"],
@@ -338,6 +435,13 @@ def subclasses_of(data: dict, cls: dict) -> list[dict]:
                 "page": subclass.get("page"),
                 "description": description,
                 "features": features,
+                # Conjuração própria (só EK/AT): a ficha passa a ter atributo e
+                # espaços sem a classe conjurar.
+                **({"caster": caster} if caster else {}),
+                # Magias concedidas por nível, com a variante quando há (Terra).
+                **({"spells": spells} if spells else {}),
+                # Espaços e dados de energia que o livro imprime na subclasse.
+                **({"tables": tables} if tables["groups"] else {}),
             }
         )
     out.sort(key=lambda subclass: subclass["name"])
@@ -451,6 +555,23 @@ def preview(row: dict) -> str:
             f"  {subclass['name']} ({len(subclass['features'])} características, "
             f"descrição {len(subclass['description'])} caracteres)"
         )
+        if subclass.get("caster"):
+            lines.append(f"    conjuração própria: {subclass['caster']}")
+        for table in (subclass.get("tables") or {}).get("groups", []):
+            lines.append(
+                f"    tabela {table['title'] or 'subclasse'}: {table['columns']} "
+                f"({len(table['rows'])} linhas)"
+            )
+        for block in subclass.get("spells") or []:
+            variant = f"[{block['name']}] " if block.get("name") else ""
+            for kind in ("prepared", "known", "expanded"):
+                levels = block.get(kind) or {}
+                if not levels:
+                    continue
+                total = sum(len(names) for names in levels.values())
+                lines.append(
+                    f"    magias {variant}{kind}: {total} em {sorted(levels, key=int)}"
+                )
     return "\n".join(lines)
 
 

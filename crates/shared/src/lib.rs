@@ -1516,6 +1516,8 @@ pub struct Character {
     pub armor_training: serde_json::Value,
     pub weapon_profs: String,
     pub tool_profs: String,
+    /// Resistências a dano em texto livre ("veneno", "fogo, frio").
+    pub resistances: String,
     pub languages: String,
     pub appearance: String,
     pub backstory: String,
@@ -1635,6 +1637,8 @@ pub struct UpdateCharacter {
     pub weapon_profs: Option<String>,
     #[serde(default)]
     pub tool_profs: Option<String>,
+    #[serde(default)]
+    pub resistances: Option<String>,
     #[serde(default)]
     pub languages: Option<String>,
     #[serde(default)]
@@ -1860,6 +1864,10 @@ pub struct DerivedEntryInput {
     /// Equipamento: quantidade da linha ("4 Adagas").
     #[serde(default)]
     pub quantity: Option<i32>,
+    /// Magia concedida: nome do livro em inglês ("cure wounds"). O servidor
+    /// resolve no catálogo e copia nome traduzido, nível, tempo e marcadores.
+    #[serde(default)]
+    pub spell_name: Option<String>,
 }
 
 /// Reconciliação dos blocos derivados de uma ficha, numa transação só.

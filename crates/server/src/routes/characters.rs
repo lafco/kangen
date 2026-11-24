@@ -222,6 +222,10 @@ pub async fn update_character(
         qb.push(", tool_profs = ")
             .push_bind(value.trim().to_string());
     }
+    if let Some(value) = payload.resistances {
+        qb.push(", resistances = ")
+            .push_bind(value.trim().to_string());
+    }
     if let Some(value) = payload.languages {
         qb.push(", languages = ")
             .push_bind(value.trim().to_string());
@@ -587,17 +591,41 @@ pub async fn reconcile_entries(
 
     let mut tx = state.pool.begin().await?;
     for (entry, (origin, origin_key)) in payload.upsert.iter().zip(validated) {
+        // Magia concedida: a linha nasce como a do modo manual, com o nome
+        // traduzido e os marcadores copiados do catálogo. Sem casamento pelo
+        // nome, entra como texto (a magia existe, o vínculo é que não).
+        let spell = match entry.spell_name.as_deref() {
+            Some(name) => spell_for_name(&state, name).await?,
+            None => None,
+        };
+        let name = match &spell {
+            Some(spell) => spell_name(spell),
+            None => entry.name.trim().to_string(),
+        };
         sqlx::query(
             "INSERT INTO character_entries \
-                (id, character_id, kind, name, notes, position, origin, origin_key, item_id, \
+                (id, character_id, kind, name, spell_id, level, casting_time, range, \
+                 concentration, ritual, material, notes, position, origin, origin_key, item_id, \
                  quantity) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, COALESCE($9, false), COALESCE($10, false), \
+                     COALESCE($11, false), $12, $13, $14, $15, $16, $17) \
              ON CONFLICT (character_id, origin_key) WHERE origin_key IS NOT NULL DO NOTHING",
         )
         .bind(Uuid::new_v4())
         .bind(character_id)
         .bind(entry.kind.trim())
-        .bind(entry.name.trim())
+        .bind(name)
+        .bind(spell.as_ref().map(|spell| spell.id))
+        .bind(spell.as_ref().map(|spell| spell.level))
+        .bind(spell.as_ref().map(|spell| spell.casting_time.clone()))
+        .bind(spell.as_ref().map(|spell| spell.range.clone()))
+        .bind(spell.as_ref().map(|spell| spell.concentration))
+        .bind(spell.as_ref().map(|spell| spell.ritual))
+        .bind(
+            spell
+                .as_ref()
+                .map(|spell| !spell.material.trim().is_empty()),
+        )
         .bind(&entry.notes)
         .bind(entry.position)
         .bind(origin)
@@ -1004,6 +1032,23 @@ fn spell_name(spell: &Spell) -> String {
 }
 
 /// Magia do catálogo usada para preencher a linha da ficha.
+/// Magia do catálogo pelo nome do livro ("cure wounds"), para a linha derivada
+/// de magia concedida pela subclasse. O PHB 2024 ganha do 2014 quando os dois
+/// têm a magia.
+async fn spell_for_name(state: &AppState, name: &str) -> AppResult<Option<Spell>> {
+    let needle = name.trim().to_lowercase();
+    if needle.is_empty() {
+        return Ok(None);
+    }
+    Ok(sqlx::query_as::<_, Spell>(
+        "SELECT * FROM spells WHERE lower(name) = $1 \
+         ORDER BY (source = 'XPHB') DESC, source_page NULLS LAST LIMIT 1",
+    )
+    .bind(needle)
+    .fetch_optional(&state.pool)
+    .await?)
+}
+
 async fn spell_for_entry(state: &AppState, spell_id: Uuid) -> AppResult<Spell> {
     sqlx::query_as::<_, Spell>("SELECT * FROM spells WHERE id = $1")
         .bind(spell_id)
