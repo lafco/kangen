@@ -66,6 +66,33 @@
 
   let modalEl = $state<HTMLDivElement | null>(null);
 
+  /** Característica pedida pela ficha, para rolar e destacar. */
+  const focusFeature = $derived(store.classFocusFeature);
+  /** Nome (dobrado) da característica destacada por alguns segundos. */
+  let highlighted = $state<string | null>(null);
+
+  // Rola até a característica pedida e a deixa destacada por um instante:
+  // é o "abrir no card" da ficha, que sabe qual característica pedir.
+  $effect(() => {
+    if (!cls || !focusFeature) return;
+    const needle = fold(focusFeature);
+    void tick().then(() => {
+      const nodes = modalEl?.querySelectorAll<HTMLElement>('[data-feature]') ?? [];
+      const node = [...nodes].find((item) => fold(item.dataset.feature ?? '') === needle);
+      if (!node) return;
+      // Abre a subclasse que contém a característica, se for o caso.
+      node.closest('details')?.setAttribute('open', '');
+      node.scrollIntoView({ block: 'center' });
+      highlighted = needle;
+    });
+  });
+
+  $effect(() => {
+    if (highlighted === null) return;
+    const timer = setTimeout(() => (highlighted = null), 2600);
+    return () => clearTimeout(timer);
+  });
+
   // Rola até a subclasse focada quando o card termina de renderizar.
   $effect(() => {
     if (!cls || focusIndex < 0) return;
@@ -226,7 +253,11 @@
             <div class="level">
               <h4>Nível {group.level}</h4>
               {#each group.features as feature (feature.name + feature.level)}
-                <article class="feature">
+                <article
+                  class="feature"
+                  class:focused={highlighted === fold(feature.name)}
+                  data-feature={feature.name}
+                >
                   <h5>{feature.name}</h5>
                   <div class="body">{@html richText(feature.body)}</div>
                 </article>
@@ -250,7 +281,11 @@
                 <div class="body">{@html richText(item.description)}</div>
               {/if}
               {#each item.features as feature (feature.name + feature.level)}
-                <article class="feature">
+                <article
+                  class="feature"
+                  class:focused={highlighted === fold(feature.name)}
+                  data-feature={feature.name}
+                >
                   <h5>{feature.name} <small>nível {feature.level}</small></h5>
                   <div class="body">{@html richText(feature.body)}</div>
                 </article>
@@ -475,6 +510,16 @@
 
   .feature {
     padding: 0 0 4px;
+  }
+
+  /* Característica pedida pela ficha: fica marcada por alguns segundos, para o
+     olho achar o texto que o jogador acabou de clicar. */
+  .feature.focused {
+    margin: 0 -6px;
+    padding: 2px 6px 4px;
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--accent) 14%, transparent);
+    box-shadow: inset 2px 0 0 var(--accent);
   }
 
   .feature + .feature {

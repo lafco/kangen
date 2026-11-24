@@ -17,6 +17,8 @@
     placeholder,
     editable = false,
     staleIds = new Set<string>(),
+    bookText,
+    openOrigin,
   }: {
     kind: EntryKind;
     title: string;
@@ -27,6 +29,16 @@
      * na ficha por terem sido editadas (o recálculo nunca apaga edição).
      */
     staleIds?: Set<string>;
+    /**
+     * Texto do livro da linha derivada, para o botão "trazer o texto". Devolve
+     * vazio quando não há o que trazer (linha escrita à mão, catálogo sem ela).
+     */
+    bookText?: (entry: CharacterEntry) => string;
+    /**
+     * Abre a origem da linha derivada no catálogo (a característica dentro do
+     * card da classe). Ausente = o grupo só abre magia, talento e espécie.
+     */
+    openOrigin?: (entry: CharacterEntry) => void;
   } = $props();
 
   let adding = $state(false);
@@ -108,13 +120,43 @@
     if (entry.spell_id) void store.openSpell(entry.spell_id);
     else if (entry.feat_id) void store.openFeat(entry.feat_id);
     else if (entry.species_id) void store.openSpecies(entry.species_id);
+    else openOrigin?.(entry);
+  }
+
+  /** A linha pode abrir alguma coisa no catálogo? */
+  function hasOrigin(entry: CharacterEntry): boolean {
+    if (entry.spell_id || entry.feat_id || entry.species_id) return true;
+    return entry.origin_key !== null && openOrigin !== undefined;
   }
 
   /** Se a linha aponta para o catálogo (dica do botão de abrir). */
   function linkedTitle(entry: CharacterEntry): string {
     if (entry.spell_id) return 'Abrir a magia no catálogo';
     if (entry.feat_id) return 'Abrir o talento no catálogo';
-    return 'Abrir a espécie no catálogo';
+    if (entry.species_id) return 'Abrir a espécie no catálogo';
+    return 'Abrir no card da classe';
+  }
+
+  /** Texto do livro da linha derivada, quando há. */
+  function sourceText(entry: CharacterEntry): string {
+    if (entry.origin_key === null) return '';
+    return bookText?.(entry) ?? '';
+  }
+
+  /**
+   * Traz o texto do livro para as notas da linha.
+   *
+   * A nota é do jogador: se ele já escreveu algo, a substituição é confirmada
+   * (o texto do livro continua no card da classe, não se perde nada).
+   */
+  async function fillFromBook(entry: CharacterEntry): Promise<void> {
+    const text = sourceText(entry).trim();
+    if (text === '') return;
+    const current = entry.notes.trim();
+    if (current !== '' && current !== text) {
+      if (!confirm(`Substituir as notas de "${entry.name}" pelo texto do livro?`)) return;
+    }
+    await store.updateCharacterEntry(entry.id, { notes: text });
   }
 
   /** O catálogo do grupo já foi carregado? */
@@ -311,7 +353,21 @@
                 title="Veio do livro em outro nível e continua na ficha porque você editou. Apague se não valer mais."
               >antiga</span>
             {/if}
-            {#if entry.spell_id || entry.feat_id || entry.species_id}
+            {#if sourceText(entry).trim() !== '' && entry.notes.trim() !== sourceText(entry).trim()}
+              <!-- Trazer o texto do livro: a linha derivada nasce só com o nome
+                   (o texto inteiro pesaria na ficha), e este botão o copia para
+                   as notas daquela característica. -->
+              <button
+                type="button"
+                class="ghost spell-link"
+                title="Trazer o texto do livro para as notas"
+                aria-label="Trazer o texto do livro de {entry.name}"
+                onclick={() => void fillFromBook(entry)}
+              >
+                <Icon name="book" size="0.85em" />
+              </button>
+            {/if}
+            {#if hasOrigin(entry)}
               <button
                 type="button"
                 class="ghost spell-link"

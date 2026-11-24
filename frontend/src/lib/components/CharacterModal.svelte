@@ -28,11 +28,13 @@
     classAutofill,
     deriveEntries,
     deriveResources,
+    featureBookText,
     deriveSheet,
     equipmentOptionLetters,
     equipmentOptionRows,
     equipmentSources,
     hitDieHint,
+    parseOriginKey,
     planEntryReconcile,
     reconcile,
     resourceMax,
@@ -80,6 +82,7 @@
     Character,
     DndBackground,
     DndClass,
+    CharacterEntry,
     DerivedEntryInput,
     DndSpecies,
     DndSpeciesTrait,
@@ -825,6 +828,32 @@
       if (inside >= 0) return subclasses[index]?.features[inside]?.name ?? book;
     }
     return book;
+  }
+
+  /**
+   * Texto do livro da linha derivada, para o botão "trazer o texto".
+   *
+   * Característica de classe e de subclasse saem do `ClassModal` (a classe já
+   * está carregada na ficha); traço de espécie sai da própria espécie.
+   */
+  function featureBook(entry: CharacterEntry): string {
+    const ref = parseOriginKey(entry.origin_key ?? '');
+    if (ref?.origin === 'species' && matchedSpecies) {
+      const trait = speciesTraits(matchedSpecies).find((item) => item.name === entry.name);
+      return trait?.body ?? '';
+    }
+    return featureBookText(matchedClass, entry.origin_key ?? '', entry.name);
+  }
+
+  /** Abre a origem da linha no catálogo (classe com a característica em foco). */
+  function openOrigin(entry: CharacterEntry): void {
+    const ref = parseOriginKey(entry.origin_key ?? '');
+    if (!ref) return;
+    if (ref.origin === 'species') {
+      void store.openSpecies(ref.id);
+      return;
+    }
+    void store.openClass(ref.id, ref.subclassKey, ref.name);
   }
 
   /** Nome traduzido de uma subclasse a partir do nome do livro. */
@@ -2588,6 +2617,8 @@
             placeholder={group.placeholder}
             editable={mode === 'edit'}
             staleIds={staleEntryIds}
+            bookText={featureBook}
+            openOrigin={openOrigin}
           />
         {/each}
 

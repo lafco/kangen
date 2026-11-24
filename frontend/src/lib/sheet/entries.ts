@@ -18,6 +18,7 @@
  *    aos que o livro manda); editada, fica e é reportada em `stale`.
  */
 import { entriesOf } from '../dnd';
+import { classFeatures, classSubclasses } from '../classes';
 import type { CharacterEntry, DerivedEntryInput, DndClass, DndSpecies } from '../types';
 
 /** O que a ficha precisa ter de derivado, na ordem em que aparece. */
@@ -203,6 +204,87 @@ export function planEntryReconcile(
   }
 
   return { upsert, remove, stale };
+}
+
+/** De onde uma linha derivada veio, lido da `origin_key`. */
+export interface OriginRef {
+  origin: 'class' | 'subclass' | 'species';
+  /** Id da classe/espécie no catálogo. */
+  id: string;
+  /** Subclasse (só em `subclass:`), pelo nome do livro. */
+  subclassKey: string;
+  /** Nome da característica/traço/magia/a no livro. */
+  name: string;
+}
+
+/**
+ * Lê `origin_key` sem inventar: chave de formato desconhecido devolve `null`.
+ *
+ * `class:<uuid>:Rage`, `subclass:<uuid>:Path of the Berserker:Rage`,
+ * `species:<uuid>:Darkvision`, `spell:<uuid>:<subclasse>:cure wounds`.
+ * UUID não tem dois-pontos, então o nome (que pode ter) fica com o resto.
+ */
+export function parseOriginKey(key: string): OriginRef | null {
+  const parts = key.split(':');
+  if (parts.length < 3) return null;
+  const [origin, id] = parts;
+  if (origin === 'class') {
+    return { origin: 'class', id, subclassKey: '', name: parts.slice(2).join(':') };
+  }
+  if (origin === 'subclass') {
+    if (parts.length < 4) return null;
+    return { origin: 'subclass', id, subclassKey: parts[2], name: parts.slice(3).join(':') };
+  }
+  if (origin === 'species') {
+    return { origin: 'species', id, subclassKey: '', name: parts.slice(2).join(':') };
+  }
+  return null;
+}
+
+/**
+ * Texto do livro da característica que a linha derivada representa.
+ *
+ * É o que o botão "trazer o texto do livro" escreve nas notas da ficha. Vazio
+ * quando a linha é escrita à mão, quando a classe não é a da ficha ou quando o
+ * catálogo não tem mais aquela característica (reimport que renomeou).
+ */
+export function featureBookText(
+  cls: DndClass | null,
+  originKey: string,
+  /** Nome da linha na ficha; casa pelo nome do livro quando a chave não serve. */
+  fallbackName = '',
+): string {
+  if (!cls) return '';
+  const ref = parseOriginKey(originKey);
+  const name = ref?.name ?? fallbackName.trim();
+  if (name === '') return '';
+
+  // Nome traduzido (o que a ficha mostra) ou nome do livro (o da chave): a
+  // característica é achada pelos dois, e o texto sai sempre na tradução.
+  const bodyOf = (items: { name: string; body: string }[], raw: { name: string }[]): string => {
+    const translated = items.find((item) => item.name === name);
+    if (translated) return translated.body;
+    const index = raw.findIndex((item) => item.name === name);
+    return index >= 0 ? (items[index]?.body ?? '') : '';
+  };
+
+  if (ref?.origin === 'subclass') {
+    const index = cls.subclasses.findIndex((item) => item.name === ref.subclassKey);
+    if (index < 0) return '';
+    return bodyOf(
+      classSubclasses(cls)[index]?.features ?? [],
+      cls.subclasses[index].features,
+    );
+  }
+
+  const own = bodyOf(classFeatures(cls), cls.features);
+  if (own !== '') return own;
+  // Chave sem origem legível (ficha antiga): procura o nome nas subclasses.
+  for (const [index, subclass] of cls.subclasses.entries()) {
+    const body = bodyOf(classSubclasses(cls)[index]?.features ?? [], subclass.features);
+    if (body !== '') return body;
+  }
+  return '';
 }
 
 /** Linhas derivadas de um tipo, para a ficha marcar o que veio do livro. */

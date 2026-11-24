@@ -258,6 +258,8 @@ class Store {
   classInView = $state<DndClass | null>(null);
   /** Subclasse que o card da classe deve abrir já expandida (vem da ficha). */
   classFocusSubclass = $state<string | null>(null);
+  /** Característica que o card da classe deve rolar e destacar (vem da ficha). */
+  classFocusFeature = $state<string | null>(null);
   /** Espécies do PHB 2024 (catálogo global da coluna Species). */
   species = $state<DndSpecies[]>([]);
   /** Espécie aberta no card completo (traços, resistências). */
@@ -1419,10 +1421,13 @@ class Store {
 
   /**
    * Abre o card completo da classe, com a tabela e as subclasses. Com
-   * `subclassName`, o card abre com aquela subclasse expandida.
+   * `subclassName`, o card abre com aquela subclasse expandida; com
+   * `featureName`, rola até a característica e a destaca (é o caminho da ficha
+   * para "abrir no card").
    */
-  async openClass(id: string, subclassName?: string): Promise<void> {
+  async openClass(id: string, subclassName?: string, featureName?: string): Promise<void> {
     this.classFocusSubclass = subclassName?.trim() ? subclassName.trim() : null;
+    this.classFocusFeature = featureName?.trim() ? featureName.trim() : null;
     const found = this.classes.find((item) => item.id === id);
     if (found) this.classInView = found;
     const fresh = await this.run(() => api.getClass(id));
@@ -1432,6 +1437,7 @@ class Store {
   closeClass(): void {
     this.classInView = null;
     this.classFocusSubclass = null;
+    this.classFocusFeature = null;
   }
 
   /** Notas do mestre sobre a classe (como rodar, casa com a campanha). */

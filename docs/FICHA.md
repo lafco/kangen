@@ -82,6 +82,19 @@ e os espaços da subclasse entram quando a classe não conjura, e o par
 "… Die Size"/"… Die Number" vira recurso com pips e dado. A escolha da subclasse
 aparece como aviso no nível em que o livro manda escolher.
 
+## Linhas derivadas na ficha
+
+Cada característica de classe/subclasse entra só com o nome (o texto inteiro de
+20 e poucas características pesaria em toda abertura). Na linha:
+
+- **livro** — "trazer o texto do livro": copia o corpo da característica para as
+  notas daquela linha (pede confirmação se você já escreveu algo). O texto vem de
+  `featureBookText` em `sheet/entries.ts`, casando o nome traduzido ou o do livro;
+- **card** — abre o catálogo: magia no card da magia, talento no do talento,
+  traço na espécie, e característica de classe/subclasse no `ClassModal` já
+  rolado e destacado naquela característica (`store.openClass(id, subclasse,
+  característica)`).
+
 ## Avisos
 
 Cada aviso tem `id` estável (`class:tools`, `species:resist`, `subclass:spells`).

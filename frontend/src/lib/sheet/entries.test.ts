@@ -2,11 +2,14 @@ import { describe, expect, it } from 'vitest';
 import {
   classFeatureKey,
   deriveEntries,
+  featureBookText,
+  parseOriginKey,
   planEntryReconcile,
   speciesTraitKey,
   subclassFeatureKey,
 } from './entries';
-import { BARBARIAN, DWARF, WIZARD } from './fixtures';
+import { BARBARIAN, CLERIC, DWARF, FIGHTER, WIZARD } from './fixtures';
+import type { DndClass } from '../types';
 import type { CharacterEntry, DerivedEntryInput } from '../types';
 
 /** Linha da ficha como o servidor devolve. */
@@ -221,5 +224,89 @@ describe('planEntryReconcile: descer de nível e trocar de classe', () => {
     const plan = planEntryReconcile([manual], barbarian(2), catalog);
     expect(plan.remove).toEqual([]);
     expect(plan.stale).toEqual([]);
+  });
+});
+
+describe('parseOriginKey', () => {
+  it('lê a chave de característica de classe', () => {
+    expect(parseOriginKey(classFeatureKey(BARBARIAN.id, 'Rage'))).toEqual({
+      origin: 'class',
+      id: BARBARIAN.id,
+      subclassKey: '',
+      name: 'Rage',
+    });
+  });
+
+  it('lê a chave de subclasse com o nome do livro', () => {
+    expect(
+      parseOriginKey(subclassFeatureKey(BARBARIAN.id, 'Path of the Berserker', 'Frenzy')),
+    ).toEqual({
+      origin: 'subclass',
+      id: BARBARIAN.id,
+      subclassKey: 'Path of the Berserker',
+      name: 'Frenzy',
+    });
+  });
+
+  it('nome com dois-pontos não quebra a leitura', () => {
+    expect(parseOriginKey('class:abc:Ação: Bônus')?.name).toBe('Ação: Bônus');
+  });
+
+  it('chave de outro formato (magia, equipamento) ou lixo não vira origem', () => {
+    expect(parseOriginKey('spell:abc:Life Domain:aid')).toBeNull();
+    expect(parseOriginKey('equipment:class:A:0')).toBeNull();
+    expect(parseOriginKey('class:abc')).toBeNull();
+  });
+});
+
+describe('featureBookText', () => {
+  /** Classe mínima com o texto do livro (a fixture é só nome e nível). */
+  const cls = {
+    ...BARBARIAN,
+    features: [
+      { level: 1, name: 'Rage', body: 'Você pode entrar em fúria.' },
+      { level: 2, name: 'Reckless Attack', body: 'Ataque temerário.' },
+    ],
+    translation: { features: [{ name: 'Fúria' }, { name: 'Ataque Temerário' }] },
+    subclasses: [
+      {
+        name: 'Path of the Berserker',
+        short_name: 'Berserker',
+        page: 1,
+        description: '',
+        features: [{ level: 3, name: 'Frenzy', body: 'Frenesi.' }],
+      },
+    ],
+  } as unknown as DndClass;
+
+  it('devolve o texto do livro na tradução, pelo nome da característica', () => {
+    expect(featureBookText(cls, classFeatureKey(cls.id, 'Rage'))).toBe(
+      'Você pode entrar em fúria.',
+    );
+    expect(featureBookText(cls, classFeatureKey(cls.id, 'Reckless Attack'))).toBe(
+      'Ataque temerário.',
+    );
+  });
+
+  it('acha a característica de subclasse pela chave', () => {
+    expect(
+      featureBookText(cls, subclassFeatureKey(cls.id, 'Path of the Berserker', 'Frenzy')),
+    ).toBe('Frenesi.');
+  });
+
+  it('cai no nome da linha quando a chave não ajuda', () => {
+    expect(featureBookText(cls, 'classe-antiga:xyz', 'Fúria')).toBe('Você pode entrar em fúria.');
+    // Nome do livro também casa quando a linha veio sem chave.
+    expect(featureBookText(cls, '', 'Frenzy')).toBe('Frenesi.');
+  });
+
+  it('linha escrita à mão, catálogo sem a característica ou sem classe devolve vazio', () => {
+    expect(featureBookText(cls, '')).toBe('');
+    expect(featureBookText(null, classFeatureKey(cls.id, 'Rage'))).toBe('');
+    expect(featureBookText(cls, classFeatureKey(cls.id, 'Não Existe'))).toBe('');
+  });
+
+  it('fixture sem corpo devolve vazio: o botão só aparece quando há texto', () => {
+    expect(featureBookText(WIZARD, classFeatureKey(WIZARD.id, WIZARD.features[0].name))).toBe('');
   });
 });
