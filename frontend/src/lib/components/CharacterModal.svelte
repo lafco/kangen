@@ -2120,7 +2120,11 @@
                     {:else}
                       <span class="pending-line"><b>{item.label}:</b> {item.detail}</span>
                     {/if}
-                    {#if item.id && !item.equipment}
+                    {#if item.id}
+                      <!-- Vale também para o equipamento inicial: quem já
+                           comprou o equipamento por outro caminho encerra o
+                           aviso, e a escolha A/B continua disponível em
+                           "resolvidos" se precisar voltar. -->
                       <button
                         type="button"
                         class="chip done"
