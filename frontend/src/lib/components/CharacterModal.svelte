@@ -317,6 +317,8 @@
     applied = { ...(current.autofill?.applied ?? {}) };
     hpMode = current.autofill?.hp_mode === 'rolled' ? 'rolled' : 'average';
     choices = { ...(current.autofill?.choices ?? {}) };
+    recalcUndo = null;
+    changingEquipment = false;
     confirmingRemove = false;
     // Ficha recém-criada abre pronta para preencher; as demais abrem em leitura.
     mode = store.startEditingCharacter ? 'edit' : 'view';
@@ -601,7 +603,7 @@
       // na ficha (`autofill.choices.equipment`), não pelo texto do campo — o
       // equipamento inicial vira linha de equipamento, e o campo é prosa.
       if (item.equipment) {
-        if (!choices.equipment?.[item.equipment.key]) rows.push(item);
+        if (changingEquipment || !choices.equipment?.[item.equipment.key]) rows.push(item);
         continue;
       }
       // Aumento de atributo: a alocação gravada na ficha é a marca de resolvido.
@@ -841,7 +843,7 @@
 
     // Equipamento inicial: cada alternativa escolhida vira linha de
     // equipamento com `item_id`, como se o jogador as tivesse adicionado à mão.
-    const sources = equipmentSources(matchedClass, matchedBackground);
+    const sources = equipmentSourceList;
     const rowsOf = (source: (typeof sources)[number], option: (typeof source.choice.options)[number]) =>
       equipmentOptionRows(source, option, {
         itemId: (book) => findCatalogItem(store.items, book)?.id ?? null,
@@ -894,6 +896,20 @@
     return index >= 0 ? (speciesTraits(matchedSpecies)[index]?.body ?? '') : '';
   }
 
+  /** Alternativas de equipamento inicial que a ficha tem (classe e antecedente). */
+  const equipmentSourceList = $derived(equipmentSources(matchedClass, matchedBackground));
+
+  /** Alternativas já escolhidas, para o aviso de "trocar". */
+  const equipmentChosen = $derived(
+    equipmentSourceList.flatMap((source) => {
+      const label = choices.equipment?.[source.key];
+      return label ? [{ key: source.key, source: source.choice.source, label }] : [];
+    }),
+  );
+
+  /** Reabrir a pendência do equipamento para trocar a alternativa escolhida. */
+  let changingEquipment = $state(false);
+
   /** Recursos de classe que se gastam (Fúrias, Focus, Invocações…). */
   const classResources = $derived(deriveResources(matchedClass, draft.level));
 
@@ -935,13 +951,36 @@
    * "Usar o livro": a ficha assume a projeção por inteiro, inclusive nos
    * campos que o jogador tinha editado. O que o livro não define não é tocado.
    */
+  /** Última aplicação de "Usar o livro", para poder desfazer. */
+  let recalcUndo = $state<{ before: Partial<Draft> } | null>(null);
+
   async function recalcFromBook() {
     const result = reconcile(draft, projection.derived, applied, {
       force: true,
       sources: projectionSources,
     });
+    // O que a ficha tinha nos campos que vão ser sobrescritos: é o desfazer.
+    const before: Partial<Draft> = {};
+    for (const key of Object.keys(result.patch) as (keyof Draft)[]) {
+      before[key] = draft[key] as never;
+    }
     applied = result.applied;
     await applyPatch(result.patch, { autofill: autofillState(result.applied) });
+    recalcUndo = Object.keys(before).length > 0 ? { before } : null;
+  }
+
+  /**
+   * Desfaz o "Usar o livro".
+   *
+   * Devolve os valores que a ficha tinha; como `applied` continua com os do
+   * livro, eles voltam a aparecer como divergência — exatamente o estado de
+   * antes, sem que o recálculo tente reaplicar por conta própria.
+   */
+  async function undoRecalc() {
+    const undo = recalcUndo;
+    if (!undo) return;
+    recalcUndo = null;
+    await applyPatch(undo.before, { autofill: autofillState(applied) });
   }
 
   /**
@@ -1389,24 +1428,31 @@
   async function pickEquipment(choice: EquipmentChoice, option: EquipmentOption) {
     if (!store.itemsLoaded) await store.loadItems();
 
-    const first = !choices.equipment?.[choice.key];
+    const previous = choice.options.find(
+      (item) => item.label === choices.equipment?.[choice.key],
+    );
     choices = {
       ...choices,
       equipment: { ...(choices.equipment ?? {}), [choice.key]: option.label },
     };
+    changingEquipment = false;
 
-    // O ouro da alternativa entra na carteira na primeira vez: trocar de A para
-    // B e voltar não pode multiplicar as moedas.
+    // O ouro entra pela diferença entre a alternativa nova e a anterior: trocar
+    // de A para B e voltar não multiplica as moedas. O que já foi gasto não é
+    // devolvido — a carteira nunca fica negativa.
     const coins = { ...draft.coins };
-    if (first) {
-      for (const { key, amount } of option.coins) coins[key] = int(coins[key]) + amount;
+    for (const { key, amount } of option.coins) coins[key] = int(coins[key]) + amount;
+    for (const { key, amount } of previous?.coins ?? []) {
+      coins[key] = Math.max(0, int(coins[key]) - amount);
     }
-    const patch = { coins, autofill: autofillState(applied) };
     draft = { ...draft, coins };
     // Grava na hora mesmo em edição: as linhas de equipamento vão para o
     // servidor em seguida, e a escolha não pode ficar esperando o Salvar.
     if (character) {
-      await store.updateCharacter(character.id, patch as UpdateCharacter);
+      await store.updateCharacter(
+        character.id,
+        { coins, autofill: autofillState(applied) } as UpdateCharacter,
+      );
     }
   }
 
@@ -1914,6 +1960,43 @@
                   </li>
                 {/each}
               </ul>
+            </div>
+          {/if}
+
+          {#if recalcUndo}
+            <!-- "Usar o livro" não é via de mão única: o estado anterior fica
+                 aqui até a próxima mudança de ficha. -->
+            <div class="pending">
+              <span class="pending-title">Valores do livro aplicados</span>
+              <span class="pending-line">A ficha assumiu o que o catálogo define.</span>
+              <span class="pick">
+                <button
+                  type="button"
+                  class="chip"
+                  title="Voltar aos valores que a ficha tinha antes"
+                  onclick={() => void undoRecalc()}
+                >Desfazer</button>
+              </span>
+            </div>
+          {/if}
+
+          {#if equipmentChosen.length > 0 && !changingEquipment}
+            <!-- O equipamento inicial escolhido pode ser trocado: reabrir a
+                 pendência e escolher outra alternativa ajusta as moedas pela
+                 diferença e o recálculo troca as linhas de equipamento. -->
+            <div class="pending">
+              <span class="pending-title">Equipamento inicial</span>
+              <span class="pending-line">
+                {equipmentChosen.map((item) => `${item.source}: ${item.label}`).join(' · ')}
+              </span>
+              <span class="pick">
+                <button
+                  type="button"
+                  class="chip"
+                  title="Escolher outra alternativa do livro"
+                  onclick={() => (changingEquipment = true)}
+                >Trocar</button>
+              </span>
             </div>
           {/if}
         </section>
