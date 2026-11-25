@@ -16,6 +16,8 @@
   let pickerOpen = $state(false);
   /** Editor das notas: o picker insere o embutido no cursor. */
   let editor: NoteEditorHandle | null = null;
+  /** Título da sessão: destino do `Shift+Tab` vindo do texto. */
+  let titleEl = $state<HTMLInputElement | null>(null);
 
   const links = $derived(store.linksOfEntry(session.id));
 
@@ -86,6 +88,31 @@
     if (title && title !== session.title) void store.updateSession(session.id, { title });
   }
 
+  /**
+   * Tab no título vai direto para o texto: a data e os botões do cabeçalho ficam
+   * fora do caminho de quem está escrevendo a sessão. `Shift+Tab` sai da
+   * sessão para trás, como em qualquer campo.
+   */
+  function onTitleKeydown(event: KeyboardEvent) {
+    if (event.key !== 'Tab' || event.shiftKey) return;
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (!editor) return;
+    event.preventDefault();
+    editor.focus(true);
+  }
+
+  /**
+   * `Shift+Tab` no texto volta ao título: de dentro da escrita, o passo de volta
+   * é o cabeçalho, sem passar pelos botões de arquivar e remover.
+   */
+  function onNoteKeydown(event: KeyboardEvent): boolean {
+    if (event.key !== 'Tab' || !event.shiftKey) return false;
+    if (event.metaKey || event.ctrlKey || event.altKey) return false;
+    if (!titleEl) return false;
+    titleEl.focus();
+    return true;
+  }
+
   // --- Notas: salvamento com respiro (o campo é a fonte da verdade) ---------
 
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -127,10 +154,12 @@
   <div class="session-head">
     <input
       class="session-title"
+      bind:this={titleEl}
       value={session.title}
       placeholder="Título da sessão"
       aria-label="Título da sessão"
       onchange={saveTitle}
+      onkeydown={onTitleKeydown}
     />
     <span class="state" class:played>{played ? 'jogada' : 'a jogar'}</span>
     {#if session.archived}
@@ -141,6 +170,7 @@
         value={session.entry_date}
         ariaLabel="Data da sessão"
         compact
+        tabbable={false}
         onchange={(iso) => void store.updateSession(session.id, { entry_date: iso })}
       />
     </div>
@@ -177,6 +207,7 @@
     ariaLabel="Notas da sessão {session.title || 'sem título'}"
     onchange={scheduleContent}
     onblur={flushContent}
+    onkeydown={onNoteKeydown}
     onready={(handle) => (editor = handle)}
     ondestroy={() => (editor = null)}
   />

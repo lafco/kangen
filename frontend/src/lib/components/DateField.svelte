@@ -7,6 +7,7 @@
     onchange,
     ariaLabel = 'Data',
     compact = false,
+    tabbable = true,
   }: {
     /** Data em ISO (`yyyy-mm-dd`) ou `null` (sem data). */
     value: string | null;
@@ -15,10 +16,18 @@
     ariaLabel?: string;
     /** Versão menor, para cabeçalhos e formulários compactos. */
     compact?: boolean;
+    /**
+     * Se `false`, a data sai da sequência de Tab (continua clicável): o Tab do
+     * cabeçalho pula direto para o texto, como na sessão da Mesa.
+     */
+    tabbable?: boolean;
   } = $props();
 
   /** Ano padrão: usado quando o ano não é informado. */
   const currentYear = new Date().getFullYear();
+
+  /** `-1` tira os campos do Tab sem tirar o clique. */
+  const tabindex = $derived(tabbable ? undefined : -1);
 
   let day = $state('');
   let month = $state('');
@@ -143,6 +152,7 @@
       maxlength="2"
       placeholder="dd"
       aria-label={`${ariaLabel} (dia)`}
+      {tabindex}
       value={day}
       oninput={onDayInput}
     />
@@ -154,6 +164,7 @@
       maxlength="2"
       placeholder="mm"
       aria-label={`${ariaLabel} (mês)`}
+      {tabindex}
       bind:this={monthEl}
       value={month}
       oninput={onMonthInput}
@@ -166,6 +177,7 @@
       maxlength="4"
       placeholder="aaaa"
       aria-label={`${ariaLabel} (ano)`}
+      {tabindex}
       bind:this={yearEl}
       value={year}
       oninput={onYearInput}
@@ -175,6 +187,7 @@
       class="calendar-btn"
       title="Escolher no calendário"
       aria-label="Escolher no calendário"
+      {tabindex}
       onclick={openCalendar}
     >
       <Icon name="calendar" size="1.05em" />
