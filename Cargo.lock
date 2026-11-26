@@ -882,6 +882,40 @@ dependencies = [
 ]
 
 [[package]]
+name = "kangen-core"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "kangen-shared",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "kangen-rpg"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "chrono",
+ "kangen-core",
+ "kangen-shared",
+ "regex",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "kangen-server"
 version = "0.1.0"
 dependencies = [
@@ -889,9 +923,9 @@ dependencies = [
  "axum",
  "chrono",
  "dotenvy",
+ "kangen-core",
+ "kangen-rpg",
  "kangen-shared",
- "regex",
- "reqwest",
  "serde",
  "serde_json",
  "sqlx",

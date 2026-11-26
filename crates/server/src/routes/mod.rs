@@ -1,42 +1,27 @@
-mod backgrounds;
 mod canvas;
 mod categories;
-mod characters;
 mod checklist;
-mod classes;
-mod combat;
 mod comments;
 pub(crate) mod cultivos;
-mod encounter_monsters;
-mod feats;
 mod health;
 mod ics;
-mod items;
 mod journal;
-mod loot;
-mod monsters;
-mod monster_spells;
-mod npcs;
 mod plantas;
 mod projects;
 mod sections;
-mod species;
-mod spells;
 mod tasks;
 mod uploads;
 
 use axum::http::header;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, patch, post};
+use axum::routing::{get, patch};
 use axum::Router;
-use sqlx::PgPool;
 use tower_http::services::ServeDir;
 use tower_http::trace::TraceLayer;
-use uuid::Uuid;
 
 use crate::auth;
-use crate::error::{AppError, AppResult};
+use crate::error::AppError;
 use crate::state::AppState;
 use crate::ws;
 
@@ -126,54 +111,6 @@ pub fn router(state: AppState) -> Router {
             patch(checklist::update_checklist_item).delete(checklist::delete_checklist_item),
         )
         .route(
-            "/tasks/{task_id}/monsters",
-            get(encounter_monsters::list_encounter_monsters)
-                .post(encounter_monsters::add_encounter_monster),
-        )
-        .route(
-            "/tasks/{task_id}/loot",
-            get(loot::list_loot_items).post(loot::add_loot_item),
-        )
-        .route(
-            "/loot-items/{id}",
-            patch(loot::update_loot_item).delete(loot::delete_loot_item),
-        )
-        .route(
-            "/encounter-monsters/{id}",
-            patch(encounter_monsters::update_encounter_monster)
-                .delete(encounter_monsters::delete_encounter_monster),
-        )
-        .route(
-            "/combats",
-            get(combat::list_combats).post(combat::create_combat),
-        )
-        .route(
-            "/combats/{id}",
-            get(combat::get_combat)
-                .patch(combat::update_combat)
-                .delete(combat::delete_combat),
-        )
-        .route(
-            "/combats/{id}/combatants",
-            get(combat::list_combatants).post(combat::create_combatant),
-        )
-        .route(
-            "/combats/{id}/initiative",
-            axum::routing::post(combat::roll_initiative),
-        )
-        .route(
-            "/combatants/{id}",
-            patch(combat::update_combatant).delete(combat::delete_combatant),
-        )
-        .route(
-            "/combats/{id}/loot",
-            axum::routing::post(combat::give_loot_to_character),
-        )
-        .route(
-            "/combatants/{id}/damage",
-            axum::routing::post(combat::damage_combatant),
-        )
-        .route(
             "/canvases",
             get(canvas::list_canvases).post(canvas::create_canvas),
         )
@@ -209,139 +146,6 @@ pub fn router(state: AppState) -> Router {
             axum::routing::delete(canvas::delete_stroke),
         )
         .route("/uploads", axum::routing::post(uploads::upload_image))
-        .layer(axum::extract::DefaultBodyLimit::max(
-            uploads::MAX_UPLOAD_BYTES,
-        ))
-        .route(
-            "/characters",
-            get(characters::list_characters).post(characters::create_character),
-        )
-        .route(
-            "/characters/{character_id}",
-            patch(characters::update_character).delete(characters::delete_character),
-        )
-        .route(
-            "/monsters",
-            get(monsters::list_monsters).post(monsters::create_monster),
-        )
-        .route(
-            "/monsters/{monster_id}",
-            get(monsters::get_monster)
-                .patch(monsters::update_monster)
-                .delete(monsters::delete_monster),
-        )
-        .route(
-            "/monsters/{monster_id}/duplicate",
-            axum::routing::post(monsters::duplicate_monster),
-        )
-        .route(
-            "/monsters/{monster_id}/translate",
-            axum::routing::post(monsters::translate_monster),
-        )
-        .route(
-            "/monsters/{monster_id}/translate-name",
-            axum::routing::post(monsters::translate_monster_name),
-        )
-        .route("/classes", get(classes::list_classes))
-        .route(
-            "/classes/{class_id}",
-            get(classes::get_class).patch(classes::update_class),
-        )
-        .route(
-            "/classes/{class_id}/translate",
-            axum::routing::post(classes::translate_class),
-        )
-        .route("/species", get(species::list_species))
-        .route(
-            "/species/{species_id}",
-            get(species::get_species).patch(species::update_species),
-        )
-        .route(
-            "/species/{species_id}/translate",
-            axum::routing::post(species::translate_species),
-        )
-        .route("/backgrounds", get(backgrounds::list_backgrounds))
-        .route(
-            "/backgrounds/{background_id}",
-            get(backgrounds::get_background).patch(backgrounds::update_background),
-        )
-        .route(
-            "/backgrounds/{background_id}/translate",
-            axum::routing::post(backgrounds::translate_background),
-        )
-        .route("/feats", get(feats::list_feats))
-        .route(
-            "/feats/{feat_id}",
-            get(feats::get_feat).patch(feats::update_feat),
-        )
-        .route(
-            "/feats/{feat_id}/translate",
-            axum::routing::post(feats::translate_feat),
-        )
-        .route("/items", get(items::list_items))
-        .route(
-            "/items/{item_id}",
-            get(items::get_item).patch(items::update_item),
-        )
-        .route(
-            "/items/{item_id}/translate",
-            axum::routing::post(items::translate_item),
-        )
-        .route(
-            "/npcs",
-            get(npcs::list_sheets),
-        )
-        .route(
-            "/npcs/{task_id}",
-            get(npcs::get_sheet).put(npcs::upsert_sheet),
-        )
-        .route(
-            "/npcs/{task_id}/spells",
-            get(npcs::list_npc_spells).post(npcs::add_npc_spell),
-        )
-        .route(
-            "/npc-spells/{link_id}",
-            patch(npcs::update_npc_spell).delete(npcs::delete_npc_spell),
-        )
-        .route(
-            "/spells",
-            get(spells::list_spells).post(spells::create_spell),
-        )
-        .route(
-            "/spells/{spell_id}",
-            get(spells::get_spell)
-                .patch(spells::update_spell)
-                .delete(spells::delete_spell),
-        )
-        .route(
-            "/spells/{spell_id}/duplicate",
-            axum::routing::post(spells::duplicate_spell),
-        )
-        .route(
-            "/spells/{spell_id}/translate",
-            axum::routing::post(spells::translate_spell),
-        )
-        .route(
-            "/monsters/{monster_id}/spells",
-            get(monster_spells::list_monster_spells).post(monster_spells::add_monster_spell),
-        )
-        .route(
-            "/monster-spells/{link_id}",
-            patch(monster_spells::update_monster_spell)
-                .delete(monster_spells::delete_monster_spell),
-        )
-        .route(
-            "/characters/{character_id}/entries",
-            get(characters::list_entries).post(characters::create_entry),
-        )
-        .route(
-            "/characters/{character_id}/entries/reconcile",
-            post(characters::reconcile_entries),
-        )
-        .route(
-            "/character-entries/{entry_id}",
-            patch(characters::update_entry).delete(characters::delete_entry),
-        )
         .route(
             "/plantas",
             get(plantas::list_plantas).post(plantas::create_planta),
@@ -369,6 +173,11 @@ pub fn router(state: AppState) -> Router {
             "/plantas/{planta_id}/cultivos/{item_id}",
             patch(cultivos::update_cultivo).delete(cultivos::delete_cultivo),
         )
+        // Vertical do RPG (perfil `dnd`): rotas montadas pelo repo kangen-rpg.
+        .merge(kangen_rpg::router())
+        .layer(axum::extract::DefaultBodyLimit::max(
+            uploads::MAX_UPLOAD_BYTES,
+        ))
         // Caminhos de API desconhecidos respondem JSON, não o SPA.
         .fallback(api_not_found)
         // O guard se aplica às rotas acima; `/ws` é adicionado depois para não
@@ -556,99 +365,7 @@ async fn serve_apk(file: Option<std::path::PathBuf>) -> Response {
     }
 }
 
-/// Objeto de tradução vazio (`{}`): a ficha voltou a ser só inglês.
-pub(crate) fn is_empty_object(value: &serde_json::Value) -> bool {
-    value
-        .as_object()
-        .map(|object| object.is_empty())
-        .unwrap_or(true)
-}
-
-/// Confere que a tradução de um catálogo só tem as chaves conhecidas daquele
-/// catálogo, e que cada uma é texto ou lista (a forma fina é conferida na
-/// hora de traduzir, contra o original).
-pub(crate) fn validate_catalog_translation(
-    value: &serde_json::Value,
-    allowed: &[&str],
-) -> AppResult<()> {
-    let object = value
-        .as_object()
-        .ok_or_else(|| AppError::BadRequest("tradução deve ser um objeto".into()))?;
-    for (key, field) in object {
-        if !allowed.contains(&key.as_str()) {
-            return Err(AppError::BadRequest(format!(
-                "campo de tradução desconhecido: {key}"
-            )));
-        }
-        if !field.is_string() && !field.is_array() && !field.is_object() {
-            return Err(AppError::BadRequest(format!(
-                "{key} traduzido deve ser texto, lista ou objeto"
-            )));
-        }
-    }
-    Ok(())
-}
-
-/// Grava a tradução no `UPDATE` em construção e acerta o `translated_at`.
-///
-/// `AT` vazio significa que o DM apagou tudo: a ficha volta a ser só inglês e
-/// a data tem que voltar a nulo, senão a lista mostra "traduzido" para uma
-/// ficha em inglês.
-pub(crate) fn push_translation(
-    qb: &mut sqlx::QueryBuilder<'_, sqlx::Postgres>,
-    translation: serde_json::Value,
-) {
-    let empty = is_empty_object(&translation);
-    qb.push(", translation = ").push_bind(translation);
-    if empty {
-        qb.push(", translated_at = NULL");
-    } else {
-        qb.push(", translated_at = now()");
-    }
-}
-
-/// Garante que um projeto existe, devolvendo `404` caso contrário.
-pub(crate) async fn ensure_project(pool: &PgPool, project_id: Uuid) -> AppResult<()> {
-    let exists =
-        sqlx::query_scalar::<_, bool>("SELECT EXISTS(SELECT 1 FROM projects WHERE id = $1)")
-            .bind(project_id)
-            .fetch_one(pool)
-            .await?;
-
-    if !exists {
-        return Err(AppError::NotFound);
-    }
-    Ok(())
-}
-
-/// Projeto de uma tarefa (para publicar eventos e validar).
-pub(crate) async fn project_of_task(pool: &PgPool, task_id: Uuid) -> AppResult<Uuid> {
-    sqlx::query_scalar::<_, Uuid>("SELECT project_id FROM tasks WHERE id = $1")
-        .bind(task_id)
-        .fetch_optional(pool)
-        .await?
-        .ok_or(AppError::NotFound)
-}
-
-/// Projeto de um comentário.
-pub(crate) async fn project_of_comment(pool: &PgPool, comment_id: Uuid) -> AppResult<Uuid> {
-    sqlx::query_scalar::<_, Uuid>(
-        "SELECT t.project_id FROM comments c JOIN tasks t ON t.id = c.task_id WHERE c.id = $1",
-    )
-    .bind(comment_id)
-    .fetch_optional(pool)
-    .await?
-    .ok_or(AppError::NotFound)
-}
-
-/// Projeto de um item de checklist.
-pub(crate) async fn project_of_checklist_item(pool: &PgPool, item_id: Uuid) -> AppResult<Uuid> {
-    sqlx::query_scalar::<_, Uuid>(
-        "SELECT t.project_id FROM checklist_items ci \
-         JOIN tasks t ON t.id = ci.task_id WHERE ci.id = $1",
-    )
-    .bind(item_id)
-    .fetch_optional(pool)
-    .await?
-    .ok_or(AppError::NotFound)
-}
+// Helpers de banco compartilhados com o vertical do RPG.
+pub use kangen_core::{
+    ensure_project, project_of_checklist_item, project_of_comment, project_of_task,
+};

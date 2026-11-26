@@ -1,8 +1,9 @@
 [workspace]
 resolver = "2"
-members = ["crates/shared", "crates/server"]
-# O app Tauri tem o próprio workspace/Cargo.lock.
-exclude = ["frontend/src-tauri"]
+members = ["crates/shared", "crates/core", "crates/server"]
+# O app Tauri tem o próprio workspace/Cargo.lock. `vendor/kangen-rpg` é um
+# workspace separado (repo próprio), consumido por path pelo kangen-server.
+exclude = ["frontend/src-tauri", "vendor/kangen-rpg"]
 
 [workspace.package]
 version = "0.1.0"
@@ -13,6 +14,7 @@ authors = ["lafco"]
 [workspace.dependencies]
 # compartilhado entre crates
 kangen-shared = { path = "crates/shared" }
+kangen-core = { path = "crates/core" }
 
 # web / async
 axum = { version = "0.8", features = ["ws", "multipart"] }

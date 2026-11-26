@@ -1,0 +1,21 @@
+[package]
+name = "kangen-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Infraestrutura compartilhada entre o kangen (núcleo) e o vertical do RPG: estado, erros, config, helpers de banco e eventos."
+
+[dependencies]
+kangen-shared = { workspace = true }
+
+axum = { workspace = true }
+tokio = { workspace = true }
+sqlx = { workspace = true }
+
+serde = { workspace = true }
+serde_json = { workspace = true }
+uuid = { workspace = true }
+
+anyhow = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }

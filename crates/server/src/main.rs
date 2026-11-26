@@ -3,7 +3,6 @@ mod config;
 mod error;
 mod routes;
 mod state;
-mod translate;
 mod ws;
 
 use std::sync::Arc;
