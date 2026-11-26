@@ -124,7 +124,10 @@ Superfície que os componentes do RPG importam hoje de `frontend/src/lib`:
 4. **Acoplagem** (feito): submodule `lafco/kangen-rpg` (privado) em
    `vendor/kangen-rpg`; `scripts/build.sh` atualiza o submodule; README e
    `.gitmodules` versionados.
-5. **Endurecer**: versionar contrato/core, CI nos dois repos.
+5. **Endurecer** (feito): guard de versão (o workspace do RPG exige
+   `kangen-core`/`kangen-shared` 0.1; o `kangen-server` exige `kangen-rpg` 0.1),
+   `scripts/check.sh` e CI nos dois repos. O CI do kangen precisa do secret
+   `KANGEN_RPG_TOKEN`; o do RPG, de `KANGEN_TOKEN`.
 
 ## Pontos de atenção
 
