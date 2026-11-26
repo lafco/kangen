@@ -96,10 +96,10 @@ Superfície que os componentes do RPG importam hoje de `frontend/src/lib`:
 - **Rotas**: `kangen-server` faz `.merge(kangen_rpg::router())` no router de
   `/api/v1`, antes do fallback e do guard de auth, então o `APP_TOKEN` e o body
   limit valem para as rotas do RPG.
-- **Migrações**: por ora o histórico continua em `crates/server/migrations`
-  (as tabelas do RPG têm FKs para `projects`/`tasks`, então separar o passado é
-  caro). O schema `rpg` + `rpg._sqlx_migrations` para migrações futuras é a
-  fase 1b.
+- **Migrações**: o histórico antigo continua em `crates/server/migrations`
+  (as tabelas do RPG têm FKs para `projects`/`tasks`). Migrações novas do RPG
+  vivem em `vendor/kangen-rpg/api/migrations` e são aplicadas por
+  `kangen_rpg::migrate` no boot, com schema `rpg` e `rpg._sqlx_migrations`.
 - **Frontend**: enquanto a fase 2 não vira pacote npm, `frontend/vite.config.ts`
   e `frontend/tsconfig.json` definem os aliases `@kangen/core`
   (`frontend/src/lib`) e `@kangen/rpg` (`vendor/kangen-rpg/web/src/lib`).
@@ -114,13 +114,13 @@ Superfície que os componentes do RPG importam hoje de `frontend/src/lib`:
 2. **Backend** (feito): 14 módulos de rota + tradução movidos para `api/`,
    `kangen-core` extraído, `kangen-server` faz `merge(kangen_rpg::router())`.
    Rotas verificadas (núcleo e RPG respondendo 200).
-2b. **Migrações do RPG** (pendente): schema `rpg` + `rpg._sqlx_migrations` e
-   `kangen_rpg::migrate(&pool)` no boot, para as migrações *futuras*.
-3. **Frontend** (quase lá): aliases `@kangen/core`/`@kangen/rpg` e todas as
-   telas do perfil `dnd` movidas para `web/` (ficha + Mesa + modais de catálogo
-   + bestiário + combate + NPC + sessões), com `App`/`MobileApp` importando do
-   pacote. Build, 160 testes e `svelte-check` verdes. Falta partir o store do
-   perfil `dnd` (ações RPG hoje no `store` de núcleo).
+2b. **Migrações do RPG** (feito): `vendor/kangen-rpg/api/migrations`,
+   schema `rpg` + `rpg._sqlx_migrations`, aplicadas por
+   `kangen_rpg::migrate(&pool)` no boot. O histórico antigo não foi reescrito.
+3. **Frontend** (feito): aliases `@kangen/core`/`@kangen/rpg`; ficha + Mesa +
+   modais de catálogo + bestiário + combate + NPC + sessões movidos para
+   `web/`, com `App`/`MobileApp` importando do pacote. Build, 160 testes e
+   `svelte-check` verdes. O `store` fica no núcleo (decisão A, abaixo).
 4. **Acoplagem**: submodule, ajuste de build/deploy, README.
 5. **Endurecer**: versionar contrato/core, CI nos dois repos.
 
@@ -129,15 +129,17 @@ Superfície que os componentes do RPG importam hoje de `frontend/src/lib`:
 - **Frontend entrelaçado**: `Journal`, `Column`, `NoteEmbed`, `CommandPalette`
   e `TaskModal` consomem os helpers de domínio do RPG. Por isso eles ficam no
   `@kangen/core`; só as telas vão para o `@kangen/rpg`.
-- **`store` monolítico** (~4.1k linhas): hoje mistura núcleo e RPG. É o que
-  falta da fase 2: partir as ações do perfil `dnd` para um store do
-  `@kangen/rpg`, sem quebrar o `store` de núcleo.
+- **`store` fica no núcleo (decisão A)**: catálogos, sessões e fichas são
+  lidos por `Column`, `Journal`, `NoteEmbed`, `CommandPalette`, `TaskModal` e
+  `TaskCard`. Por isso o `store` permanece em `@kangen/core` como camada de
+  estado compartilhada; o `@kangen/rpg` fica com telas, ficha e backend.
+  Dividir `coreStore`/`rpgStore` faria o núcleo depender do RPG para estado.
 - **`journal` compartilhado**: sessões de campanha vivem em tabela de núcleo.
   Na fase 1, o RPG lê via contrato; não mover a tabela.
 - **`TaskCard` compartilhado**: a Mesa usa o card de núcleo. Fica no
   `@kangen/core`, não no pacote do RPG.
-- **Migrações**: o histórico antigo fica no kangen; a numeração própria e o
-  schema `rpg` (`rpg._sqlx_migrations`) valem para as migrações futuras (fase
-  1b), sem tentar reescrever o passado.
+- **Migrações**: o histórico antigo fica no kangen; migrações novas do RPG vão
+  em `vendor/kangen-rpg/api/migrations` e são aplicadas em
+  `rpg._sqlx_migrations`, sem reescrever o passado.
 - **Deploy**: continua um só (`scripts/update-all.sh`). Não muda o caminho de
   publicação para navegador, Tailscale, desktop, Android ou PWA.

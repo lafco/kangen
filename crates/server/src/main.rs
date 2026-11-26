@@ -49,6 +49,12 @@ async fn main() -> anyhow::Result<()> {
         .await
         .context("falha ao aplicar migrações")?;
 
+    // Migrações do vertical do RPG: schema `rpg` e `rpg._sqlx_migrations`,
+    // separados do histórico do núcleo.
+    kangen_rpg::migrate(&pool)
+        .await
+        .context("falha ao aplicar migrações do RPG")?;
+
     if config.auth_enabled() {
         tracing::info!("guard de token habilitado para /api/v1");
     } else {
