@@ -12,7 +12,19 @@
     "allowJs": true,
     "checkJs": false,
     "resolveJsonModule": true,
-    "types": ["vite/client"]
+    "types": ["vite/client"],
+    "baseUrl": ".",
+    "paths": {
+      "@kangen/core/*": ["src/lib/*"],
+      "@kangen/rpg/*": ["../vendor/kangen-rpg/web/src/lib/*"],
+      "vitest": ["./node_modules/vitest"]
+    }
   },
-  "include": ["src/**/*.ts", "src/**/*.svelte", "src/**/*.svelte.ts"]
+  "include": [
+    "src/**/*.ts",
+    "src/**/*.svelte",
+    "src/**/*.svelte.ts",
+    "../vendor/kangen-rpg/web/src/**/*.ts",
+    "../vendor/kangen-rpg/web/src/**/*.svelte"
+  ]
 }

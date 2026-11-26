@@ -45,10 +45,15 @@ deste plano).
 - Bestiário e magias: `monsters`, `monster_spells`, `spells`.
 - Combate e loot: `combats`, `combatants`, `encounter_monsters`, `loot_items`.
 - Tradução (`translate.rs`, `translation` dos catálogos).
-- Frontend: componentes e libs do perfil `dnd` (CharacterModal, NpcSheet, Mesa,
-  CombatPanel, Bestiary, Cards/Modais de catálogo, `sheet/*`, `dnd.ts`,
-  `classes.ts`, `species.ts`, `feats.ts`, `spells.ts`, `items.ts`,
-  `backgrounds.ts`, `bestiary.ts`, `combat.ts`, `npc.ts`, `mesa.ts`).
+- Frontend (telas): CharacterModal, CharacterEntryGroup, EquipmentChips,
+  NpcSheet, Mesa, CombatPanel, CombatStrip, Bestiary, MonsterModal, SpellModal,
+  Spells, ClassModal, SpeciesModal, BackgroundModal, FeatModal, ItemModal,
+  Items, SessionBlock, SessionPicker, `sheet/*` e `autofill.ts`.
+- Ficam no `@kangen/core` (usados por UI de núcleo): os helpers de domínio
+  `dnd.ts`, `classes.ts`, `species.ts`, `feats.ts`, `spells.ts`, `items.ts`,
+  `backgrounds.ts`, `bestiary.ts`, `combat.ts`, `npc.ts`, `mesa.ts`, os cards
+  `ClassCard`/`SpeciesCard`/`BackgroundCard`/`FeatCard` e `ItemChips`
+  (consumidos por `Column`/`TaskModal`). `TaskCard` também é núcleo.
 
 ## Contrato
 
@@ -95,9 +100,12 @@ Superfície que os componentes do RPG importam hoje de `frontend/src/lib`:
   (as tabelas do RPG têm FKs para `projects`/`tasks`, então separar o passado é
   caro). O schema `rpg` + `rpg._sqlx_migrations` para migrações futuras é a
   fase 1b.
-- **Frontend**: o Vite continua com um build só. `frontend/vite.config.ts`
-  resolve `vendor/kangen-rpg/web/src` como fonte; o kangen importa as views do
-  perfil `dnd` de `@kangen/rpg`.
+- **Frontend**: enquanto a fase 2 não vira pacote npm, `frontend/vite.config.ts`
+  e `frontend/tsconfig.json` definem os aliases `@kangen/core`
+  (`frontend/src/lib`) e `@kangen/rpg` (`vendor/kangen-rpg/web/src/lib`).
+  `App`/`MobileApp`/`Mesa` importam as telas do RPG do pacote; o resto do
+  núcleo não depende do RPG. Os testes do pacote entram no `vitest` por
+  `../vendor/kangen-rpg/web/src/**/*.test.ts`.
 
 ## Fases
 
@@ -108,16 +116,22 @@ Superfície que os componentes do RPG importam hoje de `frontend/src/lib`:
    Rotas verificadas (núcleo e RPG respondendo 200).
 2b. **Migrações do RPG** (pendente): schema `rpg` + `rpg._sqlx_migrations` e
    `kangen_rpg::migrate(&pool)` no boot, para as migrações *futuras*.
-3. **Frontend**: criar `@kangen/core`, mover o vertical para `web/`, importar
-   as views no kangen, build único.
+3. **Frontend** (quase lá): aliases `@kangen/core`/`@kangen/rpg` e todas as
+   telas do perfil `dnd` movidas para `web/` (ficha + Mesa + modais de catálogo
+   + bestiário + combate + NPC + sessões), com `App`/`MobileApp` importando do
+   pacote. Build, 160 testes e `svelte-check` verdes. Falta partir o store do
+   perfil `dnd` (ações RPG hoje no `store` de núcleo).
 4. **Acoplagem**: submodule, ajuste de build/deploy, README.
 5. **Endurecer**: versionar contrato/core, CI nos dois repos.
 
 ## Pontos de atenção
 
-- **`store` monolítico** (~4.1k linhas): hoje mistura núcleo e RPG. A fase 3
-  precisa partir as ações do perfil `dnd` para um store do `@kangen/rpg`, sem
-  quebrar o `store` de núcleo.
+- **Frontend entrelaçado**: `Journal`, `Column`, `NoteEmbed`, `CommandPalette`
+  e `TaskModal` consomem os helpers de domínio do RPG. Por isso eles ficam no
+  `@kangen/core`; só as telas vão para o `@kangen/rpg`.
+- **`store` monolítico** (~4.1k linhas): hoje mistura núcleo e RPG. É o que
+  falta da fase 2: partir as ações do perfil `dnd` para um store do
+  `@kangen/rpg`, sem quebrar o `store` de núcleo.
 - **`journal` compartilhado**: sessões de campanha vivem em tabela de núcleo.
   Na fase 1, o RPG lê via contrato; não mover a tabela.
 - **`TaskCard` compartilhado**: a Mesa usa o card de núcleo. Fica no
