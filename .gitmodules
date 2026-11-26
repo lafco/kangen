@@ -1,0 +1,3 @@
+[submodule "vendor/kangen-rpg"]
+	path = vendor/kangen-rpg
+	url = https://github.com/lafco/kangen-rpg.git

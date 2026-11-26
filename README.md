@@ -6,6 +6,21 @@
 
 ## Subir o projeto
 
+### 0. Código do RPG (submodule)
+
+O perfil `dnd` vive no repo
+[`kangen-rpg`](https://github.com/lafco/kangen-rpg), incluído em
+`vendor/kangen-rpg`. Depois de clonar o kangen:
+
+```sh
+# o repo é privado; use as credenciais do gh/git
+gh auth setup-git   # ou configure o credential helper uma vez
+git submodule update --init --recursive
+```
+
+O `scripts/build.sh` roda esse comando sozinho quando há `.gitmodules`.
+Sem o submodule, o crate `kangen-rpg` e o pacote `@kangen/rpg` não existem.
+
 ### 1. Banco de dados
 
 O Postgres local usa autenticação `peer` via socket Unix. Já há um `.env`

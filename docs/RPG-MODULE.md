@@ -84,7 +84,7 @@ Superfície que os componentes do RPG importam hoje de `frontend/src/lib`:
 
 ## Mecânica de acoplagem
 
-- **Submodule**: `vendor/kangen-rpg` aponta para este repo.
+- **Submodule**: `vendor/kangen-rpg` aponta para `lafco/kangen-rpg` (privado).
 - **Build**: `scripts/build.sh` faz `git submodule update --init --recursive`
   antes do `npm run build` e do `cargo build`. O `scripts/update-all.sh`
   aproveita o mesmo caminho.
@@ -121,7 +121,9 @@ Superfície que os componentes do RPG importam hoje de `frontend/src/lib`:
    modais de catálogo + bestiário + combate + NPC + sessões movidos para
    `web/`, com `App`/`MobileApp` importando do pacote. Build, 160 testes e
    `svelte-check` verdes. O `store` fica no núcleo (decisão A, abaixo).
-4. **Acoplagem**: submodule, ajuste de build/deploy, README.
+4. **Acoplagem** (feito): submodule `lafco/kangen-rpg` (privado) em
+   `vendor/kangen-rpg`; `scripts/build.sh` atualiza o submodule; README e
+   `.gitmodules` versionados.
 5. **Endurecer**: versionar contrato/core, CI nos dois repos.
 
 ## Pontos de atenção

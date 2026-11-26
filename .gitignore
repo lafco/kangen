@@ -24,6 +24,3 @@ backups/
 
 # Python
 __pycache__/
-
-# vertical do RPG: repo próprio (submodule na fase 3)
-vendor/kangen-rpg/
