@@ -58,9 +58,15 @@
   let addActive = $state(0);
 
   // --- Imagens (arrastar, redimensionar, ordem) ------------------------------
-  let resize = $state<{ id: string; startX: number; startY: number; w: number; h: number } | null>(
-    null,
-  );
+  let resize = $state<{
+    id: string;
+    startX: number;
+    startY: number;
+    w: number;
+    h: number;
+    minW: number;
+    minH: number;
+  } | null>(null);
   let resizeDraft = $state<Record<string, { w: number; h: number }>>({});
   let uploading = $state(false);
   let fileInput = $state<HTMLInputElement | null>(null);
@@ -86,6 +92,8 @@
   let nameDraft = $state('');
 
   const canvas = $derived(store.selectedCanvas);
+  /** Cadeado do mapa: bloqueia tudo que muda o layout. */
+  const locked = $derived(canvas?.locked ?? false);
   const nodes = $derived(store.canvasNodes);
   /** Imagens do mapa, na ordem de sobreposição (menor z atrás). */
   const imageNodes = $derived(
@@ -99,9 +107,14 @@
   const strokes = $derived(store.canvasStrokes);
   const selectedEdge = $derived(edges.find((e) => e.id === selectedEdgeId) ?? null);
 
-  /** Cards disponíveis para adicionar (tarefas dos projetos visíveis no perfil). */
+  /**
+   * Cards disponíveis para adicionar: todos os projetos visíveis no perfil,
+   * inclusive o projeto interno da Mesa (NPCs e encontros), que a Agenda
+   * esconde. Sem isso, um mapa da Mesa não aceitaria os cards que ele mesmo
+   * exibe.
+   */
   const cardOptions = $derived(
-    store.visibleCalendarTasks.map((t) => ({ id: t.id, label: t.title })),
+    store.visibleNoteTasks.map((t) => ({ id: t.id, label: t.title })),
   );
 
   /** Resultados do fuzzy do modal de adição de card. */
@@ -117,12 +130,38 @@
 
   function sizeOf(node: CanvasNode): { w: number; h: number } {
     if (node.kind === 'image') return imageSizeOf(node);
-    return sizes[node.id] ?? { w: node.kind === 'note' ? 190 : 220, h: node.kind === 'note' ? 110 : 56 };
+    if (node.kind === 'card') return cardSizeOf(node);
+    return sizes[node.id] ?? { w: 190, h: 110 };
   }
 
   /** Tamanho da imagem: o rascunho enquanto a alça é arrastada. */
   function imageSizeOf(node: CanvasNode): { w: number; h: number } {
     return resizeDraft[node.id] ?? { w: node.width, h: node.height };
+  }
+
+  /**
+   * Tamanho do card no mundo: rascunho do resize > tamanho gravado > medido no
+   * DOM. Cards nascem com tamanho automático (`width`/`height` zero) e passam a
+   * ter tamanho próprio depois que a alça é usada.
+   */
+  function cardSizeOf(node: CanvasNode): { w: number; h: number } {
+    const draft = resizeDraft[node.id];
+    if (draft) return draft;
+    const measured = sizes[node.id];
+    return {
+      w: node.width > 0 ? node.width : (measured?.w ?? 220),
+      h: node.height > 0 ? node.height : (measured?.h ?? 56),
+    };
+  }
+
+  /** Tamanho explícito do card em CSS (`undefined` = o layout decide). */
+  function cardBox(node: CanvasNode): { width?: number; height?: number } {
+    const draft = resizeDraft[node.id];
+    if (draft) return { width: draft.w, height: draft.h };
+    return {
+      width: node.width > 0 ? node.width : undefined,
+      height: node.height > 0 ? node.height : undefined,
+    };
   }
 
   function centerOf(node: CanvasNode): { x: number; y: number } {
@@ -266,6 +305,8 @@
   /** Detecção de clique na linha de uma conexão (via action, para o SVG). */
   function hitEdge(node: SVGPathElement, id: string) {
     const handler = (event: PointerEvent) => {
+      // Botão do meio arrasta o canvas, não seleciona a conexão.
+      if (event.button === 1) return;
       event.stopPropagation();
       const edge = edges.find((e) => e.id === id);
       if (edge) selectEdge(edge);
@@ -369,10 +410,39 @@
 
   /** Troca a ferramenta ativa (fecha o menu e limpa a seleção ao desenhar). */
   function setTool(next: Tool) {
+    // Desenhar e apagar traços mudam o mapa: só com o cadeado aberto.
+    if (locked && next !== 'hand') return;
     tool = next;
     menu = null;
     if (next !== 'hand') selectedEdgeId = null;
   }
+
+  /** Trava/destrava o layout do mapa. */
+  function toggleLock() {
+    if (!canvas) return;
+    const next = !canvas.locked;
+    if (next) {
+      // Nada de ferramenta armada nem arrasto em curso num mapa travado.
+      tool = 'hand';
+      selectedEdgeId = null;
+      linkingFrom = null;
+      pan = null;
+      drag = null;
+      resize = null;
+      resizeDraft = {};
+      drawing = false;
+      currentPoints = [];
+      erasing = false;
+    }
+    void store.setCanvasLocked(canvas.id, next);
+  }
+
+  /** Trocar para um mapa travado desarma ferramentas e conexões em curso. */
+  $effect(() => {
+    if (!locked) return;
+    if (tool !== 'hand') tool = 'hand';
+    if (linkingFrom) linkingFrom = null;
+  });
 
   function onViewportPointerDown(event: PointerEvent) {
     if (event.button === 2) return; // botão direito abre o menu de contexto
@@ -381,14 +451,23 @@
     // Cliques no menu de contexto ou no popover da conexão não iniciam ferramentas.
     if (el.closest('.ctx-menu') || el.closest('.edge-pop')) return;
 
+    // Botão do meio arrasta o canvas em qualquer ferramenta e sobre qualquer
+    // nó: a imagem não pode engolir o pan.
+    if (event.button === 1) {
+      event.preventDefault();
+      dismissMenu();
+      startPan(event);
+      return;
+    }
+
     if (tool === 'pencil') {
-      if (event.button !== 0) return;
+      if (locked || event.button !== 0) return;
       dismissMenu();
       startStroke(event);
       return;
     }
     if (tool === 'eraser') {
-      if (event.button !== 0) return;
+      if (locked || event.button !== 0) return;
       dismissMenu();
       erasing = true;
       eraseAt(event.clientX, event.clientY);
@@ -396,11 +475,21 @@
       return;
     }
 
-    if (event.button !== 0 && event.button !== 1) return;
+    if (event.button !== 0) return;
     if (el.closest('.node')) return;
     selectedEdgeId = null;
     selectedNodeId = null;
     linkingFrom = null;
+    startPan(event);
+  }
+
+  /** Inicia o arrasto do canvas (mão). */
+  function startPan(event: PointerEvent) {
+    selectedEdgeId = null;
+    selectedNodeId = null;
+    linkingFrom = null;
+    drag = null;
+    resize = null;
     pan = { x: event.clientX, y: event.clientY, panX, panY };
     capturePointer(event.currentTarget as HTMLElement, event.pointerId);
   }
@@ -437,6 +526,8 @@
   function onContextMenu(event: MouseEvent) {
     if (!canvas) return;
     event.preventDefault();
+    // Mapa travado: o menu não abre (todas as ações dele mudam o layout).
+    if (locked) return;
     const rect = viewportEl?.getBoundingClientRect();
     if (!rect) return;
     const nodeEl = (event.target as HTMLElement).closest('.node') as HTMLElement | null;
@@ -456,27 +547,31 @@
   }
 
   function menuAddCard() {
-    if (menu) pendingSpot = { x: menu.worldX - 110, y: menu.worldY - 28 };
+    const at = menu;
     menu = null;
+    if (locked) return;
+    if (at) pendingSpot = { x: at.worldX - 110, y: at.worldY - 28 };
     openAddModal('card');
   }
 
   function menuAddNote() {
-    if (menu) pendingSpot = { x: menu.worldX - 95, y: menu.worldY - 20 };
+    const at = menu;
     menu = null;
+    if (locked) return;
+    if (at) pendingSpot = { x: at.worldX - 95, y: at.worldY - 20 };
     openAddModal('note');
   }
 
   function menuImageToFront() {
     const id = menu?.nodeId;
     menu = null;
-    if (id) void store.bringCanvasImageToFront(id);
+    if (id && !locked) void store.bringCanvasImageToFront(id);
   }
 
   function menuImageToBack() {
     const id = menu?.nodeId;
     menu = null;
-    if (id) void store.sendCanvasImageToBack(id);
+    if (id && !locked) void store.sendCanvasImageToBack(id);
   }
 
   function menuConnect() {
@@ -514,14 +609,26 @@
     panY = 0;
   }
 
-  // --- Imagens ----------------------------------------------------------------
+  // --- Imagens e cards -------------------------------------------------------
 
-  /** Alça do canto: cresce/diminui a imagem no mundo do canvas. */
+  /** Alça do canto: cresce/diminui a imagem ou o card no mundo do canvas. */
   function startResize(event: PointerEvent, node: CanvasNode) {
     event.stopPropagation();
-    if (event.button !== 0) return;
+    if (locked || event.button !== 0) return;
     const w = toWorld(event.clientX, event.clientY);
-    resize = { id: node.id, startX: w.x, startY: w.y, w: node.width, h: node.height };
+    const current = sizeOf(node);
+    // Card não desce abaixo de uma linha de título legível.
+    const minW = node.kind === 'card' ? 80 : 24;
+    const minH = node.kind === 'card' ? 30 : 24;
+    resize = {
+      id: node.id,
+      startX: w.x,
+      startY: w.y,
+      w: current.w,
+      h: current.h,
+      minW,
+      minH,
+    };
     capturePointer(event.currentTarget as HTMLElement, event.pointerId);
   }
 
@@ -531,8 +638,8 @@
     resizeDraft = {
       ...resizeDraft,
       [resize.id]: {
-        w: Math.max(24, resize.w + (w.x - resize.startX)),
-        h: Math.max(24, resize.h + (w.y - resize.startY)),
+        w: Math.max(resize.minW, resize.w + (w.x - resize.startX)),
+        h: Math.max(resize.minH, resize.h + (w.y - resize.startY)),
       },
     };
   }
@@ -542,7 +649,6 @@
     const done = resize;
     const draft = resizeDraft[done.id];
     resize = null;
-    resizeDraft = omit(resizeDraft, done.id);
     releasePointer(event.currentTarget as HTMLElement, event.pointerId);
     if (draft) {
       await store.updateCanvasNode(done.id, {
@@ -550,9 +656,13 @@
         height: Math.round(draft.h),
       });
     }
+    // O rascunho só cai depois que o tamanho novo volta do servidor: um card
+    // que ganha tamanho próprio não pisca no tamanho automático no meio.
+    resizeDraft = omit(resizeDraft, done.id);
   }
 
   function chooseImage() {
+    if (locked) return;
     fileInput?.click();
   }
 
@@ -561,7 +671,7 @@
     const input = event.currentTarget as HTMLInputElement;
     const file = input.files?.[0];
     input.value = '';
-    if (!file || uploading) return;
+    if (locked || !file || uploading) return;
 
     uploading = true;
     const url = await store.uploadCanvasImage(file);
@@ -596,6 +706,8 @@
   // --- Nós --------------------------------------------------------------------
 
   function onNodePointerDown(event: PointerEvent, node: CanvasNode) {
+    // Mapa travado: o nó só abre (duplo clique) e a nota aceita texto.
+    if (locked) return;
     // Com lápis/borracha, o clique atravessa o nó e vai para o desenho.
     if (tool !== 'hand') return;
     if (event.button !== 0) return;
@@ -656,23 +768,27 @@
 
   /** Arma a conexão a partir de um nó; o próximo clique escolhe o destino. */
   function beginLink(node: CanvasNode) {
+    if (locked) return;
     linkingFrom = node.id;
     if (!pointerWorld) pointerWorld = centerOf(node);
   }
 
   function startLink(event: PointerEvent, node: CanvasNode) {
     event.stopPropagation();
+    if (locked) return;
     pointerWorld = toWorld(event.clientX, event.clientY);
     beginLink(node);
   }
 
   function removeNode(node: CanvasNode) {
+    if (locked) return;
     if (selectedNodeId === node.id) selectedNodeId = null;
     void store.deleteCanvasNode(node.id);
   }
 
   /** Remove o nó ou a conexão selecionada (atalho Delete). */
   function removeSelection() {
+    if (locked) return;
     if (selectedEdgeId) {
       void store.deleteCanvasEdge(selectedEdgeId);
       selectedEdgeId = null;
@@ -714,6 +830,7 @@
   // --- Cards ------------------------------------------------------------------
 
   function openAddModal(kind: 'card' | 'note') {
+    if (locked) return;
     addModal = { kind };
     addQuery = '';
     addActive = 0;
@@ -788,6 +905,7 @@
   }
 
   function removeEdge() {
+    if (locked) return;
     if (!selectedEdge) return;
     void store.deleteCanvasEdge(selectedEdge.id);
     selectedEdgeId = null;
@@ -877,7 +995,10 @@
       case 'E':
         setTool('eraser');
         break;
-      case 'v':
+      case 'l':
+      case 'L':
+        toggleLock();
+        break;      case 'v':
       case 'V': {
         // Conectar só no modo mão e com o cursor sobre um card/nota.
         if (tool !== 'hand' || drag || !hoveredNodeId) return;
@@ -951,6 +1072,19 @@
     {/if}
 
     {#if canvas}
+      <button
+        class="ghost mini"
+        class:active={locked}
+        title={locked ? 'Destravar o layout do mapa (L)' : 'Travar o layout do mapa (L)'}
+        aria-label={locked ? 'Destravar o layout do mapa' : 'Travar o layout do mapa'}
+        aria-pressed={locked}
+        onclick={toggleLock}
+      >
+        <Icon name={locked ? 'lock' : 'unlock'} size="1em" />
+      </button>
+    {/if}
+
+    {#if canvas}
       <div class="tools">
         <button
           class="ghost mini"
@@ -964,8 +1098,9 @@
         <button
           class="ghost mini"
           class:active={tool === 'pencil'}
-          title="Lápis: desenhar (W)"
+          title={locked ? 'Lápis: disponível só com o mapa destravado' : 'Lápis: desenhar (W)'}
           aria-label="Ferramenta lápis"
+          disabled={locked}
           onclick={() => setTool('pencil')}
         >
           <Icon name="pencil" size="1.05em" />
@@ -973,8 +1108,9 @@
         <button
           class="ghost mini"
           class:active={tool === 'eraser'}
-          title="Borracha (E)"
+          title={locked ? 'Borracha: disponível só com o mapa destravado' : 'Borracha (E)'}
           aria-label="Ferramenta borracha"
+          disabled={locked}
           onclick={() => setTool('eraser')}
         >
           <Icon name="eraser" size="1.05em" />
@@ -1007,6 +1143,7 @@
       <button
         class="ghost"
         title="Adicionar card (G)"
+        disabled={locked}
         onclick={() => {
           pendingSpot = null;
           openAddModal('card');
@@ -1018,6 +1155,7 @@
       <button
         class="ghost"
         title="Adicionar nota (N)"
+        disabled={locked}
         onclick={() => {
           pendingSpot = null;
           openAddModal('note');
@@ -1029,7 +1167,7 @@
       <button
         class="ghost"
         title="Adicionar imagem (PNG, JPG, WebP, GIF)"
-        disabled={uploading}
+        disabled={locked || uploading}
         onclick={chooseImage}
       >
         <Icon name="plus" size="1em" />
@@ -1071,6 +1209,8 @@
       onpointerleave={() => (hoveredNodeId = null)}
       oncontextmenu={onContextMenu}
       class:linking={linkingFrom !== null}
+      class:panning={pan !== null}
+      class:locked
     >
       <div class="grid" style="--gs:{24 * scale}px; --gx:{panX}px; --gy:{panY}px"></div>
 
@@ -1091,38 +1231,40 @@
               onpointercancel={(e) => onNodePointerUp(e, node)}
             >
               <img src={node.image_url} alt="" draggable="false" />
-              <div class="node-actions no-drag">
-                <button
-                  class="ghost mini"
-                  title="Trazer para frente"
-                  aria-label="Trazer imagem para frente"
-                  onclick={() => void store.bringCanvasImageToFront(node.id)}
-                >↑</button>
-                <button
-                  class="ghost mini"
-                  title="Enviar para trás"
-                  aria-label="Enviar imagem para trás"
-                  onclick={() => void store.sendCanvasImageToBack(node.id)}
-                >↓</button>
-                <button
-                  class="ghost mini danger"
-                  title="Remover do mapa"
-                  aria-label="Remover imagem do mapa"
-                  onclick={() => removeNode(node)}
-                >
-                  <Icon name="trash" size="0.9em" />
-                </button>
-              </div>
-              <span
-                class="resize no-drag"
-                role="separator"
-                aria-label="Redimensionar imagem"
-                title="Redimensionar"
-                onpointerdown={(e) => startResize(e, node)}
-                onpointermove={onResizeMove}
-                onpointerup={endResize}
-                onpointercancel={endResize}
-              ></span>
+              {#if !locked}
+                <div class="node-actions no-drag">
+                  <button
+                    class="ghost mini"
+                    title="Trazer para frente"
+                    aria-label="Trazer imagem para frente"
+                    onclick={() => void store.bringCanvasImageToFront(node.id)}
+                  >↑</button>
+                  <button
+                    class="ghost mini"
+                    title="Enviar para trás"
+                    aria-label="Enviar imagem para trás"
+                    onclick={() => void store.sendCanvasImageToBack(node.id)}
+                  >↓</button>
+                  <button
+                    class="ghost mini danger"
+                    title="Remover do mapa"
+                    aria-label="Remover imagem do mapa"
+                    onclick={() => removeNode(node)}
+                  >
+                    <Icon name="trash" size="0.9em" />
+                  </button>
+                </div>
+                <span
+                  class="resize no-drag"
+                  role="separator"
+                  aria-label="Redimensionar imagem"
+                  title="Redimensionar"
+                  onpointerdown={(e) => startResize(e, node)}
+                  onpointermove={onResizeMove}
+                  onpointerup={endResize}
+                  onpointercancel={endResize}
+                ></span>
+              {/if}
             </article>
           {/each}
         </div>
@@ -1203,6 +1345,12 @@
             data-node-id={node.id}
             class:sel={selectedNodeId === node.id}
             use:measureNode={node.id}
+            style:width={node.kind === 'card' && cardBox(node).width !== undefined
+              ? `${cardBox(node).width}px`
+              : undefined}
+            style:height={node.kind === 'card' && cardBox(node).height !== undefined
+              ? `${cardBox(node).height}px`
+              : undefined}
             onpointerdown={(e) => onNodePointerDown(e, node)}
             onpointermove={onNodePointerMove}
             onpointerup={(e) => onNodePointerUp(e, node)}
@@ -1242,23 +1390,38 @@
                   onchange={(e) => setNodeColor(node, e.currentTarget.value)}
                 />
               {/if}
-              <button
-                class="ghost mini"
-                title="Conectar a outro nó"
-                aria-label="Conectar a outro nó"
-                onpointerdown={(e) => startLink(e, node)}
-              >
-                <Icon name="link" size="0.95em" />
-              </button>
-              <button
-                class="ghost mini danger"
-                title="Remover do mapa"
-                aria-label="Remover do mapa"
-                onclick={() => removeNode(node)}
-              >
-                <Icon name="trash" size="0.9em" />
-              </button>
+              {#if !locked}
+                <button
+                  class="ghost mini"
+                  title="Conectar a outro nó"
+                  aria-label="Conectar a outro nó"
+                  onpointerdown={(e) => startLink(e, node)}
+                >
+                  <Icon name="link" size="0.95em" />
+                </button>
+                <button
+                  class="ghost mini danger"
+                  title="Remover do mapa"
+                  aria-label="Remover do mapa"
+                  onclick={() => removeNode(node)}
+                >
+                  <Icon name="trash" size="0.9em" />
+                </button>
+              {/if}
             </div>
+
+            {#if node.kind === 'card' && !locked}
+              <span
+                class="resize no-drag"
+                role="separator"
+                aria-label="Redimensionar card"
+                title="Redimensionar card"
+                onpointerdown={(e) => startResize(e, node)}
+                onpointermove={onResizeMove}
+                onpointerup={endResize}
+                onpointercancel={endResize}
+              ></span>
+            {/if}
           </article>
         {/each}
       </div>
@@ -1288,9 +1451,11 @@
             }}
             onblur={commitEdgeLabel}
           />
-          <button class="ghost danger mini" title="Remover conexão" onclick={removeEdge}>
-            <Icon name="trash" size="0.9em" />
-          </button>
+          {#if !locked}
+            <button class="ghost danger mini" title="Remover conexão" onclick={removeEdge}>
+              <Icon name="trash" size="0.9em" />
+            </button>
+          {/if}
         </div>
       {/if}
 
@@ -1659,6 +1824,14 @@
     cursor: grabbing;
   }
 
+  /* Arrasto do botão do meio: o cursor de mão vale também sobre imagens e cards. */
+  .viewport.panning,
+  .viewport.panning .node,
+  .viewport.panning .node.image,
+  .viewport.panning .edge-hit {
+    cursor: grabbing;
+  }
+
   .grid {
     position: absolute;
     inset: 0;
@@ -1747,6 +1920,31 @@
     background: color-mix(in srgb, var(--node-color, var(--warn)) 14%, var(--panel));
   }
 
+  /* Card com tamanho próprio: o conteúdo que não couber é cortado, e um card
+   * curto (uma linha) serve de alfinete sobre o mapa. */
+  .node.card {
+    overflow: hidden;
+  }
+
+  /* As ações do card flutuam no canto: num card curto não há espaço abaixo
+   * do título para elas. */
+  .node.card .node-actions {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    margin: 0;
+    padding: 2px;
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--panel) 88%, transparent);
+  }
+
+  /* Mapa travado: nada de cursor de arrasto nos nós. */
+  .viewport.locked .node,
+  .viewport.locked .node.image,
+  .viewport.locked .node:active {
+    cursor: default;
+  }
+
   /* Seleção do nó: o anel padrão do app sobre a borda; o `box-shadow` fica
      só com a sombra de profundidade. */
   .node.sel {
@@ -1816,7 +2014,9 @@
   }
 
   .node.image:hover .resize,
-  .node.image.sel .resize {
+  .node.image.sel .resize,
+  .node.card:hover .resize,
+  .node.card.sel .resize {
     opacity: 1;
   }
 

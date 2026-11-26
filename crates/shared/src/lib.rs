@@ -1086,6 +1086,9 @@ pub struct Canvas {
     pub project_id: Option<Uuid>,
     /// Posição de ordenação entre canvas (fractional index).
     pub position: f64,
+    /// Cadeado: o mapa não aceita mudanças de layout (mover, redimensionar,
+    /// ordem, conexões, traços, remoção). Conteúdo continua editável.
+    pub locked: bool,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -1173,6 +1176,9 @@ pub struct UpdateCanvas {
     /// Campanha do mapa; `null` desliga o vínculo.
     #[serde(default, deserialize_with = "double_option")]
     pub project_id: Option<Option<Uuid>>,
+    /// Trava/destrava o layout do mapa.
+    #[serde(default)]
+    pub locked: Option<bool>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

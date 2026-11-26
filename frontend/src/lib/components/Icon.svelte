@@ -1,5 +1,5 @@
 <script lang="ts">
-  type IconName = 'calendar' | 'flag' | 'repeat' | 'checklist' | 'check' | 'gear' | 'notes' | 'card' | 'plus' | 'children' | 'pencil' | 'trash' | 'map' | 'link' | 'hand' | 'eraser' | 'keyboard' | 'tag' | 'eye' | 'eye-off' | 'bookmark' | 'bookmark-filled' | 'chevron-left' | 'chevron-right' | 'arrow-left' | 'grip-vertical' | 'plant' | 'archive' | 'restore' | 'shield' | 'book' | 'monster' | 'spell' | 'item' | 'paw' | 'scroll' | 'award';
+  type IconName = 'calendar' | 'flag' | 'repeat' | 'checklist' | 'check' | 'gear' | 'notes' | 'card' | 'plus' | 'children' | 'pencil' | 'trash' | 'map' | 'link' | 'hand' | 'eraser' | 'keyboard' | 'tag' | 'eye' | 'eye-off' | 'bookmark' | 'bookmark-filled' | 'chevron-left' | 'chevron-right' | 'arrow-left' | 'grip-vertical' | 'plant' | 'archive' | 'restore' | 'shield' | 'book' | 'monster' | 'spell' | 'item' | 'paw' | 'scroll' | 'award' | 'lock' | 'unlock';
 
   let { name, size = '1em' }: { name: IconName; size?: string } = $props();
 </script>
@@ -163,6 +163,12 @@
   {:else if name === 'award'}
     <circle cx="12" cy="9" r="6" />
     <path d="m8.5 14-1.5 8 5-3 5 3-1.5-8" />
+  {:else if name === 'lock'}
+    <rect width="18" height="11" x="3" y="11" rx="2" />
+    <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+  {:else if name === 'unlock'}
+    <rect width="18" height="11" x="3" y="11" rx="2" />
+    <path d="M7 11V7a5 5 0 0 1 9.33-2.5" />
   {/if}
 </svg>
 

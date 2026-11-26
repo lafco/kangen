@@ -15,7 +15,7 @@ use crate::state::AppState;
 /// Lista os canvas, ordenados por `position`.
 pub async fn list_canvases(State(state): State<AppState>) -> AppResult<Json<Vec<Canvas>>> {
     let canvases = sqlx::query_as::<_, Canvas>(
-        "SELECT id, name, profile, project_id, position, created_at, updated_at \
+        "SELECT id, name, profile, project_id, position, locked, created_at, updated_at \
          FROM canvases ORDER BY position, created_at",
     )
     .fetch_all(&state.pool)
@@ -58,7 +58,7 @@ pub async fn create_canvas(
     let canvas = sqlx::query_as::<_, Canvas>(
         "INSERT INTO canvases (id, name, profile, project_id, position) \
          VALUES ($1, $2, $3, $4, $5) \
-         RETURNING id, name, profile, project_id, position, created_at, updated_at",
+         RETURNING id, name, profile, project_id, position, locked, created_at, updated_at",
     )
     .bind(Uuid::new_v4())
     .bind(name)
@@ -107,9 +107,12 @@ pub async fn update_canvas(
     if let Some(project_id) = payload.project_id {
         qb.push(", project_id = ").push_bind(project_id);
     }
+    if let Some(locked) = payload.locked {
+        qb.push(", locked = ").push_bind(locked);
+    }
 
     qb.push(" WHERE id = ").push_bind(id);
-    qb.push(" RETURNING id, name, profile, project_id, position, created_at, updated_at");
+    qb.push(" RETURNING id, name, profile, project_id, position, locked, created_at, updated_at");
 
     let canvas = qb
         .build_query_as::<Canvas>()
@@ -192,6 +195,7 @@ pub async fn create_node(
     Json(payload): Json<CreateCanvasNode>,
 ) -> AppResult<(StatusCode, Json<CanvasNode>)> {
     ensure_canvas(&state, canvas_id).await?;
+    ensure_canvas_unlocked(&state, canvas_id).await?;
 
     let kind = payload.kind.trim();
     match kind {
@@ -269,6 +273,17 @@ pub async fn update_node(
     Path(id): Path<Uuid>,
     Json(payload): Json<UpdateCanvasNode>,
 ) -> AppResult<Json<CanvasNode>> {
+    // Com o mapa travado, conteúdo (texto da nota, cor) continua aceito; o que
+    // muda o layout (posição, tamanho, ordem) não.
+    let touches_layout = payload.x.is_some()
+        || payload.y.is_some()
+        || payload.width.is_some()
+        || payload.height.is_some()
+        || payload.z.is_some();
+    if touches_layout {
+        ensure_node_unlocked(&state, id).await?;
+    }
+
     let mut qb = QueryBuilder::<Postgres>::new("UPDATE canvas_nodes SET updated_at = now()");
 
     if let Some(x) = payload.x {
@@ -326,6 +341,8 @@ pub async fn delete_node(
     State(state): State<AppState>,
     Path(id): Path<Uuid>,
 ) -> AppResult<StatusCode> {
+    ensure_node_unlocked(&state, id).await?;
+
     let result = sqlx::query("DELETE FROM canvas_nodes WHERE id = $1")
         .bind(id)
         .execute(&state.pool)
@@ -347,6 +364,7 @@ pub async fn create_edge(
     Json(payload): Json<CreateCanvasEdge>,
 ) -> AppResult<(StatusCode, Json<CanvasEdge>)> {
     ensure_canvas(&state, canvas_id).await?;
+    ensure_canvas_unlocked(&state, canvas_id).await?;
 
     if payload.from_node_id == payload.to_node_id {
         return Err(AppError::BadRequest("conexão exige dois nós distintos".into()));
@@ -420,6 +438,8 @@ pub async fn delete_edge(
     State(state): State<AppState>,
     Path(id): Path<Uuid>,
 ) -> AppResult<StatusCode> {
+    ensure_edge_unlocked(&state, id).await?;
+
     let result = sqlx::query("DELETE FROM canvas_edges WHERE id = $1")
         .bind(id)
         .execute(&state.pool)
@@ -441,6 +461,7 @@ pub async fn create_stroke(
     Json(payload): Json<CreateCanvasStroke>,
 ) -> AppResult<(StatusCode, Json<CanvasStroke>)> {
     ensure_canvas(&state, canvas_id).await?;
+    ensure_canvas_unlocked(&state, canvas_id).await?;
 
     if payload.points.len() < 4 || payload.points.len() % 2 != 0 {
         return Err(AppError::BadRequest(
@@ -481,6 +502,8 @@ pub async fn delete_stroke(
     State(state): State<AppState>,
     Path(id): Path<Uuid>,
 ) -> AppResult<StatusCode> {
+    ensure_stroke_unlocked(&state, id).await?;
+
     let result = sqlx::query("DELETE FROM canvas_strokes WHERE id = $1")
         .bind(id)
         .execute(&state.pool)
@@ -502,7 +525,7 @@ pub async fn delete_stroke(
 
 async fn fetch_canvas(state: &AppState, id: Uuid) -> AppResult<Canvas> {
     sqlx::query_as::<_, Canvas>(
-        "SELECT id, name, profile, project_id, position, created_at, updated_at FROM canvases WHERE id = $1",
+        "SELECT id, name, profile, project_id, position, locked, created_at, updated_at FROM canvases WHERE id = $1",
     )
     .bind(id)
     .fetch_optional(&state.pool)
@@ -540,6 +563,63 @@ async fn ensure_canvas(state: &AppState, canvas_id: Uuid) -> AppResult<()> {
         return Err(AppError::NotFound);
     }
     Ok(())
+}
+
+/// Recusa mudanças de layout num canvas travado (`canvases.locked`).
+///
+/// O cliente já desarma as ferramentas com o cadeado fechado; esta checagem
+/// existe para que a trava valha de verdade — outra janela com a UI antiga, um
+/// cliente da API ou uma corrida entre dois dispositivos não passam por cima.
+async fn ensure_canvas_unlocked(state: &AppState, canvas_id: Uuid) -> AppResult<()> {
+    let locked = sqlx::query_scalar::<_, bool>("SELECT locked FROM canvases WHERE id = $1")
+        .bind(canvas_id)
+        .fetch_optional(&state.pool)
+        .await?
+        .ok_or(AppError::NotFound)?;
+
+    if locked {
+        return Err(AppError::Conflict("canvas travado".into()));
+    }
+    Ok(())
+}
+
+/// Canvas dono de uma linha que o cliente identifica só pelo id.
+async fn canvas_of(state: &AppState, sql: &'static str, id: Uuid) -> AppResult<Uuid> {
+    sqlx::query_scalar::<_, Uuid>(sql)
+        .bind(id)
+        .fetch_optional(&state.pool)
+        .await?
+        .ok_or(AppError::NotFound)
+}
+
+async fn ensure_node_unlocked(state: &AppState, node_id: Uuid) -> AppResult<()> {
+    let canvas_id = canvas_of(
+        state,
+        "SELECT canvas_id FROM canvas_nodes WHERE id = $1",
+        node_id,
+    )
+    .await?;
+    ensure_canvas_unlocked(state, canvas_id).await
+}
+
+async fn ensure_edge_unlocked(state: &AppState, edge_id: Uuid) -> AppResult<()> {
+    let canvas_id = canvas_of(
+        state,
+        "SELECT canvas_id FROM canvas_edges WHERE id = $1",
+        edge_id,
+    )
+    .await?;
+    ensure_canvas_unlocked(state, canvas_id).await
+}
+
+async fn ensure_stroke_unlocked(state: &AppState, stroke_id: Uuid) -> AppResult<()> {
+    let canvas_id = canvas_of(
+        state,
+        "SELECT canvas_id FROM canvas_strokes WHERE id = $1",
+        stroke_id,
+    )
+    .await?;
+    ensure_canvas_unlocked(state, canvas_id).await
 }
 
 async fn ensure_node_in_canvas(state: &AppState, node_id: Uuid, canvas_id: Uuid) -> AppResult<()> {

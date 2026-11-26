@@ -1307,6 +1307,9 @@ export interface Canvas {
   /** Campanha do mapa (perfil dnd); `null` = mapa solto no perfil. */
   project_id: string | null;
   position: number;
+  /** Cadeado do layout: mover, redimensionar, ordem, conexões e traços ficam
+   *  bloqueados; leitura e edição de conteúdo continuam. */
+  locked: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -1379,6 +1382,8 @@ export interface UpdateCanvas {
   position?: number;
   /** Campanha do mapa; `null` desliga o vínculo. */
   project_id?: string | null;
+  /** Trava/destrava o layout do mapa. */
+  locked?: boolean;
 }
 
 export interface CreateCanvasNode {

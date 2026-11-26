@@ -2903,7 +2903,13 @@ class Store {
     this.showJournal = false;
     this.showPlantas = false;
     this.showMesa = false;
-    await Promise.all([this.loadCanvases(), this.loadCalendarTasks()]);
+    await Promise.all([
+      this.loadCanvases(),
+      this.loadCalendarTasks(),
+      // O canvas mistura projetos (campanha + NPCs/encontros da Mesa): a lista
+      // completa resolve os cards que a Agenda não carrega.
+      this.loadNoteTasks(),
+    ]);
     const visible = this.visibleCanvases;
     const target = id ?? this.selectedCanvasId ?? visible[0]?.id ?? null;
     if (target && visible.some((c) => c.id === target)) {
@@ -2952,6 +2958,13 @@ class Store {
 
   async renameCanvas(id: string, name: string): Promise<void> {
     const updated = await this.run(() => api.updateCanvas(id, { name }));
+    if (!updated) return;
+    this.canvases = this.canvases.map((c) => (c.id === updated.id ? updated : c));
+  }
+
+  /** Trava/destrava o layout de um mapa. */
+  async setCanvasLocked(id: string, locked: boolean): Promise<void> {
+    const updated = await this.run(() => api.updateCanvas(id, { locked }));
     if (!updated) return;
     this.canvases = this.canvases.map((c) => (c.id === updated.id ? updated : c));
   }
@@ -3171,12 +3184,19 @@ class Store {
     await this.run(() => api.deleteCanvasStroke(id));
   }
 
-  /** Tarefa referenciada por um nó de card (para exibir no canvas). */
+  /**
+   * Tarefa referenciada por um nó de card (para exibir no canvas).
+   *
+   * A lista completa (`noteTasks`) entra como último recurso porque o canvas
+   * mistura projetos: um mapa da Mesa tem cards da campanha e cards do projeto
+   * interno (NPCs e encontros), que a Agenda esconde de propósito.
+   */
   taskForNode(node: CanvasNode): Task | null {
     if (!node.task_id) return null;
     return (
       this.visibleCalendarTasks.find((t) => t.id === node.task_id) ??
       this.tasks.find((t) => t.id === node.task_id) ??
+      this.noteTasks?.find((t) => t.id === node.task_id) ??
       null
     );
   }
