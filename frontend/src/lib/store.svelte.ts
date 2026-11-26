@@ -30,6 +30,7 @@ import type {
   UpdateCharacterEntry,
   UpdateJournalEntry,
   JournalEntry,
+  JournalBookmark,
   EncounterMonster,
   LootItem,
   LootTransfer,
@@ -2795,6 +2796,19 @@ class Store {
     const updated = await this.run(() => api.updateJournal(id, { content }));
     if (!updated) return;
     this.journalEntries = this.journalEntries.map((e) => (e.id === id ? updated : e));
+  }
+
+  /**
+   * Grava os bookmarks de uma anotação, nota ou sessão. O mesmo registro pode
+   * estar na anotação do dia, nas notas soltas ou nas sessões: atualiza onde
+   * estiver.
+   */
+  async saveBookmarks(id: string, bookmarks: JournalBookmark[]): Promise<void> {
+    const updated = await this.run(() => api.updateJournal(id, { bookmarks }));
+    if (!updated) return;
+    this.journalEntries = this.journalEntries.map((e) => (e.id === id ? updated : e));
+    this.journalNotes = this.journalNotes.map((e) => (e.id === id ? updated : e));
+    this.sessions = this.sessions.map((e) => (e.id === id ? updated : e));
   }
 
   async deleteJournalEntry(id: string): Promise<void> {

@@ -42,7 +42,7 @@ pub async fn list_entries(
     Query(filter): Query<JournalFilter>,
 ) -> AppResult<Json<Vec<JournalEntry>>> {
     let mut qb = QueryBuilder::<Postgres>::new(
-        "SELECT id, entry_date, project_id, title, kind, archived, position, content, \
+        "SELECT id, entry_date, project_id, title, kind, archived, position, content, bookmarks, \
                 created_at, updated_at \
          FROM journal_entries WHERE 1 = 1",
     );
@@ -149,7 +149,7 @@ pub async fn create_entry(
     let entry = sqlx::query_as::<_, JournalEntry>(
         "INSERT INTO journal_entries (id, entry_date, project_id, title, kind, position, content) \
          VALUES ($1, $2, $3, $4, $5, $6, $7) \
-         RETURNING id, entry_date, project_id, title, kind, archived, position, content, \
+         RETURNING id, entry_date, project_id, title, kind, archived, position, content, bookmarks, \
                    created_at, updated_at",
     )
     .bind(Uuid::new_v4())
@@ -204,10 +204,13 @@ pub async fn update_entry(
         }
         qb.push(", kind = ").push_bind(kind);
     }
+    if let Some(bookmarks) = payload.bookmarks {
+        qb.push(", bookmarks = ").push_bind(bookmarks);
+    }
 
     qb.push(" WHERE id = ").push_bind(id);
     qb.push(
-        " RETURNING id, entry_date, project_id, title, kind, archived, position, content, \
+        " RETURNING id, entry_date, project_id, title, kind, archived, position, content, bookmarks, \
            created_at, updated_at",
     );
 

@@ -189,6 +189,12 @@
   } | null>(null);
   let menuIndex = $state(0);
 
+  /**
+   * Nota aberta em modo leitura: sem caret, com a busca no `/` e os saltos de
+   * bookmark no teclado. Vale só para a tela cheia da nota.
+   */
+  let reading = $state(false);
+
   const date = $derived(store.journalDate);
   const entries = $derived(store.journalEntries);
   const mode = $derived(store.journalMode);
@@ -197,6 +203,8 @@
   const notes = $derived(store.journalNotes);
   /** Nota aberta em tela cheia; `null` mostra a grade com todas as notas. */
   const openNote = $derived(notes.find((note) => note.id === store.journalOpenNoteId) ?? null);
+  /** Bookmarks da nota aberta (o servidor antigo pode não trazer o campo). */
+  const openBookmarks = $derived(openNote?.bookmarks ?? []);
   /** Grade de notas filtrada pela busca: o título e o texto casam o termo. */
   const notesShown = $derived.by(() => {
     const term = noteQuery.trim();
@@ -468,6 +476,9 @@
 
   function saveNow(entry: JournalEntry, value: string) {
     clearTimer(entry.id);
+    // Sem mudança não há PATCH: o eco da resposta não pode mexer no que a nota
+    // tem de bookmarks nem no foco de quem está lendo.
+    if (value === entry.content) return;
     void store.updateJournalEntry(entry.id, value);
   }
 
@@ -486,6 +497,7 @@
 
   function saveNoteNow(note: JournalEntry, value: string) {
     clearTimer(note.id);
+    if (value === note.content) return;
     void store.updateJournalNote(note.id, { content: value });
   }
 
@@ -709,6 +721,7 @@
       menu = null;
       return true;
     }
+    if (!menuOpen && onNoteKeys(entryId, event)) return true;
     if (!menuOpen) return false;
     if (event.key === 'ArrowDown') {
       menuIndex = (menuIndex + 1) % menuItems.length;
@@ -724,6 +737,246 @@
     }
     return false;
   }
+
+  /** Alterna leitura/edição da nota aberta; voltar a editar leva o cursor ao
+   * ponto do último clique em leitura. */
+  function toggleReading() {
+    const handle = openNote ? editors.get(openNote.id) : null;
+    reading = !reading;
+    if (!reading) handle?.focusAt();
+  }
+
+  /** Marca/desmarca a linha em que o leitor está. */
+  function toggleBookmark() {
+    const handle = openNote ? editors.get(openNote.id) : null;
+    handle?.toggleBookmark();
+    if (bookmarksOpen) refreshBookmarks();
+  }
+
+  /** Pula para o bookmark anterior/seguinte da nota aberta. */
+  function jumpToBookmark(direction: 1 | -1) {
+    const handle = openNote ? editors.get(openNote.id) : null;
+    handle?.jumpBookmark(direction);
+    if (bookmarksOpen) refreshBookmarks();
+  }
+
+  // --- Lista de bookmarks (o botão do meio da barra) ------------------------
+
+  let bookmarksOpen = $state(false);
+  let bookmarkMenu = $state<HTMLElement | null>(null);
+  let bookmarkListEl = $state<HTMLElement | null>(null);
+  /** Linha destacada na lista (teclado): `j/k`, setas, Home/End e Enter. */
+  let bookmarkIndex = $state(0);
+  /** Bookmarks com o trecho da linha, para escolher o destino no pulo. */
+  let bookmarkRows = $state<{ pos: number; label: string; active: boolean }[]>([]);
+
+  /** Texto da linha do bookmark com os embutidos trocados pelo título do alvo. */
+  function bookmarkLabel(line: string): string {
+    let text = '';
+    let last = 0;
+    for (const token of parseNoteTokens(line)) {
+      text += line.slice(last, token.from);
+      text += store.noteTargetTitle(token.kind, token.id, token.label);
+      last = token.to;
+    }
+    text = (text + line.slice(last)).trim();
+    return text || '(linha vazia)';
+  }
+
+  function refreshBookmarks() {
+    const handle = openNote ? editors.get(openNote.id) : null;
+    bookmarkRows = (handle?.bookmarkList() ?? []).map((row) => ({
+      pos: row.pos,
+      active: row.active,
+      label: bookmarkLabel(row.line),
+    }));
+  }
+
+  function toggleBookmarkMenu() {
+    bookmarksOpen = !bookmarksOpen;
+    if (!bookmarksOpen) return;
+    refreshBookmarks();
+    // Abre com o bookmark atual sob o destaque, para `j/k` partir dele.
+    const current = bookmarkRows.findIndex((row) => row.active);
+    bookmarkIndex = current === -1 ? 0 : current;
+  }
+
+  /** Anda na lista sem sair dela; para nas pontas. */
+  function moveBookmark(delta: number) {
+    if (bookmarkRows.length === 0) return;
+    bookmarkIndex = Math.max(0, Math.min(bookmarkRows.length - 1, bookmarkIndex + delta));
+  }
+
+  /** Enter na lista: pula para a linha destacada. */
+  function openBookmark() {
+    const row = bookmarkRows[bookmarkIndex];
+    if (row) pickBookmark(row.pos);
+  }
+
+  /** Escolhe um bookmark da lista: pula para a linha e fecha. */
+  function pickBookmark(pos: number) {
+    const handle = openNote ? editors.get(openNote.id) : null;
+    bookmarksOpen = false;
+    handle?.jumpBookmarkTo(pos);
+  }
+
+  /** Abre a nota: a lista de bookmarks de outra nota não vale mais. */
+  $effect(() => {
+    void openNote?.id;
+    bookmarksOpen = false;
+  });
+
+  // Lista aberta: `Esc` fecha só ela, `j/k` (e setas) andam na lista, `Enter`
+  // pula, e um clique fora também fecha.
+  $effect(() => {
+    if (!bookmarksOpen) return;
+    function onKey(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        bookmarksOpen = false;
+        return;
+      }
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.key === 'j' || event.key === 'ArrowDown') {
+        event.preventDefault();
+        event.stopPropagation();
+        moveBookmark(1);
+        return;
+      }
+      if (event.key === 'k' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        event.stopPropagation();
+        moveBookmark(-1);
+        return;
+      }
+      if (event.key === 'Home' || event.key === 'End') {
+        event.preventDefault();
+        event.stopPropagation();
+        bookmarkIndex = event.key === 'Home' ? 0 : Math.max(0, bookmarkRows.length - 1);
+        return;
+      }
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        event.stopPropagation();
+        openBookmark();
+      }
+    }
+    function onDown(event: MouseEvent) {
+      const target = event.target as Node | null;
+      if (target && bookmarkMenu?.contains(target)) return;
+      bookmarksOpen = false;
+    }
+    window.addEventListener('keydown', onKey, true);
+    window.addEventListener('mousedown', onDown, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('mousedown', onDown, true);
+    };
+  });
+
+  // O destaque do teclado não pode sair da vista da lista.
+  $effect(() => {
+    if (!bookmarksOpen) return;
+    const index = bookmarkIndex;
+    bookmarkListEl
+      ?.querySelectorAll<HTMLElement>('[data-bookmark-row]')
+      [index]?.scrollIntoView({ block: 'nearest' });
+  });
+
+  /**
+   * Atalhos da nota aberta em tela cheia: alternar leitura/edição, buscar, pular
+   * de bookmark e, na leitura, rolar sem cursor.
+   */
+  function onNoteKeys(entryId: string, event: KeyboardEvent): boolean {
+    if (mode !== 'notes' || openNote?.id !== entryId) return false;
+    const handle = editors.get(entryId);
+    if (!handle) return false;
+    const mod = event.metaKey || event.ctrlKey;
+
+    if (mod && !event.altKey && !event.shiftKey) {
+      const key = event.key.toLowerCase();
+      if (key === 'e') {
+        toggleReading();
+        return true;
+      }
+      if (key === 'f') {
+        handle.openFind();
+        return true;
+      }
+      if (key === 'd') {
+        handle.toggleBookmark();
+        return true;
+      }
+      if (key === 'b') {
+        toggleBookmarkMenu();
+        return true;
+      }
+    }
+
+    // Saltos de bookmark: `Alt+J/K` (padrão do app) e `Alt+↓/↑`.
+    if (event.altKey && !mod && !event.shiftKey) {
+      if (event.key === 'j' || event.key === 'ArrowDown') {
+        handle.jumpBookmark(1);
+        return true;
+      }
+      if (event.key === 'k' || event.key === 'ArrowUp') {
+        handle.jumpBookmark(-1);
+        return true;
+      }
+    }
+
+    if (!reading) return false;
+    // Lista aberta com o teclado: as teclas são dela (o listener acima cuida).
+    if (bookmarksOpen) return false;
+    if (event.key === 'b' && !mod && !event.altKey) {
+      toggleBookmarkMenu();
+      return true;
+    }
+    if (event.key === '/') {
+      handle.openFind();
+      return true;
+    }
+    if (event.key === 'Enter') {
+      toggleReading();
+      return true;
+    }
+    // Leitura sem cursor: as teclas de escrita viram rolagem.
+    if (event.key === 'j' || event.key === 'ArrowDown') {
+      handle.scrollBy(3);
+      return true;
+    }
+    if (event.key === 'k' || event.key === 'ArrowUp') {
+      handle.scrollBy(-3);
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * Em leitura nada tem foco, então as teclas são ouvidas na janela. O listener
+   * de captura roda antes dos atalhos globais: `/` é da nota, não da busca da
+   * página.
+   */
+  $effect(() => {
+    const note = openNote;
+    if (!reading || mode !== 'notes' || !note) return;
+    function onKey(event: KeyboardEvent) {
+      const target = event.target as HTMLElement | null;
+      // Campo de texto (a busca, o título) cuida das próprias teclas.
+      if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) {
+        return;
+      }
+      const handle = editors.get(note!.id);
+      if (!handle) return;
+      if (onNoteKeys(note!.id, event)) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    }
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  });
 
   function onBlur(entry: JournalEntry, value: string) {
     saveNow(entry, value);
@@ -794,9 +1047,87 @@
           onblur={(event) => saveNoteTitle(openNote, event.currentTarget.value)}
           onkeydown={blurOnEscape}
         />
-        <button class="ghost danger" title="Apagar nota" onclick={() => removeNote(openNote)}>
-          ×
-        </button>
+        <div class="note-tools">
+          <div class="note-bookmarks" role="group" aria-label="Bookmarks da nota">
+            <button
+              class="ghost step"
+              title="Bookmark anterior (Alt+K ou Alt+↑)"
+              aria-label="Bookmark anterior"
+              disabled={openBookmarks.length === 0}
+              onclick={() => jumpToBookmark(-1)}
+            >
+              ‹
+            </button>
+            <div class="bookmark-menu" bind:this={bookmarkMenu}>
+              <button
+                class="ghost mark"
+                title="Todos os bookmarks (Ctrl+B)"
+                aria-label="Bookmarks da nota"
+                aria-expanded={bookmarksOpen}
+                onclick={toggleBookmarkMenu}
+              >
+                <Icon
+                  name={openBookmarks.length > 0 ? 'bookmark-filled' : 'bookmark'}
+                  size="0.9em"
+                />
+                <span class="count">{openBookmarks.length}</span>
+              </button>
+              {#if bookmarksOpen}
+                <div
+                  class="bookmark-list"
+                  aria-label="Bookmarks da nota"
+                  bind:this={bookmarkListEl}
+                >
+                  <div class="bookmark-head">
+                    <small>Bookmarks</small>
+                    <small class="keys">j/k · Enter · Alt+J/K</small>
+                  </div>
+                  {#each bookmarkRows as row, index (row.pos)}
+                    <button
+                      class="bookmark-row"
+                      class:active={row.active}
+                      class:selected={index === bookmarkIndex}
+                      data-bookmark-row
+                      aria-current={index === bookmarkIndex ? 'true' : undefined}
+                      title={row.label}
+                      onclick={() => pickBookmark(row.pos)}
+                    >
+                      <span class="dot"></span>
+                      <span class="text">{row.label}</span>
+                    </button>
+                  {:else}
+                    <p class="bookmark-empty">Nenhum ainda. Ctrl+D marca a linha.</p>
+                  {/each}
+                  <button class="bookmark-mark" onclick={toggleBookmark}>
+                    <Icon name="plus" size="0.85em" />
+                    Marcar a linha atual
+                  </button>
+                </div>
+              {/if}
+            </div>
+            <button
+              class="ghost step"
+              title="Próximo bookmark (Alt+J ou Alt+↓)"
+              aria-label="Próximo bookmark"
+              disabled={openBookmarks.length === 0}
+              onclick={() => jumpToBookmark(1)}
+            >
+              ›
+            </button>
+          </div>
+          <button
+            class="ghost"
+            title={reading ? 'Editar a nota (Ctrl+E)' : 'Ler sem editar (Ctrl+E)'}
+            aria-pressed={reading}
+            onclick={toggleReading}
+          >
+            <Icon name={reading ? 'pencil' : 'eye'} size="0.9em" />
+            {reading ? 'Editar' : 'Ler'}
+          </button>
+          <button class="ghost danger" title="Apagar nota" onclick={() => removeNote(openNote)}>
+            ×
+          </button>
+        </div>
       </div>
       <article class="note-sheet">
         {#key openNote.id}
@@ -804,6 +1135,13 @@
             class="note-text"
             value={openNote.content}
             entryId={openNote.id}
+            readonly={reading}
+            bookmarks={openBookmarks.map((bookmark) => bookmark.pos)}
+            onbookmarks={(positions) =>
+              void store.saveBookmarks(
+                openNote.id,
+                positions.map((pos) => ({ pos })),
+              )}
             placeholder="Escreva a nota…  Digite / para comandos e @ para vincular (ex.: @classe mago, @mago*classe)."
             ariaLabel="Texto da nota"
             onchange={(value) => onNoteChange(openNote, value)}
@@ -1203,6 +1541,159 @@
 
   .note-bar .danger {
     justify-self: end;
+  }
+
+  /* Modo leitura/edição e apagar: alinhados à direita, na coluna do botão de voltar. */
+  .note-tools {
+    display: flex;
+    justify-self: end;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .note-tools .ghost {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 12px;
+  }
+
+  .note-bookmarks {
+    display: flex;
+    align-items: center;
+    gap: 1px;
+  }
+
+  /* Botão do meio: abre a lista de bookmarks logo abaixo dele. */
+  .bookmark-menu {
+    position: relative;
+  }
+
+  .bookmark-list {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: -6px;
+    z-index: 30;
+    display: flex;
+    flex-direction: column;
+    width: 360px;
+    max-height: 46vh;
+    overflow-y: auto;
+    padding: 4px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--panel);
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+  }
+
+  .bookmark-head {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 2px 6px 4px;
+  }
+
+  .bookmark-head small {
+    color: var(--muted);
+    font-size: 10px;
+  }
+
+  .bookmark-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+    width: 100%;
+    padding: 5px 6px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .bookmark-row:hover {
+    background: var(--panel-2);
+  }
+
+  .bookmark-row.active {
+    background: var(--accent-soft);
+  }
+
+  /* Linha do destaque do teclado (j/k): mais forte que a do bookmark atual. */
+  .bookmark-row.selected {
+    background: color-mix(in srgb, var(--accent) 26%, transparent);
+    box-shadow: inset 2px 0 var(--accent);
+  }
+
+  .bookmark-row .dot {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    margin-top: 5px;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--accent) 55%, transparent);
+  }
+
+  .bookmark-row.active .dot {
+    background: var(--accent);
+  }
+
+  /* O trecho da linha aparece inteiro, quebrado em até duas linhas. */
+  .bookmark-row .text {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    line-height: 1.35;
+  }
+
+  .bookmark-empty {
+    margin: 0;
+    padding: 6px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  .bookmark-mark {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 2px;
+    padding: 6px;
+    border: 0;
+    border-top: 1px solid var(--border);
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .bookmark-mark:hover {
+    color: var(--text);
+  }
+
+  .note-bookmarks .step {
+    padding: 0 4px;
+    font-size: 15px;
+    line-height: 1;
+  }
+
+  .note-bookmarks .mark .count {
+    min-width: 10px;
+    color: var(--muted);
+    font-size: 11px;
+    text-align: right;
+  }
+
+  .note-bookmarks .ghost:disabled {
+    opacity: 0.4;
+    cursor: default;
   }
 
   .note-bar .arrow {

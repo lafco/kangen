@@ -13,6 +13,22 @@ export interface NoteEditorCursor {
 export interface NoteEditorHandle {
   focus(end?: boolean): void;
   blur(): void;
+  /** Abre a busca da nota; `prefill` substitui o termo atual. */
+  openFind(prefill?: string): boolean;
+  /** Fecha a busca e devolve o foco para o texto. */
+  closeFind(): void;
+  /** Foca o texto na posição do último clique em leitura (ou na informada). */
+  focusAt(pos?: number): void;
+  /** Rola a nota (leitura sem cursor): linhas negativas sobem. */
+  scrollBy(lines: number): void;
+  /** Marca/desmarca a linha atual como bookmark; devolve o total. */
+  toggleBookmark(): number;
+  /** Pula para o bookmark seguinte (1) ou anterior (-1); `null` sem bookmarks. */
+  jumpBookmark(direction: 1 | -1): number | null;
+  /** Pula para o bookmark da linha da posição dada. */
+  jumpBookmarkTo(pos: number): void;
+  /** Bookmarks com o texto da linha, para a lista da barra. */
+  bookmarkList(): { pos: number; line: string; active: boolean }[];
   getValue(): string;
   getSelection(): string;
   getCurrentLine(): string;

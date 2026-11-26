@@ -1203,8 +1203,15 @@ export interface JournalEntry {
   archived: boolean;
   position: number;
   content: string;
+  /** Pontos de retorno marcados no texto, em ordem de leitura. */
+  bookmarks: JournalBookmark[];
   created_at: string;
   updated_at: string;
+}
+
+/** Ponto de retorno da nota: posição em caracteres no texto. */
+export interface JournalBookmark {
+  pos: number;
 }
 
 /** Vínculo de uma sessão com um card, uma ficha ou um alvo do catálogo. */
@@ -1285,6 +1292,8 @@ export interface UpdateJournalEntry {
   archived?: boolean;
   /** Campanha da sessão; `null` deixa a sessão sem campanha. */
   project_id?: string | null;
+  /** Substitui os bookmarks da nota pela lista enviada. */
+  bookmarks?: JournalBookmark[];
 }
 
 // --- Canvas (mapa mental) ---------------------------------------------------

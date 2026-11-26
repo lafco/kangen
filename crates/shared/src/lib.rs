@@ -506,8 +506,17 @@ pub struct JournalEntry {
     pub archived: bool,
     pub position: f64,
     pub content: String,
+    /// Pontos de retorno marcados no texto (ver `JournalBookmark`).
+    pub bookmarks: sqlx::types::Json<Vec<JournalBookmark>>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+}
+
+/// Ponto de retorno de uma nota: a posição em caracteres no texto, que o
+/// leitor usa para pular entre os trechos que quer reler.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct JournalBookmark {
+    pub pos: usize,
 }
 
 /// Tipos de anotação aceitos em `journal_entries.kind`.
@@ -624,6 +633,9 @@ pub struct UpdateJournalEntry {
     /// Troca entre sessão e nota de mundo.
     #[serde(default)]
     pub kind: Option<String>,
+    /// Substitui os bookmarks da nota pela lista enviada.
+    #[serde(default)]
+    pub bookmarks: Option<sqlx::types::Json<Vec<JournalBookmark>>>,
 }
 
 // ---------------------------------------------------------------------------
