@@ -3299,10 +3299,12 @@
     border-color: var(--accent);
   }
 
+  /* Foco visível: o anel padrão do app (2px chapados sobre a borda), no lugar
+     do halo suave que ficava fora da caixa. */
   .vital.steppable:focus-visible {
-    outline: none;
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
     border-color: var(--accent);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent);
   }
 
   .vital.steppable:active {

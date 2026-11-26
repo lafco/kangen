@@ -1747,8 +1747,12 @@
     background: color-mix(in srgb, var(--node-color, var(--warn)) 14%, var(--panel));
   }
 
+  /* Seleção do nó: o anel padrão do app sobre a borda; o `box-shadow` fica
+     só com a sombra de profundidade. */
   .node.sel {
-    box-shadow: 0 0 0 2px var(--accent), 0 4px 14px rgba(0, 0, 0, 0.35);
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
   }
 
   /* Imagens ficam numa camada abaixo dos cards, notas e traços. */
@@ -1772,7 +1776,8 @@
   }
 
   .node.image.sel {
-    box-shadow: 0 0 0 2px var(--accent);
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
   }
 
   .node.image img {
@@ -1873,8 +1878,15 @@
     color: var(--text);
   }
 
+  /* O texto não tem borda: o anel por dentro do `textarea` passaria por cima
+     da primeira letra, então ele vai no nó, que tem o respiro do padding. */
   .note:focus {
     outline: none;
+  }
+
+  .node.note:has(.note:focus) {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
   }
 
   .node-actions {

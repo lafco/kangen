@@ -139,25 +139,20 @@ button:active {
   transform: translateY(1px);
 }
 
-button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
 /*
- * Item focado pela navegação hjkl de uma lista (hoje, as abas da Mesa). O
- * `data-mesa-item` marca o que é um item da lista e `data-mesa-active` o item
- * em foco; o realce fica aqui para valer em qualquer componente.
+ * Anel de foco do app: 2px chapados, desenhados por dentro da borda
+ * (`outline-offset` negativo). Assim o anel cobre a borda, acompanha o raio do
+ * canto e nunca é cortado: com offset positivo ele caía fora da área de
+ * rolagem das listas e a borda do primeiro item sumia.
+ *
+ * `data-mesa-item`/`data-mesa-active` marcam o item em foco pela navegação hjkl
+ * da Mesa e `data-note-id`/`data-note-active` a mesma coisa na grade de notas.
  */
-[data-mesa-item][data-mesa-active] {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-/* Item focado pela navegação hjkl da grade de notas (mesmo realce da Mesa). */
+button:focus-visible,
+[data-mesa-item][data-mesa-active],
 [data-note-id][data-note-active] {
   outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
 button:disabled {

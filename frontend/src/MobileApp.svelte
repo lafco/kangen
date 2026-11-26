@@ -1894,7 +1894,8 @@
   .wday.dragover {
     border-color: var(--accent);
     background: var(--accent-soft);
-    box-shadow: 0 0 0 2px var(--accent);
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
   }
 
   .wname {

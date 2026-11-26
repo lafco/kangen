@@ -954,7 +954,12 @@
     border-radius: 2px;
   }
 
-  /* Sem realce de foco na moldura: o cursor do texto já marca onde se escreve. */
+  /* Foco na moldura: o CodeMirror esconde o contorno dele, então o anel padrão
+     do app é desenhado aqui — mesmo traço de 2px sobre a borda. */
+  .note-editor:focus-within {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
 
   :global(.note-editor .cm-editor) {
     height: 100%;

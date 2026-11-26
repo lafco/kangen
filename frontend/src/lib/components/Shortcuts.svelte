@@ -408,6 +408,9 @@
   function focusNoteItem(item: HTMLElement | undefined): void {
     if (!item) return;
     store.journalNoteActiveId = item.dataset.noteId ?? null;
+    // O foco do DOM acompanha a seleção: sem isto o contorno do navegador
+    // ficava no card anterior enquanto só o realce da grade andava.
+    item.focus({ preventScroll: true });
     item.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 

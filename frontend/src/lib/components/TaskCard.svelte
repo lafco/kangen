@@ -955,9 +955,11 @@
     background: color-mix(in srgb, var(--card-color) 16%, var(--panel-2));
   }
 
+  /* Seleção (clique ou teclado): o mesmo anel de foco do app, chapado sobre
+     a borda. O `box-shadow` por fora era cortado pela rolagem da coluna. */
   .card.selected {
-    border-color: var(--accent);
-    box-shadow: 0 0 0 1px var(--accent);
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
   }
 
   .card.completed .title {
@@ -1420,16 +1422,12 @@
     text-align: left;
   }
 
+  /* Hover e foco trocam o fundo; o anel de foco é o padrão do app
+     (`button:focus-visible` em app.css), inclusive na navegação j/k. */
   .check-row:hover,
   .check-row:focus {
     background: var(--panel-2);
     border-color: var(--border);
-  }
-
-  /* O item focado pela navegação j/k usa o mesmo realce do hover, em vez do
-     contorno padrão do navegador. */
-  .check-row:focus {
-    outline: none;
   }
 
   .check-label {
