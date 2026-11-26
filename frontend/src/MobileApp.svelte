@@ -8,7 +8,7 @@
   import ProfileAvatar from './lib/components/ProfileAvatar.svelte';
   import Select from './lib/components/Select.svelte';
   import TaskModal from './lib/components/TaskModal.svelte';
-  import NpcSheet from '@kangen/rpg/components/NpcSheet.svelte';
+  import NpcSheet from '@hrpg/web/components/NpcSheet.svelte';
   import PlantaContextMenu from './lib/components/PlantaContextMenu.svelte';
   import type { Planta, Task } from './lib/types';
   import { buildTimeline, LINE_DAY_W, LINE_GAP_W, lineDayLabel } from './lib/timeline';

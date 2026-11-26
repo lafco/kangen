@@ -9,8 +9,8 @@
 ### 0. Código do RPG (submodule)
 
 O perfil `dnd` vive no repo
-[`kangen-rpg`](https://github.com/lafco/kangen-rpg), incluído em
-`vendor/kangen-rpg`. Depois de clonar o kangen:
+[`hrpg`](https://github.com/lafco/hrpg), incluído em
+`vendor/hrpg`. Depois de clonar o kangen:
 
 ```sh
 # o repo é privado; use as credenciais do gh/git
@@ -19,7 +19,7 @@ git submodule update --init --recursive
 ```
 
 O `scripts/build.sh` roda esse comando sozinho quando há `.gitmodules`.
-Sem o submodule, o crate `kangen-rpg` e o pacote `@kangen/rpg` não existem.
+Sem o submodule, o crate `hrpg` e o pacote `@hrpg/web` não existem.
 
 ### 1. Banco de dados
 

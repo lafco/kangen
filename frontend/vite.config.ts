@@ -7,17 +7,17 @@ import { svelte } from '@sveltejs/vite-plugin-svelte';
 export default defineConfig({
   plugins: [svelte()],
   // Fronteira do vertical do RPG: `@kangen/core` é o núcleo (store, api, tipos,
-  // primitivos) e `@kangen/rpg` é o pacote em vendor/kangen-rpg/web. Enquanto
+  // primitivos) e `@hrpg/web` é o pacote em vendor/hrpg/web. Enquanto
   // a fase 2 não vira pacote npm de verdade, os aliases já fixam a importação.
   resolve: {
     alias: {
       '@kangen/core': fileURLToPath(new URL('./src/lib', import.meta.url)),
-      '@kangen/rpg': fileURLToPath(new URL('../vendor/kangen-rpg/web/src/lib', import.meta.url)),
+      '@hrpg/web': fileURLToPath(new URL('../vendor/hrpg/web/src/lib', import.meta.url)),
     },
   },
   server: {
     port: 5173,
-    // O dev server lê os .svelte/.ts do pacote em ../vendor/kangen-rpg/web.
+    // O dev server lê os .svelte/.ts do pacote em ../vendor/hrpg/web.
     fs: { allow: ['..'] },
     proxy: {
       '/api': { target: 'http://127.0.0.1:8787', ws: true },
@@ -55,7 +55,7 @@ export default defineConfig({
     environment: 'node',
     include: [
       'src/**/*.test.ts',
-      '../vendor/kangen-rpg/web/src/**/*.test.ts',
+      '../vendor/hrpg/web/src/**/*.test.ts',
     ],
   },
 });

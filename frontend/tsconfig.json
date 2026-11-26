@@ -16,7 +16,7 @@
     "baseUrl": ".",
     "paths": {
       "@kangen/core/*": ["src/lib/*"],
-      "@kangen/rpg/*": ["../vendor/kangen-rpg/web/src/lib/*"],
+      "@hrpg/web/*": ["../vendor/hrpg/web/src/lib/*"],
       "vitest": ["./node_modules/vitest"]
     }
   },
@@ -24,7 +24,7 @@
     "src/**/*.ts",
     "src/**/*.svelte",
     "src/**/*.svelte.ts",
-    "../vendor/kangen-rpg/web/src/**/*.ts",
-    "../vendor/kangen-rpg/web/src/**/*.svelte"
+    "../vendor/hrpg/web/src/**/*.ts",
+    "../vendor/hrpg/web/src/**/*.svelte"
   ]
 }

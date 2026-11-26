@@ -51,7 +51,7 @@ async fn main() -> anyhow::Result<()> {
 
     // Migrações do vertical do RPG: schema `rpg` e `rpg._sqlx_migrations`,
     // separados do histórico do núcleo.
-    kangen_rpg::migrate(&pool)
+    hrpg::migrate(&pool)
         .await
         .context("falha ao aplicar migrações do RPG")?;
 

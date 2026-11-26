@@ -13,7 +13,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 if [[ -f .gitmodules ]]; then
-  echo "==> submodule: vendor/kangen-rpg"
+  echo "==> submodule: vendor/hrpg"
   git submodule update --init --recursive
 fi
 
@@ -24,7 +24,7 @@ echo "==> cargo test (núcleo)"
 cargo test --workspace
 
 echo "==> cargo test (vertical do RPG)"
-cargo test --manifest-path vendor/kangen-rpg/Cargo.toml
+cargo test --manifest-path vendor/hrpg/Cargo.toml
 
 if [[ ! -d frontend/node_modules ]]; then
   echo "==> frontend: npm ci"

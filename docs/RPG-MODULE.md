@@ -1,22 +1,22 @@
 # Módulo RPG (perfil `dnd`)
 
 Documento de arquitetura da extração do vertical do RPG para o repo
-[`kangen-rpg`](https://github.com/lafco/kangen-rpg), mantendo o acesso pelo
+[`hrpg`](https://github.com/lafco/hrpg), mantendo o acesso pelo
 kangen exatamente como hoje.
 
 ## Objetivo
 
 O perfil `dnd` (campanhas, ficha, Mesa, bestiário, combate) evolui no repo
-`kangen-rpg`. O kangen continua sendo a porta de entrada: mesmo binário, mesma
+`hrpg`. O kangen continua sendo a porta de entrada: mesmo binário, mesma
 SPA, mesmo banco, mesmo deploy. Nada muda para o usuário.
 
 ## Decisão
 
 Repo separado, build e runtime compartilhados:
 
-- `kangen-rpg` consome a infraestrutura e os tipos do kangen (`kangen-core` e
+- `hrpg` consome a infraestrutura e os tipos do kangen (`kangen-core` e
   `kangen-shared`) e o núcleo de UI/estado do front (`@kangen/core`).
-- O kangen consome o `kangen-rpg` como submodule em `vendor/kangen-rpg`, monta
+- O kangen consome o `hrpg` como submodule em `vendor/hrpg`, monta
   as rotas no roteador e importa as views na SPA.
 
 Isso dá evolução independente do vertical sem pagar o custo de um serviço
@@ -36,7 +36,7 @@ deste plano).
 - `canvas`, `plantas`, `cultivos`, `uploads`.
 - Auth (`APP_TOKEN`), WebSocket, eventos de mudança.
 
-### RPG (vai para `kangen-rpg`)
+### RPG (vai para `hrpg`)
 
 - Catálogos: `dnd_classes`, `dnd_species`, `dnd_backgrounds`, `dnd_feats`,
   `dnd_items`.
@@ -68,7 +68,7 @@ dele.
   `AppState`, `AppError`, `Config`/`TranslateConfig` e os helpers de banco
   (`ensure_project`, `project_of_task`, `push_translation`, ...).
 
-Regra: nada de regra de negócio de um vertical. `kangen-rpg` depende dos dois
+Regra: nada de regra de negócio de um vertical. `hrpg` depende dos dois
 por path; o `kangen-server` também.
 
 ### `@kangen/core` (pacote npm)
@@ -84,48 +84,48 @@ Superfície que os componentes do RPG importam hoje de `frontend/src/lib`:
 
 ## Mecânica de acoplagem
 
-- **Submodule**: `vendor/kangen-rpg` aponta para `lafco/kangen-rpg` (privado).
+- **Submodule**: `vendor/hrpg` aponta para `lafco/hrpg` (privado).
 - **Build**: `scripts/build.sh` faz `git submodule update --init --recursive`
   antes do `npm run build` e do `cargo build`. O `scripts/update-all.sh`
   aproveita o mesmo caminho.
-- **Cargo**: `vendor/kangen-rpg` é um workspace próprio, excluído do workspace
+- **Cargo**: `vendor/hrpg` é um workspace próprio, excluído do workspace
   do kangen (`exclude`). O `kangen-server` depende do crate `api/` por path
-  (`../../vendor/kangen-rpg/api`), e o `api/` depende de `kangen-core` e
+  (`../../vendor/hrpg/api`), e o `api/` depende de `kangen-core` e
   `kangen-shared` por path relativo (`../../../crates/...`). O `Cargo.lock` do
   kangen resolve tudo junto.
-- **Rotas**: `kangen-server` faz `.merge(kangen_rpg::router())` no router de
+- **Rotas**: `kangen-server` faz `.merge(hrpg::router())` no router de
   `/api/v1`, antes do fallback e do guard de auth, então o `APP_TOKEN` e o body
   limit valem para as rotas do RPG.
 - **Migrações**: o histórico antigo continua em `crates/server/migrations`
   (as tabelas do RPG têm FKs para `projects`/`tasks`). Migrações novas do RPG
-  vivem em `vendor/kangen-rpg/api/migrations` e são aplicadas por
-  `kangen_rpg::migrate` no boot, com schema `rpg` e `rpg._sqlx_migrations`.
+  vivem em `vendor/hrpg/api/migrations` e são aplicadas por
+  `hrpg::migrate` no boot, com schema `rpg` e `rpg._sqlx_migrations`.
 - **Frontend**: enquanto a fase 2 não vira pacote npm, `frontend/vite.config.ts`
   e `frontend/tsconfig.json` definem os aliases `@kangen/core`
-  (`frontend/src/lib`) e `@kangen/rpg` (`vendor/kangen-rpg/web/src/lib`).
+  (`frontend/src/lib`) e `@hrpg/web` (`vendor/hrpg/web/src/lib`).
   `App`/`MobileApp`/`Mesa` importam as telas do RPG do pacote; o resto do
   núcleo não depende do RPG. Os testes do pacote entram no `vitest` por
-  `../vendor/kangen-rpg/web/src/**/*.test.ts`.
+  `../vendor/hrpg/web/src/**/*.test.ts`.
 
 ## Fases
 
 1. **Contrato e esqueleto** (feito): branch `feat/extrair-rpg`,
-   `docs/RPG-MODULE.md`, repo `kangen-rpg` com `api/` e `web/`.
+   `docs/RPG-MODULE.md`, repo `hrpg` com `api/` e `web/`.
 2. **Backend** (feito): 14 módulos de rota + tradução movidos para `api/`,
-   `kangen-core` extraído, `kangen-server` faz `merge(kangen_rpg::router())`.
+   `kangen-core` extraído, `kangen-server` faz `merge(hrpg::router())`.
    Rotas verificadas (núcleo e RPG respondendo 200).
-2b. **Migrações do RPG** (feito): `vendor/kangen-rpg/api/migrations`,
+2b. **Migrações do RPG** (feito): `vendor/hrpg/api/migrations`,
    schema `rpg` + `rpg._sqlx_migrations`, aplicadas por
-   `kangen_rpg::migrate(&pool)` no boot. O histórico antigo não foi reescrito.
-3. **Frontend** (feito): aliases `@kangen/core`/`@kangen/rpg`; ficha + Mesa +
+   `hrpg::migrate(&pool)` no boot. O histórico antigo não foi reescrito.
+3. **Frontend** (feito): aliases `@kangen/core`/`@hrpg/web`; ficha + Mesa +
    modais de catálogo + bestiário + combate + NPC + sessões movidos para
    `web/`, com `App`/`MobileApp` importando do pacote. Build, 160 testes e
    `svelte-check` verdes. O `store` fica no núcleo (decisão A, abaixo).
-4. **Acoplagem** (feito): submodule `lafco/kangen-rpg` (privado) em
-   `vendor/kangen-rpg`; `scripts/build.sh` atualiza o submodule; README e
+4. **Acoplagem** (feito): submodule `lafco/hrpg` (privado) em
+   `vendor/hrpg`; `scripts/build.sh` atualiza o submodule; README e
    `.gitmodules` versionados.
 5. **Endurecer** (feito): guard de versão (o workspace do RPG exige
-   `kangen-core`/`kangen-shared` 0.1; o `kangen-server` exige `kangen-rpg` 0.1),
+   `kangen-core`/`kangen-shared` 0.1; o `kangen-server` exige `hrpg` 0.1),
    `scripts/check.sh` e CI nos dois repos. O CI do kangen precisa do secret
    `KANGEN_RPG_TOKEN`; o do RPG, de `KANGEN_TOKEN`.
 
@@ -133,18 +133,18 @@ Superfície que os componentes do RPG importam hoje de `frontend/src/lib`:
 
 - **Frontend entrelaçado**: `Journal`, `Column`, `NoteEmbed`, `CommandPalette`
   e `TaskModal` consomem os helpers de domínio do RPG. Por isso eles ficam no
-  `@kangen/core`; só as telas vão para o `@kangen/rpg`.
+  `@kangen/core`; só as telas vão para o `@hrpg/web`.
 - **`store` fica no núcleo (decisão A)**: catálogos, sessões e fichas são
   lidos por `Column`, `Journal`, `NoteEmbed`, `CommandPalette`, `TaskModal` e
   `TaskCard`. Por isso o `store` permanece em `@kangen/core` como camada de
-  estado compartilhada; o `@kangen/rpg` fica com telas, ficha e backend.
+  estado compartilhada; o `@hrpg/web` fica com telas, ficha e backend.
   Dividir `coreStore`/`rpgStore` faria o núcleo depender do RPG para estado.
 - **`journal` compartilhado**: sessões de campanha vivem em tabela de núcleo.
   Na fase 1, o RPG lê via contrato; não mover a tabela.
 - **`TaskCard` compartilhado**: a Mesa usa o card de núcleo. Fica no
   `@kangen/core`, não no pacote do RPG.
 - **Migrações**: o histórico antigo fica no kangen; migrações novas do RPG vão
-  em `vendor/kangen-rpg/api/migrations` e são aplicadas em
+  em `vendor/hrpg/api/migrations` e são aplicadas em
   `rpg._sqlx_migrations`, sem reescrever o passado.
 - **Deploy**: continua um só (`scripts/update-all.sh`). Não muda o caminho de
   publicação para navegador, Tailscale, desktop, Android ou PWA.

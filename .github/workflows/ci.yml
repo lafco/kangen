@@ -2,9 +2,9 @@ name: CI
 
 # Verificação do núcleo + vertical do RPG + SPA.
 #
-# O submodule `vendor/kangen-rpg` é privado: `GITHUB_TOKEN` não atravessa
-# repositórios, então configure o secret `KANGEN_RPG_TOKEN` com um PAT que
-# tenha leitura em `lafco/kangen-rpg`.
+# O submodule `vendor/hrpg` é privado: `GITHUB_TOKEN` não atravessa
+# repositórios, então configure o secret `HRPG_TOKEN` com um PAT que
+# tenha leitura em `lafco/hrpg`.
 on:
   push:
     branches: [main, 'feat/**']
@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
-          token: ${{ secrets.KANGEN_RPG_TOKEN }}
+          token: ${{ secrets.HRPG_TOKEN }}
 
       - uses: actions/setup-node@v4
         with:

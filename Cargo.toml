@@ -1,9 +1,9 @@
 [workspace]
 resolver = "2"
 members = ["crates/shared", "crates/core", "crates/server"]
-# O app Tauri tem o próprio workspace/Cargo.lock. `vendor/kangen-rpg` é um
+# O app Tauri tem o próprio workspace/Cargo.lock. `vendor/hrpg` é um
 # workspace separado (repo próprio), consumido por path pelo kangen-server.
-exclude = ["frontend/src-tauri", "vendor/kangen-rpg"]
+exclude = ["frontend/src-tauri", "vendor/hrpg"]
 
 [workspace.package]
 version = "0.1.0"

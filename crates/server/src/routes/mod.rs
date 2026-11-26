@@ -173,8 +173,8 @@ pub fn router(state: AppState) -> Router {
             "/plantas/{planta_id}/cultivos/{item_id}",
             patch(cultivos::update_cultivo).delete(cultivos::delete_cultivo),
         )
-        // Vertical do RPG (perfil `dnd`): rotas montadas pelo repo kangen-rpg.
-        .merge(kangen_rpg::router())
+        // Vertical do RPG (perfil `dnd`): rotas montadas pelo repo hrpg.
+        .merge(hrpg::router())
         .layer(axum::extract::DefaultBodyLimit::max(
             uploads::MAX_UPLOAD_BYTES,
         ))
