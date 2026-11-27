@@ -304,6 +304,12 @@ class Store {
    * perfis; os demais só no perfil dono. Persistido nas preferências locais.
    */
   profile = $state<ProjectProfile>('me');
+  /**
+   * Modo servido pelo backend. Em `hrpg` o app é só o vertical de RPG: abre na
+   * Mesa, sem Agenda, Canvas, Plantas e Notas na sidebar, e todo projeto criado
+   * é uma campanha.
+   */
+  mode = $state<'full' | 'hrpg'>('full');
   /** Avatar escolhido para o perfil "Lindo" (padrão: Appa). */
   meAvatar = $state<MeAvatar>('appa');
   /** Avatar escolhido para o perfil "Linda" (padrão: Bob normal). */
@@ -825,14 +831,23 @@ class Store {
 
   async initialize(): Promise<void> {
     this.connect();
+    // O modo vem do servidor e decide a primeira tela: em `hrpg` a Mesa é o
+    // app inteiro, e o perfil fica travado em `dnd`.
+    const config = await this.run(() => api.getConfig());
+    if (config?.mode === 'hrpg') {
+      this.mode = 'hrpg';
+      this.profile = 'dnd';
+    }
     this.loading = true;
     const projects = await this.run(() => api.listProjects());
     this.loading = false;
     if (!projects) return;
 
     this.projects = projects;
-    void this.loadCanvases();
-    void this.loadPlantas();
+    if (!this.hrpg) {
+      void this.loadCanvases();
+      void this.loadPlantas();
+    }
     void this.loadCharacters();
     await this.loadCategories();
     const first = projects.find(
@@ -845,7 +860,10 @@ class Store {
     if (first) {
       await this.selectProject(first.id);
     }
-    if (projects.length > 0) {
+    if (this.hrpg) {
+      // No modo hrpg a Mesa é o app: abre mesmo sem campanha criada.
+      await this.openMesa();
+    } else if (projects.length > 0) {
       await this.loadCalendarTasks();
       if (this.profile === 'dnd') {
         // O módulo Mesa é o ponto de entrada do perfil dnd.
@@ -864,6 +882,11 @@ class Store {
    */
   get personalModules(): boolean {
     return this.profile !== 'dnd';
+  }
+
+  /** Módulo de RPG como app inteiro (sem os módulos pessoais na sidebar). */
+  get hrpg(): boolean {
+    return this.mode === 'hrpg';
   }
 
   /**
@@ -3613,9 +3636,8 @@ class Store {
   }
 
   async createProject(name: string): Promise<void> {
-    const project = await this.run(() =>
-      api.createProject({ name, profile: this.profile }),
-    );
+    const perfil = this.hrpg ? 'dnd' : this.profile;
+    const project = await this.run(() => api.createProject({ name, profile: perfil }));
     if (!project) return;
     this.projects = [...this.projects, project];
     await this.selectProject(project.id);

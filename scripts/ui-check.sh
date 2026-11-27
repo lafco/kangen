@@ -35,7 +35,11 @@ limpar() {
 }
 trap limpar EXIT
 
-echo "== servidor em http://127.0.0.1:$PORTA =="
+# KANGEN_MODE=hrpg roda o servidor só com o vertical de RPG (a SPA abre na Mesa).
+export KANGEN_MODE="${KANGEN_MODE:-full}"
+export MODO="$KANGEN_MODE"
+
+echo "== servidor em http://127.0.0.1:$PORTA (modo $KANGEN_MODE) =="
 KANGEN_NO_OPEN=1 BIND_ADDR="127.0.0.1:$PORTA" \
   DATABASE_URL="$DIR/kangen.db" MEDIA_DIR="$DIR/media" \
   "$BIN" >"$DIR/servidor.log" 2>&1 &

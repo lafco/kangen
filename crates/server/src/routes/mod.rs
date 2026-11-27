@@ -25,10 +25,20 @@ use crate::error::AppError;
 use crate::state::AppState;
 use crate::ws;
 
+/// Modo em que o app roda hoje (`full` ou `hrpg`). A SPA esconde o que não é
+/// do módulo e escolhe a tela inicial a partir disso.
+async fn config_do_app(
+    axum::extract::State(state): axum::extract::State<AppState>,
+) -> axum::Json<serde_json::Value> {
+    axum::Json(serde_json::json!({ "mode": state.config.mode.as_str() }))
+}
+
 /// Monta o roteador da aplicação.
 pub fn router(state: AppState) -> Router {
     // Rotas de API protegidas pelo guard de token (quando APP_TOKEN está definido).
     let api = Router::new()
+        // Modo do app: a SPA lê antes de decidir a primeira tela.
+        .route("/config", get(config_do_app))
         .route(
             "/projects",
             get(projects::list_projects).post(projects::create_project),

@@ -34,7 +34,10 @@ async fn main() -> anyhow::Result<()> {
         .filename(config.database_url.trim_start_matches("sqlite:"))
         .create_if_missing(true)
         .journal_mode(sqlx::sqlite::SqliteJournalMode::Wal)
-        .foreign_keys(true);
+        .foreign_keys(true)
+        // Duas instâncias no mesmo arquivo (modo hrpg na 8788, app na 8787)
+        // disputam o escritor; esperar em vez de falhar na primeira tentativa.
+        .busy_timeout(std::time::Duration::from_secs(5));
 
     let pool = SqlitePoolOptions::new()
         .max_connections(5)

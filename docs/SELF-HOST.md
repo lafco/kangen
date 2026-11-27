@@ -47,6 +47,25 @@ sqlite3 ~/.local/share/kangen/kangen.db "VACUUM INTO '/tmp/kangen-backup.db'"
 Isso gera uma cópia consistente. Restaurar é parar o app e trocar o arquivo.
 `scripts/backup.sh` faz o mesmo com rotação de 14 cópias.
 
+## Rodar só o RPG
+
+O mesmo binário atende o app inteiro (Agenda, Canvas, Plantas, Notas e Mesa) ou
+só o vertical de RPG:
+
+```sh
+KANGEN_MODE=hrpg ./kangen
+```
+
+Nesse modo o app abre na Mesa, a sidebar fica só com a Mesa e as campanhas, e
+todo projeto criado é uma campanha (perfil `dnd`). Os módulos pessoais
+continuam no banco: rode uma instância de cada lado apontando para o mesmo
+arquivo (o SQLite espera o escritor, não falha):
+
+```sh
+BIND_ADDR=127.0.0.1:8787 ./kangen                       # app inteiro
+KANGEN_MODE=hrpg BIND_ADDR=127.0.0.1:8788 ./kangen      # só o RPG
+```
+
 ## Acessar de outro aparelho
 
 Por padrão o app só escuta em `127.0.0.1` (ninguém de fora alcança). Para abrir

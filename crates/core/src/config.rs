@@ -21,6 +21,42 @@ pub struct Config {
     pub public_url: Option<String>,
     /// Tradução do stat block (API compatível com /chat/completions).
     pub translate: TranslateConfig,
+    /// Módulo que a SPA abre: o planejador completo ou só o vertical de RPG.
+    pub mode: AppMode,
+}
+
+/// Qual experiência o app serve.
+///
+/// O mesmo binário atende as duas: a SPA recebe o modo em `/api/v1/config` e
+/// esconde o que não é do módulo. `hrpg` abre na Mesa, com as campanhas como
+/// filtro, sem Agenda, Canvas, Plantas e Notas.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AppMode {
+    Full,
+    Hrpg,
+}
+
+impl AppMode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            AppMode::Full => "full",
+            AppMode::Hrpg => "hrpg",
+        }
+    }
+
+    /// `KANGEN_MODE=hrpg|rpg|dnd` liga o módulo de RPG; vazio (ou `full`) é o
+    /// app inteiro.
+    fn from_env() -> Self {
+        match env::var("KANGEN_MODE")
+            .unwrap_or_default()
+            .trim()
+            .to_ascii_lowercase()
+            .as_str()
+        {
+            "hrpg" | "rpg" | "dnd" => AppMode::Hrpg,
+            _ => AppMode::Full,
+        }
+    }
 }
 
 /// Configuração da tradução automática do bestiário.
@@ -141,6 +177,11 @@ impl Config {
                 .unwrap_or(4096),
         };
 
+        let mode = AppMode::from_env();
+        if mode == AppMode::Hrpg {
+            tracing::info!("modo hrpg: a SPA abre só o vertical de RPG (Mesa)");
+        }
+
         Ok(Self {
             database_url,
             bind_addr,
@@ -150,6 +191,7 @@ impl Config {
             apk_file,
             public_url,
             translate,
+            mode,
         })
     }
 

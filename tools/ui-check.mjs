@@ -8,6 +8,8 @@
 import { writeFileSync } from 'node:fs';
 
 const ALVO = process.argv[2] ?? 'http://127.0.0.1:8795/';
+// `MODO=hrpg`: o servidor roda só o vertical de RPG e a sidebar é reduzida.
+const MODO = process.env.MODO ?? 'full';
 const DEPORT = process.env.CDP_PORT ?? '9333';
 const pasta = process.env.SAIDA ?? '/tmp/ui';
 
@@ -146,16 +148,29 @@ await env('Page.enable');
 await env('Runtime.enable');
 await env('Log.enable');
 
-// Perfil de RPG: as preferências ficam no localStorage.
+// No modo `full` o perfil de RPG vem do localStorage; no `hrpg` o servidor já
+// abre na Mesa.
 await env('Page.navigate', { url: ALVO });
 await dormir(2500);
-await avalia(`localStorage.setItem('kangen.preferences', JSON.stringify({ profile: 'dnd' }))`);
-await env('Page.reload');
-await dormir(4500);
+if (MODO !== 'hrpg') {
+  await avalia(`localStorage.setItem('kangen.preferences', JSON.stringify({ profile: 'dnd' }))`);
+  await env('Page.reload');
+  await dormir(4500);
+} else {
+  await dormir(2000);
+}
 
 // Uma instalação nova pode não ter campanha nenhuma: a sidebar basta.
 await exigir('app carregou', '!!document.querySelector("aside, nav, .sidebar") && document.body.textContent.length > 50');
-await clicar('Mesa');
+
+const abas = '[...document.querySelectorAll("aside button")].map((b) => b.textContent.trim())';
+if (MODO === 'hrpg') {
+  // A sidebar do modo hrpg tem só a Mesa e as campanhas.
+  await exigir('sidebar sem Agenda/Canvas/Notas', `!${abas}.some((t) => ['Agenda', 'Canvas', 'Notas'].includes(t))`);
+  await exigir('abre direto na Mesa', `${abas}.includes('Mesa') && document.body.textContent.includes('Sessões')`);
+} else {
+  await clicar('Mesa');
+}
 await foto('1-mesa');
 
 // --- Sessões ---

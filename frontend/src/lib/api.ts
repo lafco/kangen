@@ -167,6 +167,8 @@ async function uploadImage(file: File): Promise<{ url: string }> {
 }
 
 export const api = {
+  /** Modo em que o servidor roda: `full` (planejador + RPG) ou `hrpg` (só RPG). */
+  getConfig: () => request<{ mode: 'full' | 'hrpg' }>('GET', '/config'),
   listProjects: () => request<Project[]>('GET', '/projects'),
   createProject: (body: CreateProject) => request<Project>('POST', '/projects', body),
   updateProject: (id: string, body: UpdateProject) =>

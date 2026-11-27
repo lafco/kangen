@@ -98,15 +98,18 @@
       {/if}
 
       <!-- Notas valem em todos os perfis; no RPG são só gerais (sem dia) e
-           ficam ao lado da Mesa na sidebar. -->
-      <button
-        class="item agenda"
-        class:active={store.showJournal}
-        onclick={() => void store.openNotes()}
-      >
-        <Icon name="notes" size="1.05em" />
-        <span>Notas</span>
-      </button>
+           ficam ao lado da Mesa na sidebar. No modo hrpg a sidebar é só a
+           Mesa e as campanhas. -->
+      {#if !store.hrpg}
+        <button
+          class="item agenda"
+          class:active={store.showJournal}
+          onclick={() => void store.openNotes()}
+        >
+          <Icon name="notes" size="1.05em" />
+          <span>Notas</span>
+        </button>
+      {/if}
 
       {#if store.profile === 'dnd'}
         <button
@@ -119,14 +122,16 @@
         </button>
       {/if}
 
-      <button
-        class="item agenda"
-        class:active={store.showCanvas}
-        onclick={() => void store.openCanvas()}
-      >
-        <Icon name="map" size="1.05em" />
-        <span>Canvas</span>
-      </button>
+      {#if !store.hrpg}
+        <button
+          class="item agenda"
+          class:active={store.showCanvas}
+          onclick={() => void store.openCanvas()}
+        >
+          <Icon name="map" size="1.05em" />
+          <span>Canvas</span>
+        </button>
+      {/if}
 
       <div class="sep"></div>
 
@@ -171,7 +176,7 @@
       <form onsubmit={submit}>
         <input
           bind:value={name}
-          placeholder="Nome do projeto"
+          placeholder={store.hrpg ? 'Nome da campanha' : 'Nome do projeto'}
           use:autofocus
           use:composerKeys={cancel}
         />
@@ -181,11 +186,14 @@
         </div>
       </form>
     {:else}
-      <button class="ghost add" onclick={() => (adding = true)}>+ Novo projeto</button>
+      <button class="ghost add" onclick={() => (adding = true)}>
+        {store.hrpg ? '+ Nova campanha' : '+ Novo projeto'}
+      </button>
     {/if}
 
     <div class="sep"></div>
 
+    {#if !store.hrpg}
     <div class="head">Canvas</div>
     {#each store.visibleCanvases as canvas (canvas.id)}
       <div
@@ -222,10 +230,12 @@
     {:else}
       <button class="ghost add" onclick={() => (addingCanvas = true)}>+ Novo canvas</button>
     {/if}
+    {/if}
   </div>
 
   <div class="footer">
-    <div class="profiles" role="group" aria-label="Perfil ativo">
+    {#if !store.hrpg}
+      <div class="profiles" role="group" aria-label="Perfil ativo">
       <button
         class:active={store.profile === 'me'}
         class:mesa-active={store.profile === 'dnd'}
@@ -254,7 +264,8 @@
       >
         <ProfileAvatar icon={store.herAvatar} size="1.65em" />
       </button>
-    </div>
+      </div>
+    {/if}
     <div class="footer-actions">
       <button
         class="ghost icon-btn"

@@ -194,6 +194,7 @@ remove o evento do calendário.
 | Variável | Padrão | Descrição |
 |---|---|---|
 | `DATABASE_URL` | `~/.local/share/kangen/kangen.db` | Arquivo do banco (`sqlite:` opcional) |
+| `KANGEN_MODE` | `full` | `hrpg` serve só o vertical de RPG (abre na Mesa) |
 | `BIND_ADDR` | `127.0.0.1:8787` | Endereço de escuta |
 | `APP_TOKEN` | — | Se definido, protege `/api/v1` (Bearer) |
 | `STATIC_DIR` | `frontend/dist` | Diretório do SPA compilado (ignorado com `--features embed`) |
