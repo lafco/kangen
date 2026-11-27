@@ -3,7 +3,7 @@ use axum::http::StatusCode;
 use axum::Json;
 use chrono::NaiveDate;
 use kangen_shared::{Action, ChangeEvent, CreatePlanta, Entity, Planta, UpdatePlanta};
-use sqlx::{Postgres, QueryBuilder};
+use sqlx::{Sqlite, QueryBuilder};
 use uuid::Uuid;
 
 use crate::error::{AppError, AppResult};
@@ -39,7 +39,7 @@ pub async fn create_planta(
         Some(position) => position,
         None => {
             sqlx::query_scalar::<_, f64>(
-                "SELECT COALESCE(MAX(position), 0) + 1 FROM plantas WHERE NOT archived",
+                "SELECT CAST(COALESCE(MAX(position), 0) AS REAL) + 1 FROM plantas WHERE NOT archived",
             )
             .fetch_one(&state.pool)
             .await?
@@ -59,11 +59,16 @@ pub async fn create_planta(
     .await?;
 
     // Fases padrão do cultivo (plantar, germinar, florescer, colher).
+    // SQLite não aceita `FROM (VALUES ...) AS f(colunas)`: as linhas viram
+    // `SELECT ... UNION ALL`. O id vem de `randomblob` (16 bytes de uuid).
     sqlx::query(
-        "INSERT INTO planta_fases (planta_id, name, position) \
-         SELECT $1, name, position \
-         FROM (VALUES ('plantar', 0), ('germinar', 1), ('florescer', 2), ('colher', 3)) \
-              AS f(name, position)",
+        "INSERT INTO planta_fases (id, planta_id, name, position) \
+         SELECT randomblob(16), $1, name, position FROM ( \
+             SELECT 'plantar' AS name, 0 AS position \
+             UNION ALL SELECT 'germinar', 1 \
+             UNION ALL SELECT 'florescer', 2 \
+             UNION ALL SELECT 'colher', 3 \
+         )",
     )
     .bind(planta.id)
     .execute(&state.pool)
@@ -105,7 +110,7 @@ pub async fn update_planta(
         .map(|value| value != current_fase)
         .unwrap_or(false);
 
-    let mut qb = QueryBuilder::<Postgres>::new("UPDATE plantas SET updated_at = now()");
+    let mut qb = QueryBuilder::<Sqlite>::new("UPDATE plantas SET updated_at = CURRENT_TIMESTAMP");
 
     if let Some(name) = payload.name {
         let name = name.trim().to_string();

@@ -6,7 +6,7 @@ use kangen_shared::{
     Action, ChangeEvent, CreatePlantaCultivo, CreatePlantaFase, Entity, Planta, PlantaCultivo,
     PlantaFase, ShiftPlanta, Task, UpdatePlantaCultivo, UpdatePlantaFase,
 };
-use sqlx::{PgPool, Postgres, QueryBuilder};
+use sqlx::{SqlitePool, Sqlite, QueryBuilder};
 use uuid::Uuid;
 
 use crate::error::{AppError, AppResult};
@@ -55,7 +55,7 @@ pub async fn create_fase(
         Some(position) => position,
         None => {
             sqlx::query_scalar::<_, i32>(
-                "SELECT COALESCE(MAX(position), 0) + 1 FROM planta_fases WHERE planta_id = $1",
+                "SELECT CAST(COALESCE(MAX(position), 0) AS INTEGER) + 1 FROM planta_fases WHERE planta_id = $1",
             )
             .bind(planta_id)
             .fetch_one(&state.pool)
@@ -94,7 +94,7 @@ pub async fn update_fase(
 ) -> AppResult<Json<PlantaFase>> {
     ensure_planta(&state.pool, planta_id).await?;
 
-    let mut qb = QueryBuilder::<Postgres>::new("UPDATE planta_fases SET updated_at = now()");
+    let mut qb = QueryBuilder::<Sqlite>::new("UPDATE planta_fases SET updated_at = CURRENT_TIMESTAMP");
     if let Some(name) = payload.name {
         let name = name.trim().to_string();
         if name.is_empty() {
@@ -219,7 +219,7 @@ pub async fn create_cultivo(
         match payload.position {
             Some(position) => position,
             None => sqlx::query_scalar::<_, i32>(
-                "SELECT COALESCE(MAX(position), 0) + 1 FROM planta_cultivos WHERE planta_id = $1",
+                "SELECT CAST(COALESCE(MAX(position), 0) AS INTEGER) + 1 FROM planta_cultivos WHERE planta_id = $1",
             )
             .bind(planta_id)
             .fetch_one(&state.pool)
@@ -289,7 +289,7 @@ pub async fn update_cultivo(
     let title_changed = payload.title.is_some();
     let notes_changed = payload.notes.is_some();
 
-    let mut qb = QueryBuilder::<Postgres>::new("UPDATE planta_cultivos SET updated_at = now()");
+    let mut qb = QueryBuilder::<Sqlite>::new("UPDATE planta_cultivos SET updated_at = CURRENT_TIMESTAMP");
     if let Some(fase_id) = payload.fase_id {
         ensure_fase_in_planta(&state.pool, fase_id, planta_id).await?;
         qb.push(", fase_id = ").push_bind(fase_id);
@@ -512,7 +512,9 @@ pub async fn shift_planta(
         // Desloca os cards não concluídos dos itens afetados (inclusive os
         // atrasados no passado, que a regeneração não toca).
         let shifted = sqlx::query_as::<_, (Uuid, Uuid)>(
-            "UPDATE tasks SET due_date = due_date + $3::int \
+            // Data em TEXT no SQLite: deslocar dias é `datetime`, não soma.
+            "UPDATE tasks SET due_date = strftime('%Y-%m-%dT%H:%M:%f+00:00', \\
+                 datetime(due_date, printf('%+d days', $3))) \
              WHERE NOT completed AND due_date IS NOT NULL \
                AND cultivo_item_id IN ( \
                    SELECT c.id FROM planta_cultivos c \
@@ -539,7 +541,7 @@ pub async fn shift_planta(
         // regeneraria os cards na data antiga se não ajustássemos).
         sqlx::query(
             "UPDATE planta_cultivos c \
-             SET offset_days = offset_days + $3, updated_at = now() \
+             SET offset_days = offset_days + $3, updated_at = CURRENT_TIMESTAMP \
              FROM planta_fases f \
              WHERE f.id = c.fase_id AND c.planta_id = $1 AND f.position >= $2",
         )
@@ -572,7 +574,7 @@ pub async fn shift_planta(
     .ok_or_else(|| AppError::BadRequest("deslocamento fora do intervalo de datas".into()))?;
 
     let mut planta = sqlx::query_as::<_, Planta>(
-        "UPDATE plantas SET start_date = $2, updated_at = now() WHERE id = $1 RETURNING *",
+        "UPDATE plantas SET start_date = $2, updated_at = CURRENT_TIMESTAMP WHERE id = $1 RETURNING *",
     )
     .bind(planta_id)
     .bind(new_start)
@@ -589,7 +591,8 @@ pub async fn shift_planta(
 
     // Desloca todos os cards não concluídos da planta (cultivo e manuais).
     let shifted = sqlx::query_as::<_, (Uuid, Uuid)>(
-        "UPDATE tasks SET due_date = due_date + $2::int \
+        "UPDATE tasks SET due_date = strftime('%Y-%m-%dT%H:%M:%f+00:00', \\
+             datetime(due_date, printf('%+d days', $2))) \
          WHERE plant_id = $1 AND NOT completed AND due_date IS NOT NULL \
          RETURNING id, project_id",
     )
@@ -795,7 +798,7 @@ async fn insert_cultivo_task(
     due_date: NaiveDate,
 ) -> AppResult<()> {
     let due_position = sqlx::query_scalar::<_, f64>(
-        "SELECT COALESCE(MAX(due_position), 0) + 1 FROM tasks WHERE due_date = $1",
+        "SELECT CAST(COALESCE(MAX(due_position), 0) AS REAL) + 1 FROM tasks WHERE due_date = $1",
     )
     .bind(due_date)
     .fetch_one(&state.pool)
@@ -832,16 +835,16 @@ async fn insert_cultivo_task(
 }
 
 /// Projeto fixo "Plantas", onde vivem os cards do módulo.
-async fn plantas_project_id(pool: &PgPool) -> AppResult<Option<Uuid>> {
+async fn plantas_project_id(pool: &SqlitePool) -> AppResult<Option<Uuid>> {
     let id = sqlx::query_scalar::<_, Uuid>(
-        "SELECT id FROM projects WHERE lower(btrim(name)) = 'plantas' ORDER BY created_at LIMIT 1",
+        "SELECT id FROM projects WHERE lower(trim(name)) = 'plantas' ORDER BY created_at LIMIT 1",
     )
     .fetch_optional(pool)
     .await?;
     Ok(id)
 }
 
-async fn ensure_planta(pool: &PgPool, planta_id: Uuid) -> AppResult<()> {
+async fn ensure_planta(pool: &SqlitePool, planta_id: Uuid) -> AppResult<()> {
     let exists =
         sqlx::query_scalar::<_, bool>("SELECT EXISTS(SELECT 1 FROM plantas WHERE id = $1)")
             .bind(planta_id)
@@ -854,7 +857,7 @@ async fn ensure_planta(pool: &PgPool, planta_id: Uuid) -> AppResult<()> {
 }
 
 pub(crate) async fn ensure_fase_in_planta(
-    pool: &PgPool,
+    pool: &SqlitePool,
     fase_id: Uuid,
     planta_id: Uuid,
 ) -> AppResult<()> {

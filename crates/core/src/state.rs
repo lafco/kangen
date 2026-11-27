@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use kangen_shared::ChangeEvent;
-use sqlx::PgPool;
+use sqlx::SqlitePool;
 use tokio::sync::broadcast;
 
 use crate::config::Config;
@@ -9,7 +9,7 @@ use crate::config::Config;
 /// Estado compartilhado entre os handlers.
 #[derive(Clone)]
 pub struct AppState {
-    pub pool: PgPool,
+    pub pool: SqlitePool,
     pub config: Arc<Config>,
     /// Canal de eventos para o WebSocket (tempo real).
     pub events: broadcast::Sender<ChangeEvent>,

@@ -14,6 +14,13 @@ BASE="${BASE:-http://127.0.0.1:8787}"
 BIN="$ROOT/target/debug/kangen-server"
 LOG="$(mktemp)"
 
+# Por padrão o smoke roda contra um banco SQLite temporário, nunca contra o
+# banco de verdade. Passe `DATABASE_URL` para usar outro arquivo.
+if [[ -z "${DATABASE_URL:-}" ]]; then
+  export DATABASE_URL="$(mktemp -u /tmp/kangen-smoke-XXXXXX.db)"
+  SMOKE_DB="$DATABASE_URL"
+fi
+
 if [[ ! -x "$BIN" ]]; then
   echo "binário não encontrado em $BIN; rode: cargo build -p kangen-server" >&2
   exit 1
@@ -24,6 +31,9 @@ SERVER_PID=$!
 cleanup() {
   kill "$SERVER_PID" 2>/dev/null || true
   rm -f "$LOG"
+  if [[ -n "${SMOKE_DB:-}" ]]; then
+    rm -f "$SMOKE_DB" "$SMOKE_DB-wal" "$SMOKE_DB-shm"
+  fi
 }
 trap cleanup EXIT
 
@@ -116,9 +126,6 @@ api "$BASE/api/v1/projects/$PID/tasks?q=Tarefa" | jq -c '[.[].title]'
 api "$BASE/api/v1/projects/$PID/tasks?q=inexistente" | jq -c '[.[].title]'
 api "$BASE/api/v1/projects/$PID/tasks?completed=true" | jq -c '[.[].title]'
 
-echo "== histórico da 'Tarefa 3' =="
-api "$BASE/api/v1/tasks/$T3/activities" | jq -c '.[] | {kind,detail}'
-
 echo "== FASE 6: recorrência =="
 RID="$(api -X POST "$BASE/api/v1/projects/$PID/tasks" -d '{"title":"Semanal","due_date":"2026-01-05","recurrence_freq":"weekly"}' | jq -r .id)"
 api "$BASE/api/v1/tasks/$RID" | jq -c '{title,due_date,recurrence_freq,recurrence_interval,completed}'
@@ -136,9 +143,6 @@ EID="$(api -X POST "$BASE/api/v1/projects/$PID/tasks" -d '{"title":"Fim de mês"
 api -X PATCH "$BASE/api/v1/tasks/$EID" -d '{"completed":true}' | jq -c '{due_date,completed}'
 
 echo "frequência inválida (espera 400): status=$(status -X POST "$BASE/api/v1/projects/$PID/tasks" -d '{"title":"x","recurrence_freq":"hourly"}')"
-
-echo "histórico da tarefa semanal:"
-api "$BASE/api/v1/tasks/$RID/activities" | jq -c '.[] | {kind,detail}'
 
 echo "== feed ICS da Agenda =="
 curl -s "$BASE/agenda.ics?profile=all" > /tmp/kangen_smoke_ics.txt

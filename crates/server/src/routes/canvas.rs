@@ -6,7 +6,7 @@ use kangen_shared::{
     CreateCanvasEdge, CreateCanvasNode, CreateCanvasStroke, Entity, UpdateCanvas, UpdateCanvasEdge,
     UpdateCanvasNode,
 };
-use sqlx::{Postgres, QueryBuilder};
+use sqlx::{Sqlite, QueryBuilder};
 use uuid::Uuid;
 
 use crate::error::{AppError, AppResult};
@@ -49,7 +49,7 @@ pub async fn create_canvas(
     let position = match payload.position {
         Some(position) => position,
         None => {
-            sqlx::query_scalar::<_, f64>("SELECT COALESCE(MAX(position), 0) + 1 FROM canvases")
+            sqlx::query_scalar::<_, f64>("SELECT CAST(COALESCE(MAX(position), 0) AS REAL) + 1 FROM canvases")
                 .fetch_one(&state.pool)
                 .await?
         }
@@ -92,7 +92,7 @@ pub async fn update_canvas(
     Path(id): Path<Uuid>,
     Json(payload): Json<UpdateCanvas>,
 ) -> AppResult<Json<Canvas>> {
-    let mut qb = QueryBuilder::<Postgres>::new("UPDATE canvases SET updated_at = now()");
+    let mut qb = QueryBuilder::<Sqlite>::new("UPDATE canvases SET updated_at = CURRENT_TIMESTAMP");
 
     if let Some(name) = payload.name {
         let name = name.trim().to_string();
@@ -284,7 +284,7 @@ pub async fn update_node(
         ensure_node_unlocked(&state, id).await?;
     }
 
-    let mut qb = QueryBuilder::<Postgres>::new("UPDATE canvas_nodes SET updated_at = now()");
+    let mut qb = QueryBuilder::<Sqlite>::new("UPDATE canvas_nodes SET updated_at = CURRENT_TIMESTAMP");
 
     if let Some(x) = payload.x {
         qb.push(", x = ").push_bind(x);
@@ -408,7 +408,7 @@ pub async fn update_edge(
     Path(id): Path<Uuid>,
     Json(payload): Json<UpdateCanvasEdge>,
 ) -> AppResult<Json<CanvasEdge>> {
-    let mut qb = QueryBuilder::<Postgres>::new("UPDATE canvas_edges SET updated_at = now()");
+    let mut qb = QueryBuilder::<Sqlite>::new("UPDATE canvas_edges SET updated_at = CURRENT_TIMESTAMP");
 
     if let Some(label) = payload.label {
         qb.push(", label = ").push_bind(label);
@@ -481,7 +481,7 @@ pub async fn create_stroke(
     )
     .bind(Uuid::new_v4())
     .bind(canvas_id)
-    .bind(payload.points)
+    .bind(sqlx::types::Json(payload.points))
     .bind(payload.color.unwrap_or_default())
     .bind(width)
     .fetch_one(&state.pool)

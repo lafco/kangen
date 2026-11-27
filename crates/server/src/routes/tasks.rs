@@ -7,7 +7,7 @@ use kangen_shared::{
     UpdateTask,
 };
 use serde::Deserialize;
-use sqlx::{Postgres, QueryBuilder};
+use sqlx::{Sqlite, QueryBuilder};
 use uuid::Uuid;
 
 use crate::error::{AppError, AppResult};
@@ -34,7 +34,7 @@ pub async fn list_tasks(
 ) -> AppResult<Json<Vec<Task>>> {
     super::ensure_project(&state.pool, project_id).await?;
 
-    let mut qb = QueryBuilder::<Postgres>::new(
+    let mut qb = QueryBuilder::<Sqlite>::new(
         "SELECT t.* \
          FROM tasks t \
          LEFT JOIN sections s ON s.id = t.section_id \
@@ -51,11 +51,12 @@ pub async fn list_tasks(
         .map(|q| q.trim())
         .filter(|q| !q.is_empty())
     {
-        // Texto e consulta passam por `kangen_unaccent`: quem digita rápido não
-        // põe acento, e o tsquery com acento não casa o texto com acento.
-        qb.push(" AND (t.search @@ websearch_to_tsquery('portuguese', public.kangen_unaccent(")
+        // SQLite não tem full-text nem `unaccent`: a busca é `LIKE` sem
+        // distinção de caixa sobre o título e a nota. Busca sem acento não
+        // encontra texto acentuado (era o papel do `unaccent`).
+        qb.push(" AND (lower(t.title) LIKE '%' || lower(")
             .push_bind(query.to_string())
-            .push(")) OR public.kangen_unaccent(t.title) ILIKE '%' || public.kangen_unaccent(")
+            .push(") || '%' OR lower(COALESCE(t.notes, '')) LIKE '%' || lower(")
             .push_bind(query.to_string())
             .push(") || '%')");
     }
@@ -134,7 +135,7 @@ pub async fn create_task(
         Some(position) => position,
         None => {
             sqlx::query_scalar::<_, f64>(
-                "SELECT COALESCE(MAX(position), 0) + 1 FROM tasks \
+                "SELECT CAST(COALESCE(MAX(position), 0) AS REAL) + 1 FROM tasks \
                  WHERE project_id = $1 AND section_id IS NOT DISTINCT FROM $2",
             )
             .bind(project_id)
@@ -149,7 +150,7 @@ pub async fn create_task(
         None => match payload.due_date {
             Some(due_date) => {
                 sqlx::query_scalar::<_, f64>(
-                    "SELECT COALESCE(MAX(due_position), 0) + 1 FROM tasks WHERE due_date = $1",
+                    "SELECT CAST(COALESCE(MAX(due_position), 0) AS REAL) + 1 FROM tasks WHERE due_date = $1",
                 )
                 .bind(due_date)
                 .fetch_one(&state.pool)
@@ -224,7 +225,7 @@ pub async fn update_task(
         None => false,
     };
 
-    let mut qb = QueryBuilder::<Postgres>::new("UPDATE tasks SET updated_at = now()");
+    let mut qb = QueryBuilder::<Sqlite>::new("UPDATE tasks SET updated_at = CURRENT_TIMESTAMP");
 
     if let Some(title) = payload.title {
         let title = title.trim().to_string();
@@ -264,7 +265,7 @@ pub async fn update_task(
     } else if completing {
         let done_project = moving_project.unwrap_or(current.project_id);
         let done_position = sqlx::query_scalar::<_, f64>(
-            "SELECT COALESCE(MIN(done_position), 1) - 1 FROM tasks \
+            "SELECT CAST(COALESCE(MIN(done_position), 1) AS REAL) - 1 FROM tasks \
              WHERE project_id = $1 AND completed AND id <> $2",
         )
         .bind(done_project)
@@ -286,7 +287,7 @@ pub async fn update_task(
     } else if due_date_changed {
         if let Some(Some(date)) = payload.due_date {
             let due_position = sqlx::query_scalar::<_, f64>(
-                "SELECT COALESCE(MAX(due_position), 0) + 1 FROM tasks \
+                "SELECT CAST(COALESCE(MAX(due_position), 0) AS REAL) + 1 FROM tasks \
                  WHERE due_date = $1 AND id <> $2",
             )
             .bind(date)
@@ -369,7 +370,7 @@ pub async fn update_task(
             None => None,
         };
         let position = sqlx::query_scalar::<_, f64>(
-            "SELECT COALESCE(MAX(position), 0) + 1 FROM tasks \
+            "SELECT CAST(COALESCE(MAX(position), 0) AS REAL) + 1 FROM tasks \
              WHERE project_id = $1 AND section_id IS NOT DISTINCT FROM $2",
         )
         .bind(project_id)
@@ -386,7 +387,7 @@ pub async fn update_task(
             Some(place) => sqlx::query_scalar::<_, Uuid>(
                 "SELECT destino.id FROM tasks origem \
                  JOIN tasks destino \
-                   ON lower(btrim(destino.title)) = lower(btrim(origem.title)) \
+                   ON lower(trim(destino.title)) = lower(trim(origem.title)) \
                  JOIN sections secao ON secao.id = destino.section_id \
                  WHERE origem.id = $1 AND destino.project_id = $2 \
                    AND lower(secao.name) LIKE 'locais%' \
@@ -435,18 +436,21 @@ pub async fn update_task(
         if let Some(freq) = task.recurrence_freq.as_deref() {
             let anchor = task.due_date.unwrap_or_else(|| Utc::now().date_naive());
             if let Some(next_due) = next_occurrence(anchor, freq, task.recurrence_interval) {
+                // O `id` vem de Rust: no SQLite não existe `DEFAULT
+                // gen_random_uuid()`.
                 let next = sqlx::query_as::<_, Task>(
                     "INSERT INTO tasks \
-                        (project_id, section_id, title, notes, due_date, position, \
+                        (id, project_id, section_id, title, notes, due_date, position, \
                          due_position, recurrence_freq, recurrence_interval, parent_id, plant_id) \
-                     SELECT project_id, section_id, title, notes, $2, position, \
-                            COALESCE((SELECT MAX(due_position) FROM tasks WHERE due_date = $2), 0) + 1, \
+                     SELECT $3, project_id, section_id, title, notes, $2, position, \
+                            CAST(COALESCE((SELECT MAX(due_position) FROM tasks WHERE due_date = $2), 0) AS REAL) + 1, \
                             recurrence_freq, recurrence_interval, parent_id, plant_id \
                      FROM tasks WHERE id = $1 \
                      RETURNING *",
                 )
                 .bind(id)
                 .bind(next_due)
+                .bind(Uuid::new_v4())
                 .fetch_one(&state.pool)
                 .await?;
 

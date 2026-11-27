@@ -8,7 +8,7 @@ mod ws;
 use std::sync::Arc;
 
 use anyhow::Context;
-use sqlx::postgres::PgPoolOptions;
+use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 use tokio::sync::broadcast;
 use tracing_subscriber::EnvFilter;
 
@@ -23,11 +23,20 @@ async fn main() -> anyhow::Result<()> {
 
     let config = Config::from_env()?;
 
-    let pool = PgPoolOptions::new()
+    // SQLite é um arquivo. `create_if_missing` deixa o primeiro run criar o
+    // banco vazio (as migrações fazem o resto) e o WAL evita leitura travada
+    // durante uma escrita.
+    let options = SqliteConnectOptions::new()
+        .filename(config.database_url.trim_start_matches("sqlite:"))
+        .create_if_missing(true)
+        .journal_mode(sqlx::sqlite::SqliteJournalMode::Wal)
+        .foreign_keys(true);
+
+    let pool = SqlitePoolOptions::new()
         .max_connections(5)
-        .connect(&config.database_url)
+        .connect_with(options)
         .await
-        .context("falha ao conectar no Postgres")?;
+        .with_context(|| format!("falha ao abrir o banco {}", config.database_url))?;
 
     // Banco e build no log desde a primeira linha: rodar um binário de debug
     // contra o banco de produção é o acidente que já custou caro aqui.
@@ -44,16 +53,10 @@ async fn main() -> anyhow::Result<()> {
         );
     }
 
-    sqlx::migrate!("./migrations")
+    sqlx::migrate!("./migrations-sqlite")
         .run(&pool)
         .await
         .context("falha ao aplicar migrações")?;
-
-    // Migrações do vertical do RPG: schema `rpg` e `rpg._sqlx_migrations`,
-    // separados do histórico do núcleo.
-    hrpg::migrate(&pool)
-        .await
-        .context("falha ao aplicar migrações do RPG")?;
 
     if config.auth_enabled() {
         tracing::info!("guard de token habilitado para /api/v1");
@@ -150,11 +153,12 @@ fn init_tracing() {
 
 /// Nome do banco a partir da URL (`postgres://user@host/db?host=...`), só para
 /// o log. Devolve o que estiver depois da última `/` do caminho.
+/// Caminho do arquivo SQLite, para o log de boot.
 fn database_name(url: &str) -> String {
-    let without_query = url.split('?').next().unwrap_or(url);
-    let after_host = without_query
-        .rsplit_once('/')
-        .map(|(_, db)| db)
-        .unwrap_or(without_query);
-    after_host.trim().to_string()
+    url.split('?')
+        .next()
+        .unwrap_or(url)
+        .trim_start_matches("sqlite:")
+        .trim()
+        .to_string()
 }

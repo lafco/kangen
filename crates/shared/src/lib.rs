@@ -1138,6 +1138,7 @@ pub struct CanvasEdge {
 pub struct CanvasStroke {
     pub id: Uuid,
     pub canvas_id: Uuid,
+    #[sqlx(json)]
     pub points: Vec<f64>,
     pub color: String,
     pub width: f64,
@@ -1954,8 +1955,10 @@ pub struct Monster {
     /// humanoid, dragon, fiend, ooze…
     pub kind: String,
     /// Subtipo: `goblinoid`, `demon`, `chromatic`, `lycanthrope`…
+    #[sqlx(json)]
     pub type_tags: Vec<String>,
     /// Códigos de alinhamento: `C`, `E`, `N`, `U` (sem alinhamento)…
+    #[sqlx(json)]
     pub alignment: Vec<String>,
     /// Família que agrupa as variantes ("Goblins", "Chromatic Dragons").
     pub family: String,
@@ -1997,9 +2000,13 @@ pub struct Monster {
     pub condition_immunities: serde_json::Value,
     /// `[{type, range, note}]` com alcance em pés.
     pub senses: serde_json::Value,
+    #[sqlx(json)]
     pub languages: Vec<String>,
+    #[sqlx(json)]
     pub gear: Vec<String>,
+    #[sqlx(json)]
     pub environment: Vec<String>,
+    #[sqlx(json)]
     pub treasure: Vec<String>,
     /// `[{name, body}]` em Markdown.
     pub traits: serde_json::Value,
@@ -2051,7 +2058,9 @@ pub struct MonsterSummary {
     pub name: String,
     pub size: String,
     pub kind: String,
+    #[sqlx(json)]
     pub type_tags: Vec<String>,
+    #[sqlx(json)]
     pub alignment: Vec<String>,
     pub family: String,
     pub source: String,
@@ -2072,6 +2081,7 @@ pub struct MonsterSummary {
     pub resistances: serde_json::Value,
     pub vulnerabilities: serde_json::Value,
     pub condition_immunities: serde_json::Value,
+    #[sqlx(json)]
     pub environment: Vec<String>,
     pub legendary_uses: i32,
     pub archived: bool,
@@ -2366,17 +2376,23 @@ pub struct DndClass {
     /// Dado de vida: 6, 8, 10 ou 12.
     pub hit_die: i32,
     /// Atributos principais como códigos: `str`, `dex`, `wis`…
+    #[sqlx(json)]
     pub primary_abilities: Vec<String>,
     /// Resistências em que a classe é proficiente.
+    #[sqlx(json)]
     pub saving_throws: Vec<String>,
     /// Treinamento de armadura: `light`, `medium`, `heavy`, `shield`.
+    #[sqlx(json)]
     pub armor_training: Vec<String>,
     /// Armas como o livro imprime (texto, nem toda proficiência vira código).
+    #[sqlx(json)]
     pub weapon_proficiencies: Vec<String>,
+    #[sqlx(json)]
     pub tool_proficiencies: Vec<String>,
     /// Quantas perícias a classe deixa escolher.
     pub skill_count: i32,
     /// Lista de onde escolher (`animal_handling`…); vazia = qualquer perícia.
+    #[sqlx(json)]
     pub skill_options: Vec<String>,
     /// Equipamento inicial em Markdown, com as opções A/B do livro.
     pub starting_equipment: String,
@@ -2385,6 +2401,8 @@ pub struct DndClass {
     /// Título do livro para a subclasse ("Primal Path").
     pub subclass_title: String,
     /// Níveis em que a subclasse dá característica.
+    #[sqlx(json)]
+    #[sqlx(json)]
     pub subclass_levels: Vec<i32>,
     pub description: String,
     /// `{groups: [{title, columns, rows}]}`.
@@ -2438,6 +2456,7 @@ pub struct DndSpecies {
     pub name: String,
     pub source_page: Option<i32>,
     /// Tipo de criatura: `humanoid` (o livro admite mais de um).
+    #[sqlx(json)]
     pub creature_types: Vec<String>,
     /// Tamanho abreviado: `M`, `S` ou a escolha `S/M`.
     pub size: String,
@@ -2446,12 +2465,15 @@ pub struct DndSpecies {
     /// Alcance da visão no escuro em pés; 0 = sem visão no escuro.
     pub darkvision: i32,
     /// Resistências fixas a dano (`poison`).
+    #[sqlx(json)]
     pub resist: Vec<String>,
     /// Resistência à escolha (Draconato, Tiefling): os tipos possíveis.
+    #[sqlx(json)]
     pub resist_choices: Vec<String>,
     /// Quantas perícias a espécie deixa escolher.
     pub skill_count: i32,
     /// Lista de onde escolher; vazia = qualquer perícia.
+    #[sqlx(json)]
     pub skill_options: Vec<String>,
     pub description: String,
     /// `[{name, body}]` em Markdown, na ordem do livro.
@@ -2503,11 +2525,14 @@ pub struct DndBackground {
     /// Aumentos de atributo: `[{from: ["int","wis","cha"], weights: [2,1]}]`.
     pub abilities: serde_json::Value,
     /// União dos atributos possíveis, para busca.
+    #[sqlx(json)]
     pub ability_options: Vec<String>,
     /// Talento de origem, com a escolha: "Magic Initiate (Cleric)".
     pub feat: String,
     /// Perícias e ferramentas fixas do antecedente.
+    #[sqlx(json)]
     pub skills: Vec<String>,
+    #[sqlx(json)]
     pub tools: Vec<String>,
     /// Equipamento inicial em Markdown, com as opções A/B do livro.
     pub equipment: String,
@@ -2648,8 +2673,10 @@ pub struct DndItem {
     /// Alcance da arma à distância: "150/600 feet".
     pub range: String,
     /// Propriedades da arma por extenso: Finesse, Light, Two-Handed…
+    #[sqlx(json)]
     pub properties: Vec<String>,
     /// Maestria de arma do PHB 2024: Cleave, Graze, Nick, Push, Sap…
+    #[sqlx(json)]
     pub mastery: Vec<String>,
     /// CA da armadura/escudo: "11 + Dex modifier", "16", "+2".
     pub armor_class: String,
@@ -2706,7 +2733,9 @@ pub struct DndItemSummary {
     pub value_cp: Option<i32>,
     pub damage: String,
     pub range: String,
+    #[sqlx(json)]
     pub properties: Vec<String>,
+    #[sqlx(json)]
     pub mastery: Vec<String>,
     pub armor_class: String,
     pub strength_req: Option<i32>,
@@ -2770,15 +2799,21 @@ pub struct Spell {
     pub concentration: bool,
     pub ritual: bool,
     /// `ranged`/`melee` quando a magia pede teste de ataque.
+    #[sqlx(json)]
     pub attack: Vec<String>,
     /// Atributos do teste de resistência: `dexterity`.
+    #[sqlx(json)]
     pub saving_throw: Vec<String>,
+    #[sqlx(json)]
     pub damage_types: Vec<String>,
+    #[sqlx(json)]
     pub conditions: Vec<String>,
     /// Classes com a magia na lista, como o livro as nomeia ("Wizard").
+    #[sqlx(json)]
     pub classes: Vec<String>,
     /// Subclasses com a magia na lista, com a classe junto:
     /// "Fighter (Eldritch Knight)".
+    #[sqlx(json)]
     pub subclasses: Vec<String>,
     pub body: String,
     /// "Using a Higher-Level Spell Slot".
@@ -2824,9 +2859,13 @@ pub struct SpellSummary {
     pub duration: String,
     pub concentration: bool,
     pub ritual: bool,
+    #[sqlx(json)]
     pub damage_types: Vec<String>,
+    #[sqlx(json)]
     pub saving_throw: Vec<String>,
+    #[sqlx(json)]
     pub classes: Vec<String>,
+    #[sqlx(json)]
     pub subclasses: Vec<String>,
     pub color: String,
     pub position: f64,
@@ -2845,6 +2884,7 @@ pub struct SpellSummary {
     #[serde(skip)]
     pub body: String,
     #[serde(skip)]
+    #[sqlx(json)]
     pub attack: Vec<String>,
 }
 

@@ -71,7 +71,7 @@ pub async fn update_comment(
     }
 
     let comment = sqlx::query_as::<_, Comment>(
-        "UPDATE comments SET body = $2, updated_at = now() WHERE id = $1 \
+        "UPDATE comments SET body = $2, updated_at = CURRENT_TIMESTAMP WHERE id = $1 \
          RETURNING id, task_id, body, created_at, updated_at",
     )
     .bind(id)

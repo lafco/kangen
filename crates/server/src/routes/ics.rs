@@ -12,7 +12,7 @@ use axum::http::header;
 use axum::response::{IntoResponse, Response};
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::Deserialize;
-use sqlx::{FromRow, Postgres, QueryBuilder};
+use sqlx::{FromRow, Sqlite, QueryBuilder};
 use uuid::Uuid;
 
 use crate::error::{AppError, AppResult};
@@ -63,7 +63,7 @@ pub async fn agenda_ics(
         }
     };
 
-    let mut qb = QueryBuilder::<Postgres>::new(
+    let mut qb = QueryBuilder::<Sqlite>::new(
         "SELECT t.id, t.title, t.notes, t.due_date, t.updated_at, p.name AS project_name \
          FROM tasks t \
          JOIN projects p ON p.id = t.project_id \

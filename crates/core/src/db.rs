@@ -4,7 +4,7 @@
 //! projeto de uma tarefa/comentário/item de checklist. Ficam aqui para não
 //! duplicar SQL nem acoplar o crate do RPG a tabelas do núcleo.
 
-use sqlx::PgPool;
+use sqlx::SqlitePool;
 use uuid::Uuid;
 
 use crate::error::{AppError, AppResult};
@@ -48,7 +48,7 @@ pub fn validate_catalog_translation(
 /// a data tem que voltar a nulo, senão a lista mostra "traduzido" para uma
 /// ficha em inglês.
 pub fn push_translation(
-    qb: &mut sqlx::QueryBuilder<'_, sqlx::Postgres>,
+    qb: &mut sqlx::QueryBuilder<'_, sqlx::Sqlite>,
     translation: serde_json::Value,
 ) {
     let empty = is_empty_object(&translation);
@@ -56,12 +56,12 @@ pub fn push_translation(
     if empty {
         qb.push(", translated_at = NULL");
     } else {
-        qb.push(", translated_at = now()");
+        qb.push(", translated_at = CURRENT_TIMESTAMP");
     }
 }
 
 /// Garante que um projeto existe, devolvendo `404` caso contrário.
-pub async fn ensure_project(pool: &PgPool, project_id: Uuid) -> AppResult<()> {
+pub async fn ensure_project(pool: &SqlitePool, project_id: Uuid) -> AppResult<()> {
     let exists =
         sqlx::query_scalar::<_, bool>("SELECT EXISTS(SELECT 1 FROM projects WHERE id = $1)")
             .bind(project_id)
@@ -75,7 +75,7 @@ pub async fn ensure_project(pool: &PgPool, project_id: Uuid) -> AppResult<()> {
 }
 
 /// Projeto de uma tarefa (para publicar eventos e validar).
-pub async fn project_of_task(pool: &PgPool, task_id: Uuid) -> AppResult<Uuid> {
+pub async fn project_of_task(pool: &SqlitePool, task_id: Uuid) -> AppResult<Uuid> {
     sqlx::query_scalar::<_, Uuid>("SELECT project_id FROM tasks WHERE id = $1")
         .bind(task_id)
         .fetch_optional(pool)
@@ -84,7 +84,7 @@ pub async fn project_of_task(pool: &PgPool, task_id: Uuid) -> AppResult<Uuid> {
 }
 
 /// Projeto de um comentário.
-pub async fn project_of_comment(pool: &PgPool, comment_id: Uuid) -> AppResult<Uuid> {
+pub async fn project_of_comment(pool: &SqlitePool, comment_id: Uuid) -> AppResult<Uuid> {
     sqlx::query_scalar::<_, Uuid>(
         "SELECT t.project_id FROM comments c JOIN tasks t ON t.id = c.task_id WHERE c.id = $1",
     )
@@ -95,7 +95,7 @@ pub async fn project_of_comment(pool: &PgPool, comment_id: Uuid) -> AppResult<Uu
 }
 
 /// Projeto de um item de checklist.
-pub async fn project_of_checklist_item(pool: &PgPool, item_id: Uuid) -> AppResult<Uuid> {
+pub async fn project_of_checklist_item(pool: &SqlitePool, item_id: Uuid) -> AppResult<Uuid> {
     sqlx::query_scalar::<_, Uuid>(
         "SELECT t.project_id FROM checklist_items ci \
          JOIN tasks t ON t.id = ci.task_id WHERE ci.id = $1",

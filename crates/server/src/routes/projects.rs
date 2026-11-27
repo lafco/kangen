@@ -5,7 +5,7 @@ use kangen_shared::{
     is_valid_project_profile, Action, ChangeEvent, CreateProject, Entity, Project, UpdateProject,
     DEFAULT_PROJECT_PROFILE,
 };
-use sqlx::{Postgres, QueryBuilder};
+use sqlx::{Sqlite, QueryBuilder};
 use uuid::Uuid;
 
 use crate::error::{AppError, AppResult};
@@ -120,7 +120,7 @@ pub async fn update_project(
     Path(id): Path<Uuid>,
     Json(payload): Json<UpdateProject>,
 ) -> AppResult<Json<Project>> {
-    let mut qb = QueryBuilder::<Postgres>::new("UPDATE projects SET updated_at = now()");
+    let mut qb = QueryBuilder::<Sqlite>::new("UPDATE projects SET updated_at = CURRENT_TIMESTAMP");
 
     if let Some(name) = payload.name {
         let name = name.trim().to_string();
@@ -207,7 +207,7 @@ pub async fn delete_project(
 }
 
 async fn next_position(state: &AppState) -> AppResult<f64> {
-    let next = sqlx::query_scalar::<_, f64>("SELECT COALESCE(MAX(position), 0) + 1 FROM projects")
+    let next = sqlx::query_scalar::<_, f64>("SELECT CAST(COALESCE(MAX(position), 0) AS REAL) + 1 FROM projects")
         .fetch_one(&state.pool)
         .await?;
     Ok(next)

@@ -4,7 +4,7 @@ use axum::Json;
 use kangen_shared::{
     Action, ChangeEvent, ChecklistItem, CreateChecklistItem, Entity, UpdateChecklistItem,
 };
-use sqlx::{Postgres, QueryBuilder};
+use sqlx::{Sqlite, QueryBuilder};
 use uuid::Uuid;
 
 use crate::error::{AppError, AppResult};
@@ -83,7 +83,7 @@ pub async fn create_checklist_item(
         Some(position) => position,
         None => {
             sqlx::query_scalar::<_, f64>(
-                "SELECT COALESCE(MAX(position), 0) + 1 FROM checklist_items WHERE task_id = $1",
+                "SELECT CAST(COALESCE(MAX(position), 0) AS REAL) + 1 FROM checklist_items WHERE task_id = $1",
             )
             .bind(task_id)
             .fetch_one(&state.pool)
@@ -118,7 +118,7 @@ pub async fn update_checklist_item(
     Path(id): Path<Uuid>,
     Json(payload): Json<UpdateChecklistItem>,
 ) -> AppResult<Json<ChecklistItem>> {
-    let mut qb = QueryBuilder::<Postgres>::new("UPDATE checklist_items SET updated_at = now()");
+    let mut qb = QueryBuilder::<Sqlite>::new("UPDATE checklist_items SET updated_at = CURRENT_TIMESTAMP");
 
     if let Some(content) = payload.content {
         let content = content.trim().to_string();

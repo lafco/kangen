@@ -4,7 +4,7 @@ use axum::Json;
 use kangen_shared::{
     Action, Category, ChangeEvent, CreateCategory, Entity, TaskCategory, UpdateCategory,
 };
-use sqlx::{Postgres, QueryBuilder};
+use sqlx::{Sqlite, QueryBuilder};
 use uuid::Uuid;
 
 use crate::error::{AppError, AppResult};
@@ -92,7 +92,7 @@ pub async fn update_category(
     Path(id): Path<Uuid>,
     Json(payload): Json<UpdateCategory>,
 ) -> AppResult<Json<Category>> {
-    let mut qb = QueryBuilder::<Postgres>::new("UPDATE categories SET updated_at = now()");
+    let mut qb = QueryBuilder::<Sqlite>::new("UPDATE categories SET updated_at = CURRENT_TIMESTAMP");
 
     if let Some(name) = payload.name {
         let name = name.trim().to_string();

@@ -7,7 +7,7 @@ use kangen_shared::{
     JournalEntry, JournalLink, UpdateJournalEntry,
 };
 use serde::Deserialize;
-use sqlx::{Postgres, QueryBuilder};
+use sqlx::{Sqlite, QueryBuilder};
 use uuid::Uuid;
 
 use crate::error::{AppError, AppResult};
@@ -41,7 +41,7 @@ pub async fn list_entries(
     State(state): State<AppState>,
     Query(filter): Query<JournalFilter>,
 ) -> AppResult<Json<Vec<JournalEntry>>> {
-    let mut qb = QueryBuilder::<Postgres>::new(
+    let mut qb = QueryBuilder::<Sqlite>::new(
         "SELECT id, entry_date, project_id, title, kind, archived, position, content, bookmarks, \
                 created_at, updated_at \
          FROM journal_entries WHERE 1 = 1",
@@ -118,7 +118,7 @@ pub async fn create_entry(
         None => match (payload.project_id, payload.entry_date) {
             (Some(project_id), _) => {
                 sqlx::query_scalar::<_, f64>(
-                    "SELECT COALESCE(MAX(position), 0) + 1 FROM journal_entries \
+                    "SELECT CAST(COALESCE(MAX(position), 0) AS REAL) + 1 FROM journal_entries \
                      WHERE project_id = $1",
                 )
                 .bind(project_id)
@@ -127,7 +127,7 @@ pub async fn create_entry(
             }
             (None, Some(entry_date)) => {
                 sqlx::query_scalar::<_, f64>(
-                    "SELECT COALESCE(MAX(position), 0) + 1 FROM journal_entries \
+                    "SELECT CAST(COALESCE(MAX(position), 0) AS REAL) + 1 FROM journal_entries \
                      WHERE entry_date = $1 AND project_id IS NULL",
                 )
                 .bind(entry_date)
@@ -137,7 +137,7 @@ pub async fn create_entry(
             // Notas soltas: a ordem é a da lista sem data, sem campanha.
             (None, None) => {
                 sqlx::query_scalar::<_, f64>(
-                    "SELECT COALESCE(MAX(position), 0) + 1 FROM journal_entries \
+                    "SELECT CAST(COALESCE(MAX(position), 0) AS REAL) + 1 FROM journal_entries \
                      WHERE entry_date IS NULL AND project_id IS NULL",
                 )
                 .fetch_one(&state.pool)
@@ -178,7 +178,7 @@ pub async fn update_entry(
     Path(id): Path<Uuid>,
     Json(payload): Json<UpdateJournalEntry>,
 ) -> AppResult<Json<JournalEntry>> {
-    let mut qb = QueryBuilder::<Postgres>::new("UPDATE journal_entries SET updated_at = now()");
+    let mut qb = QueryBuilder::<Sqlite>::new("UPDATE journal_entries SET updated_at = CURRENT_TIMESTAMP");
 
     if let Some(title) = payload.title {
         qb.push(", title = ").push_bind(title.trim().to_string());
@@ -267,7 +267,7 @@ pub async fn list_links(
     State(state): State<AppState>,
     Query(filter): Query<LinkFilter>,
 ) -> AppResult<Json<Vec<JournalLink>>> {
-    let mut qb = QueryBuilder::<Postgres>::new(
+    let mut qb = QueryBuilder::<Sqlite>::new(
         "SELECT l.id, l.entry_id, l.task_id, t.title AS task_title, \
                 t.project_id AS task_project_id, \
                 l.character_id, c.name AS character_name, \

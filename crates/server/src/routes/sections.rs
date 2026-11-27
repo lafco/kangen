@@ -2,7 +2,7 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::Json;
 use kangen_shared::{Action, ChangeEvent, CreateSection, Entity, Section, UpdateSection};
-use sqlx::{Postgres, QueryBuilder};
+use sqlx::{Sqlite, QueryBuilder};
 use uuid::Uuid;
 
 use crate::error::{AppError, AppResult};
@@ -43,7 +43,7 @@ pub async fn create_section(
         Some(position) => position,
         None => {
             sqlx::query_scalar::<_, f64>(
-                "SELECT COALESCE(MAX(position), 0) + 1 FROM sections WHERE project_id = $1",
+                "SELECT CAST(COALESCE(MAX(position), 0) AS REAL) + 1 FROM sections WHERE project_id = $1",
             )
             .bind(project_id)
             .fetch_one(&state.pool)
@@ -78,7 +78,7 @@ pub async fn update_section(
     Path(id): Path<Uuid>,
     Json(payload): Json<UpdateSection>,
 ) -> AppResult<Json<Section>> {
-    let mut qb = QueryBuilder::<Postgres>::new("UPDATE sections SET updated_at = now()");
+    let mut qb = QueryBuilder::<Sqlite>::new("UPDATE sections SET updated_at = CURRENT_TIMESTAMP");
 
     if let Some(name) = payload.name {
         let name = name.trim().to_string();
