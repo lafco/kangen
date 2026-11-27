@@ -65,7 +65,7 @@ async fn main() -> anyhow::Result<()> {
         .await
         .context("falha ao aplicar migrações")?;
 
-    bootstrap::garantir_singletons(&pool)
+    bootstrap::garantir_singletons(&pool, config.mode)
         .await
         .context("falha ao criar os projetos internos")?;
 

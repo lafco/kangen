@@ -24,3 +24,6 @@ backups/
 
 # Python
 __pycache__/
+
+# exportação legível do acervo (tools/export-acervo.py)
+/acervo/

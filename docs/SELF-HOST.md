@@ -66,6 +66,33 @@ BIND_ADDR=127.0.0.1:8787 ./kangen                       # app inteiro
 KANGEN_MODE=hrpg BIND_ADDR=127.0.0.1:8788 ./kangen      # só o RPG
 ```
 
+## Levar seus dados embora
+
+O banco é seu: parar o app e copiar `kangen.db` leva tudo. Para o que não pode
+ficar preso a um arquivo binário — o texto que você escreveu — o exportador
+gera Markdown e JSON:
+
+```sh
+python3 tools/export-acervo.py            # grava em acervo/
+python3 tools/export-acervo.py --out /mnt/disco/kangen
+```
+
+O resultado:
+
+```
+acervo/
+  INDICE.md                     o que existe, em uma página
+  acervo.json                   todas as tabelas (inclusive o que o app não mostra)
+  campanhas/<nome>/README.md    índice da campanha
+  campanhas/<nome>/sessoes/     uma .md por sessão, como foi escrita
+  campanhas/<nome>/fichas/      ficha do personagem em Markdown
+  campanhas/<nome>/encontros/   monstros e tesouro de cada encontro
+  campanhas/<nome>/npcs/  locais/  regioes/  mapas/
+  notas/                        notas soltas
+```
+
+Lê o arquivo direto (não passa pela API), então pode rodar com o servidor no ar.
+
 ## Acessar de outro aparelho
 
 Por padrão o app só escuta em `127.0.0.1` (ninguém de fora alcança). Para abrir

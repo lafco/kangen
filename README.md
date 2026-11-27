@@ -215,6 +215,7 @@ bash scripts/smoke.sh       # smoke test da API (sobe, testa e derruba)
 node scripts/ws-check.mjs   # inspeciona os eventos do WebSocket
 bash scripts/backup.sh      # copia consistente do banco (backups/)
 bash scripts/maintenance.sh # VACUUM
+python3 tools/export-acervo.py  # sessões/notas em Markdown + JSON do banco (acervo/)
 bash scripts/rpg-smoke.sh   # vertical do RPG de ponta a ponta (banco temporário)
 bash scripts/ui-check.sh    # a SPA no navegador headless (precisa de chromium)
 ```
