@@ -44,4 +44,9 @@ npm --prefix frontend run build
 echo "==> cargo check (binário único, SPA embutida)"
 cargo check -p kangen-server --features embed
 
+# Banco descartável, do schema ao fluxo completo do RPG. O `scripts/ui-check.sh`
+# cobre a SPA no navegador e fica de fora: depende de um Chrome.
+echo "==> fluxo do RPG (banco temporário)"
+bash scripts/rpg-smoke.sh
+
 echo "OK: núcleo + RPG + SPA verificados"

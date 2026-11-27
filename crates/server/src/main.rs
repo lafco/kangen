@@ -1,4 +1,5 @@
 mod auth;
+mod bootstrap;
 mod config;
 #[cfg(feature = "embed")]
 mod embedded;
@@ -60,6 +61,10 @@ async fn main() -> anyhow::Result<()> {
         .run(&pool)
         .await
         .context("falha ao aplicar migrações")?;
+
+    bootstrap::garantir_singletons(&pool)
+        .await
+        .context("falha ao criar os projetos internos")?;
 
     seed::aplicar_se_preciso(&pool)
         .await
