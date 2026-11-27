@@ -212,6 +212,18 @@ pub fn router(state: AppState) -> Router {
 
     // SPA: serve os assets de `frontend/dist/assets` e cai para `index.html`
     // (status 200) em qualquer rota do cliente.
+    // Com a SPA embutida (feature `embed`) os arquivos vêm do binário e o
+    // `STATIC_DIR` não é consultado.
+    #[cfg(feature = "embed")]
+    {
+        let _ = &state;
+        app = app.fallback(get(crate::embedded::serve));
+        return app
+            .layer(TraceLayer::new_for_http())
+            .with_state(state);
+    }
+
+    #[cfg(not(feature = "embed"))]
     match state.config.static_dir.clone() {
         Some(dir) => {
             let assets_dir = dir.join("assets");
@@ -241,13 +253,17 @@ pub fn router(state: AppState) -> Router {
         }
     }
 
-    app.layer(TraceLayer::new_for_http()).with_state(state)
+    #[cfg(not(feature = "embed"))]
+    {
+        app.layer(TraceLayer::new_for_http()).with_state(state)
+    }
 }
 
 async fn api_not_found() -> AppError {
     AppError::NotFound
 }
 
+#[cfg(not(feature = "embed"))]
 async fn static_disabled() -> impl IntoResponse {
     (
         StatusCode::NOT_FOUND,
@@ -258,6 +274,7 @@ async fn static_disabled() -> impl IntoResponse {
 /// Serve o `index.html` do SPA com `Cache-Control: no-cache`: o navegador
 /// sempre revalida, então um rebuild do frontend aparece na próxima recarga
 /// (sem ficar preso num HTML antigo que aponta para assets já removidos).
+#[cfg(not(feature = "embed"))]
 async fn serve_index(file: std::path::PathBuf) -> Response {
     match tokio::fs::read(&file).await {
         Ok(bytes) => (
@@ -276,6 +293,7 @@ async fn serve_index(file: std::path::PathBuf) -> Response {
 ///
 /// O `no-cache` faz o navegador revalidar o HTML a cada abertura — a UI vem
 /// do servidor, então versões novas devem aparecer sem hard refresh.
+#[cfg(not(feature = "embed"))]
 async fn serve_mobile(file: std::path::PathBuf) -> Response {
     match tokio::fs::read(&file).await {
         Ok(bytes) => (
@@ -296,6 +314,7 @@ async fn serve_mobile(file: std::path::PathBuf) -> Response {
 /// `/mobile/`, o diretório do script) para `/mobile` — a página vive em
 /// `/mobile`, sem barra final. O `no-cache` faz o navegador revalidar o SW a
 /// cada abertura, então versões novas entram sem hard refresh.
+#[cfg(not(feature = "embed"))]
 async fn serve_sw(file: std::path::PathBuf) -> Response {
     match tokio::fs::read(&file).await {
         Ok(bytes) => (
@@ -318,6 +337,7 @@ async fn serve_sw(file: std::path::PathBuf) -> Response {
 }
 
 /// Serve o manifest do PWA em `/mobile/manifest.webmanifest`.
+#[cfg(not(feature = "embed"))]
 async fn serve_manifest(file: std::path::PathBuf) -> Response {
     match tokio::fs::read(&file).await {
         Ok(bytes) => (

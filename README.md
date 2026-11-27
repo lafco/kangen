@@ -23,13 +23,18 @@ Sem o submodule, o crate `hrpg` e o pacote `@hrpg/web` não existem.
 
 ### 1. Banco de dados
 
-O Postgres local usa autenticação `peer` via socket Unix. Já há um `.env`
-funcional neste repo (banco `lafco`). Para um banco dedicado:
+O banco é um **arquivo SQLite**. Sem `DATABASE_URL`, o servidor usa
+`${XDG_DATA_HOME:-~/.local/share}/kangen/kangen.db` e cria o schema sozinho na
+primeira subida. Para apontar para outro arquivo:
 
 ```sh
-sudo -u postgres createdb -O lafco kangen
-# e troque o final da DATABASE_URL no .env para o banco "kangen"
+export DATABASE_URL=/caminho/kangen.db    # ou sqlite:/caminho/kangen.db
 ```
+
+O schema consolidado fica em `crates/server/migrations-sqlite/` e é aplicado no
+boot; o histórico do tempo do Postgres está em `migrations-postgres/`, só como
+referência. Para trazer dados de um banco Postgres antigo:
+`python3 tools/export-data.py --pg "<dsn>" --db kangen.db`.
 
 ### 2. Ambiente
 
@@ -188,10 +193,12 @@ remove o evento do calendário.
 
 | Variável | Padrão | Descrição |
 |---|---|---|
-| `DATABASE_URL` | — | Conexão do Postgres (obrigatória) |
+| `DATABASE_URL` | `~/.local/share/kangen/kangen.db` | Arquivo do banco (`sqlite:` opcional) |
 | `BIND_ADDR` | `127.0.0.1:8787` | Endereço de escuta |
 | `APP_TOKEN` | — | Se definido, protege `/api/v1` (Bearer) |
-| `STATIC_DIR` | `frontend/dist` | Diretório do SPA compilado |
+| `STATIC_DIR` | `frontend/dist` | Diretório do SPA compilado (ignorado com `--features embed`) |
+| `MEDIA_DIR` | `data/uploads` (ou `<dados>/media`) | Imagens enviadas |
+| `KANGEN_NO_OPEN` | — | Se definido, não abre o navegador no boot |
 | `PUBLIC_URL` | — | Apenas para logar a URL de acesso |
 | `RUST_LOG` | `kangen_server=debug,…` | Nível de log |
 
@@ -205,8 +212,8 @@ scripts/build.sh            # SPA + backend (--release para produção)
 scripts/update-all.sh       # atualiza tudo: build + restart + verificação + resumo
 bash scripts/smoke.sh       # smoke test da API (sobe, testa e derruba)
 node scripts/ws-check.mjs   # inspeciona os eventos do WebSocket
-bash scripts/backup.sh      # pg_dump com rotação (backups/)
-bash scripts/maintenance.sh # VACUUM ANALYZE
+bash scripts/backup.sh      # copia consistente do banco (backups/)
+bash scripts/maintenance.sh # VACUUM
 ```
 
 ## Rodar como serviço (systemd)
@@ -219,3 +226,5 @@ backup/manutenção. Passo a passo em [`deploy/README.md`](deploy/README.md).
 - [`docs/OPERACAO.md`](docs/OPERACAO.md) — estado atual, comandos de subida,
 acesso remoto (Tailscale/Windows), app desktop e próximos passos de
 backup/manutenção.
+- [`docs/SELF-HOST.md`](docs/SELF-HOST.md) — rodar o app na sua máquina com um
+  arquivo (binário único, banco SQLite local, catálogo de RPG embutido).

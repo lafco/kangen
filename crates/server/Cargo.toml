@@ -4,6 +4,12 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+default = []
+# Embute a SPA compilada (`frontend/dist`) no binário: o executável não precisa
+# de arquivos ao lado. Exige `npm run build` em `frontend/` antes.
+embed = ["dep:rust-embed"]
+
 [dependencies]
 kangen-shared = { workspace = true }
 kangen-core = { workspace = true }
@@ -25,3 +31,4 @@ thiserror = { workspace = true }
 dotenvy = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
+rust-embed = { version = "8", optional = true }

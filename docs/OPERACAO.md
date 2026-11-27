@@ -17,19 +17,23 @@ outras máquinas e o que ainda falta automatizar (backup/manutenção).
 127.0.0.1:8787  ──  kangen-server (API REST + WebSocket + SPA)
         │
         ▼
-PostgreSQL local (autenticação peer via socket Unix)
+banco SQLite (um arquivo em data/)
 ```
 
-O mesmo processo Rust serve a API, o WebSocket e o SPA já compilado em
-`frontend/dist`. O servidor escuta **apenas em loopback**; o acesso externo é
-feito pelo `tailscale serve`, que termina o TLS e encaminha para `127.0.0.1`.
+O mesmo processo Rust serve a API, o WebSocket e o SPA. O servidor escuta
+**apenas em loopback**; o acesso externo é feito pelo `tailscale serve`, que
+termina o TLS e encaminha para `127.0.0.1`.
+
+O banco é um arquivo (`DATABASE_URL`), não um serviço: backup é copiar o
+arquivo (`VACUUM INTO`), e não existe mais daemon para cuidar.
 
 ## Estado atual
 
 | Item | Situação |
 |---|---|
 | Backend release | `target/release/kangen-server` compilado |
-| Frontend (SPA) | `frontend/dist` compilado |
+| Frontend (SPA) | `frontend/dist` no disco, ou embutida (`--features embed`) |
+| Banco | SQLite, arquivo apontado por `DATABASE_URL` |
 | Serviço | `kangen-server.service` (systemd de usuário), `enabled` + `active` |
 | Linger | habilitado (`Linger=yes`) — roda sem sessão aberta e sobe no boot |
 | Acesso local | `http://127.0.0.1:8787` |
@@ -328,7 +332,7 @@ Os scripts e units já existem, mas os timers **não estão habilitados**.
 
 | Item | O que faz |
 |---|---|
-| `scripts/backup.sh` | `pg_dump` formato custom em `backups/`, rotação de 14 arquivos (`KEEP`) |
+| `scripts/backup.sh` | `VACUUM INTO` em `backups/kangen-<data>.db`, rotação de 14 arquivos (`KEEP`) |
 | `scripts/maintenance.sh` | `VACUUM (ANALYZE)` nas tabelas do kangen |
 | `deploy/kangen-backup.timer` | diário, com atraso aleatório de até 1h, `Persistent=true` |
 | `deploy/kangen-maintenance.timer` | semanal, mesmo esquema |

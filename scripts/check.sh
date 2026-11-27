@@ -40,4 +40,8 @@ npm --prefix frontend test
 echo "==> frontend: build"
 npm --prefix frontend run build
 
+# A SPA embutida (feature `embed`) só compila depois do build do front.
+echo "==> cargo check (binário único, SPA embutida)"
+cargo check -p kangen-server --features embed
+
 echo "OK: núcleo + RPG + SPA verificados"

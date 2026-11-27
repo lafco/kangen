@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 #
-# Manutenção do banco do kangen: VACUUM ANALYZE.
+# Manutenção do banco do kangen: `VACUUM` no SQLite.
 #
 # Variáveis (via ambiente ou .env):
-#   DATABASE_URL      conexão do Postgres (obrigatória)
+#   DATABASE_URL   caminho do arquivo .db (opcional)
 #
 set -euo pipefail
 
@@ -17,11 +17,16 @@ if [[ -f .env ]]; then
   set +a
 fi
 
-: "${DATABASE_URL:?DATABASE_URL não definido (defina no .env)}"
+DB="${DATABASE_URL:-${XDG_DATA_HOME:-$HOME/.local/share}/kangen/kangen.db}"
+DB="${DB#sqlite:}"
 
-echo "== VACUUM (ANALYZE) =="
-# Só as nossas tabelas: evita avisos em catálogos compartilhados (não-superuser).
-psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c \
-  "VACUUM (ANALYZE) projects, sections, tasks, comments, checklist_items;"
+if [[ ! -f "$DB" ]]; then
+  echo "banco não encontrado: $DB" >&2
+  exit 1
+fi
+
+echo "== VACUUM =="
+# Reorganiza o arquivo e devolve espaço depois de muitos deletes.
+sqlite3 "$DB" "VACUUM; PRAGMA optimize;"
 
 echo "manutenção concluída"

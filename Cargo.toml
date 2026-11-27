@@ -50,3 +50,10 @@ thiserror = "2"
 dotenvy = "0.15"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+# Release do binário distribuível: menor e sem símbolo. O LTO deixa o build
+# lento (minutos); para o dia a dia o perfil `dev` já resolve.
+[profile.release]
+strip = "symbols"
+lto = "thin"
+codegen-units = 1

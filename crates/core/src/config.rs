@@ -47,14 +47,47 @@ impl TranslateConfig {
     }
 }
 
+/// Diretório de dados do usuário: `$XDG_DATA_HOME/kangen` ou
+/// `~/.local/share/kangen`.
+pub fn data_dir() -> anyhow::Result<PathBuf> {
+    let base = env::var("XDG_DATA_HOME")
+        .ok()
+        .map(PathBuf::from)
+        .filter(|dir| !dir.as_os_str().is_empty())
+        .or_else(|| {
+            env::var("HOME")
+                .ok()
+                .map(|home| PathBuf::from(home).join(".local").join("share"))
+        })
+        .context("sem XDG_DATA_HOME nem HOME: defina DATABASE_URL e MEDIA_DIR")?;
+    let dir = base.join("kangen");
+    std::fs::create_dir_all(&dir)
+        .with_context(|| format!("não consegui criar {}", dir.display()))?;
+    Ok(dir)
+}
+
 impl Config {
     pub fn from_env() -> anyhow::Result<Self> {
-        let database_url =
-            env::var("DATABASE_URL").context("variável de ambiente DATABASE_URL não definida")?;
-
-        if database_url.trim().is_empty() {
-            return Err(anyhow!("DATABASE_URL está vazia"));
-        }
+        // Sem `DATABASE_URL` o app roda em modo local: o banco é um arquivo no
+        // diretório de dados do usuário (primeiro run cria tudo).
+        let database_url = match env::var("DATABASE_URL") {
+            Ok(url) if !url.trim().is_empty() => {
+                if url.starts_with("postgres") {
+                    return Err(anyhow!(
+                        "DATABASE_URL aponta para Postgres ({url}). Esta versão roda em \
+                         SQLite: aponte para um arquivo ou deixe em branco, e traga os \
+                         dados com `python3 tools/export-data.py`."
+                    ));
+                }
+                // Aceita tanto `caminho/banco.db` quanto `sqlite:caminho/banco.db`.
+                url.trim_start_matches("sqlite:").to_string()
+            }
+            _ => {
+                let caminho = data_dir()?.join("kangen.db");
+                tracing::info!("DATABASE_URL não definida; usando {}", caminho.display());
+                caminho.display().to_string()
+            }
+        };
 
         let bind_addr = env::var("BIND_ADDR").unwrap_or_else(|_| "127.0.0.1:8787".to_string());
 
@@ -65,11 +98,11 @@ impl Config {
 
         let static_dir = resolve_static_dir()?;
 
-        let media_dir = env::var("MEDIA_DIR")
-            .ok()
-            .filter(|dir| !dir.trim().is_empty())
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from("data/uploads"));
+        let media_dir = match env::var("MEDIA_DIR") {
+            Ok(dir) if !dir.trim().is_empty() => PathBuf::from(dir),
+            // Modo local: as imagens ficam ao lado do banco.
+            _ => data_dir().map(|dir| dir.join("media")).unwrap_or_else(|_| PathBuf::from("data/uploads")),
+        };
         std::fs::create_dir_all(&media_dir)
             .with_context(|| format!("não consegui criar {}", media_dir.display()))?;
 

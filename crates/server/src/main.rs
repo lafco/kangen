@@ -1,7 +1,10 @@
 mod auth;
 mod config;
+#[cfg(feature = "embed")]
+mod embedded;
 mod error;
 mod routes;
+mod seed;
 mod state;
 mod ws;
 
@@ -58,12 +61,19 @@ async fn main() -> anyhow::Result<()> {
         .await
         .context("falha ao aplicar migrações")?;
 
+    seed::aplicar_se_preciso(&pool)
+        .await
+        .context("falha ao carregar o catálogo embutido")?;
+
     if config.auth_enabled() {
         tracing::info!("guard de token habilitado para /api/v1");
     } else {
         tracing::warn!("APP_TOKEN não definido — /api/v1 está sem proteção por token");
     }
 
+    #[cfg(feature = "embed")]
+    tracing::info!("SPA embutida no binário");
+    #[cfg(not(feature = "embed"))]
     match &config.static_dir {
         Some(dir) => tracing::info!("servindo SPA de {}", dir.display()),
         None => tracing::warn!(
@@ -106,12 +116,38 @@ async fn main() -> anyhow::Result<()> {
         tracing::info!("acesso externo (Tailscale): {public_url}");
     }
 
+    // Modo local (sem `APP_TOKEN`, escutando em loopback): abre o navegador.
+    // `KANGEN_NO_OPEN=1` desliga, para quem sobe o servidor como serviço.
+    if !config.auth_enabled() && local.ip().is_loopback() {
+        abrir_navegador(&format!("http://{local}"));
+    }
+
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal())
         .await
         .context("servidor parou")?;
 
     Ok(())
+}
+
+/// Abre a URL no navegador padrão do sistema, sem bloquear. Falha em silêncio:
+/// num servidor sem sessão gráfica não há o que abrir.
+fn abrir_navegador(url: &str) {
+    if std::env::var("KANGEN_NO_OPEN").is_ok() {
+        return;
+    }
+    let (programa, args): (&str, Vec<&str>) = if cfg!(target_os = "macos") {
+        ("open", vec![url])
+    } else if cfg!(target_os = "windows") {
+        ("cmd", vec!["/C", "start", "", url])
+    } else {
+        ("xdg-open", vec![url])
+    };
+    let _ = std::process::Command::new(programa)
+        .args(args)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn();
 }
 
 /// Resolve em Ctrl-C (SIGINT) ou SIGTERM — este último é o usado pelo systemd.

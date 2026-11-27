@@ -1,5 +1,5 @@
 [Unit]
-Description=Backup do Postgres do kangen (pg_dump)
+Description=Backup do banco SQLite do kangen
 
 [Service]
 Type=oneshot
