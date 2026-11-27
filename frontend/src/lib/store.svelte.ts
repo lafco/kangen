@@ -844,10 +844,9 @@ class Store {
     if (!projects) return;
 
     this.projects = projects;
-    if (!this.hrpg) {
-      void this.loadCanvases();
-      void this.loadPlantas();
-    }
+    void this.loadCanvases();
+    // Plantas é módulo pessoal: no modo hrpg nem é carregado.
+    if (!this.hrpg) void this.loadPlantas();
     void this.loadCharacters();
     await this.loadCategories();
     const first = projects.find(

@@ -114,6 +114,10 @@ const digitar = async (placeholder, valor, enter = true) =>
     return true;
   })()`);
 
+/** Lê a API pela própria página: prova que a UI gravou de verdade. */
+const apiGet = async (caminho) =>
+  avalia(`fetch(${JSON.stringify(caminho)}).then((r) => r.json())`);
+
 const tecla = async (key) => {
   await avalia(`document.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, bubbles: true }))`);
   await dormir(600);
@@ -166,7 +170,7 @@ await exigir('app carregou', '!!document.querySelector("aside, nav, .sidebar") &
 const abas = '[...document.querySelectorAll("aside button")].map((b) => b.textContent.trim())';
 if (MODO === 'hrpg') {
   // A sidebar do modo hrpg tem só a Mesa e as campanhas.
-  await exigir('sidebar sem Agenda/Canvas/Notas', `!${abas}.some((t) => ['Agenda', 'Canvas', 'Notas'].includes(t))`);
+  await exigir('sidebar com Mesa/Notas/Canvas e sem Agenda/Plantas', `['Mesa', 'Notas', 'Canvas'].every((t) => ${abas}.includes(t)) && !${abas}.some((t) => ['Agenda', 'Plantas'].includes(t))`);
   await exigir('abre direto na Mesa', `${abas}.includes('Mesa') && document.body.textContent.includes('Sessões')`);
 } else {
   await clicar('Mesa');
@@ -284,7 +288,44 @@ await exigir('ficha da magia abre', '/escola|tempo de conjura/i.test(document.bo
 await foto('12-magia');
 await tecla('Escape');
 
-// --- Itens ---
+// --- Notas (o módulo de anotações vale no RPG também) ---
+await clicar('Notas');
+await exigir('aba de Notas abre', '/nota|notes/i.test(document.body.textContent)');
+await foto('14-notas');
+const novaNota = await clicar('Nova nota');
+const tituloNota = `Nota de teste ${Date.now() % 10000}`;
+if (novaNota) {
+  // O título da nota grava no `blur`.
+  await digitar('Título', tituloNota, false);
+  // `blur()` só dispara evento se o campo estiver focado: manda o evento.
+  await avalia(`(() => {
+    const el = document.querySelector('input.note-title');
+    el?.focus();
+    el?.dispatchEvent(new FocusEvent('blur'));
+  })()`);
+  await dormir(1200);
+  const notas = (await apiGet('/api/v1/journal?all=true')) ?? [];
+  await exigir('nota gravada no servidor', String(notas.some((n) => n.title === tituloNota)));
+  await foto('15-nota-nova');
+}
+
+// --- Canvas (mapa mental) ---
+await clicar('Canvas');
+await exigir('aba de Canvas abre', '/canvas|mapa|Nenhum/i.test(document.body.textContent)');
+await foto('16-canvas');
+const novoCanvas = await clicar('+ Novo canvas');
+const nomeCanvas = `Mapa de teste ${Date.now() % 10000}`;
+if (novoCanvas) {
+  await digitar('Nome do canvas', nomeCanvas, false);
+  await clicar('Criar');
+  await dormir(1200);
+  const mapas = (await apiGet('/api/v1/canvases')) ?? [];
+  await exigir('canvas gravado no servidor', String(mapas.some((c) => c.name === nomeCanvas)));
+  await foto('17-canvas-novo');
+}
+
+// --- Itens (de volta na Mesa) ---
+await clicar('Mesa');
 await clicar('Itens');
 await exigir('aba de itens lista o catálogo', 'document.querySelectorAll("main button").length > 20');
 await digitar('Buscar por nome', 'poção');

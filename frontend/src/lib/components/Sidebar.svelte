@@ -98,18 +98,15 @@
       {/if}
 
       <!-- Notas valem em todos os perfis; no RPG são só gerais (sem dia) e
-           ficam ao lado da Mesa na sidebar. No modo hrpg a sidebar é só a
-           Mesa e as campanhas. -->
-      {#if !store.hrpg}
-        <button
-          class="item agenda"
-          class:active={store.showJournal}
-          onclick={() => void store.openNotes()}
-        >
-          <Icon name="notes" size="1.05em" />
-          <span>Notas</span>
-        </button>
-      {/if}
+           ficam ao lado da Mesa na sidebar. -->
+      <button
+        class="item agenda"
+        class:active={store.showJournal}
+        onclick={() => void store.openNotes()}
+      >
+        <Icon name="notes" size="1.05em" />
+        <span>Notas</span>
+      </button>
 
       {#if store.profile === 'dnd'}
         <button
@@ -122,16 +119,14 @@
         </button>
       {/if}
 
-      {#if !store.hrpg}
-        <button
-          class="item agenda"
-          class:active={store.showCanvas}
-          onclick={() => void store.openCanvas()}
-        >
-          <Icon name="map" size="1.05em" />
-          <span>Canvas</span>
-        </button>
-      {/if}
+      <button
+        class="item agenda"
+        class:active={store.showCanvas}
+        onclick={() => void store.openCanvas()}
+      >
+        <Icon name="map" size="1.05em" />
+        <span>Canvas</span>
+      </button>
 
       <div class="sep"></div>
 
@@ -193,7 +188,6 @@
 
     <div class="sep"></div>
 
-    {#if !store.hrpg}
     <div class="head">Canvas</div>
     {#each store.visibleCanvases as canvas (canvas.id)}
       <div
@@ -229,7 +223,6 @@
       </form>
     {:else}
       <button class="ghost add" onclick={() => (addingCanvas = true)}>+ Novo canvas</button>
-    {/if}
     {/if}
   </div>
 
