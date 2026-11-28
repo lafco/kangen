@@ -1,10 +1,6 @@
 <script lang="ts">
   import { store } from '../store.svelte.js';
   import Icon from './Icon.svelte';
-  import { className, spellcastingText } from '../classes';
-  import { speciesSize, speedLabel } from '../species';
-  import { backgroundFeat } from '../backgrounds';
-  import { featCategoryLabel } from '../feats';
   import {
     kindIcon,
     kindLabel,
@@ -36,32 +32,6 @@
   const visible = $derived(store.isTargetVisible(kind, id, entryId));
 
   const task = $derived(kind === 'card' ? store.taskById(id) : null);
-  const character = $derived(
-    kind === 'ficha' ? (store.characters.find((candidate) => candidate.id === id) ?? null) : null,
-  );
-  const monster = $derived(
-    kind === 'monstro' ? (store.bestiary.find((candidate) => candidate.id === id) ?? null) : null,
-  );
-  const spell = $derived(
-    kind === 'magia' ? (store.spells.find((candidate) => candidate.id === id) ?? null) : null,
-  );
-  const item = $derived(
-    kind === 'item' ? (store.items.find((candidate) => candidate.id === id) ?? null) : null,
-  );
-  const dndClass = $derived(
-    kind === 'classe' ? (store.classes.find((candidate) => candidate.id === id) ?? null) : null,
-  );
-  const dndSpecies = $derived(
-    kind === 'especie' ? (store.species.find((candidate) => candidate.id === id) ?? null) : null,
-  );
-  const background = $derived(
-    kind === 'antecedente'
-      ? (store.backgrounds.find((candidate) => candidate.id === id) ?? null)
-      : null,
-  );
-  const feat = $derived(
-    kind === 'talento' ? (store.feats.find((candidate) => candidate.id === id) ?? null) : null,
-  );
 
   const title = $derived(
     store.noteTargetTitle(kind, id, (link ? linkLabel(link) : '') || label) || kindLabel(kind),
@@ -71,54 +41,20 @@
     task ? (store.projects.find((candidate) => candidate.id === task.project_id) ?? null) : null,
   );
 
-  const color = $derived(
-    task
-      ? (project?.color || 'var(--accent)')
-      : character
-        ? (character.color || 'var(--accent)')
-        : spell
-          ? (spell.color || 'var(--accent)')
-          : item
-            ? (item.color || 'var(--accent)')
-            : (dndClass?.color ?? dndSpecies?.color ?? background?.color ?? feat?.color) ||
-              'var(--accent)',
-  );
+  const color = $derived(task ? (project?.color || 'var(--accent)') : 'var(--accent)');
 
-  /** Linha de apoio: projeto, seção, classe, nível, ND, tipo do item… */
+  /** Linha de apoio do card: projeto e seção. */
   const meta = $derived.by(() => {
-    if (task) {
-      const parts = [project?.name ?? ''];
-      if (task.completed) parts.push('concluído');
-      else {
-        const section = store
-          .sectionsOf(task.project_id)
-          .find((candidate) => candidate.id === task.section_id);
-        if (section) parts.push(section.name);
-      }
-      return parts.filter(Boolean).join(' · ');
+    if (!task) return '';
+    const parts = [project?.name ?? ''];
+    if (task.completed) parts.push('concluído');
+    else {
+      const section = store
+        .sectionsOf(task.project_id)
+        .find((candidate) => candidate.id === task.section_id);
+      if (section) parts.push(section.name);
     }
-    if (character) {
-      return [character.class, character.level ? `nível ${character.level}` : '']
-        .filter(Boolean)
-        .join(' · ');
-    }
-    if (monster) return `ND ${monster.cr}`;
-    if (spell) return spell.level === 0 ? 'Truque' : `${spell.level}º nível`;
-    if (item) return item.rarity || item.item_type;
-    if (dndClass) {
-      const spell = spellcastingText(dndClass.spellcasting);
-      return [`d${dndClass.hit_die}`, spell ? `Conjuração: ${spell}` : '']
-        .filter(Boolean)
-        .join(' · ');
-    }
-    if (dndSpecies) {
-      return [speciesSize(dndSpecies.size), speedLabel(dndSpecies.speed)]
-        .filter(Boolean)
-        .join(' · ');
-    }
-    if (background) return backgroundFeat(background);
-    if (feat) return featCategoryLabel(feat.category) || feat.prerequisite;
-    return '';
+    return parts.filter(Boolean).join(' · ');
   });
 
   /** O tipo e a linha de apoio só aparecem ao passar o mouse. */
@@ -128,14 +64,6 @@
 
   function open() {
     if (kind === 'card') void store.openTask(id);
-    else if (kind === 'ficha') void store.openCharacter(id);
-    else if (kind === 'monstro') void store.openMonster(id);
-    else if (kind === 'magia') void store.openSpell(id);
-    else if (kind === 'item') void store.openItem(id);
-    else if (kind === 'classe') void store.openClass(id);
-    else if (kind === 'especie') void store.openSpecies(id);
-    else if (kind === 'antecedente') void store.openBackground(id);
-    else void store.openFeat(id);
   }
 </script>
 

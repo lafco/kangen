@@ -1,35 +1,14 @@
 <script lang="ts">
   import { store } from '../store.svelte.js';
-  import { MESA_SEARCH_IDS, MESA_TAB_GROUPS, nextMesaTab } from '../mesa.js';
   import { ESCAPE, escapeLayer } from '../escape';
-  import type { MesaView } from '../types';
   import CommandPalette from './CommandPalette.svelte';
 
   let paletteOpen = $state(false);
 
-  /**
-   * Abas da Mesa que dividem uma tecla: a tecla foca o grupo e alterna as abas
-   * dentro dele, na ordem da lista.
-   */
-  const MESA_GROUPS = Object.fromEntries(
-    MESA_TAB_GROUPS.filter((group) => group.key && group.tabs.length > 1).map((group) => [
-      group.key,
-      group.tabs.map((tab) => tab.id),
-    ]),
-  ) as Record<string, MesaView[]>;
-
-  /** Abas da Mesa sem par: a tecla foca a aba direto. */
-  const MESA_TABS = Object.fromEntries(
-    MESA_TAB_GROUPS.filter((group) => group.key && group.tabs.length === 1).map((group) => [
-      group.key,
-      group.tabs[0].id,
-    ]),
-  ) as Record<string, MesaView>;
-
   type HelpItem = [string, string];
   type HelpGroup = { title: string; items: HelpItem[] };
 
-  /** Atalhos da Agenda: só existe fora do RPG (módulo pessoal). */
+  /** Atalhos da Agenda. */
   const AGENDA_GROUP: HelpGroup = {
     title: 'Agenda',
     items: [
@@ -37,25 +16,6 @@
       ['h / l', 'Dia anterior / seguinte'],
       ['Enter', 'Abrir'],
       ['x', 'Concluir / reabrir'],
-    ],
-  };
-
-  /** Atalhos da Mesa: só existem no perfil do RPG. */
-  const MESA_HELP_GROUP: HelpGroup = {
-    title: 'Mesa (RPG)',
-    items: [
-      ['h / l', 'Item à esquerda / direita na lista'],
-      ['j / k', 'Item abaixo / acima'],
-      ['Enter', 'Abrir o item focado'],
-      ['[ / ]', 'Aba anterior / seguinte'],
-      ['d', 'PCs e NPCs (alterna)'],
-      ['e', 'Encontros'],
-      ['s', 'Sessões'],
-      ['z', 'Itens, Magias e Bestiário (alterna)'],
-      ['n', 'Novo item da aba'],
-      ['/', 'Buscar na aba (Enter foca o 1o resultado)'],
-      ['Esc', 'Sair da busca'],
-      ['Ctrl+K', 'Busca global da campanha'],
     ],
   };
 
@@ -84,27 +44,25 @@
     ],
   };
 
-  /** Atalhos das Notas: no RPG o `f` é só a grade, sem a última nota. */
-  function notesGroup(rpg: boolean): HelpGroup {
-    return {
-      title: 'Notas',
-      items: [
-        ['j / k', 'Nota abaixo / acima na grade'],
-        ['h / l', 'Nota à esquerda / direita'],
-        ['Enter', 'Abrir a nota focada'],
-        ['n', 'Nova nota'],
-        ['/', 'Comandos (/checklist, /data, /hora); em leitura, buscar na nota'],
-        ['@', 'Vincular card (no RPG, também ficha, monstro, magia ou item)'],
-        ['Ctrl+F', 'Buscar na nota'],
-        ['Ctrl+E', 'Ler / editar a nota aberta'],
-        ['Ctrl+D', 'Marcar ou desmarcar bookmark'],
-        ['Ctrl+B', 'Lista de bookmarks (j/k e Enter, ou clique)'],
-        ['Alt+J / Alt+K', 'Bookmark seguinte / anterior (também Alt+↓ / Alt+↑)'],
-        ['f', rpg ? 'Grade de notas' : 'Última nota / grade'],
-        ['Esc', 'Sair do campo; na grade, voltar para a lista'],
-      ],
-    };
-  }
+  /** Atalhos das Notas. */
+  const NOTES_GROUP: HelpGroup = {
+    title: 'Notas',
+    items: [
+      ['j / k', 'Nota abaixo / acima na grade'],
+      ['h / l', 'Nota à esquerda / direita'],
+      ['Enter', 'Abrir a nota focada'],
+      ['n', 'Nova nota'],
+      ['/', 'Comandos (/checklist, /data, /hora); em leitura, buscar na nota'],
+      ['@', 'Vincular card'],
+      ['Ctrl+F', 'Buscar na nota'],
+      ['Ctrl+E', 'Ler / editar a nota aberta'],
+      ['Ctrl+D', 'Marcar ou desmarcar bookmark'],
+      ['Ctrl+B', 'Lista de bookmarks (j/k e Enter, ou clique)'],
+      ['Alt+J / Alt+K', 'Bookmark seguinte / anterior (também Alt+↓ / Alt+↑)'],
+      ['f', 'Última nota / grade'],
+      ['Esc', 'Sair do campo; na grade, voltar para a lista'],
+    ],
+  };
 
   const MODAL_GROUP: HelpGroup = {
     title: 'Modal e compositores',
@@ -116,22 +74,19 @@
     ],
   };
 
-  /**
-   * Layout do modal em 2 colunas x 2 linhas; o canto inferior direito empilha
-   * os grupos menores. Só entram os atalhos do perfil em exibição: fora do RPG
-   * não há Mesa, e no RPG não há Agenda nem Plantas.
-   */
-  function helpCells(rpg: boolean): HelpGroup[][] {
+  /** Layout do modal de ajuda: 2 colunas x 2 linhas no canto inferior direito. */
+  function helpCells(): HelpGroup[][] {
     const global: HelpGroup = {
       title: 'Global',
       items: [
         ['Ctrl+K', 'Command palette'],
         ['?', 'Ajuda'],
         ['/', 'Buscar (no board, termo/coluna filtra a coluna)'],
-        ['b', rpg ? 'Campanha: primeira / próxima' : 'Visão Board'],
+        ['b', 'Visão Board'],
         ['c', 'Canvas'],
-        ...(rpg ? [] : ([['a', 'Visão Agenda'], ['p', 'Plantas']] as HelpItem[])),
-        ['f', rpg ? 'Notas: grade de notas' : 'Notas: última nota / grade'],
+        ['a', 'Visão Agenda'],
+        ['p', 'Plantas'],
+        ['f', 'Notas: última nota / grade'],
         ['n', 'Nova tarefa / anotação'],
         ['J / K', 'Projeto seguinte / anterior'],
         ['Ctrl+Z', 'Desfazer remoção'],
@@ -144,8 +99,7 @@
         ['j / k', 'Próximo / anterior'],
         ['h / l', 'Coluna anterior / próxima'],
         ['Enter', 'Abrir'],
-        // Card de campanha não se conclui: o acervo não tem coluna Done.
-        ...(rpg ? [] : ([['x', 'Concluir / reabrir']] as HelpItem[])),
+        ['x', 'Concluir / reabrir'],
         ['t', 'Checklist'],
         ['[ / ]', 'Seção anterior / próxima'],
         ['Delete', 'Remover'],
@@ -154,15 +108,13 @@
 
     return [
       [global],
-      rpg ? [card] : [card, AGENDA_GROUP],
+      [card, AGENDA_GROUP],
       [CANVAS_GROUP],
-      rpg
-        ? [CHECKLIST_GROUP, notesGroup(true), MESA_HELP_GROUP, MODAL_GROUP]
-        : [CHECKLIST_GROUP, notesGroup(false), MODAL_GROUP],
+      [CHECKLIST_GROUP, NOTES_GROUP, MODAL_GROUP],
     ];
   }
 
-  const cells = $derived(helpCells(store.profile === 'dnd'));
+  const cells = $derived(helpCells());
 
   function isTyping(target: EventTarget | null): boolean {
     const el = target as HTMLElement | null;
@@ -304,11 +256,25 @@
     return Array.from(document.querySelectorAll<HTMLElement>('[data-mesa-item]'));
   }
 
+  /** Menu do `Select` aberto: ele é que cuida das teclas enquanto está aberto. */
+  function selectMenuOpen(): boolean {
+    return document.querySelector('.select .menu') !== null;
+  }
+
+  /** Notas da grade da visão Notas, na ordem do DOM (já filtradas pela busca). */
+  function noteItems(): HTMLElement[] {
+    return Array.from(document.querySelectorAll<HTMLElement>('[data-note-id]'));
+  }
+
+  /** Grade de notas à vista: nenhuma nota aberta em tela cheia. */
+  function notesGrid(): boolean {
+    return store.showJournal && store.journalMode === 'notes' && !store.journalOpenNoteId;
+  }
+
   /**
-   * Itens da aba agrupados em linhas visuais, cada linha da esquerda para a
-   * direita. A posição na tela é o que vale: as abas de grade (fichas, cards,
-   * notas) quebram em colunas conforme a largura, então a ordem do DOM não diz
-   * quem está ao lado de quem.
+   * Itens agrupados em linhas visuais, cada linha da esquerda para a direita. A
+   * posição na tela é o que vale: a grade de notas quebra em colunas conforme a
+   * largura, então a ordem do DOM não diz quem está ao lado de quem.
    */
   function gridRows(items: HTMLElement[]): HTMLElement[][] {
     const rows: { top: number; items: HTMLElement[] }[] = [];
@@ -327,83 +293,6 @@
       );
   }
 
-  /** Item focado na aba, se ele ainda estiver na lista em exibição. */
-  function mesaActiveItem(): HTMLElement | null {
-    const id = store.mesaActiveId;
-    if (!id) return null;
-    return mesaItems().find((item) => item.dataset.mesaItem === id) ?? null;
-  }
-
-  /** Foca um item da aba e rola a Mesa até ele. */
-  function focusMesaItem(item: HTMLElement | undefined): void {
-    if (!item) return;
-    store.mesaActiveId = item.dataset.mesaItem ?? null;
-    item.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }
-
-  /**
-   * Anda na lista da aba: `h`/`l` trocam de coluna na mesma linha e `j`/`k`
-   * descem/sobem mantendo a coluna (na linha de baixo mais curta, cai no último
-   * item dela). Sem seleção, começa no primeiro item.
-   */
-  function navigateMesa(dCol: number, dRow: number): void {
-    const rows = gridRows(mesaItems());
-    if (rows.length === 0) return;
-    const active = mesaActiveItem();
-    const row = active
-      ? rows.findIndex((items) => items.includes(active))
-      : -1;
-    if (row === -1) {
-      focusMesaItem(rows[0][0]);
-      return;
-    }
-    const col = rows[row].indexOf(active as HTMLElement);
-    if (dCol !== 0) {
-      focusMesaItem(rows[row][col + dCol]);
-      return;
-    }
-    const next = rows[row + dRow];
-    if (!next) return;
-    focusMesaItem(next[Math.min(col, next.length - 1)]);
-  }
-
-  /** Sai da busca da aba com o primeiro resultado focado. */
-  function focusFirstMesaItem(): void {
-    focusMesaItem(gridRows(mesaItems())[0]?.[0]);
-  }
-
-  /**
-   * Abre o item focado. Sessão não tem modal: o Enter põe o cursor no título,
-   * direto na edição. O resto é botão e recebe o clique; card do acervo abre
-   * como no duplo clique, que é o gesto dele.
-   */
-  function openMesaItem(): void {
-    const item = mesaActiveItem();
-    if (!item) return;
-    const focus = item.dataset.mesaFocus;
-    if (focus) {
-      item.querySelector<HTMLElement>(focus)?.focus();
-      return;
-    }
-    if (item instanceof HTMLButtonElement) item.click();
-    else item.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
-  }
-
-  /** Menu do `Select` aberto: ele é que cuida das teclas enquanto está aberto. */
-  function selectMenuOpen(): boolean {
-    return document.querySelector('.select .menu') !== null;
-  }
-
-  /** Notas da grade da visão Notas, na ordem do DOM (já filtradas pela busca). */
-  function noteItems(): HTMLElement[] {
-    return Array.from(document.querySelectorAll<HTMLElement>('[data-note-id]'));
-  }
-
-  /** Grade de notas à vista: nenhuma nota aberta em tela cheia. */
-  function notesGrid(): boolean {
-    return store.showJournal && store.journalMode === 'notes' && !store.journalOpenNoteId;
-  }
-
   /** Foca um card da grade de notas e rola até ele. */
   function focusNoteItem(item: HTMLElement | undefined): void {
     if (!item) return;
@@ -414,7 +303,7 @@
     item.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 
-  /** Anda na grade de notas: a mesma regra de linhas/colunas da Mesa. */
+  /** Anda na grade de notas: `h`/`l` trocam de coluna, `j`/`k` de linha. */
   function navigateNotes(dCol: number, dRow: number): void {
     const items = noteItems();
     const rows = gridRows(items);
@@ -438,11 +327,6 @@
   /** Abre a nota focada na grade (Enter). */
   function openActiveNote(): void {
     if (store.journalNoteActiveId) store.openNote(store.journalNoteActiveId);
-  }
-
-  /** Troca de aba na Mesa pela ordem visual (com ciclo). */
-  function switchMesaTab(direction: number): void {
-    store.setMesaView(nextMesaTab(store.mesaView, direction));
   }
 
   function selectedTask() {
@@ -473,12 +357,6 @@
 
   /** Campo de busca de cada aba (Itens, Magias e Bestiário têm o próprio). */
   function focusSearch(): void {
-    // Na Mesa a busca é a da aba em exibição (Itens, Magias e Bestiário têm a própria).
-    if (store.showMesa) {
-      const id = MESA_SEARCH_IDS[store.mesaView] ?? 'mesa-search';
-      document.getElementById(id)?.focus();
-      return;
-    }
     // Nas Notas a busca é a da grade; na nota aberta não há o que buscar.
     if (store.showJournal) {
       if (notesGrid()) document.getElementById('notes-search')?.focus();
@@ -536,21 +414,6 @@
       return;
     }
     if (paletteOpen) return;
-    // Na busca da aba da Mesa: Enter sai do campo com o primeiro resultado
-    // focado e as setas andam pela lista sem tirar o foco de onde se digita.
-    if (store.showMesa && isPageSearch(event.target)) {
-      if (event.key === 'Enter') {
-        event.preventDefault();
-        event.target.blur();
-        if (!mesaActiveItem()) focusFirstMesaItem();
-        return;
-      }
-      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-        event.preventDefault();
-        navigateMesa(0, event.key === 'ArrowDown' ? 1 : -1);
-        return;
-      }
-    }
     // Na busca das Notas a grade anda e abre sem tirar o foco do campo.
     if (notesGrid() && isPageSearch(event.target)) {
       if (event.key === 'Enter') {
@@ -567,8 +430,6 @@
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     // O modal de edição tem os próprios atalhos.
     if (store.editingTaskId) return;
-    // A ficha aberta na Mesa também.
-    if (store.editingCharacterId) return;
     // O balão de checklist aberto tem os próprios atalhos (j/k, `a`, ...).
     if (store.checklistTaskId) return;
     // O menu de um `Select` aberto responde às setas e ao Enter sozinho.
@@ -589,8 +450,6 @@
         store.goToBoard();
         break;
       case 'a':
-        // A Agenda não existe no RPG: a tecla só vale fora do perfil dnd.
-        if (store.profile === 'dnd') break;
         event.preventDefault();
         store.openGlobalCalendar();
         break;
@@ -598,34 +457,10 @@
         event.preventDefault();
         void store.openCanvas();
         break;
-      case 'd':
-        // O `d` é o grupo PCs/NPCs, que só existe no RPG.
-        if (store.profile !== 'dnd') break;
-        event.preventDefault();
-        void store.focusMesaTabs(MESA_GROUPS.d);
-        break;
       case 'p':
-        // Fora do RPG o `p` é a visão Plantas.
-        if (store.profile === 'dnd') break;
         event.preventDefault();
         void store.openPlantas();
         break;
-      case 'z':
-        // No RPG o `z` é o grupo Itens/Magias/Bestiário; fora dele não há nada aqui.
-        if (store.profile !== 'dnd') break;
-        event.preventDefault();
-        void store.focusMesaTabs(MESA_GROUPS.z);
-        break;
-      case 'e':
-      case 's': {
-        // O Canvas usa `e` (borracha): lá a tecla fica com ele.
-        if (store.profile !== 'dnd' || store.showCanvas) break;
-        const view = MESA_TABS[event.key];
-        if (!view) break;
-        event.preventDefault();
-        void store.focusMesaTabs([view]);
-        break;
-      }
       case 'f':
         event.preventDefault();
         // Nas Notas alterna a última nota aberta e a grade, em qualquer perfil.
@@ -647,55 +482,39 @@
         break;
       case 'j':
         event.preventDefault();
-        if (store.showMesa) navigateMesa(0, 1);
-        else if (notesGrid()) navigateNotes(0, 1);
+        if (notesGrid()) navigateNotes(0, 1);
         else navigate(1, 0);
         break;
       case 'k':
         event.preventDefault();
-        if (store.showMesa) navigateMesa(0, -1);
-        else if (notesGrid()) navigateNotes(0, -1);
+        if (notesGrid()) navigateNotes(0, -1);
         else navigate(-1, 0);
         break;
-      // Setas são alias de j/k só na Mesa e na grade de notas: fora delas rolam a página.
+      // Setas são alias de j/k só na grade de notas: fora dela rolam a página.
       case 'ArrowDown':
-        if (store.showMesa) {
-          event.preventDefault();
-          navigateMesa(0, 1);
-        } else if (notesGrid()) {
+        if (notesGrid()) {
           event.preventDefault();
           navigateNotes(0, 1);
         }
         break;
       case 'ArrowUp':
-        if (store.showMesa) {
-          event.preventDefault();
-          navigateMesa(0, -1);
-        } else if (notesGrid()) {
+        if (notesGrid()) {
           event.preventDefault();
           navigateNotes(0, -1);
         }
         break;
       case 'h':
-        // Na Mesa `h`/`l` andam nas colunas da lista, não nas abas.
         event.preventDefault();
-        if (store.showMesa) navigateMesa(-1, 0);
-        else if (notesGrid()) navigateNotes(-1, 0);
+        if (notesGrid()) navigateNotes(-1, 0);
         else navigate(0, -1);
         break;
       case 'l':
         event.preventDefault();
-        if (store.showMesa) navigateMesa(1, 0);
-        else if (notesGrid()) navigateNotes(1, 0);
+        if (notesGrid()) navigateNotes(1, 0);
         else navigate(0, 1);
         break;
       case 'Enter': {
         if (store.showCanvas) break;
-        if (store.showMesa) {
-          event.preventDefault();
-          openMesaItem();
-          break;
-        }
         if (notesGrid()) {
           event.preventDefault();
           openActiveNote();
@@ -709,8 +528,7 @@
         break;
       }
       case 'x': {
-        // Card de campanha não se conclui: o acervo não tem coluna Done.
-        if (store.showCanvas || store.profile === 'dnd') break;
+        if (store.showCanvas) break;
         const task = selectedTask();
         if (task) {
           event.preventDefault();
@@ -725,22 +543,12 @@
         }
         break;
       case '[':
-        if (store.showMesa) {
-          event.preventDefault();
-          switchMesaTab(-1);
-          break;
-        }
         if (!store.showCanvas && store.selectedTaskId) {
           event.preventDefault();
           moveSelectedSection(-1);
         }
         break;
       case ']':
-        if (store.showMesa) {
-          event.preventDefault();
-          switchMesaTab(1);
-          break;
-        }
         if (!store.showCanvas && store.selectedTaskId) {
           event.preventDefault();
           moveSelectedSection(1);
@@ -757,9 +565,7 @@
   }
 
   /**
-   * Esc na página. Fichas e cards do catálogo têm camada própria e respondem
-   * antes; aqui fica o que é da página: sair da busca, do título da sessão da
-   * Mesa e da nota aberta nas Notas.
+   * Esc na página: sai da busca e fecha a nota aberta nas Notas.
    */
   function onPageEscape(target: EventTarget | null): boolean {
     // A paleta de comandos trata a tecla no próprio campo.
@@ -771,14 +577,8 @@
       return true;
     }
     // Modal aberto: a tecla é dele (e a camada dele é a de cima).
-    if (store.editingTaskId || store.editingCharacterId || store.checklistTaskId) return false;
+    if (store.editingTaskId || store.checklistTaskId) return false;
     if (selectMenuOpen()) return false;
-    // Na Mesa o Enter abre a sessão pondo o cursor no título: `Esc` sai do
-    // campo e devolve o foco para a navegação.
-    if (store.showMesa && isTyping(target)) {
-      (target as HTMLElement).blur();
-      return true;
-    }
     // Nas Notas, `Esc` fora dos campos (que têm o próprio Esc para sair) volta
     // da nota aberta para a grade.
     if (store.showJournal && store.journalOpenNoteId) {

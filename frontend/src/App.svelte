@@ -9,17 +9,7 @@
   import Journal from './lib/components/Journal.svelte';
   import Canvas from './lib/components/Canvas.svelte';
   import Plantas from './lib/components/Plantas.svelte';
-  import Mesa from '@hrpg/web/components/Mesa.svelte';
   import TaskModal from './lib/components/TaskModal.svelte';
-  import MonsterModal from '@hrpg/web/components/MonsterModal.svelte';
-  import SpellModal from '@hrpg/web/components/SpellModal.svelte';
-  import ClassModal from '@hrpg/web/components/ClassModal.svelte';
-  import SpeciesModal from '@hrpg/web/components/SpeciesModal.svelte';
-  import BackgroundModal from '@hrpg/web/components/BackgroundModal.svelte';
-  import FeatModal from '@hrpg/web/components/FeatModal.svelte';
-  import ItemModal from '@hrpg/web/components/ItemModal.svelte';
-  import NpcSheet from '@hrpg/web/components/NpcSheet.svelte';
-  import CombatPanel from '@hrpg/web/components/CombatPanel.svelte';
   import CategoryManager from './lib/components/CategoryManager.svelte';
   import Settings from './lib/components/Settings.svelte';
   import Shortcuts from './lib/components/Shortcuts.svelte';
@@ -42,11 +32,8 @@
         store.view === 'calendar'),
   );
 
-  /**
-   * A campanha do perfil dnd não tem calendário: o projeto abre sempre no
-   * board, que é o acervo da campanha (Agenda não existe nesse perfil).
-   */
-  const projectBoard = $derived(store.profile === 'dnd' || store.view === 'board');
+  /** O projeto abre no board ou no calendário, conforme a visão escolhida. */
+  const projectBoard = $derived(store.view === 'board');
 
   /**
    * No board a página não rola: a área das seções ocupa o espaço restante e
@@ -63,9 +50,6 @@
 
   /** O módulo Plantas também ocupa a altura toda (lista + timeline internas). */
   const plantasView = $derived(store.showPlantas);
-
-  /** A Mesa usa a altura toda (grade de fichas com rolagem própria). */
-  const mesaView = $derived(store.showMesa);
 
   onMount(() => {
     store.initialize();
@@ -142,7 +126,7 @@
     class:calendar-view={calendarView}
     class:board-view={boardView}
     class:plantas-view={plantasView}
-    class:mesa-view={mesaView}
+    
   >
     {#if store.error}
       <div class="banner">
@@ -161,8 +145,6 @@
       <Canvas />
     {:else if store.showPlantas}
       <Plantas />
-    {:else if store.showMesa}
-      <Mesa />
     {:else if store.selectedProject}
       {#if projectBoard}
         <Board />
@@ -176,19 +158,6 @@
 </div>
 
 <TaskModal />
-<MonsterModal />
-<SpellModal />
-<ClassModal />
-<SpeciesModal />
-<BackgroundModal />
-<FeatModal />
-<ItemModal />
-<!-- Ficha de NPC aberta dentro da lista da Mesa é renderizada por ela; aqui
-     fica só a modal, usada pelos outros pontos de acesso. -->
-{#if !(store.npcSheetInline && store.showMesa)}
-  <NpcSheet />
-{/if}
-<CombatPanel />
 <CategoryManager />
 <Settings />
 <Shortcuts />
@@ -261,18 +230,6 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
-  }
-
-  /* A Mesa ocupa a altura toda; a grade de fichas rola internamente. */
-  .main.mesa-view {
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-  }
-
-  .main.mesa-view :global(.mesa) {
-    flex: 1;
-    overflow-y: auto;
   }
 
   .banner {

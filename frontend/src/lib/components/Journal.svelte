@@ -1,13 +1,6 @@
 <script lang="ts">
   import { store } from '../store.svelte.js';
   import { fold, rankFuzzy } from '../fuzzy';
-  import { monsterName } from '../bestiary';
-  import { spellName } from '../spells';
-  import { itemName } from '../items';
-  import { className } from '../classes';
-  import { speciesName } from '../species';
-  import { backgroundName } from '../backgrounds';
-  import { featCategoryLabel, featName } from '../feats';
   import TaskCard from './TaskCard.svelte';
   import Icon from './Icon.svelte';
   import Select from './Select.svelte';
@@ -200,8 +193,6 @@
   const date = $derived(store.journalDate);
   const entries = $derived(store.journalEntries);
   const mode = $derived(store.journalMode);
-  /** No RPG as Notas não têm dia: só notas gerais, sem o alternador Dia/Notas. */
-  const notesOnly = $derived(store.journalNotesOnly);
   const notes = $derived(store.journalNotes);
   /** Nota aberta em tela cheia; `null` mostra a grade com todas as notas. */
   const openNote = $derived(notes.find((note) => note.id === store.journalOpenNoteId) ?? null);
@@ -225,11 +216,7 @@
     return store.projects.find((project) => project.id === id)?.name ?? '';
   }
 
-  /**
-   * Alvos do `@`: cards do perfil ativo, fichas e os catálogos da Mesa. Sem
-   * termo, a lista mostra os primeiros de cada tipo. Fora do perfil `dnd` só
-   * entram cards: ficha, monstro, magia e item são acervo da Mesa.
-   */
+  /** Alvos do `@`: cards do perfil ativo. */
   const linkTargets = $derived.by<LinkTarget[]>(() => {
     const targets: LinkTarget[] = [];
     const journalProjectId = store.journalProject?.id;
@@ -244,81 +231,6 @@
         alt: '',
         hint: project ? `Card · ${project}` : 'Card',
       });
-    }
-    if (store.profile === 'dnd') {
-      for (const character of store.characters) {
-        targets.push({
-          kind: 'ficha',
-          id: character.id,
-          label: character.name,
-          alt: '',
-          hint: character.class ? `Ficha · ${character.class}` : 'Ficha',
-        });
-      }
-      for (const monster of store.bestiary) {
-        targets.push({
-          kind: 'monstro',
-          id: monster.id,
-          label: monsterName(monster),
-          alt: monster.name,
-          hint: `Monstro · ND ${monster.cr}`,
-        });
-      }
-      for (const spell of store.spells) {
-        targets.push({
-          kind: 'magia',
-          id: spell.id,
-          label: spellName(spell),
-          alt: spell.name,
-          hint: spell.level === 0 ? 'Magia · truque' : `Magia · ${spell.level}º nível`,
-        });
-      }
-      for (const item of store.items) {
-        targets.push({
-          kind: 'item',
-          id: item.id,
-          label: itemName(item),
-          alt: item.name,
-          hint: item.rarity ? `Item · ${item.rarity}` : 'Item',
-        });
-      }
-      for (const cls of store.classes) {
-        targets.push({
-          kind: 'classe',
-          id: cls.id,
-          label: className(cls),
-          alt: cls.name,
-          hint: `Classe · d${cls.hit_die}`,
-        });
-      }
-      for (const species of store.species) {
-        targets.push({
-          kind: 'especie',
-          id: species.id,
-          label: speciesName(species),
-          alt: species.name,
-          hint: 'Espécie',
-        });
-      }
-      for (const background of store.backgrounds) {
-        targets.push({
-          kind: 'antecedente',
-          id: background.id,
-          label: backgroundName(background),
-          alt: background.name,
-          hint: 'Antecedente',
-        });
-      }
-      for (const feat of store.feats) {
-        const category = featCategoryLabel(feat.category);
-        targets.push({
-          kind: 'talento',
-          id: feat.id,
-          label: featName(feat),
-          alt: feat.name,
-          hint: category ? `Talento · ${category}` : 'Talento',
-        });
-      }
     }
     return targets;
   });
@@ -1179,20 +1091,18 @@
         <h2 class="section-title">Notas</h2>
       {/if}
       <div class="head-right">
-        {#if !notesOnly}
-          <div class="view-switch" role="group" aria-label="Modo das notas">
-            <button
-              class:active={mode === 'day'}
-              aria-pressed={mode === 'day'}
-              onclick={() => store.setJournalMode('day')}>Dia</button
-            >
-            <button
-              class:active={mode === 'notes'}
-              aria-pressed={mode === 'notes'}
-              onclick={() => store.setJournalMode('notes')}>Notas</button
-            >
-          </div>
-        {/if}
+        <div class="view-switch" role="group" aria-label="Modo das notas">
+          <button
+            class:active={mode === 'day'}
+            aria-pressed={mode === 'day'}
+            onclick={() => store.setJournalMode('day')}>Dia</button
+          >
+          <button
+            class:active={mode === 'notes'}
+            aria-pressed={mode === 'notes'}
+            onclick={() => store.setJournalMode('notes')}>Notas</button
+          >
+        </div>
         {#if mode === 'day'}
           <button class="ghost" disabled={isToday} onclick={() => store.setJournalDate(todayKey())}>
             Hoje

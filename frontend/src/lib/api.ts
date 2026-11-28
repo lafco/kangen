@@ -5,17 +5,12 @@ import type {
   CanvasNode,
   CanvasStroke,
   Category,
-  Character,
-  CharacterEntry,
   ChecklistItem,
   CreateCanvas,
   CreateCanvasEdge,
   CreateCanvasNode,
   CreateCanvasStroke,
   CreateCategory,
-  CreateCharacter,
-  CreateCharacterEntry,
-  ReconcileCharacterEntries,
   CreateJournalEntry,
   CreateJournalLink,
   CreatePlanta,
@@ -24,31 +19,8 @@ import type {
   CreateProject,
   CreateSection,
   CreateTask,
-  ApplyDamage,
-  Combat,
-  Combatant,
-  CreateCombat,
-  CreateCombatant,
-  DndClass,
-  DndSpecies,
-  DndBackground,
-  DndFeat,
-  DndItem,
-  DndItemSummary,
-  AddLootItem,
-  EncounterMonster,
-  InitiativeRoll,
-  LootItem,
-  LootTransfer,
   JournalEntry,
   JournalLink,
-  Monster,
-  MonsterSpell,
-  MonsterSummary,
-  NpcSheet,
-  NpcSpell,
-  Spell,
-  SpellSummary,
   Planta,
   PlantaCultivo,
   PlantaFase,
@@ -58,21 +30,10 @@ import type {
   TaskCategory,
   UpdateCanvas,
   UpdateCanvasEdge,
-  UpdateCharacter,
-  UpdateCharacterEntry,
-  UpdateCombat,
-  UpdateCombatant,
   UpdateCanvasNode,
   UpdateCategory,
   UpdateChecklistItem,
-  UpdateDndClass,
-  UpdateDndSpecies,
-  UpdateDndBackground,
-  UpdateDndFeat,
-  UpdateDndItem,
   UpdateJournalEntry,
-  UpdateNpcSheet,
-  UpdateLootItem,
   UpdatePlanta,
   UpdatePlantaCultivo,
   UpdatePlantaFase,
@@ -168,7 +129,7 @@ async function uploadImage(file: File): Promise<{ url: string }> {
 
 export const api = {
   /** Modo em que o servidor roda: `full` (planejador + RPG) ou `hrpg` (só RPG). */
-  getConfig: () => request<{ mode: 'full' | 'hrpg' }>('GET', '/config'),
+  getConfig: () => request<{ mode: 'full' }>('GET', '/config'),
   listProjects: () => request<Project[]>('GET', '/projects'),
   createProject: (body: CreateProject) => request<Project>('POST', '/projects', body),
   updateProject: (id: string, body: UpdateProject) =>
@@ -232,110 +193,6 @@ export const api = {
     request<JournalLink>('POST', `/journal/${entryId}/links`, body),
   deleteJournalLink: (id: string) => request<void>('DELETE', `/journal-links/${id}`),
 
-  // Encontro de combate (monstros do bestiário no card do encontro)
-  listEncounterMonsters: (taskId: string) =>
-    request<EncounterMonster[]>('GET', `/tasks/${taskId}/monsters`),
-  addEncounterMonster: (taskId: string, monsterId: string, quantity = 1) =>
-    request<EncounterMonster>('POST', `/tasks/${taskId}/monsters`, {
-      monster_id: monsterId,
-      quantity,
-    }),
-  updateEncounterMonster: (id: string, quantity: number) =>
-    request<EncounterMonster>('PATCH', `/encounter-monsters/${id}`, { quantity }),
-  deleteEncounterMonster: (id: string) => request<void>('DELETE', `/encounter-monsters/${id}`),
-
-  // Loot do encontro (itens do acervo + ouro)
-  listLootItems: (taskId: string) => request<LootItem[]>('GET', `/tasks/${taskId}/loot`),
-  addLootItem: (taskId: string, body: AddLootItem) =>
-    request<LootItem>('POST', `/tasks/${taskId}/loot`, body),
-  updateLootItem: (id: string, body: UpdateLootItem) =>
-    request<LootItem>('PATCH', `/loot-items/${id}`, body),
-  deleteLootItem: (id: string) => request<void>('DELETE', `/loot-items/${id}`),
-  /** Entrega o loot do encontro a um PC (itens + ouro). */
-  giveCombatLoot: (combatId: string, characterId: string) =>
-    request<LootTransfer>('POST', `/combats/${combatId}/loot`, { character_id: characterId }),
-
-  // Combate (encontro ativo)
-  listCombats: () => request<Combat[]>('GET', '/combats'),
-  getCombat: (id: string) => request<Combat>('GET', `/combats/${id}`),
-  createCombat: (body: CreateCombat) => request<Combat>('POST', '/combats', body),
-  updateCombat: (id: string, body: UpdateCombat) =>
-    request<Combat>('PATCH', `/combats/${id}`, body),
-  deleteCombat: (id: string) => request<void>('DELETE', `/combats/${id}`),
-  listCombatants: (id: string) => request<Combatant[]>('GET', `/combats/${id}/combatants`),
-  createCombatant: (id: string, body: CreateCombatant) =>
-    request<Combatant[]>('POST', `/combats/${id}/combatants`, body),
-  rollInitiative: (id: string, rolls: InitiativeRoll[]) =>
-    request<Combatant[]>('POST', `/combats/${id}/initiative`, { rolls }),
-  updateCombatant: (id: string, body: UpdateCombatant) =>
-    request<Combatant>('PATCH', `/combatants/${id}`, body),
-  deleteCombatant: (id: string) => request<void>('DELETE', `/combatants/${id}`),
-  damageCombatant: (id: string, body: ApplyDamage) =>
-    request<Combatant>('POST', `/combatants/${id}/damage`, body),
-
-  // Bestiário
-  listMonsters: (query = '') => request<MonsterSummary[]>('GET', `/monsters${query}`),
-  getMonster: (id: string) => request<Monster>('GET', `/monsters/${id}`),
-  updateMonster: (id: string, body: Record<string, unknown>) =>
-    request<Monster>('PATCH', `/monsters/${id}`, body),
-  duplicateMonster: (id: string, projectId: string) =>
-    request<Monster>('POST', `/monsters/${id}/duplicate`, { project_id: projectId }),
-  // Magias que a ficha conjura
-  listMonsterSpells: (monsterId: string) =>
-    request<MonsterSpell[]>('GET', `/monsters/${monsterId}/spells`),
-  addMonsterSpell: (monsterId: string, body: { spell_id: string; usage?: string; slots?: number | null }) =>
-    request<MonsterSpell>('POST', `/monsters/${monsterId}/spells`, body),
-  updateMonsterSpell: (id: string, body: Record<string, unknown>) =>
-    request<MonsterSpell>('PATCH', `/monster-spells/${id}`, body),
-  deleteMonsterSpell: (id: string) => request<void>('DELETE', `/monster-spells/${id}`),
-
-  // Magias que a ficha de NPC conhece
-  listNpcSpells: (taskId: string) => request<NpcSpell[]>('GET', `/npcs/${taskId}/spells`),
-  addNpcSpell: (taskId: string, body: { spell_id: string; usage?: string }) =>
-    request<NpcSpell>('POST', `/npcs/${taskId}/spells`, body),
-  updateNpcSpell: (id: string, body: Record<string, unknown>) =>
-    request<NpcSpell>('PATCH', `/npc-spells/${id}`, body),
-  deleteNpcSpell: (id: string) => request<void>('DELETE', `/npc-spells/${id}`),
-
-  // Catálogo de magias
-  listSpells: (query = '') => request<SpellSummary[]>('GET', `/spells${query}`),
-  getSpell: (id: string) => request<Spell>('GET', `/spells/${id}`),
-  createSpell: (body: Record<string, unknown>) => request<Spell>('POST', '/spells', body),
-  updateSpell: (id: string, body: Record<string, unknown>) =>
-    request<Spell>('PATCH', `/spells/${id}`, body),
-  deleteSpell: (id: string) => request<void>('DELETE', `/spells/${id}`),
-  duplicateSpell: (id: string, projectId: string) =>
-    request<Spell>('POST', `/spells/${id}/duplicate`, { project_id: projectId }),
-  // Classes (catálogo do PHB 2024)
-  listClasses: () => request<DndClass[]>('GET', '/classes'),
-  getClass: (id: string) => request<DndClass>('GET', `/classes/${id}`),
-  updateClass: (id: string, body: UpdateDndClass) =>
-    request<DndClass>('PATCH', `/classes/${id}`, body),
-
-  // Espécies (catálogo do PHB 2024)
-  listSpecies: () => request<DndSpecies[]>('GET', '/species'),
-  getSpecies: (id: string) => request<DndSpecies>('GET', `/species/${id}`),
-  updateSpecies: (id: string, body: UpdateDndSpecies) =>
-    request<DndSpecies>('PATCH', `/species/${id}`, body),
-
-  // Antecedentes (catálogo do PHB 2024)
-  listBackgrounds: () => request<DndBackground[]>('GET', '/backgrounds'),
-  getBackground: (id: string) => request<DndBackground>('GET', `/backgrounds/${id}`),
-  updateBackground: (id: string, body: UpdateDndBackground) =>
-    request<DndBackground>('PATCH', `/backgrounds/${id}`, body),
-
-  // Talentos (catálogo do PHB 2024)
-  listFeats: () => request<DndFeat[]>('GET', '/feats'),
-  getFeat: (id: string) => request<DndFeat>('GET', `/feats/${id}`),
-  updateFeat: (id: string, body: UpdateDndFeat) =>
-    request<DndFeat>('PATCH', `/feats/${id}`, body),
-
-  // Itens (equipamento do PHB 2024 + itens mágicos do DMG 2024)
-  listItems: () => request<DndItemSummary[]>('GET', '/items'),
-  getItem: (id: string) => request<DndItem>('GET', `/items/${id}`),
-  updateItem: (id: string, body: UpdateDndItem) =>
-    request<DndItem>('PATCH', `/items/${id}`, body),
-
   // Canvas (mapa mental)
   uploadImage,
   listCanvases: () => request<Canvas[]>('GET', '/canvases'),
@@ -357,34 +214,6 @@ export const api = {
   createCanvasStroke: (canvasId: string, body: CreateCanvasStroke) =>
     request<CanvasStroke>('POST', `/canvases/${canvasId}/strokes`, body),
   deleteCanvasStroke: (id: string) => request<void>('DELETE', `/canvas-strokes/${id}`),
-
-  // Fichas de personagem (módulo Mesa)
-  listCharacters: () => request<Character[]>('GET', '/characters'),
-  createCharacter: (body: CreateCharacter) =>
-    request<Character>('POST', '/characters', body),
-  updateCharacter: (id: string, body: UpdateCharacter) =>
-    request<Character>('PATCH', `/characters/${id}`, body),
-  deleteCharacter: (id: string) => request<void>('DELETE', `/characters/${id}`),
-  listCharacterEntries: (characterId: string) =>
-    request<CharacterEntry[]>('GET', `/characters/${characterId}/entries`),
-  createCharacterEntry: (characterId: string, body: CreateCharacterEntry) =>
-    request<CharacterEntry>('POST', `/characters/${characterId}/entries`, body),
-  /** Reconcilia as linhas derivadas (características por nível) numa transação. */
-  reconcileCharacterEntries: (characterId: string, body: ReconcileCharacterEntries) =>
-    request<CharacterEntry[]>('POST', `/characters/${characterId}/entries/reconcile`, body),
-  updateCharacterEntry: (id: string, body: UpdateCharacterEntry) =>
-    request<CharacterEntry>('PATCH', `/character-entries/${id}`, body),
-  deleteCharacterEntry: (id: string) =>
-    request<void>('DELETE', `/character-entries/${id}`),
-
-  // Ficha de NPC (cards da coluna NPCs da Mesa)
-  listNpcSheets: (campaignId?: string) =>
-    request<NpcSheet[]>(
-      'GET',
-      campaignId ? `/npcs?project_id=${campaignId}` : '/npcs',
-    ),
-  updateNpcSheet: (taskId: string, body: UpdateNpcSheet) =>
-    request<NpcSheet>('PUT', `/npcs/${taskId}`, body),
 
   // Plantas (linha do tempo)
   listPlantas: () => request<Planta[]>('GET', '/plantas'),

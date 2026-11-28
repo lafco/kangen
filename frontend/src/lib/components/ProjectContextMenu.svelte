@@ -112,34 +112,6 @@
       {#if project.profile === 'shared'}<span class="check">✓</span>{/if}
     </button>
 
-    {#if project.profile === 'dnd'}
-      <button
-        role="menuitemcheckbox"
-        aria-checked={store.sectionsEditable}
-        class:chosen={store.sectionsEditable}
-        onclick={() => {
-          store.toggleSectionsEditing(project.id);
-          onclose();
-        }}
-      >
-        <Icon name="pencil" size="1em" /> Editar colunas
-        {#if store.sectionsEditable}<span class="check">✓</span>{/if}
-      </button>
-      <button
-        role="menuitemcheckbox"
-        aria-checked={project.show_catalogs}
-        class:chosen={project.show_catalogs}
-        title="Mostra o catálogo do livro nas colunas Background, Species, Classes e Feats"
-        onclick={() => {
-          void store.updateProject(project.id, { show_catalogs: !project.show_catalogs });
-          onclose();
-        }}
-      >
-        <Icon name="book" size="1em" /> Catálogos do livro
-        {#if project.show_catalogs}<span class="check">✓</span>{/if}
-      </button>
-    {/if}
-
     <div class="menu-sep"></div>
 
     <button role="menuitem" onclick={openCategories}>

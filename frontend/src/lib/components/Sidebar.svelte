@@ -75,30 +75,26 @@
 <aside class="sidebar">
   <div class="scroll">
     <nav>
-      {#if store.personalModules}
+      <button
+        class="item agenda"
+        class:active={store.showGlobalCalendar}
+        onclick={() => store.openGlobalCalendar()}
+      >
+        <Icon name="calendar" size="1.05em" />
+        <span>Agenda</span>
+      </button>
+
+      {#if store.plantasProject}
         <button
           class="item agenda"
-          class:active={store.showGlobalCalendar}
-          onclick={() => store.openGlobalCalendar()}
+          class:active={store.showPlantas}
+          onclick={() => void store.openPlantas()}
         >
-          <Icon name="calendar" size="1.05em" />
-          <span>Agenda</span>
+          <Icon name="plant" size="1.05em" />
+          <span>Plantas</span>
         </button>
-
-        {#if store.plantasProject}
-          <button
-            class="item agenda"
-            class:active={store.showPlantas}
-            onclick={() => void store.openPlantas()}
-          >
-            <Icon name="plant" size="1.05em" />
-            <span>Plantas</span>
-          </button>
-        {/if}
       {/if}
 
-      <!-- Notas valem em todos os perfis; no RPG são só gerais (sem dia) e
-           ficam ao lado da Mesa na sidebar. -->
       <button
         class="item agenda"
         class:active={store.showJournal}
@@ -107,17 +103,6 @@
         <Icon name="notes" size="1.05em" />
         <span>Notas</span>
       </button>
-
-      {#if store.profile === 'dnd'}
-        <button
-          class="item agenda"
-          class:active={store.showMesa}
-          onclick={() => void store.openMesa()}
-        >
-          <Icon name="shield" size="1.05em" />
-          <span>Mesa</span>
-        </button>
-      {/if}
 
       <button
         class="item agenda"
@@ -155,7 +140,6 @@
               store.showGlobalCalendar = false;
               store.showJournal = false;
               store.showCanvas = false;
-              store.showMesa = false;
               store.selectProject(project.id);
             }}
           >
@@ -171,7 +155,7 @@
       <form onsubmit={submit}>
         <input
           bind:value={name}
-          placeholder={store.hrpg ? 'Nome da campanha' : 'Nome do projeto'}
+          placeholder="Nome do projeto"
           use:autofocus
           use:composerKeys={cancel}
         />
@@ -182,7 +166,7 @@
       </form>
     {:else}
       <button class="ghost add" onclick={() => (adding = true)}>
-        {store.hrpg ? '+ Nova campanha' : '+ Novo projeto'}
+        + Novo projeto
       </button>
     {/if}
 
@@ -227,26 +211,15 @@
   </div>
 
   <div class="footer">
-    {#if !store.hrpg}
-      <div class="profiles" role="group" aria-label="Perfil ativo">
+    <div class="profiles" role="group" aria-label="Perfil ativo">
       <button
         class:active={store.profile === 'me'}
-        class:mesa-active={store.profile === 'dnd'}
-        title="Lindo — {meAvatarLabel} · botão direito abre a Mesa"
-        aria-label="Ver projetos do perfil Lindo (botão direito abre a Mesa)"
+        title="Lindo — {meAvatarLabel}"
+        aria-label="Ver projetos do perfil Lindo"
         aria-pressed={store.profile === 'me'}
         onclick={() => void store.setProfile('me')}
-        oncontextmenu={(event) => {
-          event.preventDefault();
-          void store.enterMesa();
-        }}
       >
         <ProfileAvatar icon={store.meAvatar} size="1.65em" />
-        {#if store.profile === 'dnd'}
-          <span class="mesa-badge" aria-hidden="true">
-            <Icon name="shield" size="0.7em" />
-          </span>
-        {/if}
       </button>
       <button
         class:active={store.profile === 'her'}
@@ -257,8 +230,7 @@
       >
         <ProfileAvatar icon={store.herAvatar} size="1.65em" />
       </button>
-      </div>
-    {/if}
+    </div>
     <div class="footer-actions">
       <button
         class="ghost icon-btn"
@@ -499,22 +471,6 @@
     position: relative;
   }
 
-  .profiles button.mesa-active {
-    border-color: color-mix(in srgb, var(--accent) 55%, transparent);
-  }
 
-  .mesa-badge {
-    position: absolute;
-    right: -2px;
-    bottom: -2px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 14px;
-    height: 14px;
-    border-radius: 50%;
-    background: var(--accent);
-    color: #fff;
-  }
 
 </style>

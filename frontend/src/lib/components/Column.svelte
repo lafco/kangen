@@ -1,16 +1,7 @@
 <script lang="ts">
   import { store } from '../store.svelte.js';
   import { autofocus, autoGrow, composerKeys } from '../actions';
-  import { rankFuzzy } from '../fuzzy.js';
-  import { className } from '../classes.js';
-  import { speciesName } from '../species.js';
-  import { backgroundName } from '../backgrounds.js';
-  import { featName } from '../feats.js';
   import TaskCard from './TaskCard.svelte';
-  import ClassCard from './ClassCard.svelte';
-  import SpeciesCard from './SpeciesCard.svelte';
-  import BackgroundCard from './BackgroundCard.svelte';
-  import FeatCard from './FeatCard.svelte';
   import type { Section } from '../types';
 
   let { section = null, done = false }: { section?: Section | null; done?: boolean } = $props();
@@ -22,70 +13,6 @@
   const sectionId = $derived(section?.id ?? null);
   const tasks = $derived(done ? store.tasksInDone() : store.tasksInSection(sectionId));
   const label = $derived(done ? 'Done' : (section?.name ?? 'Inbox'));
-
-  /** Campanha da coluna, para saber se ela mostra o catálogo do livro. */
-  const project = $derived(
-    section ? store.projects.find((item) => item.id === section.project_id) : null,
-  );
-
-  /**
-   * A coluna mostra o catálogo do livro quando a campanha pede
-   * (`show_catalogs`) — a do PHB 2024 pede, a do Ghost of Saltmarsh não, que
-   * já tem os antecedentes do próprio livro. Cards criados à mão continuam
-   * aparecendo abaixo do catálogo.
-   */
-  const catalogs = $derived(store.profile === 'dnd' && (project?.show_catalogs ?? true));
-
-  const isClassSection = $derived(
-    !!section && catalogs && section.name.trim().toLowerCase() === 'classes',
-  );
-  /** A coluna Species segue o mesmo desenho, com o catálogo de espécies. */
-  const isSpeciesSection = $derived(
-    !!section && catalogs && section.name.trim().toLowerCase() === 'species',
-  );
-  /** Background e Feats também: são dados do livro, não do acervo. */
-  const isBackgroundSection = $derived(
-    !!section && catalogs && section.name.trim().toLowerCase() === 'background',
-  );
-  const isFeatSection = $derived(
-    !!section && catalogs && section.name.trim().toLowerCase() === 'feats',
-  );
-  /**
-   * Catálogo do livro depois da busca do board. As colunas de catálogo não são
-   * tarefas, então o servidor não as filtra: sem isto a busca não mexia nelas.
-   * O termo vem de `boardSearch`, que já tirou o `/coluna` digitado na busca, e
-   * o nome comparado é o que aparece no card (traduzido), não o do livro.
-   */
-  function filteredCatalog<T>(
-    items: T[],
-    name: (item: T) => string,
-    alt?: (item: T) => string,
-  ): T[] {
-    const query = store.boardSearch.term;
-    if (!query) return items;
-    return rankFuzzy(query, items, name, 0, alt).map((match) => match.item);
-  }
-
-  // O segundo nome (o do livro, em inglês) também casa a busca: quem procura
-  // "Wizard" acha "Mago" e vice-versa.
-  const classesShown = $derived(filteredCatalog(store.classes, className, (item) => item.name));
-  const speciesShown = $derived(filteredCatalog(store.species, speciesName, (item) => item.name));
-  const backgroundsShown = $derived(
-    filteredCatalog(store.backgrounds, backgroundName, (item) => item.name),
-  );
-  const featsShown = $derived(filteredCatalog(store.feats, featName, (item) => item.name));
-
-  const catalogCount = $derived(
-    isClassSection
-      ? classesShown.length
-      : isSpeciesSection
-        ? speciesShown.length
-        : isBackgroundSection
-          ? backgroundsShown.length
-          : isFeatSection
-            ? featsShown.length
-            : 0,
-  );
 
   function onDragOver(event: DragEvent) {
     event.preventDefault();
@@ -131,8 +58,7 @@
     title = '';
   }
 
-  // Atalho `n`: abre o composer de nova tarefa. Pessoal usa o Inbox; no
-  // acervo da campanha (sem Inbox) usa a seção pedida — a primeira.
+  // Atalho `n`: abre o composer de nova tarefa (no Inbox ou na seção pedida).
   $effect(() => {
     if (done || !store.pendingNewTask) return;
     const target = store.pendingNewSectionId;
@@ -153,10 +79,10 @@
   ondrop={onDrop}
 >
   <header class="column-header">
-    <span class="count">{tasks.length + catalogCount}</span>
+    <span class="count">{tasks.length}</span>
     {#if done}
       <span class="name static">Done</span>
-    {:else if section && store.sectionsEditable}
+    {:else if section}
       <input
         class="name"
         value={section.name}
@@ -164,59 +90,12 @@
         aria-label="Nome da seção"
       />
       <button class="ghost danger" title="Remover seção" onclick={remove}>×</button>
-    {:else if section}
-      <span class="name static">{section.name}</span>
     {:else}
       <span class="name static">Inbox</span>
     {/if}
   </header>
 
   <div class="cards">
-    {#if isClassSection}
-      {#if store.classes.length === 0}
-        <p class="catalog-empty">
-          Nenhuma classe importada. Rode <code>scripts/import-classes.py</code> para carregar
-          as 12 classes do PHB 2024.
-        </p>
-      {:else}
-        {#each classesShown as item (item.id)}
-          <ClassCard {item} />
-        {/each}
-      {/if}
-    {:else if isSpeciesSection}
-      {#if store.species.length === 0}
-        <p class="catalog-empty">
-          Nenhuma espécie importada. Rode <code>scripts/import-species.py</code> para carregar
-          as 10 espécies do PHB 2024.
-        </p>
-      {:else}
-        {#each speciesShown as item (item.id)}
-          <SpeciesCard {item} />
-        {/each}
-      {/if}
-    {:else if isBackgroundSection}
-      {#if store.backgrounds.length === 0}
-        <p class="catalog-empty">
-          Nenhum antecedente importado. Rode <code>scripts/import-backgrounds.py</code> para
-          carregar os 16 antecedentes do PHB 2024.
-        </p>
-      {:else}
-        {#each backgroundsShown as item (item.id)}
-          <BackgroundCard {item} />
-        {/each}
-      {/if}
-    {:else if isFeatSection}
-      {#if store.feats.length === 0}
-        <p class="catalog-empty">
-          Nenhum talento importado. Rode <code>scripts/import-feats.py</code> para carregar os
-          77 talentos do PHB 2024.
-        </p>
-      {:else}
-        {#each featsShown as item (item.id)}
-          <FeatCard {item} />
-        {/each}
-      {/if}
-    {/if}
     {#each tasks as task (task.id)}
       <TaskCard {task} doneTarget={done} />
     {/each}
@@ -318,17 +197,7 @@
     text-align: left;
   }
 
-  .catalog-empty {
-    margin: 0;
-    padding: 8px 4px;
-    color: var(--muted);
-    font-size: 11px;
-    line-height: 1.4;
-  }
 
-  .catalog-empty code {
-    font-size: 10px;
-  }
 
   .composer .hint {
     display: block;

@@ -13,20 +13,8 @@
   let projectMenu = $state<{ x: number; y: number } | null>(null);
 
   const project = $derived(store.selectedProject);
-  /**
-   * Campanha de RPG não tem Inbox nem Done: o acervo são as seções do tipo,
-   * o card não se conclui e não há filtro de status.
-   */
-  const dnd = $derived(store.profile === 'dnd');
-  /**
-   * Colunas do board: na campanha, NPCs e Encontros saem daqui porque a Mesa
-   * tem aba própria para cada um.
-   */
-  const sections = $derived(
-    project
-      ? store.sectionsFor(project.id).filter((section) => !dnd || !store.isMesaSection(section))
-      : [],
-  );
+  /** Colunas do board do projeto em exibição. */
+  const sections = $derived(project ? store.sectionsFor(project.id) : []);
   const hasFilters = $derived(
     store.filters.q.trim() !== '' || store.filters.status !== 'all',
   );
@@ -76,9 +64,7 @@
       {#if project.description}<p class="desc">{project.description}</p>{/if}
     </div>
     <div class="actions">
-      {#if store.profile !== 'dnd'}
-        <ViewSwitch />
-      {/if}
+      <ViewSwitch />
     </div>
   </header>
 
@@ -89,7 +75,7 @@
       data-search="page"
       bind:value={store.filters.q}
       oninput={onSearch}
-      placeholder={dnd ? 'Buscar cards…  (termo/coluna filtra a coluna)' : 'Buscar tarefas…'}
+      placeholder="Buscar tarefas…"
       aria-label="Buscar tarefas"
     />
     {#if scoped}
@@ -102,38 +88,35 @@
         coluna “{unknownScope}” não existe
       </span>
     {/if}
-    {#if !dnd}
-      <Select
-        class="auto"
-        bind:value={store.filters.status}
-        onchange={() => store.applyFilters()}
-        ariaLabel="Status das tarefas"
-        options={[
-          { value: 'all', label: 'Todas as tarefas' },
-          { value: 'open', label: 'Abertas' },
-          { value: 'completed', label: 'Concluídas' },
-        ]}
-      />
-    {/if}    {#if hasFilters}
+    <Select
+      class="auto"
+      bind:value={store.filters.status}
+      onchange={() => store.applyFilters()}
+      ariaLabel="Status das tarefas"
+      options={[
+        { value: 'all', label: 'Todas as tarefas' },
+        { value: 'open', label: 'Abertas' },
+        { value: 'completed', label: 'Concluídas' },
+      ]}
+    />
+    {#if hasFilters}
       <button class="ghost" onclick={() => store.clearFilters()}>Limpar filtros</button>
     {/if}
   </div>
 
-  <div class="board" class:rpg={dnd}>
+  <div class="board">
     {#if store.filters.status !== 'completed'}
-      {#if !dnd}
-        <Column section={null} />
-      {/if}
+      <Column section={null} />
       {#each shownSections as section (section.id)}
         <Column {section} />
       {/each}
     {/if}
 
-    {#if !dnd && store.filters.status !== 'open'}
+    {#if store.filters.status !== 'open'}
       <Column done />
     {/if}
 
-    {#if store.filters.status !== 'completed' && !scoped && (!dnd || store.sectionsEditable)}
+    {#if store.filters.status !== 'completed' && !scoped}
       <div class="add-section">
         {#if adding}
           <form onsubmit={submit}>
@@ -206,23 +189,6 @@
 
   .board::-webkit-scrollbar {
     display: none; /* Chromium / WebKit */
-  }
-
-  /* Acervo da campanha: as colunas passam da tela com facilidade, então a
-     barra horizontal fica visível (diferente do board pessoal). */
-  .board.rpg {
-    padding-bottom: 6px;
-    scrollbar-width: thin;
-  }
-
-  .board.rpg::-webkit-scrollbar {
-    display: block;
-    height: 8px;
-  }
-
-  .board.rpg::-webkit-scrollbar-thumb {
-    background: var(--border);
-    border-radius: 999px;
   }
 
   .toolbar {
