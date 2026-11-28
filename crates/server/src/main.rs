@@ -19,9 +19,15 @@ use tracing_subscriber::EnvFilter;
 use crate::config::Config;
 use crate::state::AppState;
 
-/// Versão compilada do binário (tag da release, quando houver).
+/// Versão compilada do binário: a tag da release, quando o build recebeu uma.
+///
+/// O workflow exporta `KANGEN_VERSION` sempre (vazio fora de tag), então o
+/// valor vazio precisa cair na versão do crate — e a tag chega como `v0.2.0`.
 fn versao() -> &'static str {
-    option_env!("KANGEN_VERSION").unwrap_or(env!("CARGO_PKG_VERSION"))
+    match option_env!("KANGEN_VERSION").map(str::trim) {
+        Some(tag) if !tag.is_empty() => tag.strip_prefix('v').unwrap_or(tag),
+        _ => env!("CARGO_PKG_VERSION"),
+    }
 }
 
 /// Texto de `--version` e `--help`, ou `None` para subir o servidor.
