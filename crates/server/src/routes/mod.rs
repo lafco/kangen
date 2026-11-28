@@ -218,14 +218,24 @@ pub fn router(state: AppState) -> Router {
     // Binários do app, servidos em `/baixar` para quem tem o link e não tem
     // acesso ao repositório: a página lista o que está publicado e cada arquivo
     // sai com o nome e o checksum. Sem auth, como o APK.
-    // `ServeDir` cuida de `/baixar/<arquivo>`; o que não casar com um arquivo
-    // cai na página (inclusive `/baixar` cru, que não tem `index.html`).
+    // Binários publicados: a página em `/baixar` e os arquivos em
+    // `/baixar/<nome>`. Handler próprio (e não `ServeDir`) porque o status tem
+    // de ser 200 na página, não o 404 de um diretório sem `index.html`.
     if let Some(dir) = state.config.downloads_dir.clone() {
-        let index = dir.clone();
-        let service = ServeDir::new(dir)
-            .append_index_html_on_directories(false)
-            .not_found_service(get(move || serve_downloads_index(index.clone())));
-        app = app.nest_service("/baixar", service);
+        let lista = dir.clone();
+        let arquivo = dir.clone();
+        let pagina = lista.clone();
+        app = app
+            // Com e sem a barra no fim: só `/baixar` cairia no SPA e abriria o
+            // app em vez da lista.
+            .route("/baixar", get(move || serve_downloads_index(lista.clone())))
+            .route("/baixar/", get(move || serve_downloads_index(pagina.clone())))
+            .route(
+                "/baixar/{nome}",
+                get(move |path: axum::extract::Path<String>| {
+                    serve_download(arquivo.clone(), path)
+                }),
+            );
     }
 
     // Feed ICS da Agenda para apps de calendário (iPhone/Google). Público,
@@ -426,6 +436,32 @@ async fn serve_downloads_index(dir: std::path::PathBuf) -> Response {
         linhas,
     )
         .into_response()
+}
+
+/// Um binário publicado: só o nome do arquivo, sem caminho (`..` e `/` caem em
+/// 404), servido como anexo.
+async fn serve_download(dir: std::path::PathBuf, axum::extract::Path(nome): axum::extract::Path<String>) -> Response {
+    let seguro = !nome.is_empty()
+        && nome.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+        && !nome.starts_with('.');
+    if !seguro {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    match tokio::fs::read(dir.join(&nome)).await {
+        Ok(bytes) => {
+            let mut resposta = bytes.into_response();
+            let cabecalhos = resposta.headers_mut();
+            cabecalhos.insert(header::CONTENT_TYPE, "application/octet-stream".parse().unwrap());
+            if let Ok(disposicao) = format!("attachment; filename=\"{nome}\"")
+                .parse::<axum::http::HeaderValue>()
+            {
+                cabecalhos.insert(header::CONTENT_DISPOSITION, disposicao);
+            }
+            cabecalhos.insert(header::CACHE_CONTROL, "no-store".parse().unwrap());
+            resposta
+        }
+        Err(_) => StatusCode::NOT_FOUND.into_response(),
+    }
 }
 
 /// Serve o APK Android em `/kangen-android.apk` (destino do QR code do README).
