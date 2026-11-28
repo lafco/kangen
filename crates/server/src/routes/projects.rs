@@ -54,8 +54,6 @@ pub async fn create_project(
         None => DEFAULT_PROJECT_PROFILE.to_string(),
     };
 
-    let is_dnd = profile == "dnd";
-
     let project = sqlx::query_as::<_, Project>(
         "INSERT INTO projects (id, name, description, color, position, profile) \
          VALUES ($1, $2, $3, $4, $5, $6) \
@@ -69,23 +67,6 @@ pub async fn create_project(
     .bind(profile)
     .fetch_one(&state.pool)
     .await?;
-
-    // Campanha nova já nasce com as colunas do acervo do livro (Background,
-    // Classes, Locais…). NPCs, Encontros e equipamento não estão na lista: os
-    // dois primeiros vivem no projeto da Mesa e o item é do catálogo.
-    if is_dnd {
-        for (position, name) in kangen_shared::DND_SECTION_NAMES.iter().enumerate() {
-            sqlx::query(
-                "INSERT INTO sections (id, project_id, name, position) VALUES ($1, $2, $3, $4)",
-            )
-            .bind(Uuid::new_v4())
-            .bind(project.id)
-            .bind(*name)
-            .bind(position as f64)
-            .execute(&state.pool)
-            .await?;
-        }
-    }
 
     state.publish(ChangeEvent::new(
         Entity::Project,

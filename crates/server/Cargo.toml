@@ -13,7 +13,6 @@ embed = ["dep:rust-embed"]
 [dependencies]
 kangen-shared = { workspace = true }
 kangen-core = { workspace = true }
-hrpg = { path = "../../vendor/hrpg/api", version = "0.1" }
 
 axum = { workspace = true }
 tokio = { workspace = true }

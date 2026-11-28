@@ -20,70 +20,8 @@ pub struct Config {
     /// Diretório com os binários do app, servido em `/baixar` para quem não tem
     /// acesso ao repositório. `None` = a rota responde 404.
     pub downloads_dir: Option<PathBuf>,
-    /// Host que ajuda a montar o endereço público do Tailscale nos logs. Opcional.
+    /// Host que ajuda a montar o endereço público nos logs. Opcional.
     pub public_url: Option<String>,
-    /// Tradução do stat block (API compatível com /chat/completions).
-    pub translate: TranslateConfig,
-    /// Módulo que a SPA abre: o planejador completo ou só o vertical de RPG.
-    pub mode: AppMode,
-}
-
-/// Qual experiência o app serve.
-///
-/// O mesmo binário atende as duas: a SPA recebe o modo em `/api/v1/config` e
-/// esconde o que não é do módulo. `hrpg` abre na Mesa, com as campanhas como
-/// filtro, sem Agenda, Canvas, Plantas e Notas.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AppMode {
-    Full,
-    Hrpg,
-}
-
-impl AppMode {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            AppMode::Full => "full",
-            AppMode::Hrpg => "hrpg",
-        }
-    }
-
-    /// `KANGEN_MODE=hrpg|rpg|dnd` liga o módulo de RPG; vazio (ou `full`) é o
-    /// app inteiro.
-    fn from_env() -> Self {
-        match env::var("KANGEN_MODE")
-            .unwrap_or_default()
-            .trim()
-            .to_ascii_lowercase()
-            .as_str()
-        {
-            "hrpg" | "rpg" | "dnd" => AppMode::Hrpg,
-            _ => AppMode::Full,
-        }
-    }
-}
-
-/// Configuração da tradução automática do bestiário.
-///
-/// Sem `api_key`, a rota de tradução responde 503 e o modal continua só com a
-/// revisão manual. Qualquer provedor compatível com `/chat/completions` serve
-/// (OpenRouter, OpenAI, Groq, Ollama local): muda só a URL base e o modelo.
-#[derive(Debug, Clone)]
-pub struct TranslateConfig {
-    pub api_key: Option<String>,
-    pub base_url: String,
-    pub model: String,
-    /// Cabeçalhos extras no formato `nome=valor;nome=valor`. O gateway do
-    /// opencode, por exemplo, exige `x-opencode-session=<id>` para rotear.
-    pub headers: Vec<(String, String)>,
-    /// Teto de tokens da resposta. Modelos de raciocínio gastam parte dele
-    /// pensando antes de escrever a tradução.
-    pub max_tokens: u32,
-}
-
-impl TranslateConfig {
-    pub fn enabled(&self) -> bool {
-        self.api_key.is_some()
-    }
 }
 
 /// Diretório de dados do usuário: `$XDG_DATA_HOME/kangen` ou
@@ -163,34 +101,6 @@ impl Config {
             .map(|u| u.trim().to_string())
             .filter(|u| !u.is_empty());
 
-        let translate = TranslateConfig {
-            api_key: env::var("TRANSLATE_API_KEY")
-                .ok()
-                .map(|key| key.trim().to_string())
-                .filter(|key| !key.is_empty()),
-            base_url: env::var("TRANSLATE_BASE_URL")
-                .ok()
-                .map(|url| url.trim().trim_end_matches('/').to_string())
-                .filter(|url| !url.is_empty())
-                .unwrap_or_else(|| "https://openrouter.ai/api/v1".to_string()),
-            model: env::var("TRANSLATE_MODEL")
-                .ok()
-                .map(|model| model.trim().to_string())
-                .filter(|model| !model.is_empty())
-                .unwrap_or_else(|| "anthropic/claude-sonnet-4.5".to_string()),
-            headers: parse_headers(env::var("TRANSLATE_HEADERS").ok()),
-            max_tokens: env::var("TRANSLATE_MAX_TOKENS")
-                .ok()
-                .and_then(|value| value.trim().parse::<u32>().ok())
-                .filter(|value| *value > 0)
-                .unwrap_or(4096),
-        };
-
-        let mode = AppMode::from_env();
-        if mode == AppMode::Hrpg {
-            tracing::info!("modo hrpg: a SPA abre só o vertical de RPG (Mesa)");
-        }
-
         Ok(Self {
             database_url,
             bind_addr,
@@ -200,8 +110,6 @@ impl Config {
             apk_file,
             downloads_dir,
             public_url,
-            translate,
-            mode,
         })
     }
 
@@ -211,22 +119,6 @@ impl Config {
     }
 }
 
-/// `nome=valor;nome=valor` vira uma lista de cabeçalhos HTTP. Entradas sem
-/// `=` são ignoradas, para um erro de digitação não derrubar a tradução.
-fn parse_headers(raw: Option<String>) -> Vec<(String, String)> {
-    raw.unwrap_or_default()
-        .split(';')
-        .filter_map(|pair| {
-            let (name, value) = pair.split_once('=')?;
-            let name = name.trim();
-            let value = value.trim();
-            if name.is_empty() || value.is_empty() {
-                return None;
-            }
-            Some((name.to_string(), value.to_string()))
-        })
-        .collect()
-}
 
 /// `STATIC_DIR` explícito, ou `frontend/dist` se ele já tiver um `index.html`.
 /// O caminho é canonicalizado para evitar problemas de resolução relativa.

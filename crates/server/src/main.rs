@@ -5,7 +5,6 @@ mod config;
 mod embedded;
 mod error;
 mod routes;
-mod seed;
 mod state;
 mod ws;
 
@@ -47,7 +46,6 @@ fn argumento_de_linha_de_comando() -> Option<String> {
              MEDIA_DIR      imagens enviadas (padrão: <dados>/media)\n  \
              BIND_ADDR      endereço de escuta (padrão: 127.0.0.1:8787)\n  \
              APP_TOKEN      exige Bearer token em /api/v1\n  \
-             KANGEN_MODE    hrpg = só o RPG (Mesa, Notas, Canvas); full = app inteiro\n  \
              KANGEN_NO_OPEN 1 = não abre o navegador no boot\n\n\
              Documentação: docs/SELF-HOST.md",
             versao()
@@ -79,8 +77,8 @@ async fn main() -> anyhow::Result<()> {
         .create_if_missing(true)
         .journal_mode(sqlx::sqlite::SqliteJournalMode::Wal)
         .foreign_keys(true)
-        // Duas instâncias no mesmo arquivo (modo hrpg na 8788, app na 8787)
-        // disputam o escritor; esperar em vez de falhar na primeira tentativa.
+        // Duas instâncias no mesmo arquivo disputam o escritor; esperar em vez
+        // de falhar na primeira tentativa.
         .busy_timeout(std::time::Duration::from_secs(5));
 
     let pool = SqlitePoolOptions::new()
@@ -109,13 +107,9 @@ async fn main() -> anyhow::Result<()> {
         .await
         .context("falha ao aplicar migrações")?;
 
-    bootstrap::garantir_singletons(&pool, config.mode)
+    bootstrap::garantir_singletons(&pool)
         .await
         .context("falha ao criar os projetos internos")?;
-
-    seed::aplicar_se_preciso(&pool)
-        .await
-        .context("falha ao carregar o catálogo embutido")?;
 
     if config.auth_enabled() {
         tracing::info!("guard de token habilitado para /api/v1");

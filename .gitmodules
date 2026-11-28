@@ -1,3 +1,0 @@
-[submodule "vendor/hrpg"]
-	path = vendor/hrpg
-	url = https://github.com/lafco/hrpg.git

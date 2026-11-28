@@ -25,12 +25,13 @@ use crate::error::AppError;
 use crate::state::AppState;
 use crate::ws;
 
-/// Modo em que o app roda hoje (`full` ou `hrpg`). A SPA esconde o que não é
-/// do módulo e escolhe a tela inicial a partir disso.
-async fn config_do_app(
-    axum::extract::State(state): axum::extract::State<AppState>,
-) -> axum::Json<serde_json::Value> {
-    axum::Json(serde_json::json!({ "mode": state.config.mode.as_str() }))
+/// Configuração que a SPA lê antes de decidir a primeira tela.
+///
+/// `mode` era `full`/`hrpg` quando o vertical do RPG era servido por este
+/// mesmo binário. O vertical saiu e o campo fica só para um SPA antigo não
+/// quebrar ao perguntar.
+async fn config_do_app() -> axum::Json<serde_json::Value> {
+    axum::Json(serde_json::json!({ "mode": "full" }))
 }
 
 /// Monta o roteador da aplicação.
@@ -183,8 +184,6 @@ pub fn router(state: AppState) -> Router {
             "/plantas/{planta_id}/cultivos/{item_id}",
             patch(cultivos::update_cultivo).delete(cultivos::delete_cultivo),
         )
-        // Vertical do RPG (perfil `dnd`): rotas montadas pelo repo hrpg.
-        .merge(hrpg::router())
         .layer(axum::extract::DefaultBodyLimit::max(
             uploads::MAX_UPLOAD_BYTES,
         ))
