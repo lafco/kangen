@@ -17,6 +17,16 @@ Docker, sem Postgres, sem conta em serviço nenhum.
    | macOS (Apple Silicon) | `kangen-macos-arm64` |
    | Windows (x86_64) | `kangen-windows-x86_64.exe` |
 
+   Com o `gh` instalado e acesso ao repositório:
+
+   ```sh
+   gh release download v0.2.0 -R lafco/kangen -p 'kangen-linux-x86_64'
+   ```
+
+   > Hoje só o binário Linux está publicado. macOS e Windows saem do mesmo
+   > workflow assim que o secret `HRPG_TOKEN` existir (o submodule `hrpg` é
+   > privado) — ver `docs/OPERACAO.md`.
+
 2. Dê permissão de execução (Linux/macOS) e rode:
 
 ```sh
