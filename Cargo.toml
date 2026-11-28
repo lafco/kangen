@@ -6,7 +6,7 @@ members = ["crates/shared", "crates/core", "crates/server"]
 exclude = ["clients/gpui"]
 
 [workspace.package]
-version = "0.3.0"
+version = "0.3.4"
 edition = "2021"
 license = "MIT"
 authors = ["lafco"]

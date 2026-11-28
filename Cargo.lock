@@ -867,7 +867,7 @@ dependencies = [
 
 [[package]]
 name = "kangen-core"
-version = "0.3.0"
+version = "0.3.4"
 dependencies = [
  "anyhow",
  "axum",
@@ -883,7 +883,7 @@ dependencies = [
 
 [[package]]
 name = "kangen-server"
-version = "0.3.0"
+version = "0.3.4"
 dependencies = [
  "anyhow",
  "axum",
@@ -905,7 +905,7 @@ dependencies = [
 
 [[package]]
 name = "kangen-shared"
-version = "0.3.0"
+version = "0.3.4"
 dependencies = [
  "chrono",
  "regex",
