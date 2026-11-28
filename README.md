@@ -230,5 +230,6 @@ backup/manutenção. Passo a passo em [`deploy/README.md`](deploy/README.md).
 - [`docs/OPERACAO.md`](docs/OPERACAO.md) — estado atual, comandos de subida,
 acesso remoto (Tailscale/Windows), app desktop e próximos passos de
 backup/manutenção.
-- [`docs/SELF-HOST.md`](docs/SELF-HOST.md) — rodar o app na sua máquina com um
-  arquivo (binário único, banco SQLite local, catálogo de RPG embutido).
+- [`docs/SELF-HOST.md`](docs/SELF-HOST.md) — o app na sua máquina com um
+  arquivo: baixar, primeiros 10 minutos (ficha, encontro, combate, sessão),
+  dados, backup, exportação e acesso de outro aparelho.

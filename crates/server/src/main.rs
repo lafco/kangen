@@ -19,8 +19,46 @@ use tracing_subscriber::EnvFilter;
 use crate::config::Config;
 use crate::state::AppState;
 
+/// Versão compilada do binário (tag da release, quando houver).
+fn versao() -> &'static str {
+    option_env!("KANGEN_VERSION").unwrap_or(env!("CARGO_PKG_VERSION"))
+}
+
+/// Texto de `--version` e `--help`, ou `None` para subir o servidor.
+fn argumento_de_linha_de_comando() -> Option<String> {
+    let argumento = std::env::args().nth(1)?;
+    match argumento.as_str() {
+        "--version" | "-V" | "version" => Some(format!(
+            "kangen {} ({})",
+            versao(),
+            if cfg!(debug_assertions) { "debug" } else { "release" }
+        )),
+        "--help" | "-h" | "help" => Some(format!(
+            "kangen {} — servidor de mesa (API, SPA e banco SQLite num binário)\n\n\
+             Uso: kangen [--version|--help]\n\n\
+             Variáveis:\n  \
+             DATABASE_URL   arquivo do banco (padrão: ~/.local/share/kangen/kangen.db)\n  \
+             MEDIA_DIR      imagens enviadas (padrão: <dados>/media)\n  \
+             BIND_ADDR      endereço de escuta (padrão: 127.0.0.1:8787)\n  \
+             APP_TOKEN      exige Bearer token em /api/v1\n  \
+             KANGEN_MODE    hrpg = só o RPG (Mesa, Notas, Canvas); full = app inteiro\n  \
+             KANGEN_NO_OPEN 1 = não abre o navegador no boot\n\n\
+             Documentação: docs/SELF-HOST.md",
+            versao()
+        )),
+        _ => None,
+    }
+}
+
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
+    // `--version`/`--help` antes de tudo: quem baixou o binário precisa saber o
+    // que tem na mão sem subir servidor.
+    if let Some(saida) = argumento_de_linha_de_comando() {
+        println!("{saida}");
+        return Ok(());
+    }
+
     // Carrega .env (se existir) antes de ler o ambiente.
     dotenvy::dotenv().ok();
     init_tracing();
