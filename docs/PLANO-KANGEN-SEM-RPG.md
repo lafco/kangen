@@ -348,3 +348,31 @@ respondem 200; `/api/v1/{monsters,characters,spells,combats,classes}` respondem
   limpeza das tabelas `dnd_*` ficam para depois.
 - Para download sem login, a release precisa de repositório público ou de
   `scripts/publish-binarios.sh` servindo os arquivos em `/baixar`.
+
+## Publicação e reinstalação (fora das fases)
+
+Repositório tornado público, `main` publicada e releases geradas pelo workflow
+`Release (binário único)`:
+
+| Tag | O que trouxe |
+|---|---|
+| v0.3.0 | primeira release sem o RPG (três pacotes) |
+| v0.3.1 | `SHA256SUMS.txt` com os três pacotes (o 0.3.0 ficou só com o do Windows) |
+| v0.3.2 | `/health` reporta a versão do binário; smoke isolado do banco real |
+| v0.3.3 | `install.sh` reinicia o serviço na atualização |
+
+Três defeitos apareceram só no caminho real de instalação e estão corrigidos:
+o `cargo check` do CI não deixava binário para o smoke; o `merge-multiple` do
+upload sobrescrevia o arquivo de checksum de mesmo nome; e `enable --now` não
+reinicia serviço que já está rodando (atualização continuava servindo o binário
+antigo). Os dois smokes também passaram a usar banco/imagens em `mktemp` com
+`KANGEN_NO_BACKUP=1` — antes escreviam backup no diretório de dados real e o
+`canvas-smoke.sh` rodava contra o banco padrão.
+
+Reinstalação feita nesta máquina: serviço antigo parado e desabilitado, dados
+movidos para `~/.local/share/kangen/` (banco copiado de um `VACUUM INTO` em
+`~/kangen-backup-antes-0.3.1.db`, 446 cards; imagens de `data/uploads` para
+`media/`), e o `install.sh` do pacote v0.3.3 instalou binário, atalho e unit.
+Conferido depois: `kangen --version` e `/health` em 0.3.3, 446 cards, 14
+projetos, 60 vínculos de nota, imagem em `/media` respondendo, backup do dia
+gerado, SPA sem nenhuma menção a ficha, encontro, combate ou bestiário.
