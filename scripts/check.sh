@@ -32,9 +32,10 @@ npm --prefix frontend test
 echo "==> frontend: build"
 npm --prefix frontend run build
 
-# A SPA embutida (feature `embed`) só compila depois do build do front.
-echo "==> cargo check (binário único, SPA embutida)"
-cargo check -p kangen-server --features embed
+# A SPA embutida (feature `embed`) só compila depois do build do front. O
+# `build` (não `check`) é o que deixa o binário para o smoke abaixo.
+echo "==> cargo build (binário único, SPA embutida)"
+cargo build -p kangen-server --features embed
 
 # Banco descartável, da criação do projeto ao feed ICS.
 echo "==> smoke da API (banco temporário)"
