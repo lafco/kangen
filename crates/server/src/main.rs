@@ -1,4 +1,5 @@
 mod auth;
+mod backup;
 mod bootstrap;
 mod config;
 #[cfg(feature = "embed")]
@@ -130,6 +131,12 @@ async fn main() -> anyhow::Result<()> {
     // Canal de eventos para o WebSocket. Mantemos um receptor vivo para que os
     // `send` sempre tenham ao menos um destinatário.
     let (events, _keep_alive) = broadcast::channel(256);
+
+    // Backup diário do arquivo do banco (VACUUM INTO), no próprio binário: o
+    // mesmo caminho serve Linux e Windows, sem systemd nem Agendador de Tarefas.
+    if let Some(dir) = config.backup_dir.clone() {
+        backup::agendar(pool.clone(), dir, config.backup_keep);
+    }
 
     let state = AppState {
         pool,
