@@ -28,6 +28,7 @@
     tokenKey,
     type NoteToken,
   } from '../noteTokens';
+  import { parseBold } from '../noteMarkup';
   import type { NoteEditorCursor, NoteEditorHandle } from '../noteEditor';
   import type { JournalLink } from '../types';
 
@@ -317,8 +318,39 @@
   );
   /** Distingue troca de texto externa (troca de nota) de digitação. */
   let applyingExternal = false;
+  /**
+   * Último texto digitado aqui que o servidor ainda não devolveu. Enquanto ele
+   * existir, um valor externo diferente é eco atrasado: a recarga que o
+   * WebSocket dispara depois de cada autosave traz o que estava salvo antes da
+   * última tecla. Aplicar isso reescreve a nota e joga a tela para o topo.
+   */
+  let localText: string | null = null;
   /** Alvos que tinham embutido no último texto observado. */
   let previousKeys = new Set<string>();
+
+  /**
+   * Troca o texto mexendo só no trecho que mudou. Substituir o documento
+   * inteiro perde o cursor e leva a viewport para o começo da nota.
+   */
+  function replaceDoc(instance: EditorView, text: string): void {
+    const current = instance.state.doc.toString();
+    const max = Math.min(current.length, text.length);
+    let from = 0;
+    while (from < max && current.charCodeAt(from) === text.charCodeAt(from)) from += 1;
+    let toCurrent = current.length;
+    let toText = text.length;
+    while (
+      toCurrent > from &&
+      toText > from &&
+      current.charCodeAt(toCurrent - 1) === text.charCodeAt(toText - 1)
+    ) {
+      toCurrent -= 1;
+      toText -= 1;
+    }
+    instance.dispatch({
+      changes: { from, to: toCurrent, insert: text.slice(from, toText) },
+    });
+  }
 
   function keysOf(text: string): Set<string> {
     return new Set(parseNoteTokens(text).map((token) => tokenKey(token.kind, token.id)));
@@ -540,6 +572,47 @@
     });
   }
 
+  /**
+   * Negrito: o texto de `**trecho**` aparece em negrito e os marcadores somem.
+   * Ao encostar o cursor (ou a seleção) no trecho, o cru volta — é ali que se
+   * apaga o negrito, do mesmo jeito que no embutido.
+   */
+  function buildBold(state: EditorState): DecorationSet {
+    // Em leitura não há cursor: os marcadores ficam sempre escondidos.
+    const ranges = state.field(readOnlyField) ? [] : state.selection.ranges;
+    const marks: Range<Decoration>[] = [];
+    for (const span of parseBold(state.doc.toString())) {
+      const touching = ranges.some(
+        (range) => range.from <= span.closeTo && range.to >= span.openFrom,
+      );
+      if (touching) {
+        // Marcador à vista, em tom secundário: dá para apagar o `**` no texto.
+        const marker = Decoration.mark({ class: 'cm-bold-marker' });
+        marks.push(marker.range(span.openFrom, span.openTo));
+        marks.push(Decoration.mark({ class: 'cm-bold' }).range(span.from, span.to));
+        marks.push(marker.range(span.closeFrom, span.closeTo));
+        continue;
+      }
+      marks.push(Decoration.replace({}).range(span.openFrom, span.openTo));
+      marks.push(Decoration.mark({ class: 'cm-bold' }).range(span.from, span.to));
+      marks.push(Decoration.replace({}).range(span.closeFrom, span.closeTo));
+    }
+    return Decoration.set(marks, true);
+  }
+
+  function boldField(): StateField<DecorationSet> {
+    return StateField.define<DecorationSet>({
+      create: (state) => buildBold(state),
+      update: (decorations, transaction) =>
+        transaction.docChanged ||
+        transaction.selection !== undefined ||
+        transaction.startState.field(readOnlyField) !== transaction.state.field(readOnlyField)
+          ? buildBold(transaction.state)
+          : decorations,
+      provide: (field) => EditorView.decorations.from(field),
+    });
+  }
+
   function cursorContext(): NoteEditorCursor | null {
     if (!view) return null;
     const head = view.state.selection.main.head;
@@ -630,11 +703,29 @@
       view.focus();
       return view.state.doc.toString();
     },
+    wrapSelection(before, after) {
+      if (!view) return value;
+      const range = view.state.selection.main;
+      const selected = view.state.sliceDoc(range.from, range.to);
+      view.dispatch({
+        changes: { from: range.from, to: range.to, insert: `${before}${selected}${after}` },
+        // Sem seleção, o cursor fica entre os marcadores, pronto para digitar.
+        selection: selected
+          ? {
+              anchor: range.from + before.length,
+              head: range.from + before.length + selected.length,
+            }
+          : { anchor: range.from + before.length },
+      });
+      view.focus();
+      return view.state.doc.toString();
+    },
     setValue(text) {
       if (!view) return;
       applyingExternal = true;
-      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
+      replaceDoc(view, text);
       applyingExternal = false;
+      localText = text;
       previousKeys = keysOf(text);
     },
   };
@@ -702,6 +793,7 @@
             }),
           ),
           field,
+          boldField(),
           readOnlyField,
           bookmarkField,
           bookmarkDecorations,
@@ -711,6 +803,7 @@
           EditorView.updateListener.of((update) => {
             if (!update.docChanged || applyingExternal) return;
             const next = update.state.doc.toString();
+            localText = next;
             previousKeys = syncLinks(next, previousKeys);
             onchange?.(next);
             // A nota mudou debaixo da busca (embutido removido, troca externa
@@ -792,9 +885,20 @@
     const instance = view;
     if (!instance) return;
     const next = value;
-    if (next === instance.state.doc.toString()) return;
+    if (next === instance.state.doc.toString()) {
+      // O servidor alcançou o que foi digitado: não há mais eco atrasado pendente.
+      localText = null;
+      return;
+    }
+    // Texto digitado aqui que ainda não voltou do servidor: o valor de fora é
+    // mais velho e não pode desfazer a edição nem mexer na tela.
+    if (localText !== null) return;
+    // Com o foco no texto, quem manda é quem digita. A recarga do WebSocket
+    // pode chegar depois que o eco confirmou o texto (GET lento) e mesmo assim
+    // trazer uma versão anterior ao que já foi digitado.
+    if (instance.hasFocus) return;
     applyingExternal = true;
-    instance.dispatch({ changes: { from: 0, to: instance.state.doc.length, insert: next } });
+    replaceDoc(instance, next);
     applyingExternal = false;
     previousKeys = keysOf(next);
   });
@@ -1011,6 +1115,16 @@
 
   :global(.note-editor .cm-line) {
     padding: 0;
+  }
+
+  /* Negrito da nota: `**trecho**` aparece como negrito, com os marcadores
+     escondidos; encostar o cursor devolve o cru, em tom secundário. */
+  :global(.note-editor .cm-bold) {
+    font-weight: 700;
+  }
+
+  :global(.note-editor .cm-bold-marker) {
+    color: var(--muted);
   }
 
   :global(.note-editor .cm-placeholder) {

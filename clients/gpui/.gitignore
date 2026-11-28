@@ -1,0 +1,2 @@
+# Build do workspace próprio (o gpui compila ~700 crates: não versionar)
+/target

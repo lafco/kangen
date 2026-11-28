@@ -37,6 +37,11 @@ export interface NoteEditorHandle {
   replaceRange(from: number, to: number, text: string): string;
   /** Insere um embutido numa linha própria, no cursor. */
   insertBlock(text: string): string;
+  /**
+   * Põe os marcadores em volta da seleção; sem seleção, deixa o cursor entre
+   * eles para digitar o texto formatado. Devolve o texto novo.
+   */
+  wrapSelection(before: string, after: string): string;
   /** Troca o texto sem disparar o autosave do editor. */
   setValue(text: string): void;
 }

@@ -37,7 +37,9 @@ jobs:
       - name: Secret do submodule privado
         id: hrpg
         # O contexto `secrets` não existe em `if`: o passo grava um output e o
-        # checkout decide por ele.
+        # checkout decide por ele. O `bash` explícito é pelo runner Windows, que
+        # rodaria PowerShell.
+        shell: bash
         env:
           TOKEN: ${{ secrets.HRPG_TOKEN }}
         run: |

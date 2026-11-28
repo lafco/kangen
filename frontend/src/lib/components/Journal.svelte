@@ -22,6 +22,7 @@
     parseNoteTokens,
     type NoteTargetKind,
   } from '../noteTokens';
+  import { stripBold } from '../noteMarkup';
   import type { NoteEditorHandle } from '../noteEditor';
   import type { JournalEntry } from '../types';
 
@@ -76,6 +77,7 @@
   }
 
   const SLASH_COMMANDS: MenuItem[] = [
+    { id: 'negrito', command: 'bold', label: 'Negrito', hint: '**texto**' },
     { id: 'checklist', command: 'checklist', label: 'Checklist', hint: '1.' },
     { id: 'data', command: 'data', label: 'Data de hoje', hint: '' },
     { id: 'hora', command: 'hora', label: 'Hora atual', hint: '' },
@@ -528,7 +530,7 @@
     let i = 0;
     for (; i < lines.length; i++) {
       if (lines[i].trim()) {
-        title = lines[i].trim();
+        title = stripBold(lines[i].trim());
         i++;
         break;
       }
@@ -674,6 +676,16 @@
       return;
     }
 
+    // Negrito: o `/negrito` sai do texto e os marcadores entram no lugar dele,
+    // em volta do que estiver selecionado (ou com o cursor no meio, para digitar).
+    if (item.command === 'bold') {
+      handle.replaceRange(current.start, current.end, '');
+      const next = handle.wrapSelection('**', '**');
+      clearTimer(entryId);
+      await saveContent(entryId, next);
+      return;
+    }
+
     let inserted = '';
     if (item.command === 'checklist') inserted = '1. ';
     else if (item.command === 'data') {
@@ -779,7 +791,7 @@
       text += store.noteTargetTitle(token.kind, token.id, token.label);
       last = token.to;
     }
-    text = (text + line.slice(last)).trim();
+    text = stripBold((text + line.slice(last)).trim());
     return text || '(linha vazia)';
   }
 
@@ -1019,7 +1031,7 @@
       text += store.noteTargetTitle(token.kind, token.id, token.label);
       last = token.to;
     }
-    text = (text + content.slice(last)).trim();
+    text = stripBold((text + content.slice(last)).trim());
     if (!text) return 'Nota vazia.';
     return text.length > 600 ? `${text.slice(0, 600).trimEnd()}…` : text;
   }
