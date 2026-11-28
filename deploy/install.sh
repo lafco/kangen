@@ -77,7 +77,11 @@ if [[ "$servico" == 1 && -f "$AQUI/$UNIT" ]]; then
     # A unit do pacote usa @BIN@; o banco fica no diretório de dados padrão.
     sed "s|@BIN@|$BIN_DIR/kangen|g" "$AQUI/$UNIT" > "$UNIT_DIR/$UNIT"
     systemctl --user daemon-reload
-    systemctl --user enable --now "$UNIT"
+    systemctl --user enable "$UNIT"
+    # `restart` (e não `--now`) para a atualização valer na hora: numa
+    # instalação nova o serviço estava parado, numa atualização está rodando
+    # com o binário antigo — `enable --now` não reinicia o que já subiu.
+    systemctl --user restart "$UNIT"
     echo "serviço: $UNIT (systemctl --user status $UNIT)"
     echo "abra http://127.0.0.1:8787"
   else
