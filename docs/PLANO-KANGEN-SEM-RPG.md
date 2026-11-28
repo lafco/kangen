@@ -273,3 +273,31 @@ isso). Decidir antes de divulgar o link.
 6. Fase 5 pacotes
 7. Fase 6 CI/release
 8. Fase 7 docs e defaults
+
+## Registro de execução
+
+### Fase 0 - concluída
+
+- Bundle do submodule: `~/hrpg-31abd27.bundle` (8 commits, 74 arquivos, 1,4 MB),
+  conferido com um clone de teste.
+- Cópia com checksums em `~/kangen-rpg-handoff/`: `files/` (200 arquivos, 12 MB),
+  `sha256sum-files.txt`, `sha256sum-bundle.txt`, `hrpg-HEAD.txt`.
+- Contagem de referência das 34 tabelas do banco em
+  `~/kangen-rpg-handoff/contagem-antes.txt`.
+
+### Fase 1 - concluída (`83ffd1b`)
+
+`cargo check`/`cargo test` do workspace e `cargo check -p kangen-server
+--features embed` passam num worktree sem `vendor/hrpg` no disco.
+
+### Fase 2 - concluída (`5de34e3`)
+
+`svelte-check`: 0 erro e 0 aviso. `npm run build`, `npm test` (6 testes) e
+`scripts/smoke.sh` passam.
+
+### Fase 3 - concluída
+
+Teste com cópia do banco de produção (`/tmp/kangen-fase3.db`): servidor sobe,
+`/health`, `/api/v1/config`, `/api/v1/projects`, `/api/v1/journal` e
+`/api/v1/journal-links` (60 vínculos) respondem. Contagem das 34 tabelas
+idêntica à de referência, na cópia e no banco original.
