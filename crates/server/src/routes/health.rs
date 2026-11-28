@@ -17,6 +17,6 @@ pub async fn health(State(state): State<AppState>) -> Json<serde_json::Value> {
         "status": status,
         "database": database_ok,
         "auth_enabled": state.config.auth_enabled(),
-        "version": env!("CARGO_PKG_VERSION"),
+        "version": crate::versao(),
     }))
 }

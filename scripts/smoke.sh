@@ -21,6 +21,10 @@ if [[ -z "${DATABASE_URL:-}" ]]; then
   SMOKE_DB="$DATABASE_URL"
 fi
 
+# Banco e backup descartáveis: o smoke não pode escrever no diretório de dados
+# real do usuário (o servidor faz backup no boot).
+export KANGEN_NO_BACKUP=1
+
 if [[ ! -x "$BIN" ]]; then
   echo "binário não encontrado em $BIN; rode: cargo build -p kangen-server" >&2
   exit 1

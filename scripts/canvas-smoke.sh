@@ -13,11 +13,17 @@ export BIND_ADDR="127.0.0.1:8799"
 BIN="$ROOT/target/debug/kangen-server"
 LOG="$(mktemp)"
 
+# Banco, imagens e backup descartáveis: o smoke jamais toca no diretório de
+# dados real (o servidor escreve o banco e faz backup no boot).
+DIR="$(mktemp -d /tmp/kangen-canvas-XXXXXX)"
+export DATABASE_URL="$DIR/kangen.db" MEDIA_DIR="$DIR/media" KANGEN_NO_BACKUP=1
+
 "$BIN" >"$LOG" 2>&1 &
 SERVER_PID=$!
 cleanup() {
   kill "$SERVER_PID" 2>/dev/null || true
   rm -f "$LOG"
+  rm -rf "$DIR"
 }
 trap cleanup EXIT
 

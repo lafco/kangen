@@ -23,7 +23,7 @@ use crate::state::AppState;
 ///
 /// O workflow exporta `KANGEN_VERSION` sempre (vazio fora de tag), então o
 /// valor vazio precisa cair na versão do crate — e a tag chega como `v0.2.0`.
-fn versao() -> &'static str {
+pub(crate) fn versao() -> &'static str {
     match option_env!("KANGEN_VERSION").map(str::trim) {
         Some(tag) if !tag.is_empty() => tag.strip_prefix('v').unwrap_or(tag),
         _ => env!("CARGO_PKG_VERSION"),
