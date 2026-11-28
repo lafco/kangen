@@ -1,10 +1,6 @@
 name: CI
 
-# Verificação do núcleo + vertical do RPG + SPA.
-#
-# O submodule `vendor/hrpg` é privado: `GITHUB_TOKEN` não atravessa
-# repositórios, então configure o secret `HRPG_TOKEN` com um PAT que
-# tenha leitura em `lafco/hrpg`.
+# Verificação dos crates + SPA. Sem submodule: o repositório se basta.
 on:
   push:
     branches: [main, 'feat/**']
@@ -14,31 +10,7 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - name: Secret do submodule privado
-        id: hrpg
-        # O contexto `secrets` não existe em `if`: o passo grava um output e o
-        # checkout decide por ele. O `bash` explícito é pelo runner Windows, que
-        # rodaria PowerShell.
-        shell: bash
-        env:
-          TOKEN: ${{ secrets.HRPG_TOKEN }}
-        run: |
-          if [ -n "$TOKEN" ]; then
-            echo "ok=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "ok=false" >> "$GITHUB_OUTPUT"
-            echo "::error title=Falta o secret HRPG_TOKEN::O submodule lafco/hrpg e privado. Crie um PAT fine-grained (Contents: Read-only em lafco/hrpg) e rode: gh secret set HRPG_TOKEN -R lafco/kangen"
-          fi
-
       - uses: actions/checkout@v4
-        if: steps.hrpg.outputs.ok == 'true'
-        with:
-          submodules: recursive
-          token: ${{ secrets.HRPG_TOKEN }}
-
-      - name: Sem o secret, para aqui
-        if: steps.hrpg.outputs.ok != 'true'
-        run: exit 1
 
       - uses: actions/setup-node@v4
         with:

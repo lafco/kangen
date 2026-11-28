@@ -120,6 +120,7 @@ TXT
       "dist/kangen-$alvo" "$STAGE"
   fi
   pacote="dist/kangen-$alvo.zip"
+  rm -rf "$STAGE"
 else
   cp "$binario" "$STAGE/kangen-linux-x86_64"
   [[ "$alvo" == macos-* ]] && mv "$STAGE/kangen-linux-x86_64" "$STAGE/kangen"
@@ -164,6 +165,7 @@ TXT
 
   pacote="dist/kangen-$alvo.tar.gz"
   tar -C dist -czf "$pacote" "kangen-$alvo"
+  rm -rf "$STAGE"
 fi
 
 ( cd dist && sha256sum "kangen-$alvo".* > /tmp/checksum-"$alvo" \

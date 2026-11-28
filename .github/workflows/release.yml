@@ -1,0 +1,111 @@
+name: Release (binário único)
+
+# Gera o binário com a SPA embutida (feature `embed`) e os pacotes de instalação
+# para Linux, macOS e Windows. É o download que a pessoa extrai e roda, sem
+# Postgres, sem Docker e sem compilar nada.
+#
+# Rode manualmente em Actions > "Release (binário único)" > Run workflow, ou
+# crie uma tag `v*` para publicar a release.
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            alvo: linux-x86_64
+          - os: macos-latest
+            alvo: macos-arm64
+          - os: windows-latest
+            alvo: windows-x86_64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: .
+
+      # A SPA entra no binário: precisa existir antes do cargo build.
+      - name: Build do SPA
+        run: |
+          npm --prefix frontend ci
+          npm --prefix frontend run build
+
+      - name: Build do binário
+        shell: bash
+        env:
+          # `--version` mostra a tag (v0.1.0 -> 0.1.0); sem tag, a versão do crate.
+          KANGEN_VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '' }}
+        run: cargo build --release -p kangen-server --features embed
+
+      # O pacote leva SPA, LEIA-ME, checksums e, no Linux/macOS, o install.sh.
+      - name: Empacotar
+        shell: bash
+        env:
+          KANGEN_VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '' }}
+        run: bash scripts/package.sh "${{ matrix.alvo }}"
+
+      - name: Smoke do binário (Linux)
+        if: matrix.alvo == 'linux-x86_64'
+        shell: bash
+        run: |
+          # O pacote tem de subir, responder o /health e criar o banco.
+          export DATABASE_URL="$(mktemp -u /tmp/kangen-release-XXXXXX.db)"
+          export BIND_ADDR=127.0.0.1:8899 KANGEN_NO_OPEN=1 KANGEN_NO_BACKUP=1
+          tar -xzf dist/kangen-linux-x86_64.tar.gz -C /tmp
+          /tmp/kangen-linux-x86_64/kangen-linux-x86_64 --version
+          /tmp/kangen-linux-x86_64/kangen-linux-x86_64 &
+          for _ in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:8899/health > /dev/null && break
+            sleep 0.5
+          done
+          curl -fsS http://127.0.0.1:8899/health
+          kill %1
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kangen-${{ matrix.alvo }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums de todos os pacotes
+        run: |
+          cd dist
+          # Cada job gerou o seu SHA256SUMS.txt; junta num só.
+          cat SHA256SUMS.txt* 2>/dev/null | sort -u > SHA256SUMS.all
+          mv SHA256SUMS.all SHA256SUMS.txt
+          ls -la
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/kangen-linux-x86_64.tar.gz
+            dist/kangen-macos-arm64.tar.gz
+            dist/kangen-windows-x86_64.zip
+            dist/SHA256SUMS.txt
+          fail_on_unmatched_files: true
