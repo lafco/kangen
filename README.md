@@ -195,6 +195,7 @@ remove o evento do calendário.
 |---|---|---|
 | `DATABASE_URL` | `~/.local/share/kangen/kangen.db` | Arquivo do banco (`sqlite:` opcional) |
 | `KANGEN_MODE` | `full` | `hrpg` serve só o vertical de RPG (abre na Mesa) |
+| `DOWNLOADS_DIR` | — | Diretório servido em `/baixar` (binários do app) |
 | `BIND_ADDR` | `127.0.0.1:8787` | Endereço de escuta |
 | `APP_TOKEN` | — | Se definido, protege `/api/v1` (Bearer) |
 | `STATIC_DIR` | `frontend/dist` | Diretório do SPA compilado (ignorado com `--features embed`) |
@@ -217,6 +218,7 @@ bash scripts/backup.sh      # copia consistente do banco (backups/)
 bash scripts/maintenance.sh # VACUUM
 python3 tools/export-acervo.py  # sessões/notas em Markdown + JSON do banco (acervo/)
 bash scripts/rpg-smoke.sh   # vertical do RPG de ponta a ponta (banco temporário)
+bash scripts/publish-binarios.sh  # baixa a release para downloads/ (servido em /baixar)
 bash scripts/ui-check.sh    # a SPA no navegador headless (precisa de chromium)
 ```
 

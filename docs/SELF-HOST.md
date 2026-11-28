@@ -147,6 +147,25 @@ python3 tools/export-acervo.py --db ~/.local/share/kangen/kangen.db --out ~/acer
 Isso precisa do repositório (o script é Python puro, sem dependência). Gera
 `acervo/INDICE.md`, `acervo/campanhas/<nome>/sessoes/*.md` e `acervo.json`.
 
+## Distribuir para outras pessoas
+
+O binário não precisa de repositório público para circular. Duas formas:
+
+**Arquivo direto** — mande o `kangen-<sistema>` (pendrive, Drive, mensagem).
+Quem recebe roda como acima; o `SHA256SUMS.txt` da release serve para conferir.
+
+**Pelo seu próprio servidor** — a instalação pode publicar os binários:
+
+```sh
+bash scripts/publish-binarios.sh      # baixa a release v* mais nova
+```
+
+Isso enche `downloads/` (ou `DOWNLOADS_DIR`) e o servidor passa a responder em
+`/baixar` com uma página simples, os arquivos e o `SHA256SUMS.txt`. Exemplo:
+`http://127.0.0.1:8787/baixar` na sua máquina, ou o endereço do Tailscale se
+quem for baixar estiver no seu tailnet. Trocar de versão é rodar o script de
+novo — não precisa reiniciar.
+
 ## Acessar de outro aparelho
 
 Por padrão o app só escuta em `127.0.0.1` (ninguém de fora alcança). Para abrir

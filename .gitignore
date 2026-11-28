@@ -27,3 +27,6 @@ __pycache__/
 
 # exportação legível do acervo (tools/export-acervo.py)
 /acervo/
+
+# binários publicados para download (scripts/publish-binarios.sh)
+/downloads/

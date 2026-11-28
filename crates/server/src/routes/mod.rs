@@ -215,6 +215,19 @@ pub fn router(state: AppState) -> Router {
         get(move || serve_apk(apk_file.clone())),
     );
 
+    // Binários do app, servidos em `/baixar` para quem tem o link e não tem
+    // acesso ao repositório: a página lista o que está publicado e cada arquivo
+    // sai com o nome e o checksum. Sem auth, como o APK.
+    // `ServeDir` cuida de `/baixar/<arquivo>`; o que não casar com um arquivo
+    // cai na página (inclusive `/baixar` cru, que não tem `index.html`).
+    if let Some(dir) = state.config.downloads_dir.clone() {
+        let index = dir.clone();
+        let service = ServeDir::new(dir)
+            .append_index_html_on_directories(false)
+            .not_found_service(get(move || serve_downloads_index(index.clone())));
+        app = app.nest_service("/baixar", service);
+    }
+
     // Feed ICS da Agenda para apps de calendário (iPhone/Google). Público,
     // igual ao APK: clientes de calendário não enviam o token Bearer ao
     // assinar uma URL.
@@ -360,6 +373,59 @@ async fn serve_manifest(file: std::path::PathBuf) -> Response {
             .into_response(),
         Err(_) => StatusCode::NOT_FOUND.into_response(),
     }
+}
+
+/// Página simples com o que está publicado em `DOWNLOADS_DIR`. Montada a cada
+/// request: publicar uma versão nova não exige reiniciar o servidor.
+async fn serve_downloads_index(dir: std::path::PathBuf) -> Response {
+    let mut arquivos: Vec<(String, u64)> = Vec::new();
+    let Ok(mut entradas) = tokio::fs::read_dir(&dir).await else {
+        return (StatusCode::NOT_FOUND, "DOWNLOADS_DIR não encontrado").into_response();
+    };
+    while let Ok(Some(entrada)) = entradas.next_entry().await {
+        let nome = entrada.file_name().to_string_lossy().to_string();
+        // Só os binários e o arquivo de checksums.
+        if !(nome.starts_with("kangen-") || nome == "SHA256SUMS.txt") {
+            continue;
+        }
+        let tamanho = entrada.metadata().await.map(|m| m.len()).unwrap_or(0);
+        arquivos.push((nome, tamanho));
+    }
+    arquivos.sort();
+
+    // O CSS e as instruções vêm em `concat!` para o texto ficar legível aqui.
+    let mut linhas = String::from(concat!(
+        "<!doctype html><meta charset=\"utf-8\"><title>kangen — binários</title>",
+        "<style>body{font:16px/1.55 system-ui,sans-serif;max-width:44rem;",
+        "margin:3rem auto;padding:0 1.25rem;color:#e6e6e6;background:#141414}",
+        "a{color:#7aa2ff}li{margin:.4rem 0}code{background:#222;padding:.1rem .3rem;",
+        "border-radius:4px}small{color:#999}</style>",
+        "<h1>kangen</h1>",
+        "<p>Servidor de mesa (TTRPG) num arquivo só: baixe, rode e abra o ",
+        "navegador. O banco nasce no primeiro run.</p><ul>"
+    ));
+    for (nome, tamanho) in &arquivos {
+        let mb = format!("{:.1} MB", *tamanho as f64 / 1_048_576.0);
+        if nome == "SHA256SUMS.txt" {
+            linhas.push_str(&format!(
+                "<li><a href=\"/baixar/{nome}\">{nome}</a> <small>(confira o download)</small></li>"
+            ));
+        } else {
+            linhas.push_str(&format!(
+                "<li><a href=\"/baixar/{nome}\">{nome}</a> <small>{mb}</small></li>"
+            ));
+        }
+    }
+    linhas.push_str(concat!(
+        "</ul><p><small>Linux/macOS: <code>chmod +x kangen-…</code> e rode. ",
+        "Windows: renomeie para <code>.exe</code> e dê duplo clique.</small></p>"
+    ));
+
+    (
+        [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
+        linhas,
+    )
+        .into_response()
 }
 
 /// Serve o APK Android em `/kangen-android.apk` (destino do QR code do README).

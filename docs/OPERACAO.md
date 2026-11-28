@@ -335,6 +335,7 @@ Os scripts e units já existem, mas os timers **não estão habilitados**.
 | `scripts/backup.sh` | `VACUUM INTO` em `backups/kangen-<data>.db`, rotação de 14 arquivos (`KEEP`) |
 | `scripts/maintenance.sh` | `VACUUM (ANALYZE)` nas tabelas do kangen |
 | `tools/export-acervo.py` | sessões/notas em Markdown + `acervo.json` com todo o banco |
+| `scripts/publish-binarios.sh` | baixa a release `v*` para `downloads/`, servido em `/baixar` |
 | `deploy/kangen-backup.timer` | diário, com atraso aleatório de até 1h, `Persistent=true` |
 | `deploy/kangen-maintenance.timer` | semanal, mesmo esquema |
 

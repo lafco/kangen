@@ -17,6 +17,9 @@ pub struct Config {
     /// Caminho do APK Android servido em `/kangen-android.apk` (para o QR code
     /// de instalação). `None` = a rota responde 404.
     pub apk_file: Option<PathBuf>,
+    /// Diretório com os binários do app, servido em `/baixar` para quem não tem
+    /// acesso ao repositório. `None` = a rota responde 404.
+    pub downloads_dir: Option<PathBuf>,
     /// Host que ajuda a montar o endereço público do Tailscale nos logs. Opcional.
     pub public_url: Option<String>,
     /// Tradução do stat block (API compatível com /chat/completions).
@@ -149,6 +152,12 @@ impl Config {
             .map(PathBuf::from)
             .filter(|p| !p.as_os_str().is_empty());
 
+        // Binários publicados para download (scripts/publish-binarios.sh).
+        let downloads_dir = env::var("DOWNLOADS_DIR")
+            .ok()
+            .map(PathBuf::from)
+            .filter(|p| !p.as_os_str().is_empty());
+
         let public_url = env::var("PUBLIC_URL")
             .ok()
             .map(|u| u.trim().to_string())
@@ -189,6 +198,7 @@ impl Config {
             static_dir,
             media_dir,
             apk_file,
+            downloads_dir,
             public_url,
             translate,
             mode,
