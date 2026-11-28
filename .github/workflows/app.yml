@@ -22,15 +22,15 @@ jobs:
         include:
           - os: ubuntu-latest
             alvo: linux-x86_64
-            binario: kangen
+            binario: kangen-server
             extensao: ''
           - os: macos-latest
             alvo: macos-arm64
-            binario: kangen
+            binario: kangen-server
             extensao: ''
           - os: windows-latest
             alvo: windows-x86_64
-            binario: kangen.exe
+            binario: kangen-server.exe
             extensao: .exe
     runs-on: ${{ matrix.os }}
     steps:
@@ -89,6 +89,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p dist
+          test -f "target/release/${{ matrix.binario }}"
           cp "target/release/${{ matrix.binario }}" "dist/kangen-${{ matrix.alvo }}${{ matrix.extensao }}"
           ls -la dist
 
