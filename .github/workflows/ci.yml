@@ -14,7 +14,14 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
+      - name: Confere o secret do submodule privado
+        if: ${{ secrets.HRPG_TOKEN == '' }}
+        run: |
+          echo "::error title=Falta o secret HRPG_TOKEN::O submodule lafco/hrpg é           privado. Crie um PAT fine-grained com Contents: Read-only em lafco/hrpg           e rode: gh secret set HRPG_TOKEN -R lafco/kangen"
+          exit 1
+
       - uses: actions/checkout@v4
+        if: ${{ secrets.HRPG_TOKEN != '' }}
         with:
           submodules: recursive
           token: ${{ secrets.HRPG_TOKEN }}
