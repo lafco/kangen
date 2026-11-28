@@ -30,3 +30,6 @@ __pycache__/
 
 # binários publicados para download (scripts/publish-binarios.sh)
 /downloads/
+
+# pacotes gerados por scripts/package.sh
+/dist/

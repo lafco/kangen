@@ -28,13 +28,6 @@ fi
 # O Vite só enxerga variáveis com prefixo VITE_; espelha APP_TOKEN se preciso.
 export VITE_APP_TOKEN="${VITE_APP_TOKEN:-${APP_TOKEN:-}}"
 
-# O vertical do RPG vive no submodule vendor/hrpg (repo próprio).
-# Sem ele, o crate hrpg e o pacote @hrpg/web não existem.
-if [[ -f .gitmodules ]]; then
-  echo "==> submodules: git submodule update --init --recursive"
-  git submodule update --init --recursive
-fi
-
 CARGO_FLAGS=()
 if [[ "${1:-}" == "--release" || "${1:-}" == "release" ]]; then
   CARGO_FLAGS+=(--release)

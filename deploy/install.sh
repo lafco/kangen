@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+#
+# Instala o kangen a partir do pacote (tar.gz): binário em ~/.local/bin, unit do
+# systemd --user e atalho no menu de aplicativos. Sem sudo, sem root.
+#
+#   ./install.sh                # instala e sobe o serviço
+#   ./install.sh --no-service   # só o binário e o atalho
+#   ./install.sh --uninstall    # remove o que este script instalou
+#
+# O banco e as imagens ficam em ${XDG_DATA_HOME:-~/.local/share}/kangen e não
+# são tocados pela desinstalação.
+set -euo pipefail
+
+AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+BIN_DIR="${HOME}/.local/bin"
+UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+APPS_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+UNIT=kangen-server.service
+ATALHO=kangen.desktop
+
+servico=1
+acao=instalar
+for arg in "$@"; do
+  case "$arg" in
+    --no-service) servico=0 ;;
+    --uninstall) acao=remover ;;
+    -h|--help)
+      sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
+      exit 0
+      ;;
+    *)
+      echo "opção desconhecida: $arg" >&2
+      exit 2
+      ;;
+  esac
+done
+
+tem_systemctl() {
+  command -v systemctl >/dev/null 2>&1 && [[ -d "$UNIT_DIR" || -n "${XDG_RUNTIME_DIR:-}" ]]
+}
+
+if [[ "$acao" == remover ]]; then
+  if tem_systemctl && [[ -f "$UNIT_DIR/$UNIT" ]]; then
+    systemctl --user disable --now "$UNIT" 2>/dev/null || true
+  fi
+  rm -f "$UNIT_DIR/$UNIT" "$BIN_DIR/kangen" "$APPS_DIR/$ATALHO"
+  if tem_systemctl; then systemctl --user daemon-reload 2>/dev/null || true; fi
+  echo "kangen removido. Banco e imagens continuam em ${XDG_DATA_HOME:-$HOME/.local/share}/kangen"
+  exit 0
+fi
+
+BINARIO=""
+for candidato in "$AQUI/kangen-linux-x86_64" "$AQUI/kangen-server" "$AQUI/kangen"; do
+  [[ -f "$candidato" ]] && { BINARIO="$candidato"; break; }
+done
+if [[ -z "$BINARIO" ]]; then
+  echo "binário não encontrado ao lado deste script; descompacte o pacote inteiro" >&2
+  exit 1
+fi
+
+mkdir -p "$BIN_DIR" "$APPS_DIR"
+install -m 0755 "$BINARIO" "$BIN_DIR/kangen"
+echo "binário: $BIN_DIR/kangen"
+
+# Atalho no menu: caminho absoluto, porque o .desktop não expande ~.
+if [[ -f "$AQUI/kangen.desktop" ]]; then
+  sed "s|@BIN@|$BIN_DIR/kangen|g" "$AQUI/kangen.desktop" > "$APPS_DIR/$ATALHO"
+  chmod 0644 "$APPS_DIR/$ATALHO"
+  command -v update-desktop-database >/dev/null 2>&1 &&
+    update-desktop-database "$APPS_DIR" 2>/dev/null || true
+  echo "atalho: $APPS_DIR/$ATALHO"
+fi
+
+if [[ "$servico" == 1 && -f "$AQUI/$UNIT" ]]; then
+  if tem_systemctl; then
+    mkdir -p "$UNIT_DIR"
+    # A unit do pacote usa @BIN@; o banco fica no diretório de dados padrão.
+    sed "s|@BIN@|$BIN_DIR/kangen|g" "$AQUI/$UNIT" > "$UNIT_DIR/$UNIT"
+    systemctl --user daemon-reload
+    systemctl --user enable --now "$UNIT"
+    echo "serviço: $UNIT (systemctl --user status $UNIT)"
+    echo "abra http://127.0.0.1:8787"
+  else
+    echo "systemd --user não disponível: rode '$BIN_DIR/kangen' quando quiser o app"
+  fi
+fi

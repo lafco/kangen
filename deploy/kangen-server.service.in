@@ -1,0 +1,14 @@
+[Unit]
+Description=kangen (Agenda, notas e canvas num binário)
+Documentation=https://github.com/lafco/kangen
+After=network-online.target
+
+[Service]
+Type=simple
+ExecStart=@BIN@
+Environment=KANGEN_NO_OPEN=1
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target

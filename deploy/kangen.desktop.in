@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=kangen
+GenericName=Agenda e projetos pessoais
+Comment=Agenda, projetos, notas e canvas — servidor local, no navegador
+Exec=@BIN@
+Icon=kangen
+Terminal=false
+Categories=Office;Utility;
+Keywords=kanban;agenda;notas;canvas;kangen;
+StartupNotify=true
