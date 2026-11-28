@@ -14,17 +14,29 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - name: Confere o secret do submodule privado
-        if: ${{ secrets.HRPG_TOKEN == '' }}
+      - name: Secret do submodule privado
+        id: hrpg
+        # O contexto `secrets` não existe em `if`: o passo grava um output e o
+        # checkout decide por ele.
+        env:
+          TOKEN: ${{ secrets.HRPG_TOKEN }}
         run: |
-          echo "::error title=Falta o secret HRPG_TOKEN::O submodule lafco/hrpg é           privado. Crie um PAT fine-grained com Contents: Read-only em lafco/hrpg           e rode: gh secret set HRPG_TOKEN -R lafco/kangen"
-          exit 1
+          if [ -n "$TOKEN" ]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            echo "::error title=Falta o secret HRPG_TOKEN::O submodule lafco/hrpg e privado. Crie um PAT fine-grained (Contents: Read-only em lafco/hrpg) e rode: gh secret set HRPG_TOKEN -R lafco/kangen"
+          fi
 
       - uses: actions/checkout@v4
-        if: ${{ secrets.HRPG_TOKEN != '' }}
+        if: steps.hrpg.outputs.ok == 'true'
         with:
           submodules: recursive
           token: ${{ secrets.HRPG_TOKEN }}
+
+      - name: Sem o secret, para aqui
+        if: steps.hrpg.outputs.ok != 'true'
+        run: exit 1
 
       - uses: actions/setup-node@v4
         with:
