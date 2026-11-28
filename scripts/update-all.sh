@@ -3,9 +3,8 @@
 # Atualiza o kangen em todos os pontos de acesso de uma vez.
 #
 # A UI (desktop e mobile) e o backend vêm do mesmo servidor, então um único
-# deploy atende navegador local, navegador via Tailscale, app desktop (Linux e
-# Windows), app Android e PWA do iPhone. Os shells (Tauri) só precisam ser
-# recompilados quando algo em frontend/src-tauri mudar — o resto é servido.
+# deploy atende navegador local, navegador via Tailscale e a PWA do celular.
+# Não há shell a recompilar: o navegador pega a versão nova do servidor.
 #
 # O que faz por padrão:
 #   1. Compila SPA + backend em release        (scripts/build.sh --release)
@@ -14,10 +13,6 @@
 #   4. Confere o tailscale serve e imprime as URLs + o que fazer em cada aparelho
 #
 # Flags:
-#   --apk          também recompila e publica o APK Android (publish-apk.sh).
-#                  Só quando o shell Tauri (frontend/src-tauri) mudou.
-#   --desktop      também recompila o shell desktop (Tauri, via nix-shell).
-#                  Só quando frontend/src-tauri mudou.
 #   --skip-build   pula a compilação (útil quando só o .env mudou).
 #
 # O carimbo do build (dd/MM, HH:mm) é impresso no final: é o mesmo número que
@@ -44,12 +39,8 @@ PUBLIC_URL="${PUBLIC_URL:-https://daily.taildfed10.ts.net}"
 LOCAL_URL="${LOCAL_URL:-http://127.0.0.1:8787}"
 
 DO_BUILD=true
-DO_APK=false
-DO_DESKTOP=false
 for arg in "$@"; do
   case "$arg" in
-    --apk) DO_APK=true ;;
-    --desktop) DO_DESKTOP=true ;;
     --skip-build) DO_BUILD=false ;;
     -h|--help) usage; exit 0 ;;
     *)
@@ -118,24 +109,7 @@ else
   echo "para reativar: tailscale serve --bg https / http://127.0.0.1:8787" >&2
 fi
 
-# ---- 5. Shells (opcional) -----------------------------------------------------
-if [[ "$DO_APK" == true ]]; then
-  echo "==> recompilando o APK Android (KANGEN_URL=$PUBLIC_URL)"
-  echo "    se o shell mudou, aumente version em frontend/src-tauri/tauri.conf.json"
-  (
-    cd frontend
-    npx tauri android init --ci
-    KANGEN_URL="$PUBLIC_URL" npx tauri android build --apk
-  )
-  scripts/publish-apk.sh
-fi
-
-if [[ "$DO_DESKTOP" == true ]]; then
-  echo "==> recompilando o shell desktop (Tauri)"
-  nix-shell --run 'cargo build --manifest-path frontend/src-tauri/Cargo.toml'
-fi
-
-# ---- 6. Resumo ----------------------------------------------------------------
+# ---- 5. Resumo ----------------------------------------------------------------
 echo
 echo "======== kangen atualizado ========"
 if [[ -n "$STAMP" ]]; then

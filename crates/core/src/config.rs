@@ -14,9 +14,6 @@ pub struct Config {
     pub static_dir: Option<PathBuf>,
     /// Diretório das imagens enviadas, servido em `/media`. Criado se faltar.
     pub media_dir: PathBuf,
-    /// Caminho do APK Android servido em `/kangen-android.apk` (para o QR code
-    /// de instalação). `None` = a rota responde 404.
-    pub apk_file: Option<PathBuf>,
     /// Diretório com os binários do app, servido em `/baixar` para quem não tem
     /// acesso ao repositório. `None` = a rota responde 404.
     pub downloads_dir: Option<PathBuf>,
@@ -97,13 +94,6 @@ impl Config {
         std::fs::create_dir_all(&media_dir)
             .with_context(|| format!("não consegui criar {}", media_dir.display()))?;
 
-        // APK do app Android servido pelo QR code de instalação. Opcional: sem
-        // ele, a rota /kangen-android.apk responde 404.
-        let apk_file = env::var("APK_FILE")
-            .ok()
-            .map(PathBuf::from)
-            .filter(|p| !p.as_os_str().is_empty());
-
         // Binários publicados para download (scripts/publish-binarios.sh).
         let downloads_dir = env::var("DOWNLOADS_DIR")
             .ok()
@@ -146,7 +136,6 @@ impl Config {
             app_token,
             static_dir,
             media_dir,
-            apk_file,
             downloads_dir,
             public_url,
             backup_dir,

@@ -204,16 +204,6 @@ pub fn router(state: AppState) -> Router {
         // SPA já os referencia direto por `<img src>`.
         .nest_service("/media", ServeDir::new(state.config.media_dir.clone()));
 
-    // APK do app Android servido sem auth: é o destino do QR code de
-    // instalação (o celular baixa direto pelo link, antes de ter o app).
-    // O arquivo é lido a cada request, então publicar uma versão nova é só
-    // trocar o arquivo (scripts/publish-apk.sh) — sem reiniciar o servidor.
-    let apk_file = state.config.apk_file.clone();
-    app = app.route(
-        "/kangen-android.apk",
-        get(move || serve_apk(apk_file.clone())),
-    );
-
     // Binários do app, servidos em `/baixar` para quem tem o link e não tem
     // acesso ao repositório: a página lista o que está publicado e cada arquivo
     // sai com o nome e o checksum. Sem auth, como o APK.
@@ -460,39 +450,6 @@ async fn serve_download(dir: std::path::PathBuf, axum::extract::Path(nome): axum
             resposta
         }
         Err(_) => StatusCode::NOT_FOUND.into_response(),
-    }
-}
-
-/// Serve o APK Android em `/kangen-android.apk` (destino do QR code do README).
-async fn serve_apk(file: Option<std::path::PathBuf>) -> Response {
-    let Some(file) = file else {
-        return (
-            StatusCode::NOT_FOUND,
-            "APK_FILE não configurado no servidor (veja deploy/README.md).",
-        )
-            .into_response();
-    };
-    match tokio::fs::read(&file).await {
-        Ok(bytes) => (
-            [
-                (
-                    header::CONTENT_TYPE,
-                    "application/vnd.android.package-archive",
-                ),
-                (
-                    header::CONTENT_DISPOSITION,
-                    "attachment; filename=\"kangen-android.apk\"",
-                ),
-                (header::CACHE_CONTROL, "no-store"),
-            ],
-            bytes,
-        )
-            .into_response(),
-        Err(_) => (
-            StatusCode::NOT_FOUND,
-            "APK não encontrado. Rode scripts/publish-apk.sh na máquina daily.",
-        )
-            .into_response(),
     }
 }
 

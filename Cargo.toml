@@ -1,9 +1,9 @@
 [workspace]
 resolver = "2"
 members = ["crates/shared", "crates/core", "crates/server"]
-# O app Tauri tem o próprio workspace/Cargo.lock. `clients/gpui` também: os
-# ~700 pacotes do gpui ficam fora do build do servidor.
-exclude = ["frontend/src-tauri", "clients/gpui"]
+# `clients/gpui` tem o próprio workspace: os ~700 pacotes do gpui ficam fora
+# do build do servidor.
+exclude = ["clients/gpui"]
 
 [workspace.package]
 version = "0.3.0"

@@ -80,8 +80,9 @@ Em rede aberta, prefira um túnel (Tailscale, WireGuard) a expor a porta. O feed
 ICS da agenda (`/agenda.ics`) é público e aceita `?profile=shared|me|her|all` —
 é o que se assina no calendário do celular.
 
-> O `tailscale serve --bg https / http://127.0.0.1:8787` continua sendo a forma
-> de expor sem abrir porta, quando você já usa Tailscale.
+> O `tailscale serve --bg https / http://127.0.0.1:8787` é a forma de expor sem
+> abrir porta quando você já usa Tailscale — é por ele que a Agenda vai para o
+> celular, como PWA. Passo a passo em [`docs/MOBILE.md`](docs/MOBILE.md).
 
 ## Desenvolvimento
 
@@ -154,7 +155,7 @@ bash scripts/maintenance.sh # VACUUM
 
 - [`docs/OPERACAO.md`](docs/OPERACAO.md) — operação, acesso remoto, backup e
   manutenção.
-- [`docs/MOBILE.md`](docs/MOBILE.md) — Agenda no celular (Android e PWA).
+- [`docs/MOBILE.md`](docs/MOBILE.md) — Agenda no celular como PWA, pelo Tailscale.
 - [`docs/PLANO-KANGEN-SEM-RPG.md`](docs/PLANO-KANGEN-SEM-RPG.md) — como o
   vertical de RPG saiu do repositório e como os instaladores foram feitos.
 

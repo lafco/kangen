@@ -96,9 +96,11 @@ mais aberto:
 3. **Internet aberta**: não é o caminho recomendado; se for, use HTTPS na
    frente e token forte.
 
-O feed ICS (`/agenda.ics`) e o APK (`/kangen-android.apk`) são públicos por
-natureza — apps de calendário e o download não mandam o token. O acesso a eles
-é limitado pelo caminho de rede que você escolher.
+O feed ICS (`/agenda.ics`) é público por natureza — apps de calendário não
+mandam o token. O acesso a ele fica limitado pelo caminho de rede escolhido.
+
+O celular usa a PWA de `/mobile` pelo Tailscale; o passo a passo está em
+[`MOBILE.md`](MOBILE.md). Não há APK nem app de loja.
 
 ## Verificação
 
