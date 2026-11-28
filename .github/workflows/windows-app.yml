@@ -39,7 +39,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Vira o DEFAULT_URL compilado no app (option_env! em main.rs).
-          KANGEN_URL: https://daily.taildfed10.ts.net
+          KANGEN_URL: http://127.0.0.1:8787
         with:
           projectPath: frontend
           tagName: app-v__VERSION__

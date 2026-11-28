@@ -8,7 +8,7 @@ use crate::state::AppState;
 /// Guard opcional: se `APP_TOKEN` estiver definido, exige
 /// `Authorization: Bearer <token>` ou `X-App-Token: <token>`.
 ///
-/// O controle de acesso real fica por conta das ACLs do Tailscale; este token
+/// O controle de acesso real fica por conta da rede (túnel, ACLs); este token
 /// é apenas uma trava barata contra exposição acidental.
 pub async fn require_token(
     State(state): State<AppState>,

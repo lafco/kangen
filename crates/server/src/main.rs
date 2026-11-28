@@ -48,7 +48,7 @@ fn argumento_de_linha_de_comando() -> Option<String> {
              BIND_ADDR      endereço de escuta (padrão: 127.0.0.1:8787)\n  \
              APP_TOKEN      exige Bearer token em /api/v1\n  \
              KANGEN_NO_OPEN 1 = não abre o navegador no boot\n\n\
-             Documentação: docs/SELF-HOST.md",
+             Documentação: README.md",
             versao()
         )),
         _ => None,
@@ -166,7 +166,7 @@ async fn main() -> anyhow::Result<()> {
     let local = listener.local_addr()?;
     tracing::info!("kangen-server ouvindo em http://{local}");
     if let Some(public_url) = &config.public_url {
-        tracing::info!("acesso externo (Tailscale): {public_url}");
+        tracing::info!("acesso externo: {public_url}");
     }
 
     // Modo local (sem `APP_TOKEN`, escutando em loopback): abre o navegador.

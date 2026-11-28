@@ -4,7 +4,7 @@
 //!
 //! O endpoint é público (fora de `/api/v1`), porque apps de calendário não
 //! enviam o Bearer do `APP_TOKEN` ao assinar uma URL. Quem alcança o servidor
-//! é limitado pelo acesso (Tailscale serve / rede local), como já acontece com
+//! é limitado pelo acesso (túnel ou rede local), como já acontece com
 //! o APK do Android.
 
 use axum::extract::{Query, State};

@@ -36,8 +36,7 @@ npm --prefix frontend run build
 echo "==> cargo check (binário único, SPA embutida)"
 cargo check -p kangen-server --features embed
 
-# Banco descartável, da criação do projeto ao feed ICS. O `scripts/ui-check.sh`
-# cobre a SPA no navegador e fica de fora: depende de um Chrome.
+# Banco descartável, da criação do projeto ao feed ICS.
 echo "==> smoke da API (banco temporário)"
 bash scripts/smoke.sh
 

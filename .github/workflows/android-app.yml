@@ -103,7 +103,7 @@ jobs:
         working-directory: frontend
         env:
           # Vira o DEFAULT_URL compilado no app mobile (option_env! em main.rs).
-          KANGEN_URL: https://daily.taildfed10.ts.net
+          KANGEN_URL: http://127.0.0.1:8787
         run: npx tauri android build --apk
 
       - name: Rename APK
