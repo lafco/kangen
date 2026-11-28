@@ -301,3 +301,50 @@ Teste com cópia do banco de produção (`/tmp/kangen-fase3.db`): servidor sobe,
 `/health`, `/api/v1/config`, `/api/v1/projects`, `/api/v1/journal` e
 `/api/v1/journal-links` (60 vínculos) respondem. Contagem das 34 tabelas
 idêntica à de referência, na cópia e no banco original.
+
+### Fase 4 - concluída (`c200722`)
+
+`data_dir()` cai para `%LOCALAPPDATA%`/`%APPDATA%\Local` quando não há `HOME`
+nem `XDG_DATA_HOME`; testado com `HOME` removido: banco, `media/` e `backups/`
+nascem no diretório do Windows simulado. Backup diário virou job do servidor
+(`VACUUM INTO`, `BACKUP_DIR`/`BACKUP_KEEP`/`KANGEN_NO_BACKUP`), com poda
+conferida (21 arquivos -> 3).
+
+### Fase 5 - concluída (`096b557`)
+
+`scripts/package.sh linux-x86_64` gera um `.tar.gz` de 3,5 MB com binário,
+`install.sh`, unit, `.desktop`, LEIA-ME e checksum. `install.sh --no-service`
+testado num `HOME` falso: binário em `~/.local/bin` e atalho com caminho
+absoluto. `scripts/install-windows.ps1` reescrito para o zip (extração em
+`%LOCALAPPDATA%\Programs\kangen`, atalhos, autostart, `-Uninstall`).
+
+### Fase 6 - concluída (`d1ab306`)
+
+`ci.yml` sem submodule e sem `HRPG_TOKEN`; `release.yml` (no lugar de
+`app.yml`) builda os três alvos, roda `scripts/package.sh`, faz smoke do
+binário no Linux e publica os três pacotes com `SHA256SUMS.txt`.
+
+### Fase 7 - concluída (`0cd9009`)
+
+README e `docs/OPERACAO.md` reescritos; `SELF-HOST.md`, `RPG-MODULE.md`,
+`FICHA.md` e os scripts de importação/smoke do vertical saíram (estão no
+handoff); shells passam a compilar `http://127.0.0.1:8787`; `.env.example`
+sem `KANGEN_MODE`/`TRANSLATE_*`.
+
+### Verificação final
+
+Binário `--features embed` com cópia do banco de produção: `/`, `/mobile`,
+`/health`, `/agenda.ics`, `/api/v1/{config,projects,tasks,journal-links,canvases,plantas}`
+respondem 200; `/api/v1/{monsters,characters,spells,combats,classes}` respondem
+404; 446 cards e os 60 vínculos de nota aparecem; as tabelas `dnd_*` seguem com
+573 monstros, 393 magias, 22 fichas de NPC e 117 monstros de encontro.
+
+### Pendências decididas fora deste plano
+
+- `frontend/src-tauri`, `clients/gpui`, `docs/MOBILE.md`, `scripts/publish-apk.sh`
+  e `scripts/make-tauri-icons.py` continuam no repositório: são shells/clientes
+  do kangen, não do RPG. O padrão de URL deles já é `127.0.0.1:8787`.
+- Instalador com UI (Inno/NSIS), `.deb`/AppImage, assinatura de código e a
+  limpeza das tabelas `dnd_*` ficam para depois.
+- Para download sem login, a release precisa de repositório público ou de
+  `scripts/publish-binarios.sh` servindo os arquivos em `/baixar`.
