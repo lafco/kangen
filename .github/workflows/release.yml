@@ -79,6 +79,12 @@ jobs:
           curl -fsS http://127.0.0.1:8899/health
           kill %1
 
+      # Cada alvo sobe o seu checksum: `merge-multiple` do download sobrescreve
+      # arquivo de mesmo nome, então o SHA256SUMS final é montado depois.
+      - name: Renomear checksum do alvo
+        shell: bash
+        run: mv dist/SHA256SUMS.txt "dist/SHA256SUMS-${{ matrix.alvo }}.txt"
+
       - uses: actions/upload-artifact@v4
         with:
           name: kangen-${{ matrix.alvo }}
@@ -97,10 +103,9 @@ jobs:
       - name: Checksums de todos os pacotes
         run: |
           cd dist
-          # Cada job gerou o seu SHA256SUMS.txt; junta num só.
-          cat SHA256SUMS.txt* 2>/dev/null | sort -u > SHA256SUMS.all
-          mv SHA256SUMS.all SHA256SUMS.txt
-          ls -la
+          # Um SHA256SUMS por alvo; junta tudo num arquivo só.
+          cat SHA256SUMS-*.txt | sort -k2 > SHA256SUMS.txt
+          cat SHA256SUMS.txt
       - uses: softprops/action-gh-release@v2
         with:
           files: |
