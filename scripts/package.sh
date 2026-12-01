@@ -68,6 +68,20 @@ shell.CurrentDirectory = CreateObject("Scripting.FileSystemObject").GetParentFol
 shell.Run """" & shell.CurrentDirectory & "\kangen.exe""", 0, False
 VBS
 
+  # Instalador offline: o mesmo script que baixa da release, apontado para esta
+  # pasta. Serve para o zip que chega por e-mail ou pendrive, onde nao da para
+  # contar com a API do GitHub.
+  cp scripts/install-windows.ps1 "$STAGE/install-windows.ps1"
+  cat > "$STAGE/INSTALAR.cmd" <<'CMD'
+@echo off
+rem kangen: instala a partir desta pasta, sem baixar nada.
+setlocal
+set "AQUI=%~dp0."
+powershell -NoProfile -ExecutionPolicy Bypass -File "%AQUI%\install-windows.ps1" -Fonte "%AQUI%" -Launch
+if errorlevel 1 pause
+endlocal
+CMD
+
   cat > "$STAGE/LEIA-ME.txt" <<TXT
 kangen $VERSAO
 ============
@@ -77,13 +91,23 @@ SQLite e a interface embutida. Não precisa instalar Rust, Python, Node nem
 banco de dados.
 
 INSTALAR
-  1. Crie a pasta %LOCALAPPDATA%\Programs\kangen e descompacte este zip nela.
-  2. Dê duplo clique em kangen.bat (ou kangen.vbs, sem janela de console).
-     Uma janela de console minimizada fica aberta enquanto o app roda.
-  3. O navegador abre em http://127.0.0.1:8787.
+  1. Descompacte este zip numa pasta qualquer (por exemplo, Downloads).
+  2. Duplo clique em INSTALAR.cmd.
+     Ele copia o programa para %LOCALAPPDATA%\Programs\kangen, cria os atalhos
+     "kangen" no Menu Iniciar e na Área de Trabalho e abre o app. Nada é
+     baixado da internet.
+  3. Se o Windows mostrar "O Windows protegeu o seu PC", clique em "Mais
+     informações" e depois em "Executar assim mesmo": o executável não tem
+     assinatura digital.
 
-  Para abrir com o Windows: tecle Win+R, digite  shell:startup  e ponha um
-  atalho de kangen.vbs nessa pasta.
+  Pela linha de comando:
+    powershell -ExecutionPolicy Bypass -File install-windows.ps1 -Fonte . -Launch
+  -Autostart também cria o atalho na pasta de inicialização do Windows.
+  -Uninstall remove programa e atalhos (os dados continuam).
+
+  Para rodar sem instalar nada: duplo clique em kangen.bat (uma janela de
+  console minimizada fica aberta enquanto o app roda) ou em kangen.vbs (sem
+  janela nenhuma).
 
 ONDE FICAM OS DADOS
   Banco:    %LOCALAPPDATA%\kangen\kangen.db
@@ -93,6 +117,24 @@ ONDE FICAM OS DADOS
   Para guardar em outro lugar, defina antes de abrir:
     set DATABASE_URL=D:\kangen\kangen.db
     set MEDIA_DIR=D:\kangen\media
+
+DUAS INSTALAÇÕES NA MESMA MÁQUINA
+  O caminho dos dados não depende da pasta do programa. Uma segunda cópia do
+  kangen no mesmo usuário do Windows usa o mesmo banco; e como só um processo
+  consegue escutar a porta 8787, a segunda cópia apenas abre o navegador no
+  servidor que já está no ar.
+
+  Para ter dois kangens independentes no mesmo PC, dê banco, imagens, backups
+  e porta próprios ao segundo:
+
+    set DATABASE_URL=%LOCALAPPDATA%\kangen-trabalho\kangen.db
+    set MEDIA_DIR=%LOCALAPPDATA%\kangen-trabalho\media
+    set BACKUP_DIR=%LOCALAPPDATA%\kangen-trabalho\backups
+    set BIND_ADDR=127.0.0.1:8788
+    kangen.exe
+
+  Os atalhos sempre sobem com os valores padrão (porta 8787, dados em
+  %LOCALAPPDATA%\kangen).
 
 ACESSAR DO CELULAR NA MESMA REDE
   O servidor escuta só em 127.0.0.1 (nada de fora alcança). Para abrir na rede
@@ -106,9 +148,17 @@ ACESSAR DO CELULAR NA MESMA REDE
   aberta, prefira um túnel (Tailscale, WireGuard) a expor a porta.
 
 REMOVER
-  Feche a janela do console e apague a pasta kangen (e, se quiser, os dados em
-  %LOCALAPPDATA%\kangen).
+  powershell -ExecutionPolicy Bypass -File install-windows.ps1 -Uninstall
+  (ou apague a pasta %LOCALAPPDATA%\Programs\kangen e os atalhos na mão).
+  Os dados continuam em %LOCALAPPDATA%\kangen; apague essa pasta para
+  descartar banco e imagens.
 TXT
+
+  # Texto para o Notepad com CRLF: o heredoc acima sai em LF.
+  for arquivo in LEIA-ME.txt INSTALAR.cmd; do
+    awk '{ printf "%s\r\n", $0 }' "$STAGE/$arquivo" > "$STAGE/$arquivo.tmp" \
+      && mv "$STAGE/$arquivo.tmp" "$STAGE/$arquivo"
+  done
 
   # Zip: `zip` quando existe (Git Bash, WSL), senão PowerShell, senão Python.
   rm -f "dist/kangen-$alvo.zip"
@@ -116,9 +166,15 @@ TXT
     ( cd dist && zip -qr "kangen-$alvo.zip" "kangen-$alvo" )
   elif command -v powershell.exe >/dev/null 2>&1; then
     # Sem o `/*`: o zip precisa manter a pasta do pacote na raiz, que é o que
-    # o instalador do Windows espera encontrar ao extrair.
+    # o instalador do Windows espera encontrar ao extrair. E `CreateFromDirectory`
+    # em vez de `Compress-Archive`: o PowerShell 5.1 grava as entradas com "\",
+    # o que quebra a extração fora do Windows (aconteceu até a 0.4.0).
     powershell.exe -NoProfile -Command \
-      "Compress-Archive -Path 'dist/kangen-$alvo' -DestinationPath 'dist/kangen-$alvo.zip' -Force"
+      "Add-Type -AssemblyName System.IO.Compression.FileSystem; \
+       [IO.Compression.ZipFile]::CreateFromDirectory( \
+         (Resolve-Path 'dist/kangen-$alvo').Path, \
+         (Join-Path (Resolve-Path 'dist').Path 'kangen-$alvo.zip'), \
+         [IO.Compression.CompressionLevel]::Optimal, \$true)"
   else
     # `base_dir` mantém a pasta do pacote na raiz do zip.
     python3 -c "import shutil,sys; shutil.make_archive(sys.argv[1], 'zip', sys.argv[2], sys.argv[3])" \

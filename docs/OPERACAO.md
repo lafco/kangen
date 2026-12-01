@@ -25,8 +25,29 @@ embutida. Na máquina de destino não é preciso Rust, Node, Python nem Docker.
 
 - Linux/macOS: `./install.sh` (binário em `~/.local/bin`, atalho e unit do
   `systemd --user`), `--no-service` ou `--uninstall`.
-- Windows: descompactar em `%LOCALAPPDATA%\Programs\kangen` e usar
-  `kangen.bat`/`kangen.vbs`; ou `scripts/install-windows.ps1`.
+- Windows: descompactar o zip e rodar `INSTALAR.cmd` (copia para
+  `%LOCALAPPDATA%\Programs\kangen`, cria atalhos e abre o app); na linha de
+  comando, `powershell -ExecutionPolicy Bypass -File install-windows.ps1`.
+  Sem o zip à mão, o mesmo script baixa a última release. Para rodar sem
+  instalar, `kangen.bat`/`kangen.vbs`.
+
+### Mandar a instalação por e-mail
+
+```sh
+scripts/package-email.sh                     # pacote da última release v*
+scripts/package-email.sh --zip pacote.zip    # pacote já baixado
+```
+
+Sai `dist/kangen-<versao>-windows-e-mail.zip` (mais o `.sha256`): a pasta do
+programa com `INSTALAR.cmd` garantido, uma folha `COMECE-AQUI.txt` e nada que
+dependa de rede no destino. O script aborta se o anexo passar do limite
+(`--limite`, 20 MB por padrão). Gmail recusa zip com `.exe` dentro — nesse caso
+mande por link (release do GitHub ou `/baixar` do servidor).
+
+O banco nasce separado em cada máquina: `%LOCALAPPDATA%\kangen` pertence ao
+usuário do Windows, não à pasta onde o programa foi instalado. Duas cópias no
+mesmo usuário compartilham o banco e a porta 8787; para isolar, aponte
+`DATABASE_URL`, `MEDIA_DIR`, `BACKUP_DIR` e `BIND_ADDR` para outro lugar.
 
 Rodar sem instalar também vale: o binário se vira sozinho.
 
