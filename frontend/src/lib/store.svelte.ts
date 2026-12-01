@@ -1,5 +1,4 @@
 import { api, wsUrl } from './api';
-import { contentLang, setContentLang } from './content.svelte.js';
 import { positionBetween } from './position';
 import { sectionByScope } from './sectionSearch';
 import { linkKind, linkTargetId } from './noteTokens';
@@ -183,20 +182,19 @@ class Store {
   calendarHideCompletedByDefault = $state(true);
   /** Visão do calendário: mês (padrão) ou semana. */
   calendarViewMode = $state<'month' | 'week'>('month');
+  /**
+   * Formato do mês: `grid` mostra as 4–6 semanas de uma vez; `scroll` mostra
+   * uma semana grande por vez (altura ~2,5x) com encaixe na rolagem.
+   */
+  calendarMonthLayout = $state<'grid' | 'scroll'>('grid');
+  /** Altura da semana na visão com rolagem (fração da altura do calendário). */
+  calendarWeekHeight = $state<'1.5x' | '1.75x' | '2x' | '2.5x' | '3x' | 'focus'>('2x');
   /** Estilo do seletor Board/Calendário. */
   viewSwitchStyle = $state<'segmented' | 'ghost' | 'icons'>('segmented');
   /** Tema (paleta) selecionado. */
   theme = $state<'midnight' | 'graphite' | 'nord' | 'light'>('graphite');
   /** Cor de destaque (hex) usada em `--accent`. */
   accentColor = $state('#f97316');
-  /** Combate: painel lateral (a mesa continua visível) ou tela cheia. */
-  combatLayout = $state<'panel' | 'fullscreen'>('panel');
-  /**
-   * Papel do painel neste aparelho: o mestre edita (dano, condições, turno) e
-   * o jogador só lê (iniciativa, PV, quem está no turno). Fica por aparelho,
-   * então o celular da mesa pode ficar em modo leitura.
-   */
-  combatRole = $state<'master' | 'player'>('master');
 
   // --- Aba Notas (diário) ---
   /** Se a aba "Notas" está ativa. */
@@ -297,10 +295,14 @@ class Store {
       v === 'segmented' || v === 'ghost' || v === 'icons' ? v : null;
     const calendarMode = (v: unknown): 'month' | 'week' | null =>
       v === 'month' || v === 'week' ? v : null;
-    const combatLayoutChoice = (v: unknown): 'panel' | 'fullscreen' | null =>
-      v === 'panel' || v === 'fullscreen' ? v : null;
-    const combatRoleChoice = (v: unknown): 'master' | 'player' | null =>
-      v === 'master' || v === 'player' ? v : null;
+    const monthLayout = (v: unknown): 'grid' | 'scroll' | null =>
+      v === 'grid' || v === 'scroll' ? v : null;
+    const weekHeight = (
+      v: unknown,
+    ): '1.5x' | '1.75x' | '2x' | '2.5x' | '3x' | 'focus' | null =>
+      v === '1.5x' || v === '1.75x' || v === '2x' || v === '2.5x' || v === '3x' || v === 'focus'
+        ? v
+        : null;
     const hexColor = (v: unknown): string | null =>
       typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v : null;
     const profile = (v: unknown): 'me' | 'her' | null =>
@@ -365,18 +367,16 @@ class Store {
     }
     const calendarModeChoice = calendarMode(saved.calendarViewMode);
     if (calendarModeChoice) this.calendarViewMode = calendarModeChoice;
+    const monthLayoutChoice = monthLayout(saved.calendarMonthLayout);
+    if (monthLayoutChoice) this.calendarMonthLayout = monthLayoutChoice;
+    const weekHeightChoice = weekHeight(saved.calendarWeekHeight);
+    if (weekHeightChoice) this.calendarWeekHeight = weekHeightChoice;
     const viewSwitchChoice = viewSwitch(saved.viewSwitchStyle);
     if (viewSwitchChoice) this.viewSwitchStyle = viewSwitchChoice;
     const themeChoice = theme(saved.theme);
     if (themeChoice) this.theme = themeChoice;
     const accent = hexColor(saved.accentColor);
     if (accent) this.accentColor = accent;
-    const combatLayout = combatLayoutChoice(saved.combatLayout);
-    if (combatLayout) this.combatLayout = combatLayout;
-    const combatRole = combatRoleChoice(saved.combatRole);
-    if (combatRole) this.combatRole = combatRole;
-    // Idioma do conteúdo do RPG (não da interface): `pt` é o padrão.
-    setContentLang(saved.contentLang === 'en' ? 'en' : 'pt');
   }
 
   /** Persiste as preferências no localStorage. */
@@ -410,12 +410,11 @@ class Store {
           calendarShowWeekends: this.calendarShowWeekends,
           calendarHideCompletedByDefault: this.calendarHideCompletedByDefault,
           calendarViewMode: this.calendarViewMode,
+          calendarMonthLayout: this.calendarMonthLayout,
+          calendarWeekHeight: this.calendarWeekHeight,
           viewSwitchStyle: this.viewSwitchStyle,
           theme: this.theme,
           accentColor: this.accentColor,
-          combatLayout: this.combatLayout,
-          combatRole: this.combatRole,
-          contentLang: contentLang(),
         }),
       );
     } catch {
@@ -450,12 +449,11 @@ class Store {
     this.calendarHideCompleted = true;
     this.calendarHideCompletedByDefault = true;
     this.calendarViewMode = 'month';
+    this.calendarMonthLayout = 'grid';
+    this.calendarWeekHeight = '2x';
     this.viewSwitchStyle = 'segmented';
     this.theme = 'graphite';
     this.accentColor = '#f97316';
-    this.combatLayout = 'panel';
-    this.combatRole = 'master';
-    setContentLang('pt');
     this.savePreferences();
   }
 

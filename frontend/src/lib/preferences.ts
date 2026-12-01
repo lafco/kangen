@@ -98,6 +98,21 @@ export const CALENDAR_DENSITIES: Record<string, { pad: string; gap: string }> = 
   comfortable: { pad: '10px', gap: '8px' },
 };
 
+/**
+ * Altura de cada semana na visão "mês com rolagem", em fração da altura do
+ * calendário. A grade padrão mostra a semana em ~17% (6 semanas na tela), então
+ * cada valor é o múltiplo dessa linha: 1,5x = 25%, 2x = 33%, 3x = 50%.
+ * `focus` deixa a semana quase sozinha, com as vizinhas como faixas finas.
+ */
+export const CALENDAR_WEEK_HEIGHTS: Record<string, string> = {
+  '1.5x': 'max(120px, 25%)',
+  '1.75x': 'max(130px, 29%)',
+  '2x': 'max(140px, 33%)',
+  '2.5x': 'max(155px, 42%)',
+  '3x': 'max(170px, 50%)',
+  focus: 'max(200px, 72%)',
+};
+
 /** Estilos do seletor Board/Calendário. */
 export const VIEW_SWITCH_STYLES = [
   { id: 'segmented', label: 'Segmentado (pílula)' },
@@ -143,6 +158,7 @@ export interface Preferences {
   sidebarSurface: string;
   calendarDensity: string;
   calendarShowWeekends: boolean;
+  calendarWeekHeight: string;
   theme: string;
   accentColor: string;
 }
@@ -197,6 +213,10 @@ export function applyPreferences(root: HTMLElement, prefs: Preferences): void {
   const density = CALENDAR_DENSITIES[prefs.calendarDensity] ?? CALENDAR_DENSITIES.normal;
   root.style.setProperty('--calendar-cell-pad', density.pad);
   root.style.setProperty('--calendar-gap', density.gap);
+  root.style.setProperty(
+    '--calendar-week-height',
+    CALENDAR_WEEK_HEIGHTS[prefs.calendarWeekHeight] ?? CALENDAR_WEEK_HEIGHTS['2x'],
+  );
   root.classList.toggle('calendar-no-weekends', !prefs.calendarShowWeekends);
 
   // Tema (paleta) e esquema de cores nativo.

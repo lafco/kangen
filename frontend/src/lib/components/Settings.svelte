@@ -10,7 +10,6 @@
     THEMES,
     VIEW_SWITCH_STYLES,
   } from '../preferences';
-  import { CONTENT_LANGS, contentLang, setContentLang } from '../content.svelte.js';
   import BadgeIcon from './BadgeIcon.svelte';
   import ProfileAvatar from './ProfileAvatar.svelte';
   import Select from './Select.svelte';
@@ -76,6 +75,21 @@
     { id: 'week', label: 'Semanal' },
   ];
 
+  const monthLayouts = [
+    { id: 'grid', label: 'Grade do mês (padrão)' },
+    { id: 'scroll', label: 'Semanas com rolagem' },
+  ];
+
+  /** Alturas da semana na visão com rolagem (fração da altura da tela). */
+  const weekHeights = [
+    { id: '1.5x', label: '1,5x — cabem ~4 semanas' },
+    { id: '1.75x', label: '1,75x — cabem ~3,5 semanas' },
+    { id: '2x', label: '2x (padrão) — cabem ~3 semanas' },
+    { id: '2.5x', label: '2,5x — cabem ~2,5 semanas' },
+    { id: '3x', label: '3x — cabem ~2 semanas' },
+    { id: 'focus', label: 'Foco — quase uma semana inteira' },
+  ];
+
   function close() {
     store.settingsOpen = false;
   }
@@ -138,28 +152,6 @@
         </div>
       </details>
 
-      <details class="group" open>
-        <summary>Conteúdo do RPG</summary>
-        <div class="group-body">
-          <label>
-            Idioma do livro
-            <Select
-              value={contentLang()}
-              ariaLabel="Idioma do conteúdo do RPG"
-              options={CONTENT_LANGS}
-              onchange={(value) => {
-                setContentLang(value);
-                store.savePreferences();
-              }}
-            />
-          </label>
-          <p class="hint">
-            Vale para o texto do livro na Mesa: monstros, magias, itens, talentos, classes,
-            espécies e antecedentes. O que escolher aqui fica só neste aparelho. A interface do
-            kangen continua em português.
-          </p>
-        </div>
-      </details>
 
       <details class="group" open>
         <summary>Perfis</summary>
@@ -312,6 +304,36 @@
           </label>
 
           <label>
+            Formato do mês
+            <Select
+              bind:value={store.calendarMonthLayout}
+              ariaLabel="Formato do mês"
+              options={monthLayouts.map((layout) => ({
+                value: layout.id,
+                label: layout.label,
+              }))}
+            />
+          </label>
+
+          {#if store.calendarMonthLayout === 'scroll'}
+            <label>
+              Altura da semana
+              <Select
+                bind:value={store.calendarWeekHeight}
+                ariaLabel="Altura da semana na visão com rolagem"
+                options={weekHeights.map((height) => ({
+                  value: height.id,
+                  label: height.label,
+                }))}
+              />
+            </label>
+            <p class="hint">
+              Vale para o formato "Semanas com rolagem". Quanto mais alta a semana, mais espaço para
+              os cards do dia e menos das semanas vizinhas aparecem.
+            </p>
+          {/if}
+
+          <label>
             Densidade das células
             <Select
               bind:value={store.calendarDensity}
@@ -348,25 +370,6 @@
         </div>
       </details>
 
-      <details class="group">
-        <summary>Mesa (combate)</summary>
-        <div class="group-body">
-          <label>
-            Painel do combate
-            <Select
-              bind:value={store.combatLayout}
-              ariaLabel="Formato do painel do combate"
-              options={[
-                { value: 'panel', label: 'Painel lateral (mesa visível)' },
-                { value: 'fullscreen', label: 'Tela cheia' },
-              ]}
-            />
-          </label>
-          <p class="hint">
-            O painel abre ao ativar um encontro e pode ser fechado sem encerrar o combate.
-          </p>
-        </div>
-      </details>
 
       <details class="group">
         <summary>Balões</summary>

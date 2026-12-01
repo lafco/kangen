@@ -580,6 +580,7 @@
       sidebarSurface: store.sidebarSurface,
       calendarDensity: store.calendarDensity,
       calendarShowWeekends: store.calendarShowWeekends,
+      calendarWeekHeight: store.calendarWeekHeight,
       theme: store.theme,
       accentColor: store.accentColor,
     });

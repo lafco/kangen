@@ -5,6 +5,7 @@
   import Icon from './Icon.svelte';
   import Select from './Select.svelte';
   import ViewSwitch from './ViewSwitch.svelte';
+  import { chunkWeeks, mesDaMaioria } from '../calendarLayout';
   import type { Task } from '../types';
 
   /** `tasks` inclui todas as tarefas a exibir; `global` mostra o projeto e
@@ -28,6 +29,10 @@
   ];
 
   type Day = { key: string; day: number; inMonth: boolean; weekday: number };
+
+  /** Quantas semanas a mais em cada ponta da lista de rolagem ("overscan"):
+   *  a rolagem passa do fim do mês em vez de bater na borda. */
+  const OVERSCAN = 3;
 
   function pad(n: number): string {
     return n < 10 ? `0${n}` : String(n);
@@ -94,17 +99,23 @@
     }
     return `${start.day} de ${MONTHS[start.month]} – ${end.day} de ${MONTHS[end.month]} de ${end.year}`;
   });
-  const rangeLabel = $derived(store.calendarViewMode === 'week' ? weekLabel : monthLabel);
 
   // Dias do intervalo visível que têm anotação nas Notas (para mostrar o ícone).
-  const rangeStart = $derived(
-    store.calendarViewMode === 'week' ? weekStart : dateKey(year, month, 1),
-  );
-  const rangeEnd = $derived(
-    store.calendarViewMode === 'week'
-      ? shiftDay(weekStart, 6)
-      : dateKey(year, month, new Date(year, month + 1, 0).getDate()),
-  );
+  // No modo rolagem a janela inclui as semanas extras, então elas também
+  // carregam os ícones das notas.
+  const rangeStart = $derived.by(() => {
+    if (store.calendarViewMode === 'week') return weekStart;
+    const primeiro = dateKey(year, month, 1);
+    if (!weeksScroll) return primeiro;
+    return shiftDay(startOfWeek(primeiro), -7 * OVERSCAN);
+  });
+  const rangeEnd = $derived.by(() => {
+    if (store.calendarViewMode === 'week') return shiftDay(weekStart, 6);
+    const ultimo = dateKey(year, month, new Date(year, month + 1, 0).getDate());
+    if (!weeksScroll) return ultimo;
+    const { year: y, month: m, day } = parseKey(ultimo);
+    return shiftDay(ultimo, 7 * OVERSCAN + (6 - weekdayOf(y, m, day)));
+  });
   $effect(() => {
     void store.loadJournalDates(rangeStart, rangeEnd);
   });
@@ -199,6 +210,174 @@
       : days.filter((d) => d.weekday !== 0 && d.weekday !== 6),
   );
 
+  /** Mês em semanas com rolagem (só no modo mês; o modo semana já é uma linha). */
+  const weeksScroll = $derived(
+    store.calendarViewMode === 'month' && store.calendarMonthLayout === 'scroll',
+  );
+
+  /** Colunas por semana (7, ou 5 sem os fins de semana). */
+  const columns = $derived(store.calendarShowWeekends ? 7 : 5);
+
+  /** Dias visíveis agrupados por semana: cada grupo é um passo da rolagem. */
+  const weeks = $derived(chunkWeeks(visibleDays, columns));
+
+  /** Semana de foco (chave do primeiro dia): a de hoje no mês atual, senão a
+   *  que contém o dia 1. É o que a seta e o "Hoje" centralizam. */
+  const chaveSemanaDeFoco = $derived.by(() => {
+    const alvo =
+      year === now.getFullYear() && month === now.getMonth()
+        ? todayKey
+        : dateKey(year, month, 1);
+    const semana = weeks.find((w) => w.some((day) => day.key === alvo)) ?? weeks[0];
+    return semana?.[0]?.key ?? alvo;
+  });
+
+  /** Uma semana a partir da chave do primeiro dia (domingo, ou segunda quando
+   *  os fins de semana estão ocultos). Dias de outro mês entram esmaecidos. */
+  function semanaDe(inicio: string): Day[] {
+    const dias: Day[] = [];
+    for (let i = 0; i < 7; i++) {
+      const key = shiftDay(inicio, i);
+      const { year: y, month: m, day } = parseKey(key);
+      const weekday = weekdayOf(y, m, day);
+      if (!store.calendarShowWeekends && (weekday === 0 || weekday === 6)) continue;
+      dias.push({ key, day, inMonth: y === year && m === month, weekday });
+    }
+    return dias;
+  }
+
+  /**
+   * Semanas renderizadas no modo rolagem: OVERSCAN semanas antes do mês, o mês,
+   * e OVERSCAN depois. É a técnica de overscan de lista infinita — a rolagem
+   * atravessa a fronteira do mês em vez de bater numa parede, e como as semanas
+   * são identificadas por chave o Svelte reaproveita o DOM em vez de recriar
+   * tudo na virada.
+   */
+  const janelaSemanas = $derived.by(() => {
+    if (!weeksScroll || weeks.length === 0) return weeks;
+    const primeira = weeks[0][0].key;
+    const ultima = weeks[weeks.length - 1][0].key;
+    const antes: Day[][] = [];
+    const depois: Day[][] = [];
+    for (let i = OVERSCAN; i >= 1; i--) antes.push(semanaDe(shiftDay(primeira, -7 * i)));
+    for (let i = 1; i <= OVERSCAN; i++) depois.push(semanaDe(shiftDay(ultima, 7 * i)));
+    return [...antes, ...weeks, ...depois];
+  });
+
+  let weekScrollEl = $state<HTMLDivElement | null>(null);
+
+  /**
+   * Destino da próxima escrita de `scrollTop`: centralizar a semana de foco
+   * (setas, "Hoje", primeira renderização), ir para o topo/fim, ou manter o
+   * ponto atual quando o mês âncora muda por baixo da rolagem. Variável comum,
+   * não `$state`: quem faz o efeito rodar é a troca de mês/renderização.
+   */
+  type Destino =
+    | { tipo: 'focus' }
+    | { tipo: 'top' }
+    | { tipo: 'bottom' }
+    | { tipo: 'manter'; chave: string; deslocamento: number };
+  let pendingScroll: Destino = { tipo: 'focus' };
+
+  /** Mês que o cabeçalho mostra quando a rolagem atravessa a fronteira. */
+  let mesVisivel = $state<{ year: number; month: number } | null>(null);
+
+  /** No modo rolagem o cabeçalho segue a semana central (o modelo continua no
+   *  mês âncora, que é quem manda na janela de semanas). */
+  const mesCabecalho = $derived(
+    weeksScroll && mesVisivel
+      ? `${MONTHS[mesVisivel.month]} de ${mesVisivel.year}`
+      : monthLabel,
+  );
+  const rangeLabel = $derived(store.calendarViewMode === 'week' ? weekLabel : mesCabecalho);
+
+  $effect(() => {
+    const node = weekScrollEl;
+    if (!node || !weeksScroll) return;
+    // Lido sempre, para o efeito continuar reagindo à troca de mês mesmo quando
+    // o destino é topo/fim/manter.
+    const foco = chaveSemanaDeFoco;
+    const destino = pendingScroll;
+    pendingScroll = { tipo: 'focus' };
+
+    if (destino.tipo === 'top') {
+      node.scrollTop = 0;
+      return;
+    }
+    if (destino.tipo === 'bottom') {
+      node.scrollTop = node.scrollHeight;
+      return;
+    }
+    if (destino.tipo === 'manter') {
+      const linha = node.querySelector<HTMLElement>(`[data-week="${destino.chave}"]`);
+      if (linha) node.scrollTop = linha.offsetTop - destino.deslocamento;
+      return;
+    }
+
+    const linha = node.querySelector<HTMLElement>(`[data-week="${foco}"]`);
+    if (!linha) return;
+    node.scrollTop = Math.max(0, linha.offsetTop - (node.clientHeight - linha.offsetHeight) / 2);
+  });
+
+  /** Semana que ocupa a metade da área visível. */
+  function semanaCentral(node: HTMLElement): HTMLElement | null {
+    const centro = node.scrollTop + node.clientHeight / 2;
+    const linhas = node.querySelectorAll<HTMLElement>('[data-week]');
+    for (const linha of linhas) {
+      if (linha.offsetTop + linha.offsetHeight > centro) return linha;
+    }
+    return linhas[linhas.length - 1] ?? null;
+  }
+
+  /** Mês com mais dias na semana da virada (`calendarLayout.mesDaMaioria`). */
+  function mesDaSemana(inicio: string): { year: number; month: number } {
+    const dias: string[] = [];
+    for (let i = 0; i < 7; i++) dias.push(shiftDay(inicio, i));
+    return mesDaMaioria(dias) ?? { year, month };
+  }
+
+  /** A semana tem algum dia do mês âncora? */
+  function semanaDoMes(inicio: string): boolean {
+    for (let i = 0; i < 7; i++) {
+      const { year: y, month: m } = parseKey(shiftDay(inicio, i));
+      if (y === year && m === month) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Rolagem: o cabeçalho acompanha o mês da semana central e, quando a semana
+   * central já é de outro mês, a janela é reancorada *com compensação* — a
+   * posição na tela é restaurada na mesma escrita de `scrollTop`, então o que
+   * está visível não salta. Uma leitura de layout por frame (via rAF), sem
+   * handler pesado no evento de scroll.
+   */
+  let rafScroll = 0;
+  function onScroll() {
+    const node = weekScrollEl;
+    if (!node || !weeksScroll || rafScroll) return;
+    rafScroll = requestAnimationFrame(() => {
+      rafScroll = 0;
+      const linha = semanaCentral(node);
+      const inicio = linha?.dataset.week;
+      if (!linha || !inicio) return;
+
+      const alvo = mesDaSemana(inicio);
+      if (!mesVisivel || mesVisivel.year !== alvo.year || mesVisivel.month !== alvo.month) {
+        mesVisivel = alvo;
+      }
+      if (semanaDoMes(inicio)) return;
+
+      pendingScroll = {
+        tipo: 'manter',
+        chave: inicio,
+        deslocamento: linha.offsetTop - node.scrollTop,
+      };
+      year = alvo.year;
+      month = alvo.month;
+    });
+  }
+
   function previousPeriod() {
     if (store.calendarViewMode === 'week') {
       weekAnchor = shiftDay(weekAnchor, -7);
@@ -206,6 +385,7 @@
       const p = shiftMonth(year, month, -1);
       year = p.year;
       month = p.month;
+      mesVisivel = null;
     }
     cancelAdding();
   }
@@ -217,6 +397,7 @@
       const n = shiftMonth(year, month, 1);
       year = n.year;
       month = n.month;
+      mesVisivel = null;
     }
     cancelAdding();
   }
@@ -225,6 +406,7 @@
     year = now.getFullYear();
     month = now.getMonth();
     weekAnchor = todayKey;
+    mesVisivel = null;
     cancelAdding();
   }
 
@@ -244,6 +426,7 @@
       year = anchor.year;
       month = anchor.month;
     }
+    mesVisivel = null;
     store.calendarViewMode = mode;
     cancelAdding();
   }
@@ -451,8 +634,32 @@
     {/each}
   </div>
 
-  <div class="grid" role="grid" aria-label={store.calendarViewMode === 'week' ? 'Semana' : 'Calendário'}>
-    {#each visibleDays as day (day.key)}
+  {#if weeksScroll}
+    <div
+      class="grid weeks"
+      bind:this={weekScrollEl}
+      role="grid"
+      aria-label="Calendário"
+      onscroll={onScroll}
+    >
+      {#each janelaSemanas as week (week[0]?.key ?? '')}
+        <div class="week" role="row" data-week={week[0]?.key ?? ''}>
+          {#each week as day (day.key)}
+            {@render dayMarkup(day)}
+          {/each}
+        </div>
+      {/each}
+    </div>
+  {:else}
+    <div class="grid" role="grid" aria-label={store.calendarViewMode === 'week' ? 'Semana' : 'Calendário'}>
+      {#each visibleDays as day (day.key)}
+        {@render dayMarkup(day)}
+      {/each}
+    </div>
+  {/if}
+</div>
+
+{#snippet dayMarkup(day: Day)}
       <div
         class="day"
         role="gridcell"
@@ -543,9 +750,7 @@
           ></button>
         </div>
       </div>
-    {/each}
-  </div>
-</div>
+{/snippet}
 
 <style>
   .calendar {
@@ -554,6 +759,8 @@
     flex-direction: column;
     gap: 12px;
     min-height: 0;
+    /* Colunas de dias: 7 com fins de semana, 5 sem eles. */
+    --calendar-cols: 7;
   }
 
   .calendar-header {
@@ -653,7 +860,7 @@
 
   .weekdays {
     display: grid;
-    grid-template-columns: repeat(7, 1fr);
+    grid-template-columns: repeat(var(--calendar-cols), 1fr);
     gap: var(--calendar-gap, 6px);
   }
 
@@ -668,15 +875,39 @@
   .grid {
     display: grid;
     flex: 1;
-    grid-template-columns: repeat(7, minmax(0, 1fr));
+    grid-template-columns: repeat(var(--calendar-cols), minmax(0, 1fr));
     grid-auto-rows: minmax(0, 1fr);
     gap: var(--calendar-gap, 6px);
     min-height: 0;
   }
 
+  /* Mês em semanas: uma linha por semana, mais alta, com rolagem livre (sem
+     encaixe: o gesto para onde a pessoa parar). A altura vem da preferência
+     `calendarWeekHeight`, em fração da altura do calendário. */
+  .grid.weeks {
+    position: relative; /* `offsetTop` das semanas relativo ao scroller */
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    /* Sem encaixe obrigatório: rolagem fluida, inclusive no trackpad. */
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    padding-block: 2px;
+  }
+
+  .week {
+    display: grid;
+    flex: 0 0 auto;
+    grid-template-columns: repeat(var(--calendar-cols), minmax(0, 1fr));
+    gap: var(--calendar-gap, 6px);
+    min-height: var(--calendar-week-height, max(160px, 45%));
+  }
+
   /* Sem fins de semana: o grid passa a ter 5 colunas (seg a sex). */
   .calendar.no-weekends .weekdays,
-  .calendar.no-weekends .grid {
+  .calendar.no-weekends .grid,
+  .calendar.no-weekends .week {
+    --calendar-cols: 5;
     grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 

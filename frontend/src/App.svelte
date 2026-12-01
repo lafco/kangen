@@ -75,6 +75,7 @@
       sidebarSurface: store.sidebarSurface,
       calendarDensity: store.calendarDensity,
       calendarShowWeekends: store.calendarShowWeekends,
+      calendarWeekHeight: store.calendarWeekHeight,
       theme: store.theme,
       accentColor: store.accentColor,
     });
@@ -105,10 +106,11 @@
     void store.calendarShowWeekends;
     void store.calendarHideCompletedByDefault;
     void store.calendarViewMode;
+    void store.calendarMonthLayout;
+    void store.calendarWeekHeight;
     void store.viewSwitchStyle;
     void store.theme;
     void store.accentColor;
-    void store.combatLayout;
     store.savePreferences();
   });
 </script>
