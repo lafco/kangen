@@ -39,8 +39,20 @@ comando, baixando da última release:
 irm https://raw.githubusercontent.com/lafco/kangen/main/scripts/install-windows.ps1 | iex
 ```
 
-O script aceita `-Launch`, `-Autostart` (abre com o Windows) e `-Uninstall`
-(remove programa e atalhos, mantém os dados).
+O script aceita `-Launch`, `-Autostart` (abre com o Windows), `-Uninstall`
+(remove programa e atalhos, mantém os dados) e `-Fonte <pasta>` (instala de um
+zip já descompactado, sem baixar nada).
+
+**Atualizar é rodar o mesmo comando.** Ele baixa a release mais nova, fecha o
+kangen em execução, guarda uma cópia do banco em
+`%LOCALAPPDATA%\kangen\backups\pre-atualizacao-<data>`, troca os arquivos do
+programa e mostra a versão antes e depois. Banco, imagens e backups ficam em
+`%LOCALAPPDATA%\kangen` e não são tocados pela troca.
+
+O banco só evolui no primeiro start da versão nova, pelas migrações que vão
+embutidas no binário — e a migração é só para frente (um binário antigo não
+roda num banco já migrado). Por isso a cópia acima é feita *antes* da troca; se
+algo der errado, é dela que se restaura.
 
 Confira qual build está rodando: `kangen --version`.
 
