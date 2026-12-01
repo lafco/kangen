@@ -160,5 +160,13 @@ bash scripts/maintenance.sh # VACUUM
   vertical de RPG saiu do repositório e como os instaladores foram feitos.
 
 > O vertical de RPG (fichas, bestiário, encontros, combate) virou produto
-> separado. Os dados antigos continuam no banco, nas tabelas `dnd_*`, e o
-> kangen não lê nem apaga: veja o plano acima.
+> separado: [`lafco/hrpg`](https://github.com/lafco/hrpg). Desde a 0.4.0 o banco
+> do kangen não tem mais as tabelas desse vertical (`dnd_*`, `monsters`,
+> `characters`, `combats`…); quem atualiza de uma versão anterior aplica a
+> migração `0002_sem_rpg.sql`, que só remove essas tabelas — o núcleo (cards,
+> notas, canvas, plantas, agenda) fica intacto. Faça backup antes se quiser
+> guardar os dados antigos.
+
+## Licença
+
+MIT — veja [`LICENSE`](LICENSE).

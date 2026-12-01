@@ -261,34 +261,18 @@ pub struct LinkFilter {
 }
 
 /// Lista os vínculos de uma campanha (todas as sessões dela de uma vez), com o
-/// título do card e o nome do alvo. Sem `project_id`, lista todos — o que
-/// inclui os vínculos das notas soltas, que não têm campanha.
+/// título do card. Sem `project_id`, lista todos — o que inclui os vínculos das
+/// notas soltas, que não têm campanha.
 pub async fn list_links(
     State(state): State<AppState>,
     Query(filter): Query<LinkFilter>,
 ) -> AppResult<Json<Vec<JournalLink>>> {
     let mut qb = QueryBuilder::<Sqlite>::new(
         "SELECT l.id, l.entry_id, l.task_id, t.title AS task_title, \
-                t.project_id AS task_project_id, \
-                l.character_id, c.name AS character_name, \
-                l.monster_id, m.name AS monster_name, \
-                l.spell_id, s.name AS spell_name, \
-                l.item_id, i.name AS item_name, \
-                l.class_id, cl.name AS class_name, \
-                l.species_id, sp.name AS species_name, \
-                l.background_id, b.name AS background_name, \
-                l.feat_id, f.name AS feat_name, l.created_at \
+                t.project_id AS task_project_id, l.created_at \
          FROM journal_links l \
          JOIN journal_entries e ON e.id = l.entry_id \
          LEFT JOIN tasks t ON t.id = l.task_id \
-         LEFT JOIN characters c ON c.id = l.character_id \
-         LEFT JOIN monsters m ON m.id = l.monster_id \
-         LEFT JOIN spells s ON s.id = l.spell_id \
-         LEFT JOIN dnd_items i ON i.id = l.item_id \
-         LEFT JOIN dnd_classes cl ON cl.id = l.class_id \
-         LEFT JOIN dnd_species sp ON sp.id = l.species_id \
-         LEFT JOIN dnd_backgrounds b ON b.id = l.background_id \
-         LEFT JOIN dnd_feats f ON f.id = l.feat_id \
          WHERE true",
     );
     if let Some(project_id) = filter.project_id {
@@ -304,10 +288,8 @@ pub async fn list_links(
     Ok(Json(links))
 }
 
-/// Vincula uma nota a um card, uma ficha ou um alvo do catálogo (monstro,
-/// magia, item, classe, espécie, antecedente ou talento). A sessão e o alvo não
-/// precisam ser da mesma campanha: a Mesa é um acervo só, com a campanha como
-/// etiqueta.
+/// Vincula uma nota a um card. O vínculo com fichas e catálogos do RPG saiu
+/// com o vertical; a sessão e o card não precisam ser da mesma campanha.
 pub async fn create_link(
     State(state): State<AppState>,
     Path(entry_id): Path<Uuid>,
@@ -321,74 +303,36 @@ pub async fn create_link(
     .await?
     .ok_or(AppError::NotFound)?;
 
-    // Um alvo por vínculo: a primeira coluna preenchida escolhe a tabela, e uma
-    // segunda preenchida é erro do cliente (o banco também recusa).
-    let mut chosen: Option<(&str, Uuid)> = None;
-    for (id, table) in [
-        (payload.task_id, "tasks"),
-        (payload.character_id, "characters"),
-        (payload.monster_id, "monsters"),
-        (payload.spell_id, "spells"),
-        (payload.item_id, "dnd_items"),
-        (payload.class_id, "dnd_classes"),
-        (payload.species_id, "dnd_species"),
-        (payload.background_id, "dnd_backgrounds"),
-        (payload.feat_id, "dnd_feats"),
-    ] {
-        let Some(id) = id else { continue };
-        if chosen.is_some() {
-            return Err(AppError::BadRequest("informe apenas um alvo".into()));
-        }
-        chosen = Some((table, id));
-    }
-    let Some((table, target_id)) = chosen else {
+    let Some(task_id) = payload.task_id else {
         return Err(AppError::BadRequest(
-            "informe um alvo: `task_id`, `character_id`, `monster_id`, `spell_id`, \
-             `item_id`, `class_id`, `species_id`, `background_id` ou `feat_id`"
-                .into(),
+            "informe o alvo: `task_id`".into(),
         ));
     };
-    ensure_target_exists(&state, table, target_id).await?;
+    ensure_target_exists(&state, "tasks", task_id).await?;
 
-    let link = sqlx::query_as::<_, JournalLink>(
-        "WITH novo AS ( \
-            INSERT INTO journal_links \
-                (id, entry_id, task_id, character_id, monster_id, spell_id, item_id, \
-                 class_id, species_id, background_id, feat_id) \
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING * \
-         ) \
-         SELECT n.id, n.entry_id, n.task_id, t.title AS task_title, \
-                t.project_id AS task_project_id, \
-                n.character_id, c.name AS character_name, \
-                n.monster_id, m.name AS monster_name, \
-                n.spell_id, s.name AS spell_name, \
-                n.item_id, i.name AS item_name, \
-                n.class_id, cl.name AS class_name, \
-                n.species_id, sp.name AS species_name, \
-                n.background_id, b.name AS background_name, \
-                n.feat_id, f.name AS feat_name, n.created_at \
-         FROM novo n \
-         LEFT JOIN tasks t ON t.id = n.task_id \
-         LEFT JOIN characters c ON c.id = n.character_id \
-         LEFT JOIN monsters m ON m.id = n.monster_id \
-         LEFT JOIN spells s ON s.id = n.spell_id \
-         LEFT JOIN dnd_items i ON i.id = n.item_id \
-         LEFT JOIN dnd_classes cl ON cl.id = n.class_id \
-         LEFT JOIN dnd_species sp ON sp.id = n.species_id \
-         LEFT JOIN dnd_backgrounds b ON b.id = n.background_id \
-         LEFT JOIN dnd_feats f ON f.id = n.feat_id",
+    // Duas queries em vez de `WITH novo AS (INSERT ... RETURNING)`: o SQLite
+    // não aceita DML dentro de CTE, e este endpoint vinha quebrando com 500
+    // desde a migração para SQLite. O `ON CONFLICT` mantém a chamada
+    // idempotente (o cliente já evita repetir, mas a rede não).
+    sqlx::query(
+        "INSERT INTO journal_links (id, entry_id, task_id) VALUES ($1, $2, $3) \
+         ON CONFLICT (entry_id, task_id) DO NOTHING",
     )
     .bind(Uuid::new_v4())
     .bind(entry_id)
-    .bind(payload.task_id)
-    .bind(payload.character_id)
-    .bind(payload.monster_id)
-    .bind(payload.spell_id)
-    .bind(payload.item_id)
-    .bind(payload.class_id)
-    .bind(payload.species_id)
-    .bind(payload.background_id)
-    .bind(payload.feat_id)
+    .bind(task_id)
+    .execute(&state.pool)
+    .await?;
+
+    let link = sqlx::query_as::<_, JournalLink>(
+        "SELECT l.id, l.entry_id, l.task_id, t.title AS task_title, \
+                t.project_id AS task_project_id, l.created_at \
+         FROM journal_links l \
+         LEFT JOIN tasks t ON t.id = l.task_id \
+         WHERE l.entry_id = $1 AND l.task_id = $2",
+    )
+    .bind(entry_id)
+    .bind(task_id)
     .fetch_one(&state.pool)
     .await?;
 

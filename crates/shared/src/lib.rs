@@ -496,9 +496,9 @@ pub fn is_valid_journal_kind(kind: &str) -> bool {
     JOURNAL_KINDS.contains(&kind)
 }
 
-/// Vínculo de uma nota com um card, uma ficha ou um alvo do catálogo (monstro,
-/// magia, item, classe, espécie, antecedente ou talento): exatamente um dos
-/// nove alvos vem preenchido.
+/// Vínculo de uma nota com um card. O vínculo com fichas e catálogos do RPG
+/// saiu junto com o vertical; notas antigas com outros tokens continuam
+/// legíveis pelo rótulo gravado no próprio texto.
 #[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
 pub struct JournalLink {
     pub id: Uuid,
@@ -506,59 +506,17 @@ pub struct JournalLink {
     pub task_id: Option<Uuid>,
     /// Título do card vinculado (para exibir sem carregar as tarefas).
     pub task_title: Option<String>,
-    /// Projeto do card vinculado; `None` nos demais alvos. O cliente usa para
-    /// filtrar o vínculo pelo perfil ativo.
+    /// Projeto do card vinculado. O cliente usa para filtrar o vínculo pelo
+    /// perfil ativo.
     pub task_project_id: Option<Uuid>,
-    pub character_id: Option<Uuid>,
-    /// Nome da ficha vinculada.
-    pub character_name: Option<String>,
-    pub monster_id: Option<Uuid>,
-    /// Nome do monstro do bestiário.
-    pub monster_name: Option<String>,
-    pub spell_id: Option<Uuid>,
-    /// Nome da magia.
-    pub spell_name: Option<String>,
-    pub item_id: Option<Uuid>,
-    /// Nome do item do catálogo.
-    pub item_name: Option<String>,
-    pub class_id: Option<Uuid>,
-    /// Nome da classe do PHB 2024 (o do livro, em inglês).
-    pub class_name: Option<String>,
-    pub species_id: Option<Uuid>,
-    /// Nome da espécie do PHB 2024.
-    pub species_name: Option<String>,
-    pub background_id: Option<Uuid>,
-    /// Nome do antecedente do PHB 2024.
-    pub background_name: Option<String>,
-    pub feat_id: Option<Uuid>,
-    /// Nome do talento do PHB 2024.
-    pub feat_name: Option<String>,
     pub created_at: DateTime<Utc>,
 }
 
-/// Cria um vínculo: informe um alvo — `task_id`, `character_id`, `monster_id`,
-/// `spell_id`, `item_id`, `class_id`, `species_id`, `background_id` ou
-/// `feat_id` —, nunca mais de um.
+/// Cria um vínculo de nota com um card.
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct CreateJournalLink {
     #[serde(default)]
     pub task_id: Option<Uuid>,
-    #[serde(default)]
-    pub character_id: Option<Uuid>,
-    #[serde(default)]
-    pub monster_id: Option<Uuid>,
-    #[serde(default)]
-    pub spell_id: Option<Uuid>,
-    #[serde(default)]
-    pub item_id: Option<Uuid>,
-    #[serde(default)]
-    pub class_id: Option<Uuid>,
-    #[serde(default)]
-    pub species_id: Option<Uuid>,
-    #[serde(default)]
-    pub background_id: Option<Uuid>,
-    #[serde(default)]
-    pub feat_id: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

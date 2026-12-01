@@ -297,49 +297,14 @@ export interface JournalLink {
   task_id: string | null;
   /** Título do card vinculado. */
   task_title: string | null;
-  /** Projeto do card vinculado; `null` nos demais alvos. */
+  /** Projeto do card vinculado. */
   task_project_id: string | null;
-  character_id: string | null;
-  /** Nome da ficha vinculada. */
-  character_name: string | null;
-  monster_id: string | null;
-  /** Nome do monstro do bestiário. */
-  monster_name: string | null;
-  spell_id: string | null;
-  /** Nome da magia. */
-  spell_name: string | null;
-  item_id: string | null;
-  /** Nome do item do catálogo. */
-  item_name: string | null;
-  class_id: string | null;
-  /** Nome da classe do PHB 2024 (o do livro, em inglês). */
-  class_name: string | null;
-  species_id: string | null;
-  /** Nome da espécie do PHB 2024. */
-  species_name: string | null;
-  background_id: string | null;
-  /** Nome do antecedente do PHB 2024. */
-  background_name: string | null;
-  feat_id: string | null;
-  /** Nome do talento do PHB 2024. */
-  feat_name: string | null;
   created_at: string;
 }
 
-/**
- * Informe um alvo — card, ficha, monstro, magia, item, classe, espécie,
- * antecedente ou talento —, nunca mais de um.
- */
+/** Cria um vínculo de nota com um card. */
 export interface CreateJournalLink {
   task_id?: string;
-  character_id?: string;
-  monster_id?: string;
-  spell_id?: string;
-  item_id?: string;
-  class_id?: string;
-  species_id?: string;
-  background_id?: string;
-  feat_id?: string;
 }
 
 export interface CreateJournalEntry {

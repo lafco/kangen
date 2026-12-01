@@ -80,23 +80,15 @@
   const MAX_TARGETS = 12;
 
   /**
-   * Sem tipo digitado, quantos alvos de cada tipo entram na lista. O catálogo
-   * tem centenas de itens: sem o teto, `@a` devolveria doze monstros e nenhuma
-   * magia.
+   * Quantos alvos de cada tipo entram na lista do `@` sem tipo digitado. Hoje
+   * só card existe; o teto fica para quando o menu voltar a ter mais de um
+   * tipo (a lista é montada por tipo).
    */
   const PER_KIND = 3;
 
-  /** Palavras que filtram o `@` por tipo (`classe mago`), em pt e em inglês. */
+  /** Palavras que filtram o `@` por tipo (`card projeto`), em pt e em inglês. */
   const KIND_ALIASES: [NoteTargetKind, string[]][] = [
     ['card', ['card', 'cards']],
-    ['ficha', ['ficha', 'fichas', 'pc', 'pcs']],
-    ['monstro', ['monstro', 'monstros', 'monster', 'monsters']],
-    ['magia', ['magia', 'magias', 'spell', 'spells']],
-    ['item', ['item', 'itens', 'items']],
-    ['classe', ['classe', 'classes', 'class']],
-    ['especie', ['especie', 'especies', 'raca', 'racas', 'species']],
-    ['antecedente', ['antecedente', 'antecedentes', 'background', 'backgrounds']],
-    ['talento', ['talento', 'talentos', 'feat', 'feats']],
   ];
 
   /**
@@ -1066,7 +1058,7 @@
                 openNote.id,
                 positions.map((pos) => ({ pos })),
               )}
-            placeholder="Escreva a nota…  Digite / para comandos e @ para vincular (ex.: @classe mago, @mago*classe)."
+            placeholder="Escreva a nota…  Digite / para comandos e @ para vincular um card."
             ariaLabel="Texto da nota"
             onchange={(value) => onNoteChange(openNote, value)}
             onblur={(value) => onNoteBlur(openNote, value)}

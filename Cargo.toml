@@ -6,7 +6,7 @@ members = ["crates/shared", "crates/core", "crates/server"]
 exclude = ["clients/gpui"]
 
 [workspace.package]
-version = "0.3.4"
+version = "0.4.0"
 edition = "2021"
 license = "MIT"
 authors = ["lafco"]
@@ -21,7 +21,6 @@ axum = { version = "0.8", features = ["ws", "multipart"] }
 tokio = { version = "1", features = ["full"] }
 tower-http = { version = "0.6", features = ["trace", "fs"] }
 # Chamada HTTPS para a API de tradução (bestiário).
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 
 # banco de dados
 sqlx = { version = "0.8", default-features = false, features = [

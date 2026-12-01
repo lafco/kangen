@@ -1,8 +1,9 @@
 import type { CreateJournalLink, JournalLink } from './types';
 
 /**
- * Alvos que uma nota pode embutir no texto. O card vira o token `card`; os
- * demais são os catálogos da Mesa e as fichas.
+ * Alvos que uma nota pode embutir no texto. O parser continua entendendo os
+ * tipos que vieram do RPG (notas antigas seguem legíveis pelo rótulo), mas só
+ * o card cria vínculo novo.
  */
 export type NoteTargetKind =
   | 'card'
@@ -73,63 +74,25 @@ export function noteToken(kind: NoteTargetKind, id: string, label: string): stri
   return `![[${kind}:${id}|${text}]]`;
 }
 
-/** Corpo do vínculo que o servidor entende (exatamente um dos nove). */
+/** Corpo do vínculo que o servidor entende: só card, hoje. Token de outro
+ * tipo não cria vínculo (o vertical de RPG saiu do produto). */
 export function linkBodyFromTarget(kind: NoteTargetKind, id: string): CreateJournalLink {
-  if (kind === 'card') return { task_id: id };
-  if (kind === 'ficha') return { character_id: id };
-  if (kind === 'monstro') return { monster_id: id };
-  if (kind === 'magia') return { spell_id: id };
-  if (kind === 'item') return { item_id: id };
-  if (kind === 'classe') return { class_id: id };
-  if (kind === 'especie') return { species_id: id };
-  if (kind === 'antecedente') return { background_id: id };
-  return { feat_id: id };
+  return kind === 'card' ? { task_id: id } : {};
 }
 
-/** Tipo do alvo de um vínculo existente. */
+/** Tipo do alvo de um vínculo existente (o servidor só guarda card). */
 export function linkKind(link: JournalLink): NoteTargetKind | null {
-  if (link.task_id) return 'card';
-  if (link.character_id) return 'ficha';
-  if (link.monster_id) return 'monstro';
-  if (link.spell_id) return 'magia';
-  if (link.item_id) return 'item';
-  if (link.class_id) return 'classe';
-  if (link.species_id) return 'especie';
-  if (link.background_id) return 'antecedente';
-  if (link.feat_id) return 'talento';
-  return null;
+  return link.task_id ? 'card' : null;
 }
 
 /** Id do alvo de um vínculo existente. */
 export function linkTargetId(link: JournalLink): string {
-  return (
-    link.task_id ??
-    link.character_id ??
-    link.monster_id ??
-    link.spell_id ??
-    link.item_id ??
-    link.class_id ??
-    link.species_id ??
-    link.background_id ??
-    link.feat_id ??
-    ''
-  );
+  return link.task_id ?? '';
 }
 
 /** Rótulo que veio junto no join do servidor. */
 export function linkLabel(link: JournalLink): string {
-  return (
-    link.task_title ??
-    link.character_name ??
-    link.monster_name ??
-    link.spell_name ??
-    link.item_name ??
-    link.class_name ??
-    link.species_name ??
-    link.background_name ??
-    link.feat_name ??
-    ''
-  );
+  return link.task_title ?? '';
 }
 
 /** Nome do tipo do alvo, usado no placeholder e no aviso do embutido. */

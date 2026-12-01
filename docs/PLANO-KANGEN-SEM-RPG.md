@@ -376,3 +376,30 @@ movidos para `~/.local/share/kangen/` (banco copiado de um `VACUUM INTO` em
 Conferido depois: `kangen --version` e `/health` em 0.3.3, 446 cards, 14
 projetos, 60 vínculos de nota, imagem em `/media` respondendo, backup do dia
 gerado, SPA sem nenhuma menção a ficha, encontro, combate ou bestiário.
+
+## v0.4.0 — fim da separação (limpeza do banco e instaladores)
+
+A pendência que este plano deixava em aberto (*limpeza das tabelas `dnd_*`*)
+foi fechada depois de validar o acervo no produto RPG (4 campanhas, 194 cards,
+60 vínculos de nota, 22 fichas de NPC, 117 monstros de encontro, 2 canvas e o
+catálogo completo importados no `hrpg`).
+
+- **Migração `0002_sem_rpg.sql`**: recria `journal_links` só com `task_id`
+  (o único alvo que a SPA ainda cria) e remove as 16 tabelas do vertical
+  (`dnd_*`, `characters`, `character_entries`, `npc_sheets`,
+  `npc_sheet_spells`, `monsters`, `monster_spells`, `spells`, `combats`,
+  `combatants`, `encounter_monsters`, `loot_items`). `0001_init.sql` não foi
+  reescrita: o histórico continua, e instalações novas aplicam as duas.
+- **Código**: `JournalLink`/`CreateJournalLink` perdem os alvos do RPG no Rust
+  e no TypeScript; `journal.rs` perde os `LEFT JOIN` em `dnd_*`. O parser de
+  tokens (`[[monstro:…]]`, `[[magia:…]]`) continua igual: notas antigas seguem
+  legíveis pelo rótulo gravado no texto, sem vínculo novo.
+- **Instaladores**: zip/tar.gz passam a levar ícone (SVG para o menu do
+  Linux, `.ico` para o atalho do Windows) e `.desktop` que executa o binário
+  (abre o navegador se já houver servidor). O `package.sh` passou a manter a
+  pasta do pacote na raiz do zip — os zips até a v0.3.4 vinham com os arquivos
+  soltos e o `install-windows.ps1` falhava com "Zip inesperado"; o instalador
+  agora aceita os dois formatos.
+- **Atalho com o serviço no ar**: o binário faz o bind antes de abrir o banco;
+  quando a porta já está ocupada, abre o navegador no servidor existente e sai
+  com zero, sem rodar migração nem backup em cima do banco vivo.
