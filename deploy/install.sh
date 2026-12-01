@@ -86,8 +86,15 @@ fi
 if [[ "$servico" == 1 && -f "$AQUI/$UNIT" ]]; then
   if tem_systemctl; then
     mkdir -p "$UNIT_DIR"
-    # A unit do pacote usa @BIN@; o banco fica no diretório de dados padrão.
-    sed "s|@BIN@|$BIN_DIR/kangen|g" "$AQUI/$UNIT" > "$UNIT_DIR/$UNIT"
+    # Pacotes de /baixar: ficam com os dados (banco, imagens, backups), não
+    # dentro do repo. A unit leva o caminho porque o serviço roda no HOME e
+    # não vê o .env do projeto.
+    DOWNLOADS="${DOWNLOADS_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/kangen/downloads}"
+    mkdir -p "$DOWNLOADS"
+    # A unit do pacote usa @BIN@ e @DOWNLOADS@; o banco fica no diretório de
+    # dados padrão.
+    sed -e "s|@BIN@|$BIN_DIR/kangen|g" -e "s|@DOWNLOADS@|$DOWNLOADS|g" \
+      "$AQUI/$UNIT" > "$UNIT_DIR/$UNIT"
     systemctl --user daemon-reload
     systemctl --user enable "$UNIT"
     # `restart` (e não `--now`) para a atualização valer na hora: numa

@@ -7,6 +7,9 @@ After=network-online.target
 Type=simple
 ExecStart=@BIN@
 Environment=KANGEN_NO_OPEN=1
+# Pacotes publicados em /baixar (scripts/publish-binarios.sh). O serviço não
+# roda na pasta do projeto, então não enxerga o .env: o caminho vem daqui.
+Environment=DOWNLOADS_DIR=@DOWNLOADS@
 Restart=on-failure
 RestartSec=3
 

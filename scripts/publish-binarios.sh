@@ -22,7 +22,9 @@ if [[ -f .env ]]; then
   set +a
 fi
 
-DEST="${DOWNLOADS_DIR:-$ROOT/downloads}"
+# Mesmo padrão do install.sh: junto dos dados, não dentro do repo. O
+# servidor serve esse diretório em /baixar.
+DEST="${DOWNLOADS_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/kangen/downloads}"
 REPO="${GITHUB_REPOSITORY:-lafco/kangen}"
 TAG="${TAG:-}"
 

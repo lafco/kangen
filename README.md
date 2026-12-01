@@ -75,6 +75,7 @@ Agenda e projetos pessoais, num app só:
 | Banco | `~/.local/share/kangen/kangen.db` (Unix) / `%LOCALAPPDATA%\kangen\kangen.db` (Windows) |
 | Imagens | mesma pasta, em `media/` |
 | Backups | mesma pasta, em `backups/` — um por dia, os 14 últimos |
+| Pacotes publicados | mesma pasta, em `downloads/` — o que `/baixar` serve (`scripts/publish-binarios.sh`) |
 
 O servidor faz o backup sozinho (`VACUUM INTO` no boot e a cada 24 h). Para
 guardar em outro lugar: `DATABASE_URL`, `MEDIA_DIR` e `BACKUP_DIR`.
@@ -137,6 +138,7 @@ com o binário, o LEIA-ME, o `install.sh` e o `SHA256SUMS.txt`. O workflow
 | `MEDIA_DIR` | `<dados>/media` | Imagens enviadas |
 | `BACKUP_DIR` | `<dados>/backups` | Backups automáticos |
 | `BACKUP_KEEP` | `14` | Quantos backups manter |
+| `DOWNLOADS_DIR` | `<dados>/downloads` | Pacotes servidos em `/baixar` |
 | `KANGEN_NO_BACKUP` | — | Se definido, desliga o backup diário |
 | `KANGEN_NO_OPEN` | — | Se definido, não abre o navegador no boot |
 | `STATIC_DIR` | `frontend/dist` | SPA a servir (ignorado com `--features embed`) |
