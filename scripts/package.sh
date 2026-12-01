@@ -160,25 +160,23 @@ TXT
       && mv "$STAGE/$arquivo.tmp" "$STAGE/$arquivo"
   done
 
-  # Zip: `zip` quando existe (Git Bash, WSL), senão PowerShell, senão Python.
+  # Zip com separador "/" garantido nas entradas e a pasta do pacote na raiz
+  # (é o que o instalador do Windows espera ao extrair). Ordem: `zip` do Git
+  # Bash/WSL, depois o helper em Python, e só então o PowerShell — porque
+  # `Compress-Archive` grava as entradas com "\", o que quebra a extração fora
+  # do Windows (foi o caso dos zips até a 0.5.0).
   rm -f "dist/kangen-$alvo.zip"
   if command -v zip >/dev/null 2>&1; then
     ( cd dist && zip -qr "kangen-$alvo.zip" "kangen-$alvo" )
-  elif command -v powershell.exe >/dev/null 2>&1; then
-    # Sem o `/*`: o zip precisa manter a pasta do pacote na raiz, que é o que
-    # o instalador do Windows espera encontrar ao extrair. E `CreateFromDirectory`
-    # em vez de `Compress-Archive`: o PowerShell 5.1 grava as entradas com "\",
-    # o que quebra a extração fora do Windows (aconteceu até a 0.4.0).
+  elif PY="$(command -v python3 || command -v python)"; then
+    "$PY" scripts/mkzip.py "dist/kangen-$alvo" "dist/kangen-$alvo.zip"
+  else
     powershell.exe -NoProfile -Command \
       "Add-Type -AssemblyName System.IO.Compression.FileSystem; \
        [IO.Compression.ZipFile]::CreateFromDirectory( \
          (Resolve-Path 'dist/kangen-$alvo').Path, \
          (Join-Path (Resolve-Path 'dist').Path 'kangen-$alvo.zip'), \
          [IO.Compression.CompressionLevel]::Optimal, \$true)"
-  else
-    # `base_dir` mantém a pasta do pacote na raiz do zip.
-    python3 -c "import shutil,sys; shutil.make_archive(sys.argv[1], 'zip', sys.argv[2], sys.argv[3])" \
-      "dist/kangen-$alvo" "dist" "kangen-$alvo"
   fi
   pacote="dist/kangen-$alvo.zip"
   rm -rf "$STAGE"
