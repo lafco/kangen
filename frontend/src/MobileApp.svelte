@@ -89,33 +89,37 @@
   let view = $state<View>('month');
   let cursor = $state(today);
 
-  // ── Visão mensal: scroll infinito de semanas (estilo Asana) ─────────────
-  // Cada semana é uma linha de 7 células com altura fixa. Ao rolar, a janela
-  // de semanas renderizadas cresce para os dois lados e aparar o que ficou
-  // longe — o mês vira um scroll contínuo e o rótulo do topo acompanha a
-  // semana em foco. As tarefas vêm todas do store (sem paginação), então
-  // qualquer data pode ser renderizada.
+  // ── Visão mensal: faixa fixa de semanas (scroll contínuo) ───────────────
+  // Cada semana é uma linha de 7 células com altura fixa; a faixa de semanas
+  // renderizadas é constante e o scroll só muda a semana em foco. Nada entra
+  // nem sai do DOM enquanto o dedo rola.
+  //
+  // A versão anterior crescia a janela por cima e compensava o `scrollTop` por
+  // JS. No Safari do iOS a escrita de `scrollTop` é ignorada enquanto o
+  // momentum está rolando: a linha nova entrava acima e a tela ficava um mês
+  // adiante, a cada extensão (daí o scroll "pular meses e anos"). Sem mutação
+  // durante a rolagem, não há o que compensar.
   const WEEK_ROW = 140; // altura (px) de cada célula — em sincronia com --week-row no CSS
   const GAP = 2; // gap do grid (px) — idem, ver .calendar
-  const LEAD_WEEKS = 4; // buffer de semanas antes da borda disparar a extensão
+  // Faixa renderizada: ~2 anos de meses. É o alcance do scroll livre; ir além
+  // disso (pelas setas do mês) reancora a faixa em volta do alvo.
+  const RANGE_BACK = 52; // semanas antes da semana de hoje (~1 ano)
+  const RANGE_FWD = 52; // semanas depois da semana de hoje (~1 ano)
+  const RANGE_WEEKS = RANGE_BACK + RANGE_FWD + 1;
   // Linha em que a semana focada fica (0 = primeira): a 2ª linha mantém a
   // semana anterior visível acima, dando contexto ao pular para hoje/mês.
   const FOCUS_ROW = 1;
-  const WINDOW_WEEKS = 16; // semanas renderizadas (~4 meses)
 
   let scrollEl = $state<HTMLElement | null>(null);
-  /** Domingo da primeira semana renderizada. */
-  let weekStart = $state(shiftDay(shiftDay(today, -weekdayOf(today)), -LEAD_WEEKS * 7));
-  let weekCount = $state(WINDOW_WEEKS);
+  /** Domingo da primeira semana renderizada (muda só na navegação, nunca ao rolar). */
+  let weekStart = $state(shiftDay(shiftDay(today, -weekdayOf(today)), -RANGE_BACK * 7));
   /** Domingo da semana em foco (a que aparece no topo). */
   let focusedWeekStart = $state(shiftDay(today, -weekdayOf(today)));
-  /** Compensação de scrollTop a aplicar depois que a janela mudar de tamanho. */
-  let pendingScroll = $state(0);
 
-  /** Dias renderizados no mês (consecutivos, começando no domingo). */
+  /** Dias renderizados na faixa (consecutivos, começando no domingo). */
   const monthDays = $derived.by(() => {
     const list: string[] = [];
-    for (let i = 0; i < weekCount * 7; i++) list.push(shiftDay(weekStart, i));
+    for (let i = 0; i < RANGE_WEEKS * 7; i++) list.push(shiftDay(weekStart, i));
     return list;
   });
 
@@ -128,10 +132,17 @@
   });
 
   /** Mês em foco na visão mensal: o mês da quarta-feira da semana focada
-      (o dia do meio evita o rótulo piscar entre dois meses na borda). */
-  const focusedMonth = $derived.by(() => {
+      (o dia do meio evita o rótulo piscar entre dois meses na borda).
+      Fica em string (`YYYY-MM`) para as células do grid só recalcularem
+      quando o mês realmente mudar — e não a cada semana rolada. */
+  const focusedMonthKey = $derived.by(() => {
     const { year, month } = parseKey(shiftDay(focusedWeekStart, 3));
-    return { year, month };
+    return `${year}-${pad(month + 1)}`;
+  });
+
+  const focusedMonth = $derived.by(() => {
+    const [year, month] = focusedMonthKey.split('-').map(Number);
+    return { year, month: month - 1 };
   });
 
   const navLabel = $derived.by(() => {
@@ -144,8 +155,7 @@
 
   /** O dia fica fora do mês em foco? (esmaece os dias dos meses vizinhos). */
   function isOutOfFocus(key: string): boolean {
-    const { year, month } = parseKey(key);
-    return year !== focusedMonth.year || month !== focusedMonth.month;
+    return !key.startsWith(focusedMonthKey);
   }
 
   /** A visão atual contém hoje? (controla o chip "hoje"). */
@@ -154,10 +164,22 @@
     return focusedWeekStart === shiftDay(today, -weekdayOf(today));
   });
 
+  /** Dia do mês alvo (delta meses) que cai numa semana cujo rótulo — a
+      quarta-feira da semana — já está dentro desse mês. */
+  function monthNavTarget(delta: number): string {
+    const first = dateKey(new Date(focusedMonth.year, focusedMonth.month + delta, 1));
+    const monthKey = first.slice(0, 7);
+    const weekStartOfDay = (day: string) => shiftDay(day, -weekdayOf(day));
+    // Com o dia 1º numa semana que começa no mês anterior (quinta a sábado),
+    // o rótulo dessa semana ainda é o mês anterior: sem pular para a semana
+    // seguinte o botão "próximo mês" fica preso no mesmo mês. Um passo basta.
+    return shiftDay(weekStartOfDay(first), 3).startsWith(monthKey) ? first : shiftDay(first, 7);
+  }
+
   function nav(delta: number): void {
     if (view === 'month') {
       // Mês ±1 a partir do mês da semana focada.
-      void focusWeek(dateKey(new Date(focusedMonth.year, focusedMonth.month + delta, 1)));
+      void focusWeek(monthNavTarget(delta));
     } else {
       cursor = shiftDay(cursor, delta);
     }
@@ -238,25 +260,36 @@
     }
   });
 
-  // ── Geometria da visão mensal (scroll infinito) ────────────────────────────
+  // ── Geometria da visão mensal (faixa fixa) ─────────────────────────────────
   // Mede no DOM a altura da linha de semana e a posição da primeira célula,
   // em vez de assumir valores fixos (o cabeçalho dos dias da semana entra na
-  // conta do posicionamento).
-  function monthMetrics() {
+  // conta do posicionamento). O resultado fica em cache: medir a cada evento
+  // de scroll custaria centenas de leituras de layout.
+  let metrics: { firstTop: number; pitch: number; headH: number } | null = null;
+
+  function measureMonth() {
     const el = scrollEl;
     if (!el) return null;
     const head = el.querySelector<HTMLElement>('.weekday-head');
     const cells = el.querySelectorAll<HTMLElement>('.cell');
-    if (!head || cells.length < 2) return null;
+    // Células 0 e 7 estão na mesma coluna, em linhas consecutivas.
+    if (!head || cells.length === 0) return null;
     const first = cells[0];
     const firstTop =
       first.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
-    // Células 0 e 7 estão na mesma coluna, em linhas consecutivas.
-    const pitch = cells.length >= 8 ? cells[7].offsetTop - first.offsetTop : WEEK_ROW + GAP;
-    return { firstTop, pitch, headH: head.offsetHeight };
+    const pitch =
+      cells.length > 7 && cells[7].offsetTop > first.offsetTop
+        ? cells[7].offsetTop - first.offsetTop
+        : WEEK_ROW + GAP;
+    metrics = { firstTop, pitch, headH: head.offsetHeight };
+    return metrics;
   }
 
-  /** Índice (em dias) de uma chave a partir do início da janela renderizada. */
+  function monthMetrics() {
+    return metrics ?? measureMonth();
+  }
+
+  /** Índice (em dias) de uma chave a partir do início da faixa renderizada. */
   function dayIndexOf(key: string): number {
     const utc = (k: string) => {
       const [y, m, d] = k.split('-').map(Number);
@@ -265,90 +298,60 @@
     return Math.round((utc(key) - utc(weekStart)) / 86400000);
   }
 
-  /** Rola até a semana que contém `key`, recriando a janela se preciso. */
+  /** Índice (em semanas) da semana que contém `key`, dentro da faixa. */
+  function weekIndexOf(key: string): number {
+    return Math.floor(dayIndexOf(shiftDay(key, -weekdayOf(key))) / 7);
+  }
+
+  /** Rola até a semana que contém `key`, reancorando a faixa se preciso. */
   async function focusWeek(key: string): Promise<void> {
     const target = shiftDay(key, -weekdayOf(key));
     focusedWeekStart = target;
-    let idx = dayIndexOf(target) / 7;
-    if (idx < 0 || idx >= weekCount) {
-      weekStart = shiftDay(target, -LEAD_WEEKS * 7);
-      weekCount = WINDOW_WEEKS;
+    // Alvo fora (ou colado na borda) da faixa: reancora a faixa com o alvo
+    // no meio. Só a navegação reancora — aqui o scrollTop é escrito de
+    // propósito, e não durante um gesto de rolagem (o caso que quebra no iOS).
+    const idx = weekIndexOf(target);
+    if (idx < FOCUS_ROW || idx > RANGE_WEEKS - FOCUS_ROW - 2) {
+      weekStart = shiftDay(target, -RANGE_BACK * 7);
     }
-    // Espera o DOM: a janela pode ter acabado de mudar (ou o mês acabado de
+    // Espera o DOM: a faixa pode ter acabado de reancorar (ou o mês acabado de
     // remontar ao voltar da visão do dia), e só então mede e posiciona.
     await tick();
-    idx = dayIndexOf(target) / 7;
+    metrics = null; // o cabeçalho pode ter mudado de altura (fonte, rotação)
     const el = scrollEl;
     const m = el && monthMetrics();
     if (el && m) {
       // Deixa a semana focada na 2ª linha visível (a anterior fica acima).
       el.scrollTop = Math.max(
         0,
-        m.firstTop + (idx - FOCUS_ROW) * m.pitch - m.headH - GAP,
+        m.firstTop + (weekIndexOf(target) - FOCUS_ROW) * m.pitch - m.headH - GAP,
       );
     }
   }
 
-  /** Scroll da visão mensal: foca a semana no topo e estende a janela. */
+  /** Scroll da visão mensal: apenas deriva a semana em foco.
+      Nada de mexer no DOM nem no `scrollTop` aqui — era exatamente isso que
+      fazia a tela pular meses no iPhone. */
   function handleScroll(): void {
     if (view !== 'month') return;
     const el = scrollEl;
     const m = el && monthMetrics();
     if (!el || !m) return;
 
-    // No iOS o efeito elástico (bounce) leva o scrollTop para fora dos
-    // limites: negativo no topo e além do máximo embaixo. Reagir a esses
-    // eventos estendia/compensava a janela em cascata — um puxão de poucos
-    // pixels no topo "andava" vários meses. Ignora enquanto está fora.
-    const raw = el.scrollTop;
-    const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
-    if (raw < 0 || raw > maxScroll) return;
-
-    const y = raw + m.headH + GAP; // coordenada da primeira linha visível
-    // A semana em foco é a da linha FOCUS_ROW (2ª), não a do topo.
+    const y = el.scrollTop + m.headH + GAP; // coordenada da primeira linha visível
+    // A semana em foco é a da linha FOCUS_ROW (2ª), não a do topo. O limite
+    // cobre o efeito elástico do iOS (`scrollTop` negativo no topo e além do
+    // máximo embaixo), que não deve apontar para semana fora da faixa.
     const idx = Math.max(
       0,
       Math.min(
-        weekCount - 1,
+        RANGE_WEEKS - 1,
         Math.round((y - m.firstTop + FOCUS_ROW * m.pitch) / m.pitch),
       ),
     );
-    focusedWeekStart = shiftDay(weekStart, idx * 7);
-
-    // Estende a janela quando a borda se aproxima (para os dois lados).
-    if (y - m.firstTop < LEAD_WEEKS * m.pitch) {
-      weekStart = shiftDay(weekStart, -LEAD_WEEKS * 7);
-      weekCount += LEAD_WEEKS;
-      pendingScroll += LEAD_WEEKS * m.pitch;
-    }
-    if (el.scrollHeight - raw - el.clientHeight < LEAD_WEEKS * m.pitch) {
-      weekCount += LEAD_WEEKS;
-    }
-
-    // Apara o lado distante para o DOM não crescer sem limite.
-    const topExcess = idx - LEAD_WEEKS;
-    if (topExcess > 0 && weekCount - topExcess > WINDOW_WEEKS) {
-      const remove = Math.min(topExcess, weekCount - WINDOW_WEEKS);
-      weekStart = shiftDay(weekStart, remove * 7);
-      weekCount -= remove;
-      pendingScroll -= remove * m.pitch;
-    }
-    const bottomExcess = weekCount - 1 - idx - LEAD_WEEKS;
-    if (bottomExcess > 0 && weekCount - bottomExcess > WINDOW_WEEKS) {
-      weekCount -= Math.min(bottomExcess, weekCount - WINDOW_WEEKS);
-    }
+    const week = shiftDay(weekStart, idx * 7);
+    if (week !== focusedWeekStart) focusedWeekStart = week;
   }
-
-  // Aplica a compensação de scroll depois que a janela mudar (o DOM precisa
-  // crescer/encolher antes de ajustar o scrollTop).
-  $effect(() => {
-    if (pendingScroll === 0) return;
-    void monthDays.length;
-    const el = scrollEl;
-    if (!el) return;
-    el.scrollTop += pendingScroll;
-    pendingScroll = 0;
-  });
 
   /** Quantos mini-cards exibir por célula (células mais altas, mais minis). */
   const MINI_LIMIT = 6;
@@ -540,6 +543,10 @@
     // (o iOS recarrega o PWA ao voltar do segundo plano).
     const saved = localStorage.getItem('kangen-mobile-week');
     if (saved && /^\d{4}-\d{2}-\d{2}$/.test(saved)) cursor = saved;
+    // Rotação / teclado em tela mudam a altura do cabeçalho: mede de novo.
+    window.addEventListener('resize', () => {
+      metrics = null;
+    });
     void focusWeek(cursor);
   });
 
@@ -1693,10 +1700,8 @@
      para ele encostar no topo do scrollport sem fresta. */
   .agenda.month {
     padding-top: 0;
-    /* Sem o efeito elástico do iOS (Safari 16+), o scrollTop nunca sai dos
-       limites durante o bounce — era isso que fazia o mês "pular" vários
-       meses com pouquíssimo scroll. Para iOS mais antigo, o handleScroll
-       também ignora posições fora dos limites. */
+    /* Sem o efeito elástico do iOS: o bounce não traz nada de bom aqui e, no
+       topo, encolheria o alcance do gesto. */
     overscroll-behavior-y: none;
   }
 
@@ -1706,14 +1711,14 @@
     margin: 0 auto;
   }
 
-  /* Grid mensal (scroll contínuo): linhas de altura fixa para a geometria do
-     scroll infinito bater com o CSS; o cabeçalho dos dias fica fixo no topo. */
+  /* Grid mensal (faixa fixa): linhas de altura fixa para a geometria do
+     scroll contínuo bater com o CSS; o cabeçalho dos dias fica fixo no topo. */
   .calendar {
     --week-row: 140px; /* em sincronia com WEEK_ROW no script */
     display: grid;
     grid-template-columns: repeat(7, minmax(0, 1fr));
     /* Primeira linha (cabeçalho dos dias) com altura do conteúdo; as demais
-       (células) usam a altura fixa do scroll infinito. Sem isso, o cabeçalho
+       (células) usam a altura fixa da faixa renderizada. Sem isso, o cabeçalho
        era esticado para 140px — uma faixa sólida gigante no topo. */
     grid-template-rows: auto;
     gap: 2px;
