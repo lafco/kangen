@@ -7,8 +7,9 @@
 # Não há shell a recompilar: o navegador pega a versão nova do servidor.
 #
 # O que faz por padrão:
-#   1. Compila SPA + backend em release        (scripts/build.sh --release)
-#   2. Reinicia o serviço kangen-server         (systemd de usuário)
+#   1. Compila SPA + backend em release (com a SPA embutida quando o serviço
+#      executa o binário instalado)             (scripts/build.sh --release)
+#   2. Troca o binário do serviço, se for o caso, e reinicia (systemd de usuário)
 #   3. Espera o /health voltar e confere /, /mobile e /agenda.ics
 #   4. Confere o tailscale serve e imprime as URLs + o que fazer em cada aparelho
 #
@@ -22,7 +23,7 @@
 set -euo pipefail
 
 usage() {
-  sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -37,6 +38,27 @@ fi
 
 PUBLIC_URL="${PUBLIC_URL:-https://daily.taildfed10.ts.net}"
 LOCAL_URL="${LOCAL_URL:-http://127.0.0.1:8787}"
+UNIT=kangen-server.service
+BINARIO="$ROOT/target/release/kangen-server"
+
+# Para onde o serviço realmente aponta. Depois do `install.sh` do pacote a unit
+# executa o binário instalado (~/.local/bin/kangen), que leva a SPA embutida —
+# nesse caso o build tem de ser com `--features embed` e o binário trocado, não
+# basta reiniciar. (O `cp` sobre um binário em execução falha com "Text file
+# busy", daí a ordem parar -> copiar -> subir.)
+EXEC=""
+if systemctl --user cat "$UNIT" >/dev/null 2>&1; then
+  EXEC="$(systemctl --user show "$UNIT" -p ExecStart --value 2>/dev/null \
+    | sed -n 's/.*path=\([^ ;]*\).*/\1/p' | head -1)"
+fi
+
+INSTALAR_EM=""
+EMBED=false
+if [[ -n "$EXEC" && "$EXEC" != "$BINARIO" ]]; then
+  INSTALAR_EM="$EXEC"
+  if grep -q -- '--features embed' crates/server/Cargo.toml 2>/dev/null; then :; fi
+  EMBED=true
+fi
 
 DO_BUILD=true
 for arg in "$@"; do
@@ -52,7 +74,11 @@ done
 
 # ---- 1. Build (SPA + backend) ----------------------------------------------
 if [[ "$DO_BUILD" == true ]]; then
-  scripts/build.sh --release
+  if [[ "$EMBED" == true ]]; then
+    scripts/build.sh --release --embed
+  else
+    scripts/build.sh --release
+  fi
 fi
 
 # Carimbo do build embutido nos bundles pelo Vite (dd/MM, HH:mm). Se houver
@@ -63,9 +89,18 @@ if [[ -z "$STAMP" ]]; then
 fi
 
 # ---- 2. Serviço ---------------------------------------------------------------
-if systemctl --user cat kangen-server.service >/dev/null 2>&1; then
-  echo "==> reiniciando kangen-server"
-  systemctl --user restart kangen-server
+if systemctl --user cat "$UNIT" >/dev/null 2>&1; then
+  if [[ -n "$INSTALAR_EM" ]]; then
+    echo "==> trocando o binário do serviço ($INSTALAR_EM)"
+    # Parar antes de copiar: `cp`/`install` sobre binário em execução dá
+    # "Text file busy".
+    systemctl --user stop "$UNIT"
+    install -m 755 "$BINARIO" "$INSTALAR_EM"
+    systemctl --user start "$UNIT"
+  else
+    echo "==> reiniciando $UNIT"
+    systemctl --user restart "$UNIT"
+  fi
 
   ok=""
   for _ in $(seq 1 30); do

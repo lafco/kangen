@@ -5,6 +5,9 @@
 # Uso:
 #   scripts/build.sh            # build de desenvolvimento (cargo build)
 #   scripts/build.sh --release  # build de produção (cargo build --release)
+#   scripts/build.sh --release --embed  # SPA embutida no binário (o que a
+#                                       # release publica e o `install.sh`
+#                                       # instala em ~/.local/bin)
 #
 # O frontend precisa ser recompilado sempre que algo em `frontend/src` mudar:
 # o backend apenas serve o que estiver em `frontend/dist`.
@@ -29,8 +32,23 @@ fi
 export VITE_APP_TOKEN="${VITE_APP_TOKEN:-${APP_TOKEN:-}}"
 
 CARGO_FLAGS=()
-if [[ "${1:-}" == "--release" || "${1:-}" == "release" ]]; then
-  CARGO_FLAGS+=(--release)
+EMBED=false
+for arg in "$@"; do
+  case "$arg" in
+    --release|release) CARGO_FLAGS+=(--release) ;;
+    --embed) EMBED=true ;;
+    -h|--help)
+      sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'
+      exit 0
+      ;;
+    *)
+      echo "argumento desconhecido: $arg" >&2
+      exit 2
+      ;;
+  esac
+done
+if [[ "$EMBED" == true ]]; then
+  CARGO_FLAGS+=(--features embed)
 fi
 
 if [[ ! -d frontend/node_modules ]]; then
@@ -45,5 +63,5 @@ echo "==> backend: cargo build -p kangen-server ${CARGO_FLAGS[*]:-}"
 cargo build -p kangen-server "${CARGO_FLAGS[@]}"
 
 profile="debug"
-[[ "${CARGO_FLAGS[*]:-}" == *release* ]] && profile="release"
+[[ " ${CARGO_FLAGS[*]:-} " == *" --release "* ]] && profile="release"
 echo "OK: SPA em frontend/dist e binário em target/$profile/kangen-server"

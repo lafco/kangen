@@ -47,10 +47,13 @@ Se o script falhar no passo 2 (serviço), investigue com
 
 ## Contexto da arquitetura (para não fazer trabalho desnecessário)
 
-- O `kangen-server` lê os estáticos de `frontend/dist` **a cada request** —
-  frontend novo aparece sem cache (HTML com `no-cache`, assets com hash).
-- O serviço systemd roda `target/release/kangen-server` — por isso o build é
-  sempre `--release` e o restart é necessário para mudanças de backend/`.env`.
+- O `kangen-server` instala dois modos: com a feature `embed` a SPA vai dentro
+  do binário (é o que a release publica e o `install.sh` põe em
+  `~/.local/bin/kangen`); sem ela, serve os estáticos de `frontend/dist` a cada
+  request. O script lê o `ExecStart` da unit: se aponta para o binário
+  instalado, builda com `--embed` e troca o arquivo (parar -> `install` ->
+  subir, porque `cp` sobre binário em execução dá "Text file busy"); se aponta
+  para `target/release/kangen-server`, só reinicia.
 - O acesso externo é `tailscale serve` (TLS) → `127.0.0.1:8787`; o script
   confere se está ativo. Para reativar:
   `tailscale serve --bg https / http://127.0.0.1:8787`.
