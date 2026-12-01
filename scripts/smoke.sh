@@ -10,7 +10,12 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-BASE="${BASE:-http://127.0.0.1:8787}"
+BASE_PORT="${PORTA:-$(( 20000 + RANDOM % 20000 ))}"
+BASE="${BASE:-http://127.0.0.1:$BASE_PORT}"
+# Porta própria e servidor sem abrir navegador: o smoke não pode disputar a 8787
+# com o serviço instalado (nem testar contra ele por engano).
+export BIND_ADDR="${BIND_ADDR:-127.0.0.1:$BASE_PORT}"
+export KANGEN_NO_OPEN=1
 BIN="$ROOT/target/debug/kangen-server"
 LOG="$(mktemp)"
 
@@ -44,6 +49,13 @@ trap cleanup EXIT
 # Espera o servidor responder no /health.
 for _ in $(seq 1 50); do
   curl -sf "$BASE/health" >/dev/null 2>&1 && break
+  # Bind falhou (porta ocupada): o binário sai com zero de propósito, então
+  # checar o PID é o que distingue "subiu" de "testou outro servidor".
+  if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+    echo "servidor saiu na subida (porta $BASE_PORT ocupada?)" >&2
+    cat "$LOG" >&2
+    exit 1
+  fi
   sleep 0.2
 done
 if ! curl -sf "$BASE/health" >/dev/null 2>&1; then
@@ -147,6 +159,13 @@ EID="$(api -X POST "$BASE/api/v1/projects/$PID/tasks" -d '{"title":"Fim de mês"
 api -X PATCH "$BASE/api/v1/tasks/$EID" -d '{"completed":true}' | jq -c '{due_date,completed}'
 
 echo "frequência inválida (espera 400): status=$(status -X POST "$BASE/api/v1/projects/$PID/tasks" -d '{"title":"x","recurrence_freq":"hourly"}')"
+
+echo "== vínculos de nota =="
+JEID="$(api -X POST "$BASE/api/v1/journal" -d '{"kind":"note","title":"Nota do smoke","content":"nota"}' | jq -r .id)"
+api -X POST "$BASE/api/v1/journal/$JEID/links" -d "{\"task_id\":\"$T1\"}" | jq -c '{task_title}'
+echo "mesmo vínculo de novo (idempotente):"
+api -X POST "$BASE/api/v1/journal/$JEID/links" -d "{\"task_id\":\"$T1\"}" | jq -c '{task_title}'
+echo "alvo que saiu do produto (espera 400): status=$(status -X POST "$BASE/api/v1/journal/$JEID/links" -d '{"monster_id":"00000000-0000-0000-0000-000000000000"}')"
 
 echo "== feed ICS da Agenda =="
 curl -s "$BASE/agenda.ics?profile=all" > /tmp/kangen_smoke_ics.txt

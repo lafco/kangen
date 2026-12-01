@@ -10,6 +10,7 @@ cd "$ROOT"
 
 BASE="${BASE:-http://127.0.0.1:8799}"
 export BIND_ADDR="127.0.0.1:8799"
+export KANGEN_NO_OPEN=1
 BIN="$ROOT/target/debug/kangen-server"
 LOG="$(mktemp)"
 

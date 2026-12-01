@@ -22,3 +22,19 @@ jobs:
 
       - name: Verificação completa
         run: bash scripts/check.sh
+
+      # O pacote é o que o usuário baixa: instalar num HOME falso garante que
+      # binário, atalho e ícone chegam aos lugares certos. O `check.sh` acima
+      # deixa o binário de debug (para o smoke); o pacote precisa do release.
+      - name: Instalar o pacote num HOME falso
+        run: |
+          cargo build --release -p kangen-server --features embed
+          bash scripts/package.sh linux-x86_64
+          FAKE=$(mktemp -d)
+          tar -xzf dist/kangen-linux-x86_64.tar.gz -C "$FAKE"
+          HOME="$FAKE" XDG_DATA_HOME="$FAKE/.local/share" XDG_CONFIG_HOME="$FAKE/.config" \
+            bash "$FAKE/kangen-linux-x86_64/install.sh" --no-service
+          "$FAKE/.local/bin/kangen" --version
+          test -f "$FAKE/.local/share/applications/kangen.desktop"
+          test -f "$FAKE/.local/share/icons/hicolor/scalable/apps/kangen.svg"
+          grep -q "^Exec=$FAKE/.local/bin/kangen$" "$FAKE/.local/share/applications/kangen.desktop"

@@ -44,6 +44,7 @@ if [[ "$acao" == remover ]]; then
     systemctl --user disable --now "$UNIT" 2>/dev/null || true
   fi
   rm -f "$UNIT_DIR/$UNIT" "$BIN_DIR/kangen" "$APPS_DIR/$ATALHO"
+  rm -f "${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps/kangen.svg"
   if tem_systemctl; then systemctl --user daemon-reload 2>/dev/null || true; fi
   echo "kangen removido. Banco e imagens continuam em ${XDG_DATA_HOME:-$HOME/.local/share}/kangen"
   exit 0
@@ -61,6 +62,17 @@ fi
 mkdir -p "$BIN_DIR" "$APPS_DIR"
 install -m 0755 "$BINARIO" "$BIN_DIR/kangen"
 echo "binário: $BIN_DIR/kangen"
+
+# Ícone do menu: o .desktop aponta para `kangen`, então o SVG precisa existir
+# em hicolor/scalable/apps (nome sem extensão e sem tamanho).
+if [[ -f "$AQUI/kangen.svg" ]]; then
+  ICON_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps"
+  mkdir -p "$ICON_DIR"
+  cp "$AQUI/kangen.svg" "$ICON_DIR/kangen.svg"
+  command -v gtk-update-icon-cache >/dev/null 2>&1 &&
+    gtk-update-icon-cache -q -t "${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor" 2>/dev/null || true
+  echo "ícone: $ICON_DIR/kangen.svg"
+fi
 
 # Atalho no menu: caminho absoluto, porque o .desktop não expande ~.
 if [[ -f "$AQUI/kangen.desktop" ]]; then

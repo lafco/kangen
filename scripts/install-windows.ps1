@@ -38,7 +38,7 @@ function Novo-Atalho($caminho, $alvo) {
     $atalho.TargetPath = 'wscript.exe'
     $atalho.Arguments = "`"$alvo`""
     $atalho.WorkingDirectory = $destino
-    $atalho.IconLocation = "$destino\kangen.exe,0"
+    $atalho.IconLocation = "$destino\kangen.ico"
     $atalho.Description = 'kangen - agenda, projetos, notas e canvas'
     $atalho.Save()
 }
@@ -82,12 +82,13 @@ Remove-Item $staging -Recurse -Force -ErrorAction SilentlyContinue
 Expand-Archive -Path $tmp -DestinationPath $staging -Force
 Remove-Item $tmp -Force -ErrorAction SilentlyContinue
 
-# O zip traz uma pasta kangen-windows-x86_64/ na raiz.
+# O zip traz uma pasta kangen-windows-x86_64/ na raiz. Zips antigos (antes de
+# 2026-12) vinham com os arquivos soltos: aceita os dois formatos.
 $origem = Get-ChildItem $staging -Directory | Select-Object -First 1
-if (-not $origem) { throw "Zip inesperado: sem a pasta do pacote." }
+$raiz = if ($origem) { $origem.FullName } else { $staging }
 
 New-Item -ItemType Directory -Force -Path $destino | Out-Null
-Copy-Item (Join-Path $origem.FullName '*') $destino -Recurse -Force
+Copy-Item (Join-Path $raiz '*') $destino -Recurse -Force
 Remove-Item $staging -Recurse -Force -ErrorAction SilentlyContinue
 
 if (-not (Test-Path $vbs)) {

@@ -50,6 +50,8 @@ mkdir -p "$STAGE" dist
 
 if [[ "$alvo" == windows-* ]]; then
   cp "$binario" "$STAGE/kangen.exe"
+  # Ícone do atalho do Menu Iniciar/Área de Trabalho (o .exe não embute nada).
+  cp deploy/kangen.ico "$STAGE/kangen.ico"
 
   # `start /min` abre o servidor minimizado e ele mesmo abre o navegador.
   cat > "$STAGE/kangen.bat" <<'BAT'
@@ -113,11 +115,14 @@ TXT
   if command -v zip >/dev/null 2>&1; then
     ( cd dist && zip -qr "kangen-$alvo.zip" "kangen-$alvo" )
   elif command -v powershell.exe >/dev/null 2>&1; then
+    # Sem o `/*`: o zip precisa manter a pasta do pacote na raiz, que é o que
+    # o instalador do Windows espera encontrar ao extrair.
     powershell.exe -NoProfile -Command \
-      "Compress-Archive -Path 'dist/kangen-$alvo/*' -DestinationPath 'dist/kangen-$alvo.zip' -Force"
+      "Compress-Archive -Path 'dist/kangen-$alvo' -DestinationPath 'dist/kangen-$alvo.zip' -Force"
   else
-    python3 -c "import shutil,sys; shutil.make_archive(sys.argv[1], 'zip', sys.argv[2])" \
-      "dist/kangen-$alvo" "$STAGE"
+    # `base_dir` mantém a pasta do pacote na raiz do zip.
+    python3 -c "import shutil,sys; shutil.make_archive(sys.argv[1], 'zip', sys.argv[2], sys.argv[3])" \
+      "dist/kangen-$alvo" "dist" "kangen-$alvo"
   fi
   pacote="dist/kangen-$alvo.zip"
   rm -rf "$STAGE"
@@ -128,6 +133,7 @@ else
   cp deploy/install.sh "$STAGE/install.sh"
   cp deploy/kangen.desktop.in "$STAGE/kangen.desktop"
   cp deploy/kangen-server.service.in "$STAGE/kangen-server.service"
+  cp deploy/kangen.svg "$STAGE/kangen.svg"
   chmod +x "$STAGE/install.sh" "$STAGE/kangen-linux-x86_64" 2>/dev/null || true
   chmod +x "$STAGE/kangen" 2>/dev/null || true
 

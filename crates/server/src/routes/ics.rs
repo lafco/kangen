@@ -150,8 +150,7 @@ fn escape_text(value: &str) -> String {
         .replace(';', "\\;")
         .replace(',', "\\,")
         .replace("\r\n", "\\n")
-        .replace('\n', "\\n")
-        .replace('\r', "\\n")
+        .replace(['\n', '\r'], "\\n")
 }
 
 /// Dobra linhas maiores que 75 octetos (RFC 5545 §3.1), continuando com um

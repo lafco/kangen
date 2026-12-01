@@ -70,6 +70,24 @@ async fn main() -> anyhow::Result<()> {
 
     let config = Config::from_env()?;
 
+    // O bind vem antes de tocar no banco: o atalho do menu com o serviço já no
+    // ar cai aqui, e a segunda instância não pode rodar migração nem backup em
+    // cima do banco vivo.
+    let listener = match tokio::net::TcpListener::bind(&config.bind_addr).await {
+        Ok(listener) => listener,
+        Err(erro) if erro.kind() == std::io::ErrorKind::AddrInUse => {
+            let local = config.bind_addr.replace("0.0.0.0", "127.0.0.1");
+            tracing::info!("já existe um servidor em http://{local}");
+            if !config.auth_enabled() {
+                abrir_navegador(&format!("http://{local}"));
+            }
+            return Ok(());
+        }
+        Err(erro) => {
+            return Err(erro).with_context(|| format!("falha ao escutar em {}", config.bind_addr))
+        }
+    };
+
     // SQLite é um arquivo. `create_if_missing` deixa o primeiro run criar o
     // banco vazio (as migrações fazem o resto) e o WAL evita leitura travada
     // durante uma escrita.
@@ -158,10 +176,6 @@ async fn main() -> anyhow::Result<()> {
     }
 
     let app = routes::router(state);
-
-    let listener = tokio::net::TcpListener::bind(&config.bind_addr)
-        .await
-        .with_context(|| format!("falha ao escutar em {}", config.bind_addr))?;
 
     let local = listener.local_addr()?;
     tracing::info!("kangen-server ouvindo em http://{local}");
