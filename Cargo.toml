@@ -39,6 +39,11 @@ serde_json = "1"
 uuid = { version = "1", features = ["serde", "v4"] }
 chrono = { version = "0.4", features = ["serde"] }
 
+# janela nativa (feature `janela` do servidor): o webview e o gerenciador de
+# janela que o Tauri embrulha, usados direto. Fora do build padrão.
+wry = "0.57"
+tao = "0.37"
+
 # texto
 regex = "1"
 

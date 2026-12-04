@@ -9,6 +9,10 @@ default = []
 # Embute a SPA compilada (`frontend/dist`) no binário: o executável não precisa
 # de arquivos ao lado. Exige `npm run build` em `frontend/` antes.
 embed = ["dep:rust-embed"]
+# Janela própria carregando o mesmo SPA (`kangen --janela`), com o webview do
+# sistema: WebKitGTK no Linux, WebView2 no Windows, WKWebView no macOS. Não
+# muda o build padrão; no Linux exige as libs de sistema do `shell.nix`.
+janela = ["dep:wry", "dep:tao"]
 
 [dependencies]
 kangen-shared = { workspace = true }
@@ -31,3 +35,7 @@ dotenvy = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
 rust-embed = { version = "8", optional = true }
+
+# janela própria (feature `janela`)
+wry = { workspace = true, optional = true }
+tao = { workspace = true, optional = true }

@@ -7,8 +7,8 @@
 # Não há shell a recompilar: o navegador pega a versão nova do servidor.
 #
 # O que faz por padrão:
-#   1. Compila SPA + backend em release (com a SPA embutida quando o serviço
-#      executa o binário instalado)             (scripts/build.sh --release)
+#   1. Compila SPA + backend em release (com a SPA embutida e a janela própria
+#      quando o serviço executa o binário instalado) (scripts/build.sh --release)
 #   2. Troca o binário do serviço, se for o caso, e reinicia (systemd de usuário)
 #   3. Espera o /health voltar e confere /, /mobile e /agenda.ics
 #   4. Confere o tailscale serve e imprime as URLs + o que fazer em cada aparelho
@@ -75,7 +75,14 @@ done
 # ---- 1. Build (SPA + backend) ----------------------------------------------
 if [[ "$DO_BUILD" == true ]]; then
   if [[ "$EMBED" == true ]]; then
-    scripts/build.sh --release --embed
+    # O binário instalado serve às duas pontas: o serviço do systemd e o atalho
+    # do menu, que abre a janela do app. Sem WebKitGTK de desenvolvimento na
+    # máquina o build com `--janela` falha — nesse caso o deploy segue com o
+    # navegador, sem deixar o serviço sem binário novo.
+    if ! scripts/build.sh --release --embed --janela; then
+      echo "aviso: build com --janela falhou; seguindo sem a janela própria" >&2
+      scripts/build.sh --release --embed
+    fi
   else
     scripts/build.sh --release
   fi

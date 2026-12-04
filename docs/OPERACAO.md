@@ -6,7 +6,7 @@ onde ficam os dados e o que o servidor faz sozinho.
 ## Visão geral
 
 ```
-[navegador: esta máquina, rede local ou túnel]
+[janela do app (kangen --janela) | navegador: esta máquina, rede local ou túnel]
                  │  HTTP/HTTPS
                  ▼
         127.0.0.1:8787  ──  kangen-server (API REST + WebSocket + SPA embutida)

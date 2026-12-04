@@ -74,9 +74,12 @@ if [[ -f "$AQUI/kangen.svg" ]]; then
   echo "ícone: $ICON_DIR/kangen.svg"
 fi
 
-# Atalho no menu: caminho absoluto, porque o .desktop não expande ~.
+# Atalho no menu: caminho absoluto, porque o .desktop não expande ~. O @ARGS@
+# vira `--janela` quando o build tem a janela (o pacote já resolveu isso) e
+# fica vazio quando o atalho deve abrir o navegador.
 if [[ -f "$AQUI/kangen.desktop" ]]; then
-  sed "s|@BIN@|$BIN_DIR/kangen|g" "$AQUI/kangen.desktop" > "$APPS_DIR/$ATALHO"
+  sed -e "s|@BIN@|$BIN_DIR/kangen|g" -e 's| *@ARGS@||g' \
+    "$AQUI/kangen.desktop" > "$APPS_DIR/$ATALHO"
   chmod 0644 "$APPS_DIR/$ATALHO"
   command -v update-desktop-database >/dev/null 2>&1 &&
     update-desktop-database "$APPS_DIR" 2>/dev/null || true

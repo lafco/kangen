@@ -116,6 +116,23 @@ O backend só entrega o que estiver em `frontend/dist` (ou embutido no binário,
 com `--features embed`). Depois de mexer em `frontend/src`, rode
 `scripts/build.sh` e faça *hard refresh*.
 
+### Janela própria (em vez do navegador)
+
+Com a feature `janela` o mesmo binário abre uma janela nativa (WebKitGTK no
+Linux, WebView2 no Windows, WKWebView no macOS) carregando o mesmo SPA — não
+existe uma segunda interface. No Linux ela exige as libs de sistema do
+`shell.nix`:
+
+```sh
+nix-shell --run 'cargo build -p kangen-server --features embed,janela'
+nix-shell --run './target/debug/kangen-server --janela'
+```
+
+Se o `kangen-server` já estiver no ar (serviço do systemd), a janela apenas
+carrega `http://127.0.0.1:8787`; senão ela sobe o servidor no próprio processo e
+fecha junto com a janela. O build padrão, sem a feature, continua abrindo no
+navegador. Plano e fases em [`docs/PLANO-APP-JANELA.md`](docs/PLANO-APP-JANELA.md).
+
 ## Release
 
 ```sh
@@ -141,6 +158,7 @@ com o binário, o LEIA-ME, o `install.sh` e o `SHA256SUMS.txt`. O workflow
 | `DOWNLOADS_DIR` | `<dados>/downloads` | Pacotes servidos em `/baixar` |
 | `KANGEN_NO_BACKUP` | — | Se definido, desliga o backup diário |
 | `KANGEN_NO_OPEN` | — | Se definido, não abre o navegador no boot |
+| `KANGEN_JANELA` | — | Se definido, abre a janela própria (exige `--features janela`) |
 | `STATIC_DIR` | `frontend/dist` | SPA a servir (ignorado com `--features embed`) |
 | `PUBLIC_URL` | — | Apenas para logar a URL de acesso |
 | `RUST_LOG` | `kangen_server=debug,…` | Nível de log |

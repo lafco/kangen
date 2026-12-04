@@ -5,6 +5,8 @@ mod config;
 #[cfg(feature = "embed")]
 mod embedded;
 mod error;
+#[cfg(feature = "janela")]
+mod janela;
 mod routes;
 mod state;
 mod ws;
@@ -40,23 +42,59 @@ fn argumento_de_linha_de_comando() -> Option<String> {
             if cfg!(debug_assertions) { "debug" } else { "release" }
         )),
         "--help" | "-h" | "help" => Some(format!(
+            // A linha do `--janela` só aparece quando a build tem a janela: é o
+            // que o `scripts/package.sh` consulta para decidir se o atalho do
+            // menu abre a janela ou o navegador.
             "kangen {} — servidor de mesa (API, SPA e banco SQLite num binário)\n\n\
-             Uso: kangen [--version|--help]\n\n\
+             Uso: kangen {}\n\n\
+             {}\
              Variáveis:\n  \
              DATABASE_URL   arquivo do banco (padrão: ~/.local/share/kangen/kangen.db)\n  \
              MEDIA_DIR      imagens enviadas (padrão: <dados>/media)\n  \
              BIND_ADDR      endereço de escuta (padrão: 127.0.0.1:8787)\n  \
              APP_TOKEN      exige Bearer token em /api/v1\n  \
-             KANGEN_NO_OPEN 1 = não abre o navegador no boot\n\n\
+             KANGEN_NO_OPEN 1 = não abre o navegador no boot\n  \
+             KANGEN_JANELA  1 = mesmo que --janela\n\n\
              Documentação: README.md",
-            versao()
+            versao(),
+            if cfg!(feature = "janela") {
+                "[--janela] [--version|--help]"
+            } else {
+                "[--version|--help]"
+            },
+            if cfg!(feature = "janela") {
+                "--janela       abre a janela própria em vez do navegador\n\n"
+            } else {
+                ""
+            },
         )),
         _ => None,
     }
 }
 
-#[tokio::main]
-async fn main() -> anyhow::Result<()> {
+/// Quem consome o endereço do servidor quando ele está de pé.
+enum Abertura {
+    /// Comportamento histórico: abre o navegador padrão.
+    Navegador,
+    /// Modo janela: entrega a URL ao laço de eventos da janela, que roda na
+    /// main thread.
+    #[cfg_attr(not(feature = "janela"), allow(dead_code))]
+    Janela(std::sync::mpsc::Sender<String>),
+}
+
+impl Abertura {
+    fn abrir(&self, url: &str) {
+        match self {
+            Abertura::Navegador => abrir_navegador(url),
+            Abertura::Janela(envio) => {
+                // Receptor perdido é janela já fechada: não há o que abrir.
+                let _ = envio.send(url.to_string());
+            }
+        }
+    }
+}
+
+fn main() -> anyhow::Result<()> {
     // `--version`/`--help` antes de tudo: quem baixou o binário precisa saber o
     // que tem na mão sem subir servidor.
     if let Some(saida) = argumento_de_linha_de_comando() {
@@ -70,6 +108,47 @@ async fn main() -> anyhow::Result<()> {
 
     let config = Config::from_env()?;
 
+    // Com a janela, o laço de eventos do sistema precisa da main thread: ela
+    // fica com a janela e o servidor vai para uma thread própria.
+    if pede_janela() {
+        return com_janela(config);
+    }
+
+    runtime().block_on(servidor(config, Abertura::Navegador))
+}
+
+/// Runtime tokio próprio em vez de `#[tokio::main]`: a main thread fica livre
+/// para o laço de eventos da janela quando ela é pedida.
+fn runtime() -> tokio::runtime::Runtime {
+    tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("runtime tokio")
+}
+
+/// `--janela` (ou `KANGEN_JANELA=1`) pede janela própria em vez de navegador.
+fn pede_janela() -> bool {
+    let por_argumento = std::env::args().skip(1).any(|arg| arg == "--janela");
+    let por_ambiente = std::env::var("KANGEN_JANELA")
+        .is_ok_and(|valor| !valor.trim().is_empty() && valor.trim() != "0");
+    por_argumento || por_ambiente
+}
+
+#[cfg(feature = "janela")]
+fn com_janela(config: Config) -> anyhow::Result<()> {
+    janela::rodar(config)
+}
+
+#[cfg(not(feature = "janela"))]
+fn com_janela(_config: Config) -> anyhow::Result<()> {
+    anyhow::bail!(
+        "esta build não tem a janela própria: rode sem --janela para abrir no \
+         navegador, ou compile com `cargo build -p kangen-server --features \
+         embed,janela` (no Linux, dentro de `nix-shell`)"
+    )
+}
+
+async fn servidor(config: Config, abertura: Abertura) -> anyhow::Result<()> {
     // O bind vem antes de tocar no banco: o atalho do menu com o serviço já no
     // ar cai aqui, e a segunda instância não pode rodar migração nem backup em
     // cima do banco vivo.
@@ -78,9 +157,7 @@ async fn main() -> anyhow::Result<()> {
         Err(erro) if erro.kind() == std::io::ErrorKind::AddrInUse => {
             let local = config.bind_addr.replace("0.0.0.0", "127.0.0.1");
             tracing::info!("já existe um servidor em http://{local}");
-            if !config.auth_enabled() {
-                abrir_navegador(&format!("http://{local}"));
-            }
+            abertura.abrir(&format!("http://{local}"));
             return Ok(());
         }
         Err(erro) => {
@@ -183,10 +260,11 @@ async fn main() -> anyhow::Result<()> {
         tracing::info!("acesso externo: {public_url}");
     }
 
-    // Modo local (sem `APP_TOKEN`, escutando em loopback): abre o navegador.
-    // `KANGEN_NO_OPEN=1` desliga, para quem sobe o servidor como serviço.
+    // Modo local (sem `APP_TOKEN`, escutando em loopback): abre o navegador (ou
+    // a janela). `KANGEN_NO_OPEN=1` desliga, para quem sobe o servidor como
+    // serviço.
     if !config.auth_enabled() && local.ip().is_loopback() {
-        abrir_navegador(&format!("http://{local}"));
+        abertura.abrir(&format!("http://{local}"));
     }
 
     axum::serve(listener, app)

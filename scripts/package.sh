@@ -38,7 +38,7 @@ esac
 
 if [[ ! -f "$binario" ]]; then
   echo "binário ausente: $binario" >&2
-  echo "rode: npm --prefix frontend run build && cargo build --release -p kangen-server --features embed" >&2
+  echo "rode: npm --prefix frontend run build && cargo build --release -p kangen-server --features embed,janela" >&2
   exit 1
 fi
 
@@ -48,25 +48,51 @@ STAGE="dist/kangen-$alvo"
 rm -rf "$STAGE"
 mkdir -p "$STAGE" dist
 
+# A janela própria é uma feature de compilação: um binário sem ela (build sem
+# `--features janela`) só abre no navegador. O próprio `--help` diz se a build
+# tem a janela, então é ele que decide como os lançadores e o LEIA-ME saem.
+JANELA=""
+if "$binario" --help 2>/dev/null | grep -q -- '--janela'; then
+  JANELA=1
+fi
+
 if [[ "$alvo" == windows-* ]]; then
   cp "$binario" "$STAGE/kangen.exe"
   # Ícone do atalho do Menu Iniciar/Área de Trabalho (o .exe não embute nada).
   cp deploy/kangen.ico "$STAGE/kangen.ico"
 
-  # `start /min` abre o servidor minimizado e ele mesmo abre o navegador.
-  cat > "$STAGE/kangen.bat" <<'BAT'
+  # `start /min` abre o servidor minimizado; com a janela, é ela que aparece e
+  # o console fica só de fundo.
+  if [[ -n "$JANELA" ]]; then
+    cat > "$STAGE/kangen.bat" <<'BAT'
+@echo off
+rem kangen: sobe o servidor local e abre a janela do app
+start "" /min "%~dp0kangen.exe" --janela
+BAT
+  else
+    cat > "$STAGE/kangen.bat" <<'BAT'
 @echo off
 rem kangen: sobe o servidor local e abre o navegador em http://127.0.0.1:8787
 start "" /min "%~dp0kangen.exe"
 BAT
+  fi
 
   # Alternativa sem nenhuma janela de console.
-  cat > "$STAGE/kangen.vbs" <<'VBS'
+  if [[ -n "$JANELA" ]]; then
+    cat > "$STAGE/kangen.vbs" <<'VBS'
+' kangen sem janela de console: sobe o servidor e abre a janela do app.
+Set shell = CreateObject("WScript.Shell")
+shell.CurrentDirectory = CreateObject("Scripting.FileSystemObject").GetParentFolderName(WScript.ScriptFullName)
+shell.Run """" & shell.CurrentDirectory & "\kangen.exe"" --janela", 0, False
+VBS
+  else
+    cat > "$STAGE/kangen.vbs" <<'VBS'
 ' kangen sem janela: sobe o servidor local e abre o navegador.
 Set shell = CreateObject("WScript.Shell")
 shell.CurrentDirectory = CreateObject("Scripting.FileSystemObject").GetParentFolderName(WScript.ScriptFullName)
 shell.Run """" & shell.CurrentDirectory & "\kangen.exe""", 0, False
 VBS
+  fi
 
   # Instalador offline: o mesmo script que baixa da release, apontado para esta
   # pasta. Serve para o zip que chega por e-mail ou pendrive, onde nao da para
@@ -82,6 +108,19 @@ if errorlevel 1 pause
 endlocal
 CMD
 
+  # O que o atalho e os lançadores fazem depende de a build ter a janela.
+  if [[ -n "$JANELA" ]]; then
+    ABRE_APP="abre a janela do app"
+    SEM_INSTALAR="Para rodar sem instalar nada: duplo clique em kangen.bat (o console
+  fica minimizado e a janela do app abre por cima) ou em kangen.vbs (sem
+  janela de console nenhuma)."
+  else
+    ABRE_APP="abre o app no navegador"
+    SEM_INSTALAR="Para rodar sem instalar nada: duplo clique em kangen.bat (uma janela de
+  console minimizada fica aberta) ou em kangen.vbs (sem janela nenhuma); a
+  interface abre no navegador, em http://127.0.0.1:8787."
+  fi
+
   cat > "$STAGE/LEIA-ME.txt" <<TXT
 kangen $VERSAO
 ============
@@ -94,7 +133,7 @@ INSTALAR
   1. Descompacte este zip numa pasta qualquer (por exemplo, Downloads).
   2. Duplo clique em INSTALAR.cmd.
      Ele copia o programa para %LOCALAPPDATA%\Programs\kangen, cria os atalhos
-     "kangen" no Menu Iniciar e na Área de Trabalho e abre o app. Nada é
+     "kangen" no Menu Iniciar e na Área de Trabalho e $ABRE_APP. Nada é
      baixado da internet.
   3. Se o Windows mostrar "O Windows protegeu o seu PC", clique em "Mais
      informações" e depois em "Executar assim mesmo": o executável não tem
@@ -105,9 +144,7 @@ INSTALAR
   -Autostart também cria o atalho na pasta de inicialização do Windows.
   -Uninstall remove programa e atalhos (os dados continuam).
 
-  Para rodar sem instalar nada: duplo clique em kangen.bat (uma janela de
-  console minimizada fica aberta enquanto o app roda) ou em kangen.vbs (sem
-  janela nenhuma).
+  $SEM_INSTALAR
 
 ONDE FICAM OS DADOS
   Banco:    %LOCALAPPDATA%\kangen\kangen.db
@@ -185,11 +222,22 @@ else
   [[ "$alvo" == macos-* ]] && mv "$STAGE/kangen-linux-x86_64" "$STAGE/kangen"
 
   cp deploy/install.sh "$STAGE/install.sh"
-  cp deploy/kangen.desktop.in "$STAGE/kangen.desktop"
+  # `@ARGS@` do .desktop vira `--janela` quando o binário tem a janela; o
+  # `install.sh` só troca o `@BIN@` e limpa o resto.
+  sed "s|@ARGS@|$([[ -n "$JANELA" ]] && echo --janela)|g; s| *$||" \
+    deploy/kangen.desktop.in > "$STAGE/kangen.desktop"
   cp deploy/kangen-server.service.in "$STAGE/kangen-server.service"
   cp deploy/kangen.svg "$STAGE/kangen.svg"
   chmod +x "$STAGE/install.sh" "$STAGE/kangen-linux-x86_64" 2>/dev/null || true
   chmod +x "$STAGE/kangen" 2>/dev/null || true
+
+  # Como o app aparece quando é aberto à mão, conforme a build.
+  if [[ -n "$JANELA" ]]; then
+    ABRE_APP="ele cria o banco, sobe em http://127.0.0.1:8787 e abre a janela do app
+  (o atalho do menu faz o mesmo; fechar a janela encerra o processo)"
+  else
+    ABRE_APP="ele cria o banco, sobe em http://127.0.0.1:8787 e abre o navegador"
+  fi
 
   cat > "$STAGE/LEIA-ME.txt" <<TXT
 kangen $VERSAO
@@ -205,7 +253,7 @@ INSTALAR
 
   Para rodar sem instalar nada:
     ./kangen-linux-x86_64
-  Ele cria o banco, sobe em http://127.0.0.1:8787 e abre o navegador.
+  $ABRE_APP.
 
 ONDE FICAM OS DADOS
   Banco:    \${XDG_DATA_HOME:-~/.local/share}/kangen/kangen.db
