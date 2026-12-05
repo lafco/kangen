@@ -53,7 +53,7 @@ que exige token, o SPA precisa do `VITE_APP_TOKEN` compilado — como já é hoj
 ### O que a janela tem na fase 1
 
 - Título `kangen`, 1546x968 (padrão medido na janela antiga), mínimo 800x600,
-  centralizada, decoração nativa do sistema.
+  centralizada, sem a barra do sistema.
 - `gtk::glib::set_prgname("dev.lafco.kangen")` e `gdk_set_program_class` antes
   do GTK subir: sem isso o GNOME não associa a janela ao `.desktop` e ela
   aparece sem nome e sem ícone (foi o bug de `617701a`).
@@ -61,9 +61,35 @@ que exige token, o SPA precisa do `VITE_APP_TOKEN` compilado — como já é hoj
   `e180e90`): sem ele, `<input type=file>` no canvas chamava `g_error` e
   **fechava o app inteiro** ao escolher imagem.
 
-Fora da fase 1: janela sem decoração com faixa de arraste própria (`window.drag_window()`
-via IPC; o SPA já tem a faixa pronta atrás de `?desktop=1`), lembrar tamanho e
-posição, instância única focando a janela existente, Ctrl+Q, bandeja.
+Fora da fase 1: lembrar tamanho e posição, instância única focando a janela
+existente, Ctrl+Q, bandeja.
+
+### Sem a barra do sistema (feito)
+
+`with_decorations(false)`: a janela não tem título nem botões do sistema. O que
+antes vinha da barra vai por IPC — `window.ipc.postMessage` do `wry`, com a
+ponte `window.kangen` injetada por `with_initialization_script` antes de a
+página carregar.
+
+- **Mover**: grip fino (44x4 px) no topo, centralizado, com área de arraste de
+  120x16 px. `mousedown` -> `window.drag_window()` -> no Linux
+  `begin_move_drag` (X11 `_NET_WM_MOVERESIZE`, Wayland `xdg_toplevel.move`).
+- **Duplo clique no grip**: maximiza/restaura.
+- **Redimensionar**: bordas de 6 px com cursor próprio ->
+  `window.drag_resize_window(direcao)`. Sem isso a janela só mudaria de tamanho
+  maximizando, porque o gerenciador de janelas não desenha alça em janela sem
+  decoração.
+- **Sinalizar o modo**: a ponte `window.kangen` é a marca de "roda dentro do
+  app" (o `?desktop=1` do shell Tauri ficou para trás, e ele nunca era passado
+  de qualquer forma).
+- **macOS**: segue com decoração — `drag_resize_window` devolve
+  `NotSupported` lá, então a janela sem barra não seria redimensionável.
+
+`-webkit-app-region: drag` não serve: o WebKitGTK 2.52 não implementa (a string
+`app-region` não aparece no `libwebkit2gtk-4.1.so.0` do store).
+
+Armadilha: o clique do topo não pode ser roubado do conteúdo — o handler ignora
+a faixa do grip quando o alvo é um controle (`button`, `input`, `a`, `label`).
 
 ## Fases
 
@@ -71,7 +97,7 @@ posição, instância única focando a janela existente, Ctrl+Q, bandeja.
 |---|---|---|
 | 1 | feature `janela` + `janela.rs` + `shell.nix` + `--janela` | feito |
 | 2 | empacotamento: `kangen.desktop` com `Exec=kangen --janela`, `build.sh --janela`, `update-all.sh`, lançadores do Windows | feito |
-| 3 | janela sem decoração com arraste por IPC, tamanho lembrado, ícone no Windows/macOS, asset de release só da janela | opcional |
+| 3 | janela sem decoração com grip de arraste e bordas de resize por IPC | feito |
 | 4 | Tauri de volta **só** se instalador nativo e auto-update entrarem no escopo | opcional |
 
 ### Release x build local

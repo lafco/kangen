@@ -8,6 +8,9 @@
 //!
 //! Fechar a janela encerra o processo. Com o `kangen-server.service` no ar, a
 //! porta já está ocupada e a janela é só um cliente do servidor do systemd.
+//!
+//! A janela não tem a barra do sistema: quem move é o grip fino no topo do SPA
+//! e quem redimensiona são as bordas de 6 px, os dois por IPC (ver `PONTE_JS`).
 
 use std::sync::mpsc;
 use std::time::Duration;
@@ -16,7 +19,7 @@ use anyhow::{Context as _, Result, anyhow};
 use tao::dpi::{LogicalPosition, LogicalSize};
 use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoop, EventLoopBuilder, EventLoopProxy};
-use tao::window::{Window, WindowBuilder};
+use tao::window::{ResizeDirection, Window, WindowBuilder};
 use wry::WebViewBuilder;
 
 use crate::config::Config;
@@ -35,11 +38,54 @@ const FUNDO: wry::RGBA = (0x1b, 0x1d, 0x21, 0xff);
 /// por `g_set_prgname`/`gdk_set_program_class`.
 #[cfg(target_os = "linux")]
 const APP_ID: &std::ffi::CStr = c"dev.lafco.kangen";
+/// Bridge do SPA para a janela, instalada antes de a página carregar. Existe só
+/// no modo janela: o SPA descobre por ela que roda dentro do app.
+const PONTE_JS: &str = r#"
+window.kangen = Object.freeze({
+  mover() { window.ipc.postMessage('mover'); },
+  maximizar() { window.ipc.postMessage('maximizar'); },
+  redimensionar(direcao) { window.ipc.postMessage('redimensionar:' + direcao); },
+});
+"#;
 
 /// Evento entregue ao laço por outra thread.
 enum Evento {
     /// Ctrl-C ou SIGTERM: fecha a janela e sai.
     Encerrar,
+    /// Arraste pedido pelo grip do SPA.
+    Mover,
+    /// Duplo clique no grip.
+    AlternarMaximizado,
+    /// Redimensionamento pedido por uma das bordas.
+    Redimensionar(ResizeDirection),
+}
+
+/// Comando vindo do SPA por `window.ipc.postMessage`. O que não é reconhecido
+/// é ignorado: a ponte é a única entrada, mas não vale derrubar a janela por
+/// uma mensagem estranha.
+fn evento_do_ipc(mensagem: &str) -> Option<Evento> {
+    match mensagem {
+        "mover" => Some(Evento::Mover),
+        "maximizar" => Some(Evento::AlternarMaximizado),
+        _ => mensagem
+            .strip_prefix("redimensionar:")
+            .and_then(direcao_de_redimensionamento)
+            .map(Evento::Redimensionar),
+    }
+}
+
+fn direcao_de_redimensionamento(nome: &str) -> Option<ResizeDirection> {
+    Some(match nome {
+        "n" => ResizeDirection::North,
+        "s" => ResizeDirection::South,
+        "e" => ResizeDirection::East,
+        "w" => ResizeDirection::West,
+        "ne" => ResizeDirection::NorthEast,
+        "nw" => ResizeDirection::NorthWest,
+        "se" => ResizeDirection::SouthEast,
+        "sw" => ResizeDirection::SouthWest,
+        _ => return None,
+    })
 }
 
 /// Abre a janela e roda até ela ser fechada. Não retorna: o laço de eventos do
@@ -70,13 +116,16 @@ pub fn rodar(mut config: Config) -> Result<()> {
     preparar_sistema();
 
     let event_loop = construir_event_loop();
+    // O proxy é a única forma de falar com o laço de eventos de outra thread
+    // (sinais e IPC); o `Window` em si não é clonável.
+    let proxy = event_loop.create_proxy();
     // Quem escuta Ctrl-C/SIGTERM é o runtime tokio do servidor; sem esta
     // escuta a janela ficaria imune ao `systemctl stop`, ao `timeout` e ao
     // Ctrl-C do terminal.
     observar_sinais(event_loop.create_proxy());
 
     let janela = criar_janela(&event_loop)?;
-    let webview = criar_webview(&janela, &url)?;
+    let webview = criar_webview(&janela, &url, proxy)?;
 
     tracing::info!("janela aberta em {url}");
 
@@ -88,6 +137,21 @@ pub fn rodar(mut config: Config) -> Result<()> {
                 ..
             }
             | Event::UserEvent(Evento::Encerrar) => *controle = ControlFlow::Exit,
+            Event::UserEvent(Evento::Mover) => {
+                // Sem decoração do sistema não existe arraste pela barra: quem
+                // move é o grip do SPA, e a posição do ponteiro vem do GTK.
+                if let Err(erro) = janela.drag_window() {
+                    tracing::debug!("arraste indisponível: {erro}");
+                }
+            }
+            Event::UserEvent(Evento::AlternarMaximizado) => {
+                janela.set_maximized(!janela.is_maximized());
+            }
+            Event::UserEvent(Evento::Redimensionar(direcao)) => {
+                if let Err(erro) = janela.drag_resize_window(direcao) {
+                    tracing::debug!("redimensionamento indisponível: {erro}");
+                }
+            }
             _ => {}
         }
         // O webview precisa viver enquanto a janela existir.
@@ -142,7 +206,7 @@ fn construir_event_loop() -> EventLoop<Evento> {
 /// só aceita X11 e falha no Wayland com "the window handle kind is not
 /// supported".
 #[cfg(target_os = "linux")]
-fn criar_webview(janela: &Window, url: &str) -> Result<wry::WebView> {
+fn criar_webview(janela: &Window, url: &str, proxy: EventLoopProxy<Evento>) -> Result<wry::WebView> {
     use tao::platform::unix::WindowExtUnix as _;
     use wry::WebViewBuilderExtUnix as _;
 
@@ -150,20 +214,30 @@ fn criar_webview(janela: &Window, url: &str) -> Result<wry::WebView> {
         .default_vbox()
         .context("janela GTK sem container para o webview")?;
 
-    WebViewBuilder::new()
-        .with_url(url)
-        .with_background_color(FUNDO)
+    construir_webview(url, proxy)
         .build_gtk(container)
         .context("falha ao criar o webview")
 }
 
 #[cfg(not(target_os = "linux"))]
-fn criar_webview(janela: &Window, url: &str) -> Result<wry::WebView> {
+fn criar_webview(janela: &Window, url: &str, proxy: EventLoopProxy<Evento>) -> Result<wry::WebView> {
+    construir_webview(url, proxy)
+        .build(janela)
+        .context("falha ao criar o webview")
+}
+
+/// Opções comuns do webview (Linux e demais plataformas): a ponte do SPA e o
+/// fundo do tema.
+fn construir_webview(url: &str, proxy: EventLoopProxy<Evento>) -> WebViewBuilder<'static> {
     WebViewBuilder::new()
         .with_url(url)
         .with_background_color(FUNDO)
-        .build(janela)
-        .context("falha ao criar o webview")
+        .with_initialization_script(PONTE_JS)
+        .with_ipc_handler(move |pedido| {
+            if let Some(evento) = evento_do_ipc(pedido.body()) {
+                let _ = proxy.send_event(evento);
+            }
+        })
 }
 
 /// Constrói a janela: tamanho padrão (ou ~92% da tela, se ela for menor),
@@ -188,6 +262,7 @@ fn criar_janela(event_loop: &EventLoop<Evento>) -> Result<Window> {
 
     let mut construtor = WindowBuilder::new()
         .with_title("kangen")
+        .with_decorations(DECORACOES)
         .with_inner_size(LogicalSize::new(largura, altura))
         .with_min_inner_size(LogicalSize::new(LARGURA_MINIMA, ALTURA_MINIMA));
     if let Some(posicao) = centro {
@@ -196,6 +271,14 @@ fn criar_janela(event_loop: &EventLoop<Evento>) -> Result<Window> {
 
     construtor.build(event_loop).context("falha ao abrir a janela")
 }
+
+/// Barra do sistema na janela.
+///
+/// Não tem: quem move a janela é o grip fino do SPA e quem redimensiona são as
+/// bordas, os dois por IPC (ver `PONTE_JS`). A exceção é o macOS, onde
+/// `drag_resize_window` devolve `NotSupported` e a janela sem barra não seria
+/// redimensionável.
+const DECORACOES: bool = cfg!(target_os = "macos");
 
 /// Ajustes que precisam acontecer antes de a janela existir.
 #[cfg(target_os = "linux")]

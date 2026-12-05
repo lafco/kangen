@@ -131,7 +131,11 @@ nix-shell --run './target/debug/kangen-server --janela'
 Se o `kangen-server` já estiver no ar (serviço do systemd), a janela apenas
 carrega `http://127.0.0.1:8787`; senão ela sobe o servidor no próprio processo e
 fecha junto com a janela. O build padrão, sem a feature, continua abrindo no
-navegador. Plano e fases em [`docs/PLANO-APP-JANELA.md`](docs/PLANO-APP-JANELA.md).
+navegador.
+
+A janela não tem a barra do sistema: ela se move pelo grip fino no topo do SPA
+(duplo clique maximiza) e se redimensiona pelas bordas de 6 px. `Alt+F4` fecha.
+Plano e fases em [`docs/PLANO-APP-JANELA.md`](docs/PLANO-APP-JANELA.md).
 
 ## Release
 
