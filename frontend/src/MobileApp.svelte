@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
-  import { store } from './lib/store.svelte.js';
+  import { store, isPlantaCultivo } from './lib/store.svelte.js';
   import { fontStack } from './lib/fonts';
   import { applyPreferences } from './lib/preferences';
   import Icon from './lib/components/Icon.svelte';
@@ -1375,14 +1375,12 @@
           class="chip"
           class:selected={!geral && p.id === store.selectedPlantaId}
           class:archived={p.archived}
-          class:with-cultivo={p.has_cultivo}
+          class:with-cultivo={isPlantaCultivo(p)}
+          title={isPlantaCultivo(p) ? `${p.name} (cultivo)` : p.name}
           onclick={() => selectPlanta(p.id)}
         >
-          <Icon name="plant" size="1em" />
+          <Icon name={isPlantaCultivo(p) ? 'sprout' : 'plant'} size="1em" />
           <span>{p.name}</span>
-          {#if p.has_cultivo}
-            <span class="cultivo-dot" title="Tem cultivo"></span>
-          {/if}
         </button>
       {/each}
       <button
@@ -2545,17 +2543,14 @@
     color: var(--accent);
   }
 
-  /* Plantas com cultivo: destaque igual à lista do web (fundo + ponto). */
+  /* Plantas de cultivo: verde e ícone de muda, como na lista do web. */
   .plantas-chips .chip.with-cultivo:not(.selected) {
-    background: var(--accent-soft);
+    background: color-mix(in srgb, var(--ok) 12%, transparent);
+    border-color: color-mix(in srgb, var(--ok) 40%, var(--border));
   }
 
-  .plantas-chips .chip .cultivo-dot {
-    flex: none;
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--accent);
+  .plantas-chips .chip.with-cultivo :global(.icon) {
+    color: var(--ok);
   }
 
   .plantas-chips .chip.archived:not(.selected) {

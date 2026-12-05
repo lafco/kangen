@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { store } from '../store.svelte.js';
+  import { store, isPlantaCultivo } from '../store.svelte.js';
   import { autofocus, composerKeys } from '../actions';
   import { positionBetween } from '../position';
   import TaskCard from './TaskCard.svelte';
@@ -50,6 +50,7 @@
 
   const planta = $derived(store.selectedPlanta);
   const project = $derived(store.plantasProject);
+  /** Lista da aba: `store.activePlantas` já põe as de cultivo no começo. */
   const activePlantas = $derived(store.activePlantas.filter((p) => !p.archived));
 
   const all = $derived(planta && !geral ? store.tasksOfPlanta(planta.id) : []);
@@ -420,7 +421,14 @@
     const draggedId = event.dataTransfer?.getData(PLANTA_MIME);
     if (!draggedId || draggedId === targetId) return;
 
-    const ordered = store.activePlantas.filter((p) => p.id !== draggedId);
+    const alvo = store.activePlantas.find((p) => p.id === targetId);
+    if (!alvo) return;
+    // A lista mostra os cultivos primeiro, então a ordem salva e a ordem visível
+    // não são a mesma: a posição nova sai dos vizinhos do mesmo grupo e um
+    // arrasto entre grupos não muda nada (o grupo vence na exibição).
+    const ordered = store.activePlantas.filter(
+      (p) => p.id !== draggedId && isPlantaCultivo(p) === isPlantaCultivo(alvo),
+    );
     const anchor = ordered.findIndex((p) => p.id === targetId);
     if (anchor < 0) return;
     const index = place === 'after' ? anchor + 1 : anchor;
@@ -800,12 +808,12 @@
       <span class="plant-name">Geral</span>
     </button>
 
-    {#each store.activePlantas as p (p.id)}
+    {#each activePlantas as p (p.id)}
       <div
         class="plant-row"
         role="listitem"
         class:selected={!geral && p.id === store.selectedPlantaId}
-        class:with-cultivo={p.has_cultivo}
+        class:with-cultivo={isPlantaCultivo(p)}
         class:over-before={dragTarget?.id === p.id && dragTarget?.place === 'before'}
         class:over-after={dragTarget?.id === p.id && dragTarget?.place === 'after'}
         draggable="true"
@@ -815,12 +823,13 @@
         ondrop={(event) => onPlantDrop(event, p.id)}
         oncontextmenu={(event) => openPlantMenu(event, p)}
       >
-        <button class="plant-btn" title={p.name} onclick={() => selectPlanta(p.id)}>
-          <Icon name="plant" size="1em" />
+        <button
+          class="plant-btn"
+          title={isPlantaCultivo(p) ? `${p.name} (cultivo)` : p.name}
+          onclick={() => selectPlanta(p.id)}
+        >
+          <Icon name={isPlantaCultivo(p) ? 'sprout' : 'plant'} size="1em" />
           <span class="plant-name">{p.name}</span>
-          {#if p.has_cultivo}
-            <span class="cultivo-dot" title="Tem cultivo"></span>
-          {/if}
         </button>
       </div>
     {/each}
@@ -1435,23 +1444,22 @@
     cursor: pointer;
   }
 
+  /* Plantas de cultivo: verde e ícone de muda, para separar do resto da lista. */
+  .plant-row.with-cultivo {
+    background: color-mix(in srgb, var(--ok) 12%, transparent);
+  }
+
+  .plant-row.with-cultivo :global(.icon) {
+    color: var(--ok);
+  }
+
+  /* O selecionado vence o verde do cultivo (declarado por último). */
   .plant-row.selected {
     background: var(--accent-soft);
   }
 
-  /* Plantas com cultivo: cor levemente diferente para identificar fácil. */
-  .plant-row.with-cultivo {
-    background: var(--accent-soft);
-  }
-
-  .cultivo-dot {
-    flex: none;
-    width: 6px;
-    height: 6px;
-    margin-left: auto;
-    margin-right: 4px;
-    border-radius: 50%;
-    background: var(--accent);
+  .plant-row.selected :global(.icon) {
+    color: var(--accent);
   }
 
   .plant-row.over-before::before,
@@ -2255,6 +2263,10 @@
   .plantas.line-mode .plant-row.selected {
     background: var(--accent-soft);
     border-color: var(--accent);
+  }
+
+  .plantas.line-mode .plant-row.with-cultivo:not(.selected) {
+    border-color: color-mix(in srgb, var(--ok) 40%, var(--border));
   }
 
   .plantas.line-mode .plant-btn {

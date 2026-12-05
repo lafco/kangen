@@ -58,6 +58,17 @@ function dateKey(date = new Date()): string {
  */
 export const UNDO_DELETE_WINDOW_MS = 2 * 60 * 1000;
 
+/**
+ * Planta de cultivo.
+ *
+ * `has_cultivo` sozinho não serve: ele só olha o template (`planta_cultivos`),
+ * e uma planta plantada continua sendo cultivo depois que o template é
+ * apagado. `current_fase_id` é a marca de quem foi plantado numa fase.
+ */
+export function isPlantaCultivo(planta: Planta): boolean {
+  return planta.has_cultivo || planta.current_fase_id !== null;
+}
+
 /** Uma remoção adiada, à espera da janela de desfazer (cards e itens do canvas). */
 interface PendingDeletion {
   /** Chave única desta remoção (id do card ou da entidade do canvas). */
@@ -850,14 +861,14 @@ class Store {
   }
 
   /**
-   * Plantas na ordem da lista: ativas primeiro, e dentro das ativas as que
-   * têm cultivo vêm no começo (destacadas); arquivadas no fim.
+   * Plantas na ordem da lista: ativas primeiro, e dentro das ativas as de
+   * cultivo vêm no começo (destacadas); arquivadas no fim.
    */
   get activePlantas(): Planta[] {
     return [...this.plantas].sort(
       (a, b) =>
         Number(a.archived) - Number(b.archived) ||
-        Number(b.has_cultivo) - Number(a.has_cultivo) ||
+        Number(isPlantaCultivo(b)) - Number(isPlantaCultivo(a)) ||
         a.position - b.position,
     );
   }

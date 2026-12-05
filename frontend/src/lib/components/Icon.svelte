@@ -1,5 +1,5 @@
 <script lang="ts">
-  type IconName = 'calendar' | 'flag' | 'repeat' | 'checklist' | 'check' | 'gear' | 'notes' | 'card' | 'plus' | 'children' | 'pencil' | 'trash' | 'map' | 'link' | 'hand' | 'eraser' | 'keyboard' | 'tag' | 'eye' | 'eye-off' | 'bookmark' | 'bookmark-filled' | 'chevron-left' | 'chevron-right' | 'arrow-left' | 'grip-vertical' | 'plant' | 'archive' | 'restore' | 'shield' | 'book' | 'monster' | 'spell' | 'item' | 'paw' | 'scroll' | 'award' | 'lock' | 'unlock';
+  type IconName = 'calendar' | 'flag' | 'repeat' | 'checklist' | 'check' | 'gear' | 'notes' | 'card' | 'plus' | 'children' | 'pencil' | 'trash' | 'map' | 'link' | 'hand' | 'eraser' | 'keyboard' | 'tag' | 'eye' | 'eye-off' | 'bookmark' | 'bookmark-filled' | 'chevron-left' | 'chevron-right' | 'arrow-left' | 'grip-vertical' | 'plant' | 'sprout' | 'archive' | 'restore' | 'shield' | 'book' | 'monster' | 'spell' | 'item' | 'paw' | 'scroll' | 'award' | 'lock' | 'unlock';
 
   let { name, size = '1em' }: { name: IconName; size?: string } = $props();
 </script>
@@ -45,6 +45,10 @@
     <path
       d="M14.1 6a7 7 0 0 0-1.1 4c1.9-.1 3.3-.6 4.3-1.4 1-1 1.6-2.3 1.7-4.6-3.2.1-4.9 1-5.9 2z"
     />
+  {:else if name === 'sprout'}
+    <path d="M12 21v-8" />
+    <path d="M12 13C12 9.7 9.3 7 6 7c0 3.3 2.7 6 6 6z" />
+    <path d="M12 13c0-3.3 2.7-6 6-6 0 3.3-2.7 6-6 6z" />
   {:else if name === 'book'}
     <path d="M12 7v14" />
     <path
