@@ -89,7 +89,7 @@ Banco `kangen-offline`, versão 1.
 |---|---|
 | `projects` `sections` `tasks` `checklist` `categories` `task_categories` `plantas` `fases` `cultivos` | espelho 1:1 do servidor, chave = id |
 | `outbox` | `{ id, entity, action, entityId, payload, baseUpdatedAt, attempts, lastError, createdAt }` |
-| `meta` | `serverTime`, `bundleAt`, `schemaVersion`, `deviceId`, `pendingCount`, `conflicts` (avisos de conflito e de recusa persistidos) |
+| `meta` | `schema_version`, `server_time` e os avisos persistidos `offline_conflicts` / `offline_discards` |
 
 `navigator.storage.persist()` no primeiro boot: sem isso o Safari pode despejar
 o IndexedDB de uma PWA parada há dias.
@@ -139,7 +139,7 @@ enquanto o celular marca concluído e os dois sobrevivem.
 Cada item da fila carrega `baseUpdatedAt` (o `updated_at` da cópia local no
 momento da edição). No pull seguinte, se a linha local no servidor é mais nova
 que o base **e** o campo também mudou localmente, é conflito: o local vence,
-registra em `meta.conflicts` e o banner avisa
+registra em `meta` (`offline_conflicts`) e o banner avisa
 "N alterações sobrescreveram mudanças de outro aparelho".
 
 Remoção vence patch: se o card já não existe no servidor, o patch é descartado

@@ -19,7 +19,7 @@ export const offlineStatus = $state({
   lastError: null as string | null,
   /** Alterações na fila esperando rede. */
   pending: 0,
-  /** Quantas o servidor recusou (4xx) nesta sessão. */
+  /** Quantas o servidor recusou (4xx), persistidas entre reloads. */
   discarded: 0,
   /** Motivo da última recusa. */
   lastDiscard: null as string | null,
@@ -50,6 +50,52 @@ let discards: DiscardEntry[] = [];
 
 function conflictKey(conflict: Conflict): string {
   return `${conflict.entity}:${conflict.entityId}:${conflict.fields.join(',')}`;
+}
+
+const CONFLICT_ENTITIES = ['task', 'checklist', 'task_category', 'planta'] as const;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+/** Ignora entrada corrompida no IndexedDB em vez de derrubar a hidratação. */
+function normalizeConflict(raw: unknown): Conflict | null {
+  if (!isRecord(raw)) return null;
+  const entity = raw['entity'];
+  const entityId = raw['entityId'];
+  const fields = raw['fields'];
+  if (
+    typeof entity !== 'string' ||
+    !(CONFLICT_ENTITIES as readonly string[]).includes(entity) ||
+    typeof entityId !== 'string' ||
+    !Array.isArray(fields) ||
+    !fields.every((field) => typeof field === 'string')
+  ) {
+    return null;
+  }
+  const conflict: Conflict = {
+    entity: entity as Conflict['entity'],
+    entityId,
+    fields: [...fields],
+  };
+  const values = raw['values'];
+  if (isRecord(values)) {
+    const normalized: Record<string, { local: unknown; server: unknown }> = {};
+    for (const [field, pair] of Object.entries(values)) {
+      if (!isRecord(pair)) continue;
+      normalized[field] = { local: pair['local'], server: pair['server'] };
+    }
+    if (Object.keys(normalized).length > 0) conflict.values = normalized;
+  }
+  return conflict;
+}
+
+function normalizeDiscard(raw: unknown): DiscardEntry | null {
+  if (!isRecord(raw)) return null;
+  const reason = raw['reason'];
+  const at = raw['at'];
+  if (typeof reason !== 'string' || typeof at !== 'string') return null;
+  return { reason, at };
 }
 
 /** Cópia simples: o proxy do `$state` não é clonável pelo IndexedDB. */
@@ -102,16 +148,25 @@ export async function hydrateStatus(): Promise<void> {
     readMeta<DiscardEntry[]>(DISCARDS_KEY),
   ]);
 
-  const restoredConflicts = Array.isArray(storedConflicts) ? storedConflicts : [];
-  const restoredDiscards = Array.isArray(storedDiscards) ? storedDiscards : [];
+  const restoredConflicts = (Array.isArray(storedConflicts) ? storedConflicts : [])
+    .map(normalizeConflict)
+    .filter((conflict): conflict is Conflict => conflict !== null);
+  const restoredDiscards = (Array.isArray(storedDiscards) ? storedDiscards : [])
+    .map(normalizeDiscard)
+    .filter((entry): entry is DiscardEntry => entry !== null);
 
-  offlineStatus.conflicts = restoredConflicts;
-  for (const conflict of restoredConflicts) reported.add(conflictKey(conflict));
+  // Junta em vez de sobrescrever: um aviso registrado durante a espera do
+  // IndexedDB não pode ser perdido quando a leitura termina.
+  for (const conflict of restoredConflicts) {
+    const key = conflictKey(conflict);
+    if (reported.has(key)) continue;
+    reported.add(key);
+    offlineStatus.conflicts.push(conflict);
+  }
 
-  discards = restoredDiscards;
-  offlineStatus.discarded = restoredDiscards.length;
-  offlineStatus.lastDiscard =
-    restoredDiscards.length > 0 ? restoredDiscards[restoredDiscards.length - 1].reason : null;
+  if (restoredDiscards.length > 0) discards = [...restoredDiscards, ...discards];
+  offlineStatus.discarded = discards.length;
+  offlineStatus.lastDiscard = discards.length > 0 ? discards[discards.length - 1].reason : null;
 }
 
 /** Registra conflitos detectados no pull (sem repetir o mesmo na sessão). */

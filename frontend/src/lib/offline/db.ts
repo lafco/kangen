@@ -95,40 +95,7 @@ interface MetaRecord {
   value: unknown;
 }
 
-/** Chaves dedicadas no store `meta` para os avisos de sincronização. */
-const META_CONFLICTS = 'conflicts';
-const META_DISCARDS = 'discards';
-
-/** Valores em conflito por campo: o da fila local e o do bundle do servidor. */
-export interface StoredConflict {
-  entity: string;
-  entityId: string;
-  fields: string[];
-  values?: Record<string, { local: unknown; server: unknown }>;
-}
-
-/** Recusa 4xx do servidor, com o motivo e quando aconteceu (ISO). */
-export interface StoredDiscard {
-  reason: string;
-  at: string;
-}
-
 export type StoreName = (typeof STORES)[number];
-
-/**
- * Fila interna das mutações dos avisos: garante que uma gravação anterior não
- * termine depois de uma limpeza já concluída e ressuscite o aviso.
- */
-let noticeMutations: Promise<unknown> = Promise.resolve();
-
-function serializeNoticeMutation<T>(task: () => Promise<T>): Promise<T> {
-  const result = noticeMutations.then(task, task);
-  noticeMutations = result.then(
-    () => undefined,
-    () => undefined,
-  );
-  return result;
-}
 
 /** Lê todos os registros de um store (fila de saída, por exemplo). */
 export async function readStore<T>(name: StoreName): Promise<T[]> {
@@ -178,7 +145,10 @@ export async function replaceStore(name: StoreName, records: unknown[]): Promise
  */
 export async function readMeta<T>(key: string): Promise<T | null> {
   const db = await open();
-  if (!db) return null;
+  if (!db) {
+    console.warn(`cache offline indisponível ao ler ${key}`);
+    return null;
+  }
   try {
     return await new Promise<T | null>((resolve, reject) => {
       const tx = db.transaction('meta', 'readonly');
@@ -202,7 +172,10 @@ export async function readMeta<T>(key: string): Promise<T | null> {
  */
 export async function writeMeta(key: string, value: unknown): Promise<boolean> {
   const db = await open();
-  if (!db) return false;
+  if (!db) {
+    console.warn(`cache offline indisponível ao gravar ${key}`);
+    return false;
+  }
   try {
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction('meta', 'readwrite');
@@ -300,99 +273,6 @@ export async function readSnapshot(): Promise<Snapshot | null> {
     console.warn('não consegui ler o cache offline:', err);
     return null;
   }
-}
-
-async function readMetaValue<T>(key: string, fallback: T): Promise<T> {
-  try {
-    const db = await open();
-    if (!db) {
-      console.warn(`cache offline indisponível ao ler ${key}`);
-      return fallback;
-    }
-    const value = await new Promise<unknown>((resolve, reject) => {
-      const tx = db.transaction('meta', 'readonly');
-      const req = tx.objectStore('meta').get(key);
-      req.onsuccess = () => resolve(req.result ? (req.result as MetaRecord).value : undefined);
-      tx.onerror = () => reject(tx.error);
-      tx.onabort = () => reject(tx.error);
-    });
-    return (value as T | undefined) ?? fallback;
-  } catch (err) {
-    console.warn(`não consegui ler ${key} do cache offline:`, err);
-    return fallback;
-  }
-}
-
-function writeMetaValue(key: string, value: unknown): Promise<boolean> {
-  return serializeNoticeMutation(async () => {
-    try {
-      const db = await open();
-      if (!db) {
-        console.warn(`cache offline indisponível ao gravar ${key}`);
-        return false;
-      }
-      await new Promise<void>((resolve, reject) => {
-        const tx = db.transaction('meta', 'readwrite');
-        tx.objectStore('meta').put({ key, value });
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error);
-        tx.onabort = () => reject(tx.error);
-      });
-      return true;
-    } catch (err) {
-      console.warn(`não consegui gravar ${key} no cache offline:`, err);
-      return false;
-    }
-  });
-}
-
-function deleteMetaValue(key: string): Promise<boolean> {
-  return serializeNoticeMutation(async () => {
-    try {
-      const db = await open();
-      if (!db) {
-        console.warn(`cache offline indisponível ao limpar ${key}`);
-        return false;
-      }
-      await new Promise<void>((resolve, reject) => {
-        const tx = db.transaction('meta', 'readwrite');
-        tx.objectStore('meta').delete(key);
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error);
-        tx.onabort = () => reject(tx.error);
-      });
-      return true;
-    } catch (err) {
-      console.warn(`não consegui limpar ${key} do cache offline:`, err);
-      return false;
-    }
-  });
-}
-
-/** Conflitos de last-write-wins gravados no `meta`. */
-export function readConflicts(): Promise<StoredConflict[]> {
-  return readMetaValue<StoredConflict[]>(META_CONFLICTS, []);
-}
-
-export function saveConflicts(conflicts: StoredConflict[]): Promise<boolean> {
-  return writeMetaValue(META_CONFLICTS, conflicts);
-}
-
-export function clearConflicts(): Promise<boolean> {
-  return deleteMetaValue(META_CONFLICTS);
-}
-
-/** Recusas 4xx gravadas no `meta`. */
-export function readDiscards(): Promise<StoredDiscard[]> {
-  return readMetaValue<StoredDiscard[]>(META_DISCARDS, []);
-}
-
-export function saveDiscards(discards: StoredDiscard[]): Promise<boolean> {
-  return writeMetaValue(META_DISCARDS, discards);
-}
-
-export function clearDiscards(): Promise<boolean> {
-  return deleteMetaValue(META_DISCARDS);
 }
 
 /** Apaga o cache (usado quando o formato muda, ou no diagnóstico). */

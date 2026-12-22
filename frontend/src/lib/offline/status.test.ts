@@ -1,7 +1,32 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { clearCache, readStore } from './db';
+import { clearCache, readMeta, readStore, writeMeta } from './db';
 import type { Conflict } from './outbox';
+
+/**
+ * Trava uma gravação não vazia até o teste liberar, para provar que a fila de
+ * persistência do caminho vivo (`status.svelte.ts`) impede uma limpeza de ser
+ * sobrescrita por uma gravação anterior lenta.
+ */
+const heldWrite = vi.hoisted(() => ({
+  enabled: false,
+  release: null as null | (() => void),
+}));
+
+vi.mock('./db', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./db')>();
+  return {
+    ...actual,
+    writeMeta: async (key: string, value: unknown) => {
+      if (heldWrite.enabled && value !== null) {
+        await new Promise<void>((resolve) => {
+          heldWrite.release = resolve;
+        });
+      }
+      return actual.writeMeta(key, value);
+    },
+  };
+});
 
 /**
  * Estado persistente dos avisos do offline (conflitos e recusas 4xx): grava no
@@ -25,16 +50,10 @@ function conflict(over: Partial<Conflict> = {}): Conflict {
   };
 }
 
-async function storedDiscardEntries(): Promise<{ reason: string; at: string }[]> {
+async function storedDiscardEntries(): Promise<{ reason: string; at: string }[] | null> {
   const meta = await readStore<{ key: string; value: unknown }>('meta');
-  for (const record of meta) {
-    if (!Array.isArray(record.value)) continue;
-    const entries = record.value as { reason?: unknown; at?: unknown }[];
-    if (entries.length > 0 && entries.every((entry) => typeof entry.reason === 'string')) {
-      return entries as { reason: string; at: string }[];
-    }
-  }
-  return [];
+  const record = meta.find((entry) => entry.key === 'offline_discards');
+  return record ? (record.value as { reason: string; at: string }[]) : null;
 }
 
 beforeEach(async () => {
@@ -98,6 +117,7 @@ describe('persistência de conflitos', () => {
     await status.clearConflicts();
 
     expect(status.offlineStatus.conflicts).toEqual([]);
+    expect(await readMeta('offline_conflicts')).toBeNull();
 
     // O mesmo conflito já avisado nesta sessão não volta...
     await status.noteConflicts([conflict()]);
@@ -143,10 +163,12 @@ describe('persistência de recusas 4xx', () => {
     await first.discardNote('título é obrigatório');
 
     const entries = await storedDiscardEntries();
-    expect(entries).toHaveLength(1);
-    expect(entries[0].reason).toBe('título é obrigatório');
-    expect(entries[0].at).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
-    expect(new Date(entries[0].at).toISOString()).toBe(entries[0].at);
+    expect(entries).not.toBeNull();
+    const list = entries!;
+    expect(list).toHaveLength(1);
+    expect(list[0].reason).toBe('título é obrigatório');
+    expect(list[0].at).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+    expect(new Date(list[0].at).toISOString()).toBe(list[0].at);
 
     const second = await freshStatus();
     await second.hydrateStatus();
@@ -175,7 +197,7 @@ describe('persistência de recusas 4xx', () => {
 
     expect(status.offlineStatus.discarded).toBe(0);
     expect(status.offlineStatus.lastDiscard).toBeNull();
-    expect(await storedDiscardEntries()).toEqual([]);
+    expect(await storedDiscardEntries()).toBeNull();
 
     const boot = await freshStatus();
     await boot.hydrateStatus();
@@ -212,5 +234,81 @@ describe('falha do IndexedDB', () => {
     expect(status.offlineStatus.conflicts).toEqual([]);
     expect(status.offlineStatus.discarded).toBe(0);
     expect(status.offlineStatus.lastDiscard).toBeNull();
+  });
+});
+
+describe('serialização das gravações no caminho vivo', () => {
+  afterEach(() => {
+    heldWrite.enabled = false;
+    heldWrite.release = null;
+  });
+
+  async function waitForHeldWrite(): Promise<void> {
+    for (let i = 0; i < 100 && heldWrite.release === null; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    expect(heldWrite.release).not.toBeNull();
+  }
+
+  it('limpeza de conflitos não é ressuscitada por gravação anterior lenta', async () => {
+    const status = await freshStatus();
+    heldWrite.enabled = true;
+    heldWrite.release = null;
+
+    const note = status.noteConflicts([conflict()]);
+    await waitForHeldWrite();
+    const clear = status.clearConflicts();
+    // Sem a fila, a limpeza gravaria `null` agora e a gravação presa a
+    // sobrescreveria ao ser liberada.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    heldWrite.release!();
+    heldWrite.enabled = false;
+    await Promise.all([note, clear]);
+
+    expect(await readMeta('offline_conflicts')).toBeNull();
+    const boot = await freshStatus();
+    await boot.hydrateStatus();
+    expect(boot.offlineStatus.conflicts).toEqual([]);
+  });
+
+  it('limpeza de recusas não é ressuscitada por gravação anterior lenta', async () => {
+    const status = await freshStatus();
+    heldWrite.enabled = true;
+    heldWrite.release = null;
+
+    const discard = status.discardNote('recusada');
+    await waitForHeldWrite();
+    const clear = status.clearDiscards();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    heldWrite.release!();
+    heldWrite.enabled = false;
+    await Promise.all([discard, clear]);
+
+    expect(await readMeta('offline_discards')).toBeNull();
+    const boot = await freshStatus();
+    await boot.hydrateStatus();
+    expect(boot.offlineStatus.discarded).toBe(0);
+    expect(boot.offlineStatus.lastDiscard).toBeNull();
+  });
+});
+
+describe('dados corrompidos no IndexedDB', () => {
+  it('ignora entradas inválidas e mantém as válidas', async () => {
+    await writeMeta('offline_conflicts', [
+      { entity: 'task', entityId: 't1', fields: null },
+      { entity: 'desconhecida', entityId: 't2', fields: [] },
+      conflict(),
+    ]);
+    await writeMeta('offline_discards', [
+      { reason: 42, at: 'x' },
+      { reason: 'válida', at: '2026-01-01T00:00:00.000Z' },
+    ]);
+
+    const status = await freshStatus();
+    await status.hydrateStatus();
+
+    expect(status.offlineStatus.conflicts).toEqual([conflict()]);
+    expect(status.offlineStatus.discarded).toBe(1);
+    expect(status.offlineStatus.lastDiscard).toBe('válida');
   });
 });

@@ -1,18 +1,13 @@
 import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  clearConflicts,
-  clearDiscards,
-  readConflicts,
-  readDiscards,
+  readMeta,
   readSnapshot,
   readStore,
   replaceStore,
   saveBundle,
-  saveConflicts,
-  saveDiscards,
+  writeMeta,
 } from './db';
-import type { StoredConflict, StoredDiscard } from './db';
 import type { SyncBundle } from './types';
 
 /**
@@ -90,45 +85,39 @@ describe('cache offline', () => {
   });
 });
 
-describe('avisos persistidos', () => {
-  const conflitoComValores: StoredConflict = {
+describe('metadados do cache offline', () => {
+  const conflitoComValores = {
     entity: 'task',
     entityId: 't1',
     fields: ['title'],
     values: { title: { local: 'novo', server: 'antigo' } },
   };
-  const conflitoDeDelete: StoredConflict = {
-    entity: 'task',
-    entityId: 't2',
-    fields: [],
-  };
-  const recusa: StoredDiscard = { reason: '400: título inválido', at: ISO };
+  const recusa = { reason: '400: título inválido', at: ISO };
 
   afterEach(async () => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
-    await clearConflicts();
-    await clearDiscards();
+    await writeMeta('offline_conflicts', null);
+    await writeMeta('offline_discards', null);
   });
 
-  it('grava e lê conflitos e recusas, preservando bundle e fila', async () => {
+  it('grava e lê valores do meta, preservando bundle e fila', async () => {
     await saveBundle(bundle({ projects: [projeto] }));
     await replaceStore('outbox', [
       { id: 'o1', entity: 'task', action: 'patch', entityId: 't1', payload: {} },
     ]);
 
-    expect(await saveConflicts([conflitoComValores, conflitoDeDelete])).toBe(true);
-    expect(await saveDiscards([recusa])).toBe(true);
+    expect(await writeMeta('offline_conflicts', [conflitoComValores])).toBe(true);
+    expect(await writeMeta('offline_discards', [recusa])).toBe(true);
 
-    expect(await readConflicts()).toEqual([conflitoComValores, conflitoDeDelete]);
-    expect(await readDiscards()).toEqual([recusa]);
+    expect(await readMeta('offline_conflicts')).toEqual([conflitoComValores]);
+    expect(await readMeta('offline_discards')).toEqual([recusa]);
 
-    // Limpar os avisos não mexe no bundle nem na fila.
-    expect(await clearConflicts()).toBe(true);
-    expect(await readConflicts()).toEqual([]);
-    expect(await readDiscards()).toEqual([recusa]);
-    expect(await clearDiscards()).toBe(true);
-    expect(await readDiscards()).toEqual([]);
+    // Limpar um aviso (valor `null` apaga a chave) não mexe no outro, no
+    // bundle nem na fila.
+    expect(await writeMeta('offline_conflicts', null)).toBe(true);
+    expect(await readMeta('offline_conflicts')).toBeNull();
+    expect(await readMeta('offline_discards')).toEqual([recusa]);
 
     const snapshot = await readSnapshot();
     expect(snapshot).not.toBeNull();
@@ -137,32 +126,12 @@ describe('avisos persistidos', () => {
     expect(await readStore('outbox')).toHaveLength(1);
   });
 
-  it('gravação anterior não sobrescreve limpeza concluída', async () => {
-    const write = saveConflicts([conflitoComValores]);
-    const clear = clearConflicts();
-    await Promise.all([write, clear]);
-
-    expect(await readConflicts()).toEqual([]);
-  });
-
-  it('gravação posterior à limpeza prevalece', async () => {
-    const clear = clearConflicts();
-    const write = saveConflicts([conflitoComValores]);
-    await Promise.all([clear, write]);
-
-    expect(await readConflicts()).toEqual([conflitoComValores]);
-  });
-
   it('falha do IndexedDB retorna vazio/false com aviso, sem lançar', async () => {
     vi.stubGlobal('indexedDB', undefined);
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-    await expect(readConflicts()).resolves.toEqual([]);
-    await expect(saveConflicts([conflitoComValores])).resolves.toBe(false);
-    await expect(clearConflicts()).resolves.toBe(false);
-    await expect(readDiscards()).resolves.toEqual([]);
-    await expect(saveDiscards([recusa])).resolves.toBe(false);
-    await expect(clearDiscards()).resolves.toBe(false);
+    await expect(readMeta('offline_conflicts')).resolves.toBeNull();
+    await expect(writeMeta('offline_conflicts', [conflitoComValores])).resolves.toBe(false);
     expect(warn).toHaveBeenCalled();
   });
 });
