@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { clearCache } from './db';
+import { clearCache, readStore } from './db';
 import { loadQueue } from './outbox';
 import { getSnapshot, localWrites, setSnapshot } from './repo';
 import { offlineStatus } from './status.svelte';
@@ -95,6 +95,7 @@ beforeEach(async () => {
   offlineStatus.online = true;
   offlineStatus.pending = 0;
   offlineStatus.discarded = 0;
+  offlineStatus.lastDiscard = null;
   offlineStatus.conflicts = [];
   await clearCache();
 });
@@ -239,6 +240,265 @@ describe('pull', () => {
     expect(task.title).toBe('do servidor');
     expect(task.completed).toBe(true);
   });
+
+  it('LWW por campo: mudança do servidor em outro campo não vira conflito', async () => {
+    fakeFetch((url) => {
+      if (url.endsWith('/sync/bundle')) {
+        return json(
+          bundle([
+            serverTask({
+              id: 'lww-id',
+              title: 'outro aparelho renomeou',
+              updated_at: '2026-01-02T00:00:00+00:00',
+            }),
+          ]),
+        );
+      }
+      return json({}, 204);
+    });
+
+    setSnapshot({
+      ...emptySnapshot(),
+      tasks: [serverTask({ id: 'lww-id', title: 'Regar', completed: false })],
+    });
+    await localWrites().updateTask!('lww-id', { completed: true });
+
+    await pull();
+
+    expect(offlineStatus.conflicts).toEqual([]);
+    const task = getSnapshot().tasks.find((entry) => entry.id === 'lww-id')!;
+    expect(task.title).toBe('outro aparelho renomeou');
+    expect(task.completed).toBe(true);
+  });
+
+  it('pull sem rede mantém fila e pending, e marca offline com lastError', async () => {
+    let fail = true;
+    fakeFetch((url) => {
+      if (url.endsWith('/sync/bundle')) {
+        if (fail) throw new TypeError('Failed to fetch');
+        return json(bundle([serverTask()]));
+      }
+      return json({}, 204);
+    });
+
+    setSnapshot({ ...emptySnapshot(), tasks: [serverTask()] });
+    await localWrites().updateTask!('shared-id', { completed: true });
+    expect(offlineStatus.pending).toBe(1);
+
+    await pull();
+
+    expect(offlineStatus.online).toBe(false);
+    expect(offlineStatus.lastError).toContain('Failed to fetch');
+    expect(offlineStatus.pending).toBe(1);
+    expect(await loadQueue()).toHaveLength(1);
+    expect(offlineStatus.discarded).toBe(0);
+
+    fail = false;
+    await pull();
+
+    expect(offlineStatus.online).toBe(true);
+    expect(offlineStatus.lastError).toBeNull();
+    expect(offlineStatus.pending).toBe(1);
+  });
 });
+
+describe('retry não registra recusa', () => {
+  it.each([
+    ['rede', () => { throw new TypeError('Failed to fetch'); }],
+    ['500', () => json({ error: 'falhou' }, 500)],
+    ['408', () => json({ error: 'timeout' }, 408)],
+    ['429', () => json({ error: 'muitas tentativas' }, 429)],
+  ] as const)('%s mantém o item na fila sem chamar discardNote', async (_label, respond) => {
+    fakeFetch((url) => {
+      if (url.endsWith('/sync/bundle')) return json(bundle([]));
+      return respond();
+    });
+
+    setSnapshot({ ...emptySnapshot(), tasks: [serverTask()] });
+    await localWrites().updateTask!('shared-id', { completed: true });
+
+    await flush();
+
+    const queue = await loadQueue();
+    expect(queue).toHaveLength(1);
+    expect(queue[0].attempts).toBe(1);
+    expect(offlineStatus.pending).toBe(1);
+    expect(offlineStatus.online).toBe(false);
+    expect(offlineStatus.lastError).not.toBeNull();
+    expect(offlineStatus.discarded).toBe(0);
+    expect(offlineStatus.lastDiscard).toBeNull();
+    const meta = await readStore<{ key: string; value: unknown }>('meta');
+    expect(meta.some((record) => record.key === 'offline_discards')).toBe(false);
+  });
+});
+
+describe('diagnóstico persistente entre boots', () => {
+  it('loadCache hidrata conflitos e recusas mesmo sem cache nem fila', async () => {
+    const first = await freshOffline();
+    await first.noteConflicts([
+      {
+        entity: 'task',
+        entityId: 'persist-id',
+        fields: ['title'],
+        values: { title: { local: 'Nosso', server: 'Deles' } },
+      },
+    ]);
+    await first.discardNote('título é obrigatório');
+
+    const boot = await freshOffline();
+    const loaded = await boot.loadCache();
+
+    expect(loaded).toBe(false);
+    expect(boot.offlineStatus.conflicts).toEqual([
+      {
+        entity: 'task',
+        entityId: 'persist-id',
+        fields: ['title'],
+        values: { title: { local: 'Nosso', server: 'Deles' } },
+      },
+    ]);
+    expect(boot.offlineStatus.discarded).toBe(1);
+    expect(boot.offlineStatus.lastDiscard).toBe('título é obrigatório');
+  });
+
+  it('installOffline aguarda a hidratação antes de retornar', async () => {
+    const first = await freshOffline();
+    await first.noteConflicts([{ entity: 'task', entityId: 'boot-id', fields: ['title'] }]);
+    await first.discardNote('recusada no boot');
+
+    vi.resetModules();
+    vi.stubGlobal('navigator', { storage: { persist: async () => true } });
+    const status = await import('./status.svelte');
+    const index = await import('./index');
+
+    await index.installOffline();
+
+    expect(status.offlineStatus.conflicts).toHaveLength(1);
+    expect(status.offlineStatus.discarded).toBe(1);
+    expect(status.offlineStatus.lastDiscard).toBe('recusada no boot');
+  });
+
+  it('falha do IndexedDB não impede o boot nem a hidratação', async () => {
+    vi.stubGlobal('indexedDB', {
+      open() {
+        throw new Error('IndexedDB bloqueado');
+      },
+    });
+
+    const boot = await freshOffline();
+    await expect(boot.loadCache()).resolves.toBe(false);
+    expect(boot.offlineStatus.conflicts).toEqual([]);
+    expect(boot.offlineStatus.discarded).toBe(0);
+    expect(boot.offlineStatus.lastDiscard).toBeNull();
+  });
+
+  it('reload com conflito pendente mantém o aviso e pulls iguais não duplicam', async () => {
+    const serverTitle = 'editado no desktop';
+    fakeFetch((url) => {
+      if (url.endsWith('/sync/bundle')) {
+        return json(
+          bundle([
+            serverTask({
+              title: serverTitle,
+              updated_at: '2026-01-02T00:00:00+00:00',
+            }),
+          ]),
+        );
+      }
+      return json({}, 204);
+    });
+
+    const first = await freshOffline();
+    first.setSnapshot({ ...emptySnapshot(), tasks: [serverTask({ title: 'Regar' })] });
+    await first.localWrites().updateTask!('shared-id', { title: 'editado no celular' });
+    await first.pull();
+    await first.pull();
+    expect(first.offlineStatus.conflicts).toHaveLength(1);
+    expect(first.offlineStatus.conflicts[0]).toMatchObject({
+      entity: 'task',
+      entityId: 'shared-id',
+      fields: ['title'],
+      values: { title: { local: 'editado no celular', server: serverTitle } },
+    });
+
+    const boot = await freshOffline();
+    await boot.loadCache();
+    expect(boot.offlineStatus.conflicts).toHaveLength(1);
+
+    await boot.pull();
+    await boot.pull();
+    expect(boot.offlineStatus.conflicts).toHaveLength(1);
+  });
+
+  it('reload com recusa pendente mantém a contagem e o último motivo', async () => {
+    fakeFetch((url, init) => {
+      if (init.method === 'POST') return json({ error: 'inválido' }, 400);
+      return json(bundle([]));
+    });
+
+    const first = await freshOffline();
+    await first.localWrites().createTask!('p1', { title: 'um', section_id: null });
+    await first.localWrites().createTask!('p1', { title: 'dois', section_id: null });
+    await first.flush();
+    // O pull disparado ao esvaziar a fila termina em segundo plano.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(first.offlineStatus.discarded).toBe(2);
+    expect(first.offlineStatus.lastDiscard).toBe('inválido');
+
+    const boot = await freshOffline();
+    await boot.loadCache();
+
+    expect(boot.offlineStatus.discarded).toBe(2);
+    expect(boot.offlineStatus.lastDiscard).toBe('inválido');
+  });
+
+  it('404 remove o otimista e registra a recusa', async () => {
+    fakeFetch((url, init) => {
+      if (init.method === 'PATCH') return json({ error: 'sumiu' }, 404);
+      return json(bundle([]));
+    });
+
+    const first = await freshOffline();
+    first.setSnapshot({ ...emptySnapshot(), tasks: [serverTask({ id: 'some-id' })] });
+    await first.localWrites().updateTask!('some-id', { completed: true });
+
+    await first.flush();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(first.getSnapshot().tasks).toEqual([]);
+    expect(first.offlineStatus.discarded).toBe(1);
+    expect(first.offlineStatus.lastDiscard).toBe('sumiu');
+  });
+
+  it('limpeza + reload sem novo evento não restaura avisos', async () => {
+    const first = await freshOffline();
+    await first.noteConflicts([{ entity: 'task', entityId: 'clear-id', fields: ['title'] }]);
+    await first.discardNote('vai sumir');
+    await first.clearConflicts();
+    await first.clearDiscards();
+
+    expect(first.offlineStatus.conflicts).toEqual([]);
+    expect(first.offlineStatus.discarded).toBe(0);
+
+    const boot = await freshOffline();
+    await boot.loadCache();
+
+    expect(boot.offlineStatus.conflicts).toEqual([]);
+    expect(boot.offlineStatus.discarded).toBe(0);
+    expect(boot.offlineStatus.lastDiscard).toBeNull();
+  });
+});
+
+/** Módulos zerados, como num novo boot da PWA. */
+async function freshOffline() {
+  vi.resetModules();
+  const db = await import('./db');
+  const outbox = await import('./outbox');
+  const repo = await import('./repo');
+  const status = await import('./status.svelte');
+  const sync = await import('./sync');
+  return { ...db, ...outbox, ...repo, ...status, ...sync };
+}
 
 const serverTaskT1 = serverTask({ id: 't1', title: 'Novo card', due_date: '2026-03-01' });
