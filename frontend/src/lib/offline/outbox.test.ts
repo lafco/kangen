@@ -375,7 +375,40 @@ describe('detectConflicts (last-write-wins avisado)', () => {
     ];
     const servidor = snapshotDoServidor({ title: 'Regado', updated_at: novoServidor });
     expect(detectConflicts(servidor, fila)).toEqual([
-      { entity: 'task', entityId: 't1', fields: ['title'] },
+      {
+        entity: 'task',
+        entityId: 't1',
+        fields: ['title'],
+        values: { title: { local: 'Regar as plantas', server: 'Regado' } },
+      },
+    ]);
+  });
+
+  it('guarda os valores local/servidor só dos campos em conflito', () => {
+    const fila = [
+      item({
+        entityId: 't1',
+        payload: { title: 'Nosso título', due_date: '2026-03-01', notes: 'nota local' },
+        baseUpdatedAt: base,
+        baseValues: { title: 'Regar', due_date: null, notes: '' },
+      }),
+    ];
+    const servidor = snapshotDoServidor({
+      title: 'Título do desktop',
+      due_date: '2026-03-02',
+      notes: '',
+      updated_at: novoServidor,
+    });
+    expect(detectConflicts(servidor, fila)).toEqual([
+      {
+        entity: 'task',
+        entityId: 't1',
+        fields: ['title', 'due_date'],
+        values: {
+          title: { local: 'Nosso título', server: 'Título do desktop' },
+          due_date: { local: '2026-03-01', server: '2026-03-02' },
+        },
+      },
     ]);
   });
 
@@ -428,9 +461,10 @@ describe('detectConflicts (last-write-wins avisado)', () => {
   it('apagar um card que o desktop editou avisa', () => {
     const fila = [item({ entityId: 't1', action: 'delete', payload: {}, baseUpdatedAt: base })];
     const servidor = snapshotDoServidor({ title: 'Editado', updated_at: novoServidor });
-    expect(detectConflicts(servidor, fila)).toEqual([
-      { entity: 'task', entityId: 't1', fields: [] },
-    ]);
+    const conflitos = detectConflicts(servidor, fila);
+    expect(conflitos).toEqual([{ entity: 'task', entityId: 't1', fields: [] }]);
+    // Conflito de remoção não tem valor por campo para comparar.
+    expect(conflitos[0]).not.toHaveProperty('values');
   });
 
   it('vínculo de categoria nunca conflita (não tem updated_at)', () => {
