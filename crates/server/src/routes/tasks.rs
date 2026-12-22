@@ -96,6 +96,22 @@ pub async fn create_task(
 ) -> AppResult<(StatusCode, Json<Task>)> {
     super::ensure_project(&state.pool, project_id).await?;
 
+    // Escrita offline (celular): o cliente manda o id que já usou na fila
+    // local. Reenviar o mesmo create não pode duplicar — devolve a linha que
+    // já existe. O mesmo id em outro projeto só acontece por bug do cliente,
+    // então é conflito e não replay.
+    let id = payload.id.unwrap_or_else(Uuid::new_v4);
+    if let Some(existing) = sqlx::query_as::<_, Task>("SELECT * FROM tasks WHERE id = $1")
+        .bind(id)
+        .fetch_optional(&state.pool)
+        .await?
+    {
+        if existing.project_id == project_id {
+            return Ok((StatusCode::OK, Json(existing)));
+        }
+        return Err(AppError::Conflict("id já usado por outro card".into()));
+    }
+
     let title = payload.title.trim();
     if title.is_empty() {
         return Err(AppError::BadRequest("título é obrigatório".into()));
@@ -168,7 +184,7 @@ pub async fn create_task(
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) \
          RETURNING *",
     )
-    .bind(Uuid::new_v4())
+    .bind(id)
     .bind(project_id)
     .bind(payload.campaign_id)
     .bind(payload.section_id)

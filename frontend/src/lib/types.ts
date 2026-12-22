@@ -115,6 +115,12 @@ export interface UpdateSection {
 }
 
 export interface CreateTask {
+  /**
+   * Id gerado pelo cliente (escrita offline no celular). O servidor devolve o
+   * card que já existe quando recebe o mesmo `id` de novo, então reenviar o
+   * create da fila não duplica. Omitido, o servidor gera.
+   */
+  id?: string;
   title: string;
   notes?: string;
   /** Campanha do card (etiqueta de filtro). */
@@ -255,6 +261,13 @@ export interface ChecklistItem {
   position: number;
   created_at: string;
   updated_at: string;
+}
+
+export interface CreateChecklistItem {
+  /** Id gerado pelo cliente (escrita offline). Ver `CreateTask.id`. */
+  id?: string;
+  content: string;
+  position?: number;
 }
 
 export interface UpdateChecklistItem {
@@ -487,6 +500,8 @@ export interface Planta {
 }
 
 export interface CreatePlanta {
+  /** Id gerado pelo cliente (escrita offline). Ver `CreateTask.id`. */
+  id?: string;
   name: string;
   start_date?: string | null;
   position?: number;

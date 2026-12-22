@@ -34,6 +34,21 @@ pub async fn create_section(
 ) -> AppResult<(StatusCode, Json<Section>)> {
     super::ensure_project(&state.pool, project_id).await?;
 
+    // Escrita offline: reenvio do mesmo create devolve a seção que já existe.
+    let id = payload.id.unwrap_or_else(Uuid::new_v4);
+    if let Some(existing) = sqlx::query_as::<_, Section>(
+        "SELECT id, project_id, name, position, created_at, updated_at FROM sections WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_optional(&state.pool)
+    .await?
+    {
+        if existing.project_id == project_id {
+            return Ok((StatusCode::OK, Json(existing)));
+        }
+        return Err(AppError::Conflict("id já usado por outra seção".into()));
+    }
+
     let name = payload.name.trim();
     if name.is_empty() {
         return Err(AppError::BadRequest("nome é obrigatório".into()));
@@ -55,7 +70,7 @@ pub async fn create_section(
         "INSERT INTO sections (id, project_id, name, position) VALUES ($1, $2, $3, $4) \
          RETURNING id, project_id, name, position, created_at, updated_at",
     )
-    .bind(Uuid::new_v4())
+    .bind(id)
     .bind(project_id)
     .bind(name)
     .bind(position)

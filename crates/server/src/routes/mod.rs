@@ -9,6 +9,7 @@ mod journal;
 mod plantas;
 mod projects;
 mod sections;
+mod sync;
 mod tasks;
 mod uploads;
 
@@ -17,6 +18,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, patch};
 use axum::Router;
+use tower_http::compression::CompressionLayer;
 use tower_http::services::ServeDir;
 use tower_http::trace::TraceLayer;
 
@@ -59,6 +61,8 @@ pub fn router(state: AppState) -> Router {
             get(tasks::list_tasks).post(tasks::create_task),
         )
         .route("/tasks", get(tasks::list_all_tasks))
+        // Bundle completo para o PWA da Agenda (docs/PLANO-MOBILE-OFFLINE.md).
+        .route("/sync/bundle", get(sync::get_bundle))
         .route("/categories", get(categories::list_categories))
         .route("/task-categories", get(categories::list_task_categories))
         .route(
@@ -242,6 +246,7 @@ pub fn router(state: AppState) -> Router {
         app = app.fallback(get(crate::embedded::serve));
         return app
             .layer(TraceLayer::new_for_http())
+            .layer(CompressionLayer::new())
             .with_state(state);
     }
 
@@ -277,7 +282,9 @@ pub fn router(state: AppState) -> Router {
 
     #[cfg(not(feature = "embed"))]
     {
-        app.layer(TraceLayer::new_for_http()).with_state(state)
+        app.layer(TraceLayer::new_for_http())
+            .layer(CompressionLayer::new())
+            .with_state(state)
     }
 }
 

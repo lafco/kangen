@@ -1,0 +1,230 @@
+import { emptySnapshot, SCHEMA_VERSION } from './types';
+import type { Snapshot, SyncBundle } from './types';
+
+/**
+ * Persistência do cache offline do celular (IndexedDB).
+ *
+ * Este módulo é só encanamento: abrir o banco, gravar o bundle inteiro, ler
+ * tudo de volta. Quem decide o que fazer com os dados é `repo.ts` (leituras) e
+ * `sync.ts` (rede).
+ *
+ * Nada aqui pode derrubar o app: Safari em modo privado, cota estourada ou
+ * IndexedDB indisponível viram `null`/no-op com um aviso no console, e a
+ * Agenda segue funcionando só com a rede.
+ */
+
+const DB_NAME = 'kangen-offline';
+// 2: `outbox` (fila de escrita do celular). O upgrade só cria o que falta —
+// um aparelho que já tem a versão 1 não perde o bundle gravado.
+const DB_VERSION = 2;
+
+/** Stores espelhando as tabelas do servidor + `meta`. */
+const STORES = [
+  'projects',
+  'sections',
+  'tasks',
+  'checklist',
+  'categories',
+  'task_categories',
+  'plantas',
+  'fases',
+  'cultivos',
+  'outbox',
+  'meta',
+] as const;
+
+/** Store do snapshot: nome local -> campo do bundle. */
+const BUNDLE_TO_STORE = {
+  projects: 'projects',
+  sections: 'sections',
+  tasks: 'tasks',
+  checklist: 'checklist_items',
+  categories: 'categories',
+  task_categories: 'task_categories',
+  plantas: 'plantas',
+  fases: 'planta_fases',
+  cultivos: 'planta_cultivos',
+} as const satisfies Record<Exclude<keyof Snapshot, 'serverTime' | 'schemaVersion'>, keyof SyncBundle>;
+
+/** Chave primária de cada store. */
+function keyPath(name: string): string | string[] {
+  // Sem id próprio: a chave é o par (card, categoria).
+  if (name === 'task_categories') return ['task_id', 'category_id'];
+  if (name === 'meta') return 'key';
+  return 'id';
+}
+
+let opening: Promise<IDBDatabase | null> | null = null;
+
+function hasIndexedDb(): boolean {
+  return typeof indexedDB !== 'undefined';
+}
+
+function open(): Promise<IDBDatabase | null> {
+  if (!hasIndexedDb()) return Promise.resolve(null);
+  opening ??= new Promise((resolve) => {
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      for (const name of STORES) {
+        if (!db.objectStoreNames.contains(name)) {
+          db.createObjectStore(name, { keyPath: keyPath(name) });
+        }
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => {
+      console.warn('cache offline indisponível:', req.error);
+      resolve(null);
+    };
+    req.onblocked = () => {
+      console.warn('cache offline bloqueado por outra aba');
+      resolve(null);
+    };
+  });
+  return opening;
+}
+
+interface MetaRecord {
+  key: string;
+  value: unknown;
+}
+
+export type StoreName = (typeof STORES)[number];
+
+/** Lê todos os registros de um store (fila de saída, por exemplo). */
+export async function readStore<T>(name: StoreName): Promise<T[]> {
+  const db = await open();
+  if (!db) return [];
+  try {
+    return await new Promise<T[]>((resolve, reject) => {
+      const tx = db.transaction(name, 'readonly');
+      const req = tx.objectStore(name).getAll();
+      tx.oncomplete = () => resolve(req.result as T[]);
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+  } catch (err) {
+    console.warn(`não consegui ler ${name} do cache offline:`, err);
+    return [];
+  }
+}
+
+/**
+ * Substitui o conteúdo de um store numa transação só (a fila é toda pequena e
+ * reescrita a cada mudança, o que evita estado intermediário inconsistente).
+ */
+export async function replaceStore(name: StoreName, records: unknown[]): Promise<boolean> {
+  const db = await open();
+  if (!db) return false;
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(name, 'readwrite');
+      const target = tx.objectStore(name);
+      target.clear();
+      for (const record of records) target.put(record);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+    return true;
+  } catch (err) {
+    console.warn(`não consegui gravar ${name} no cache offline:`, err);
+    return false;
+  }
+}
+
+/**
+ * Grava o bundle inteiro numa transação só. Se a transação abortar, o cache
+ * antigo continua válido — nunca fica meio bundle.
+ */
+export async function saveBundle(bundle: SyncBundle): Promise<boolean> {
+  const db = await open();
+  if (!db) return false;
+
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction([...STORES], 'readwrite');
+      for (const [store, field] of Object.entries(BUNDLE_TO_STORE)) {
+        const target = tx.objectStore(store);
+        target.clear();
+        for (const record of bundle[field as keyof SyncBundle] as unknown[]) {
+          target.put(record);
+        }
+      }
+      const meta = tx.objectStore('meta');
+      meta.put({ key: 'schema_version', value: bundle.schema_version });
+      meta.put({ key: 'server_time', value: bundle.server_time });
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+    return true;
+  } catch (err) {
+    console.warn('não consegui gravar o cache offline:', err);
+    return false;
+  }
+}
+
+/**
+ * Lê o bundle gravado. Devolve `null` quando não há cache ou quando a versão
+ * do formato gravada não é a que este build entende.
+ */
+export async function readSnapshot(): Promise<Snapshot | null> {
+  const db = await open();
+  if (!db) return null;
+
+  try {
+    const stores = Object.keys(BUNDLE_TO_STORE) as (keyof typeof BUNDLE_TO_STORE)[];
+    const data = await new Promise<Record<string, unknown[]>>((resolve, reject) => {
+      const tx = db.transaction([...stores, 'meta'], 'readonly');
+      const out: Record<string, unknown[]> = {};
+      for (const store of stores) {
+        const req = tx.objectStore(store).getAll();
+        req.onsuccess = () => {
+          out[store] = req.result as unknown[];
+        };
+      }
+      const metaReq = tx.objectStore('meta').getAll();
+      metaReq.onsuccess = () => {
+        const meta: Record<string, unknown> = {};
+        for (const rec of metaReq.result as MetaRecord[]) meta[rec.key] = rec.value;
+        out['__meta'] = [meta];
+      };
+      tx.oncomplete = () => resolve(out);
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+
+    const meta = (data['__meta']?.[0] ?? {}) as Record<string, unknown>;
+    const version = typeof meta['schema_version'] === 'number' ? meta['schema_version'] : 0;
+    if (version !== SCHEMA_VERSION) {
+      // Formato antigo: o próximo pull regrava do zero.
+      return null;
+    }
+
+    const snapshot = emptySnapshot();
+    snapshot.schemaVersion = version;
+    snapshot.serverTime = typeof meta['server_time'] === 'string' ? meta['server_time'] : null;
+    for (const store of stores) {
+      (snapshot as unknown as Record<string, unknown>)[store] = data[store] ?? [];
+    }
+    return snapshot;
+  } catch (err) {
+    console.warn('não consegui ler o cache offline:', err);
+    return null;
+  }
+}
+
+/** Apaga o cache (usado quando o formato muda, ou no diagnóstico). */
+export async function clearCache(): Promise<void> {
+  const db = await open();
+  if (!db) return;
+  await new Promise<void>((resolve) => {
+    const tx = db.transaction([...STORES], 'readwrite');
+    for (const name of STORES) tx.objectStore(name).clear();
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => resolve();
+    tx.onabort = () => resolve();
+  });
+}

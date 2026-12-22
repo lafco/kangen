@@ -30,6 +30,17 @@ pub async fn create_planta(
     State(state): State<AppState>,
     Json(payload): Json<CreatePlanta>,
 ) -> AppResult<(StatusCode, Json<Planta>)> {
+    // Escrita offline: reenvio do mesmo create devolve a planta que já existe
+    // (e não recria as fases padrão).
+    let id = payload.id.unwrap_or_else(Uuid::new_v4);
+    if let Some(existing) = sqlx::query_as::<_, Planta>("SELECT * FROM plantas WHERE id = $1")
+        .bind(id)
+        .fetch_optional(&state.pool)
+        .await?
+    {
+        return Ok((StatusCode::OK, Json(existing)));
+    }
+
     let name = payload.name.trim();
     if name.is_empty() {
         return Err(AppError::BadRequest("nome é obrigatório".into()));
@@ -51,7 +62,7 @@ pub async fn create_planta(
          VALUES ($1, $2, $3, $4) \
          RETURNING *",
     )
-    .bind(Uuid::new_v4())
+    .bind(id)
     .bind(name)
     .bind(payload.start_date)
     .bind(position)

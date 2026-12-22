@@ -1,13 +1,13 @@
 import { mount } from 'svelte';
 import './app.css';
 import MobileApp from './MobileApp.svelte';
+import { store } from './lib/store.svelte.js';
+import { installOffline, onSnapshot, syncAll } from './lib/offline/index';
 
 const target = document.getElementById('app');
 if (!target) {
   throw new Error('elemento #app não encontrado');
 }
-
-const app = mount(MobileApp, { target });
 
 // PWA: registra o service worker quando a página é servida em /mobile
 // (produção). Em dev o Vite serve mobile.html, então fica de fora; o escopo
@@ -36,4 +36,27 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
-export default app;
+/**
+ * Boot da Agenda.
+ *
+ * A camada offline é instalada **antes** do `mount` (ver
+ * `docs/PLANO-MOBILE-OFFLINE.md`): assim a primeira renderização já lê o
+ * snapshot do aparelho, mesmo sem rede. O pull do bundle vai em segundo plano
+ * e, quando chega, o store reaplica o estado sem perder a tela em que o
+ * usuário está.
+ */
+async function boot(root: HTMLElement): Promise<void> {
+  try {
+    await installOffline();
+  } catch (err) {
+    // Cache quebrado não pode impedir o app de abrir: segue só com a rede.
+    console.warn('modo offline desligado:', err);
+  }
+  mount(MobileApp, { target: root });
+  onSnapshot(() => void store.reloadFromCache());
+  // Pull (dados e conflitos) e depois a fila de uma sessão anterior. Falha sem
+  // rede sem atrapalhar a tela, que já está montada com o cache.
+  void syncAll();
+}
+
+void boot(target);

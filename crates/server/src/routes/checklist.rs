@@ -74,6 +74,22 @@ pub async fn create_checklist_item(
 ) -> AppResult<(StatusCode, Json<ChecklistItem>)> {
     let project_id = super::project_of_task(&state.pool, task_id).await?;
 
+    // Escrita offline: reenvio do mesmo create devolve o item que já existe.
+    let id = payload.id.unwrap_or_else(Uuid::new_v4);
+    if let Some(existing) = sqlx::query_as::<_, ChecklistItem>(
+        "SELECT id, task_id, content, done, position, created_at, updated_at \
+         FROM checklist_items WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_optional(&state.pool)
+    .await?
+    {
+        if existing.task_id == task_id {
+            return Ok((StatusCode::OK, Json(existing)));
+        }
+        return Err(AppError::Conflict("id já usado por outro item".into()));
+    }
+
     let content = payload.content.trim();
     if content.is_empty() {
         return Err(AppError::BadRequest("conteúdo é obrigatório".into()));
@@ -95,7 +111,7 @@ pub async fn create_checklist_item(
         "INSERT INTO checklist_items (id, task_id, content, position) VALUES ($1, $2, $3, $4) \
          RETURNING id, task_id, content, done, position, created_at, updated_at",
     )
-    .bind(Uuid::new_v4())
+    .bind(id)
     .bind(task_id)
     .bind(content)
     .bind(position)

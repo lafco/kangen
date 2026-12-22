@@ -686,10 +686,24 @@ class Store {
   }
 
   /**
+   * Reaplica o estado depois que o cache offline recebeu um bundle novo (pull
+   * do celular). Com projeto na tela, recarrega preservando a seleção do
+   * usuário; na primeira abertura sem cache, refaz a carga inicial para
+   * escolher o primeiro projeto como o boot normal faria.
+   */
+  async reloadFromCache(): Promise<void> {
+    if (this.loading) return;
+    if (this.projects.length === 0) {
+      await this.initialize();
+      return;
+    }
+    await this.syncFromServer();
+  }
+
+  /**
    * Troca o perfil ativo. Se o projeto selecionado não pertence ao novo perfil,
    * seleciona o primeiro projeto visível (ou limpa a seleção).
-   */
-  async setProfile(profile: 'me' | 'her'): Promise<void> {
+   */  async setProfile(profile: 'me' | 'her'): Promise<void> {
     if (this.profile === profile) return;
     this.profile = profile;
     this.savePreferences();
@@ -703,8 +717,7 @@ class Store {
   }
 
   /** Garante que o projeto selecionado continua visível no perfil ativo. */
-  private async ensureVisibleSelection(): Promise<void> {
-    const selected = this.selectedProject;
+  private async ensureVisibleSelection(): Promise<void> {    const selected = this.selectedProject;
     if (selected && this.isProjectVisible(selected)) return;
 
     const next =
@@ -1826,7 +1839,7 @@ class Store {
   }
 
   /** Recarrega a lista de projetos e o board atual. */
-  private async syncFromServer(): Promise<void> {
+  async syncFromServer(): Promise<void> {
     // O modal aberto pode ser de um card de outro projeto (aberto por um
     // embutido da nota): `tasks` só tem o projeto selecionado, então a
     // ausência ali não quer dizer que o card sumiu. Só fecha o modal quando o

@@ -33,6 +33,19 @@ pub async fn create_project(
     State(state): State<AppState>,
     Json(payload): Json<CreateProject>,
 ) -> AppResult<(StatusCode, Json<Project>)> {
+    // Escrita offline: reenvio do mesmo create devolve o projeto que já existe.
+    let id = payload.id.unwrap_or_else(Uuid::new_v4);
+    if let Some(existing) = sqlx::query_as::<_, Project>(
+        "SELECT id, name, description, color, position, archived, is_journal, is_mesa, \
+         profile, show_catalogs, created_at, updated_at FROM projects WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_optional(&state.pool)
+    .await?
+    {
+        return Ok((StatusCode::OK, Json(existing)));
+    }
+
     let name = payload.name.trim();
     if name.is_empty() {
         return Err(AppError::BadRequest("nome é obrigatório".into()));
@@ -59,7 +72,7 @@ pub async fn create_project(
          VALUES ($1, $2, $3, $4, $5, $6) \
          RETURNING id, name, description, color, position, archived, is_journal, is_mesa, profile, show_catalogs, created_at, updated_at",
     )
-    .bind(Uuid::new_v4())
+    .bind(id)
     .bind(name)
     .bind(payload.description.unwrap_or_default())
     .bind(color)

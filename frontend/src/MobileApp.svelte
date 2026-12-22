@@ -11,6 +11,7 @@
   import PlantaContextMenu from './lib/components/PlantaContextMenu.svelte';
   import type { Planta, Task } from './lib/types';
   import { buildTimeline, LINE_DAY_W, LINE_GAP_W, lineDayLabel } from './lib/timeline';
+  import { offlineStatus, syncAll, clearDiscards, clearConflicts } from './lib/offline/index';
 
   const WEEKDAYS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
   const WEEKDAYS_SHORT = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
@@ -18,6 +19,17 @@
 
   /** Carimbo do build (definido no vite.config.ts) — mostrado no topo. */
   const buildStamp = __KANGEN_BUILD__;
+
+  /**
+   * Quando o bundle em uso foi gerado pelo servidor, em hora local curta.
+   * O carimbo vem do relógio do servidor (não do aparelho), que é o que a
+   * tela precisa para dizer "dados de quando".
+   */
+  function cacheStamp(iso: string): string {
+    const when = new Date(iso);
+    if (Number.isNaN(when.getTime())) return '';
+    return `${pad(when.getDate())}/${pad(when.getMonth() + 1)} ${pad(when.getHours())}:${pad(when.getMinutes())}`;
+  }
 
   type View = 'month' | 'day';
 
@@ -1283,6 +1295,67 @@
     </div>
   {/if}
 
+  <!-- Modo offline (docs/PLANO-MOBILE-OFFLINE.md): a Agenda abre com o
+       último bundle gravado no aparelho, aceita alterações e envia quando a
+       rede voltar. Nada aqui bloqueia a tela. -->
+  {#if !offlineStatus.online || offlineStatus.pending > 0}
+    <div class="banner offline" title={offlineStatus.lastError ?? ''}>
+      <span>
+        {#if offlineStatus.online}
+          sincronizando
+        {:else if offlineStatus.serverTime}
+          offline · dados de {cacheStamp(offlineStatus.serverTime)}
+        {:else}
+          offline · sem dados salvos neste aparelho
+        {/if}{offlineStatus.pending > 0
+          ? ` · ${offlineStatus.pending} ${offlineStatus.pending === 1 ? 'alteração na fila' : 'alterações na fila'}`
+          : ''}
+      </span>
+      <div class="banner-actions">
+        {#if offlineStatus.online}
+          <span class="pending-dot" aria-hidden="true"></span>
+        {:else}
+          <button class="ghost" onclick={() => void syncAll()}>tentar agora</button>
+        {/if}
+      </div>
+    </div>
+  {/if}
+
+  <!-- Alguém editou o mesmo campo em outro aparelho e o local venceu
+       (last-write-wins): avisa, porque a outra edição foi sobrescrita. -->
+  {#if offlineStatus.conflicts.length > 0}
+    <div
+      class="banner"
+      title={offlineStatus.conflicts
+        .map((c) => `${c.fields.length ? c.fields.join(', ') : 'card apagado'}`)
+        .join(' · ')}
+    >
+      <span>
+        {offlineStatus.conflicts.length}
+        {offlineStatus.conflicts.length === 1
+          ? 'alteração sobrescreveu o outro aparelho'
+          : 'alterações sobrescreveram o outro aparelho'}
+      </span>
+      <div class="banner-actions">
+        <button class="ghost" onclick={clearConflicts}>ok</button>
+      </div>
+    </div>
+  {/if}
+
+  <!-- O servidor recusou alguma alteração da fila (4xx): repetir daria o mesmo
+       erro, então o aviso pede atenção em vez de tentar de novo. -->
+  {#if offlineStatus.discarded > 0}
+    <div class="banner" title={offlineStatus.lastDiscard ?? ''}>
+      <span>
+        {offlineStatus.discarded}
+        {offlineStatus.discarded === 1 ? 'alteração recusada' : 'alterações recusadas'} pelo servidor
+      </span>
+      <div class="banner-actions">
+        <button class="ghost" onclick={clearDiscards}>ok</button>
+      </div>
+    </div>
+  {/if}
+
   {#if store.loading}
     <p class="loading-line" role="status">carregando…</p>
   {/if}
@@ -1624,6 +1697,26 @@
   .banner-actions .ghost {
     padding: 6px 8px;
     color: inherit;
+  }
+  /* Offline não é erro: sem vermelho, só a informação de que os dados são do
+     cache do aparelho. */
+  .banner.offline {
+    border-color: var(--border);
+    background: var(--panel);
+    color: var(--muted);
+  }
+  /* Bolinha pulsando enquanto a fila sobe. */
+  .pending-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+    animation: pending-pulse 1.2s ease-in-out infinite;
+  }
+  @keyframes pending-pulse {
+    50% {
+      opacity: 0.25;
+    }
   }
 
   /* Indicador discreto enquanto a carga inicial ainda não terminou:

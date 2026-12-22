@@ -19,7 +19,9 @@ kangen-core = { path = "crates/core" }
 # web / async
 axum = { version = "0.8", features = ["ws", "multipart"] }
 tokio = { version = "1", features = ["full"] }
-tower-http = { version = "0.6", features = ["trace", "fs"] }
+# `compression-gzip`: o bundle de sincronização do celular cai de ~400 KB
+# para ~80 KB (ver crates/server/src/routes/sync.rs).
+tower-http = { version = "0.6", features = ["trace", "fs", "compression-gzip"] }
 # Chamada HTTPS para a API de tradução (bestiário).
 
 # banco de dados

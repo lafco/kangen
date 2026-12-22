@@ -174,6 +174,42 @@ grep -q 'SUMMARY:Semanal' /tmp/kangen_smoke_ics.txt && echo "contém a tarefa re
 echo "perfil inválido: status=$(curl -s -o /dev/null -w '%{http_code}' "$BASE/agenda.ics?profile=xyz")"
 rm -f /tmp/kangen_smoke_ics.txt
 
+echo "== bundle de sincronização do celular =="
+BUNDLE="$(api "$BASE/api/v1/sync/bundle")"
+echo "schema_version=$(jq -r .schema_version <<<"$BUNDLE") server_time=$(jq -r .server_time <<<"$BUNDLE")"
+jq -c '{projetos:(.projects|length),tarefas:(.tasks|length),checklist:(.checklist_items|length),plantas:(.plantas|length),fases:(.planta_fases|length)}' <<<"$BUNDLE"
+echo "tamanho: sem gzip=$(curl -s -o /dev/null -w '%{size_download}' "$BASE/api/v1/sync/bundle") bytes, com gzip=$(curl -s -H 'accept-encoding: gzip' -o /dev/null -w '%{size_download}' "$BASE/api/v1/sync/bundle") bytes"
+
+# Escrita offline: o celular gera o uuid e reenvia o mesmo create quando a
+# rede volta. O servidor devolve a linha existente (200) em vez de duplicar.
+echo "== create com id do cliente (idempotente) =="
+CID="11111111-2222-3333-4444-555555555555"
+api -X POST "$BASE/api/v1/projects/$PID/tasks" \
+  -d "{\"id\":\"$CID\",\"title\":\"Card offline\",\"due_date\":\"2026-03-01\"}" | jq -c '{id,title,due_date}'
+CODE="$(status -X POST "$BASE/api/v1/projects/$PID/tasks" \
+  -d "{\"id\":\"$CID\",\"title\":\"Card offline\",\"due_date\":\"2026-03-01\"}")"
+echo "reenvio: status=$CODE id=$(jq -r .id /tmp/kangen_smoke_body.json)"
+echo "linhas com esse id: $(api "$BASE/api/v1/projects/$PID/tasks" | jq --arg id "$CID" '[.[] | select(.id==$id)] | length')"
+echo "mesmo id em outro projeto (espera 409): status=$(status -X POST "$BASE/api/v1/projects/$OPID/tasks" -d "{\"id\":\"$CID\",\"title\":\"colisão\"}")"
+
+# Fase 3 do offline: as criações do celular que também mandam id do cliente.
+echo "== create com id: checklist e planta =="
+CHID="22222222-3333-4444-5555-666666666666"
+api -X POST "$BASE/api/v1/tasks/$T3/checklist" -d "{\"id\":\"$CHID\",\"content\":\"offline\"}" | jq -c '{id,content}'
+CODE="$(status -X POST "$BASE/api/v1/tasks/$T3/checklist" -d "{\"id\":\"$CHID\",\"content\":\"offline\"}")"
+echo "reenvio do checklist: status=$CODE itens com esse id=$(api "$BASE/api/v1/tasks/$T3/checklist" | jq --arg id "$CHID" '[.[] | select(.id==$id)] | length')"
+
+PLID="33333333-4444-5555-6666-777777777777"
+api -X POST "$BASE/api/v1/plantas" -d "{\"id\":\"$PLID\",\"name\":\"Alface offline\"}" | jq -c '{id,name}'
+CODE="$(status -X POST "$BASE/api/v1/plantas" -d "{\"id\":\"$PLID\",\"name\":\"Alface offline\"}")"
+echo "reenvio da planta: status=$CODE plantas=$(api "$BASE/api/v1/plantas" | jq --arg id "$PLID" '[.[] | select(.id==$id)] | length') fases=$(api "$BASE/api/v1/plantas/$PLID/fases" | jq 'length')"
+
+# A fila pode reenviar um DELETE cujo efeito já aconteceu. O servidor responde
+# 404 na segunda vez e o `request` do client trata isso como sucesso.
+echo "== DELETE repetido (fila reenviando) =="
+echo "primeiro: $(status -X DELETE "$BASE/api/v1/tasks/$CID")"
+echo "segundo:  $(status -X DELETE "$BASE/api/v1/tasks/$CID") — o client trata 404 como sucesso"
+
 echo "== limpeza =="
 echo "delete projeto: $(status -X DELETE "$BASE/api/v1/projects/$PID")"
 echo "delete outro:   $(status -X DELETE "$BASE/api/v1/projects/$OPID")"

@@ -192,6 +192,8 @@ bash scripts/maintenance.sh # VACUUM
 - [`docs/OPERACAO.md`](docs/OPERACAO.md) — operação, acesso remoto, backup e
   manutenção.
 - [`docs/MOBILE.md`](docs/MOBILE.md) — Agenda no celular como PWA, pelo Tailscale.
+- [`docs/PLANO-MOBILE-OFFLINE.md`](docs/PLANO-MOBILE-OFFLINE.md) — Agenda
+  offline no celular: cache em IndexedDB e sincronização com o banco.
 - [`docs/PLANO-KANGEN-SEM-RPG.md`](docs/PLANO-KANGEN-SEM-RPG.md) — como o
   vertical de RPG saiu do repositório e como os instaladores foram feitos.
 

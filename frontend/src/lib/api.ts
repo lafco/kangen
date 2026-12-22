@@ -1,3 +1,4 @@
+import type { SyncBundle } from './offline/types';
 import type {
   Canvas,
   CanvasEdge,
@@ -44,6 +45,24 @@ import type {
 
 const BASE = import.meta.env.VITE_API_BASE ?? '/api/v1';
 const TOKEN = import.meta.env.VITE_APP_TOKEN;
+
+/**
+ * Erro de resposta HTTP, com o status junto.
+ *
+ * A fila offline (`lib/offline/outbox.ts`) decide entre "tenta de novo" e
+ * "descarta" pelo status: 5xx/408/429 é transitório, 4xx é recusa do
+ * servidor. Ler isso da mensagem seria frágil — o `request` prefere o texto
+ * do campo `error`, que não começa com o código.
+ */
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
 
 /**
  * Tempo máximo de espera por resposta da API. Sem isso, uma conexão que
@@ -96,7 +115,7 @@ async function request<T>(
     } catch {
       // corpo não-JSON: mantém a mensagem padrão
     }
-    throw new Error(message);
+    throw new ApiError(message, res.status);
   }
 
   if (res.status === 204) return undefined as T;
@@ -122,7 +141,7 @@ async function uploadImage(file: File): Promise<{ url: string }> {
     } catch {
       // corpo não-JSON: mantém a mensagem padrão
     }
-    throw new Error(message);
+    throw new ApiError(message, res.status);
   }
   return (await res.json()) as { url: string };
 }
@@ -130,6 +149,11 @@ async function uploadImage(file: File): Promise<{ url: string }> {
 export const api = {
   /** Modo em que o servidor roda: `full` (planejador + RPG) ou `hrpg` (só RPG). */
   getConfig: () => request<{ mode: 'full' }>('GET', '/config'),
+  /**
+   * Bundle completo para o cache offline do celular (fase 1 da Agenda offline).
+   * Ver `crates/server/src/routes/sync.rs` e `docs/PLANO-MOBILE-OFFLINE.md`.
+   */
+  getBundle: () => request<SyncBundle>('GET', '/sync/bundle'),
   listProjects: () => request<Project[]>('GET', '/projects'),
   createProject: (body: CreateProject) => request<Project>('POST', '/projects', body),
   updateProject: (id: string, body: UpdateProject) =>

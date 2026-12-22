@@ -45,13 +45,18 @@ Faz:
 
 - Agenda com os cards de vencimento dos mesmos projetos do desktop.
 - Marcar card como concluído, abrir a nota, alternar perfis.
-- Cache do shell: a tela abre mesmo com o servidor fora do ar (os dados não).
+- Abre sem rede: o shell vem do service worker e os dados do último bundle
+  gravado no aparelho (IndexedDB). Offline dá para navegar o calendário,
+  concluir e mover cards, criar e apagar cards, editar no modal, mexer no
+  checklist e nas categorias, criar e arquivar plantas — tudo entra numa fila e
+  sobe sozinho quando a rede volta (o banner mostra quantas alterações faltam).
 - Atualiza sozinha quando o servidor publica uma versão nova.
 
 Não faz:
 
-- Não tem o board, o Canvas, o editor de notas completo nem as Plantas — isso é
-  a interface de desktop, em `/`.
+- Não tem o board, o Canvas nem o editor de notas completo — isso é a interface
+  de desktop, em `/`.
+- Upload de imagem e o template de cultivo (fases, itens) só com rede.
 - Não funciona em rede sem Tailscale (nem em 4G sem o app conectado).
 - Sem widget, sem atalho de compartilhamento, sem notificação push.
 
@@ -88,4 +93,8 @@ remova da tela de início e instale outra vez.
 | "Adicionar à tela inicial" não aparece | URL em `http://` (precisa de HTTPS do Tailscale) ou Safari no iOS |
 | Tela em branco no celular | celular fora do tailnet, ou `tailscale serve` desfeito (`tailscale serve reset`) |
 | Pede token e não aceita | `APP_TOKEN` definido no servidor sem `VITE_APP_TOKEN` no build do front |
+| Banner "offline · dados de …" | sem rede na hora de abrir; a tela mostra o último bundle gravado. "tentar agora" repete o pull |
+| Banner "… 1 alteração na fila" | ainda há alteração para enviar: volta a rede e ela sobe sozinha |
+| Banner "alteração recusada pelo servidor" | o servidor respondeu 4xx (card inválido, por exemplo); a alteração foi descartada e o motivo aparece no title do banner |
+| Banner "offline · sem dados salvos" | primeira abertura sem rede: ainda não há cache local. Abra uma vez com rede |
 | Dados velhos | service worker com cache antigo: feche e reabra a PWA |

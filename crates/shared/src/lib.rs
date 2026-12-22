@@ -91,6 +91,9 @@ pub struct Project {
 /// Payload para criar um projeto.
 #[derive(Debug, Clone, Deserialize)]
 pub struct CreateProject {
+    /// Id gerado pelo cliente (escrita offline). Ver `CreateTask::id`.
+    #[serde(default)]
+    pub id: Option<Uuid>,
     pub name: String,
     #[serde(default)]
     pub description: Option<String>,
@@ -143,6 +146,9 @@ pub struct Section {
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct CreateSection {
+    /// Id gerado pelo cliente (escrita offline). Ver `CreateTask::id`.
+    #[serde(default)]
+    pub id: Option<Uuid>,
     pub name: String,
     /// Quando omitida, a seção vai para o fim do projeto.
     #[serde(default)]
@@ -210,6 +216,11 @@ pub struct Task {
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct CreateTask {
+    /// Id gerado pelo cliente (escrita offline no celular). Reenviar o mesmo
+    /// `id` devolve a linha existente em vez de duplicar; omitido, o servidor
+    /// gera um uuid novo. Ver `docs/PLANO-MOBILE-OFFLINE.md`.
+    #[serde(default)]
+    pub id: Option<Uuid>,
     pub title: String,
     #[serde(default)]
     pub notes: Option<String>,
@@ -437,6 +448,9 @@ pub struct ChecklistItem {
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct CreateChecklistItem {
+    /// Id gerado pelo cliente (escrita offline). Ver `CreateTask::id`.
+    #[serde(default)]
+    pub id: Option<Uuid>,
     pub content: String,
     #[serde(default)]
     pub position: Option<f64>,
@@ -771,6 +785,9 @@ pub struct Planta {
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct CreatePlanta {
+    /// Id gerado pelo cliente (escrita offline). Ver `CreateTask::id`.
+    #[serde(default)]
+    pub id: Option<Uuid>,
     pub name: String,
     #[serde(default)]
     pub start_date: Option<NaiveDate>,
@@ -811,6 +828,9 @@ pub struct PlantaFase {
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct CreatePlantaFase {
+    /// Id gerado pelo cliente (escrita offline). Ver `CreateTask::id`.
+    #[serde(default)]
+    pub id: Option<Uuid>,
     pub name: String,
     #[serde(default)]
     pub position: Option<i32>,
@@ -846,6 +866,9 @@ pub struct PlantaCultivo {
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct CreatePlantaCultivo {
+    /// Id gerado pelo cliente (escrita offline). Ver `CreateTask::id`.
+    #[serde(default)]
+    pub id: Option<Uuid>,
     pub fase_id: Uuid,
     pub title: String,
     #[serde(default)]

@@ -46,6 +46,20 @@ pub async fn create_fase(
     Json(payload): Json<CreatePlantaFase>,
 ) -> AppResult<(StatusCode, Json<PlantaFase>)> {
     ensure_planta(&state.pool, planta_id).await?;
+
+    // Escrita offline: reenvio do mesmo create devolve a fase que já existe.
+    let id = payload.id.unwrap_or_else(Uuid::new_v4);
+    if let Some(existing) = sqlx::query_as::<_, PlantaFase>("SELECT * FROM planta_fases WHERE id = $1")
+        .bind(id)
+        .fetch_optional(&state.pool)
+        .await?
+    {
+        if existing.planta_id == planta_id {
+            return Ok((StatusCode::OK, Json(existing)));
+        }
+        return Err(AppError::Conflict("id já usado por outra fase".into()));
+    }
+
     let name = payload.name.trim();
     if name.is_empty() {
         return Err(AppError::BadRequest("nome é obrigatório".into()));
@@ -68,7 +82,7 @@ pub async fn create_fase(
          VALUES ($1, $2, $3, $4) \
          RETURNING *",
     )
-    .bind(Uuid::new_v4())
+    .bind(id)
     .bind(planta_id)
     .bind(name)
     .bind(position)
@@ -190,6 +204,23 @@ pub async fn create_cultivo(
     Json(payload): Json<CreatePlantaCultivo>,
 ) -> AppResult<(StatusCode, Json<PlantaCultivo>)> {
     ensure_planta(&state.pool, planta_id).await?;
+
+    // Escrita offline: reenvio do mesmo create devolve o item que já existe,
+    // sem regenerar os cards dele (`regenerate_item` não é chamado aqui).
+    let id = payload.id.unwrap_or_else(Uuid::new_v4);
+    if let Some(existing) = sqlx::query_as::<_, PlantaCultivo>(
+        "SELECT * FROM planta_cultivos WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_optional(&state.pool)
+    .await?
+    {
+        if existing.planta_id == planta_id {
+            return Ok((StatusCode::OK, Json(existing)));
+        }
+        return Err(AppError::Conflict("id já usado por outro item".into()));
+    }
+
     ensure_fase_in_planta(&state.pool, payload.fase_id, planta_id).await?;
 
     let title = payload.title.trim();
@@ -233,7 +264,7 @@ pub async fn create_cultivo(
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) \
          RETURNING *",
     )
-    .bind(Uuid::new_v4())
+    .bind(id)
     .bind(planta_id)
     .bind(payload.fase_id)
     .bind(title)
@@ -513,7 +544,7 @@ pub async fn shift_planta(
         // atrasados no passado, que a regeneração não toca).
         let shifted = sqlx::query_as::<_, (Uuid, Uuid)>(
             // Data em TEXT no SQLite: deslocar dias é `datetime`, não soma.
-            "UPDATE tasks SET due_date = strftime('%Y-%m-%dT%H:%M:%f+00:00', \\
+            "UPDATE tasks SET due_date = strftime('%Y-%m-%dT%H:%M:%f+00:00', \
                  datetime(due_date, printf('%+d days', $3))) \
              WHERE NOT completed AND due_date IS NOT NULL \
                AND cultivo_item_id IN ( \
@@ -540,9 +571,9 @@ pub async fn shift_planta(
         // Ajusta os offsets do template para a mudança persistir (o job diário
         // regeneraria os cards na data antiga se não ajustássemos).
         sqlx::query(
-            "UPDATE planta_cultivos c \
+            "UPDATE planta_cultivos AS c \
              SET offset_days = offset_days + $3, updated_at = CURRENT_TIMESTAMP \
-             FROM planta_fases f \
+             FROM planta_fases AS f \
              WHERE f.id = c.fase_id AND c.planta_id = $1 AND f.position >= $2",
         )
         .bind(planta_id)
@@ -591,7 +622,7 @@ pub async fn shift_planta(
 
     // Desloca todos os cards não concluídos da planta (cultivo e manuais).
     let shifted = sqlx::query_as::<_, (Uuid, Uuid)>(
-        "UPDATE tasks SET due_date = strftime('%Y-%m-%dT%H:%M:%f+00:00', \\
+        "UPDATE tasks SET due_date = strftime('%Y-%m-%dT%H:%M:%f+00:00', \
              datetime(due_date, printf('%+d days', $2))) \
          WHERE plant_id = $1 AND NOT completed AND due_date IS NOT NULL \
          RETURNING id, project_id",
