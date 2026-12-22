@@ -63,24 +63,29 @@ function hasIndexedDb(): boolean {
 function open(): Promise<IDBDatabase | null> {
   if (!hasIndexedDb()) return Promise.resolve(null);
   opening ??= new Promise((resolve) => {
-    const req = indexedDB.open(DB_NAME, DB_VERSION);
-    req.onupgradeneeded = () => {
-      const db = req.result;
-      for (const name of STORES) {
-        if (!db.objectStoreNames.contains(name)) {
-          db.createObjectStore(name, { keyPath: keyPath(name) });
+    try {
+      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        for (const name of STORES) {
+          if (!db.objectStoreNames.contains(name)) {
+            db.createObjectStore(name, { keyPath: keyPath(name) });
+          }
         }
-      }
-    };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => {
-      console.warn('cache offline indisponível:', req.error);
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => {
+        console.warn('cache offline indisponível:', req.error);
+        resolve(null);
+      };
+      req.onblocked = () => {
+        console.warn('cache offline bloqueado por outra aba');
+        resolve(null);
+      };
+    } catch (err) {
+      console.warn('cache offline indisponível:', err);
       resolve(null);
-    };
-    req.onblocked = () => {
-      console.warn('cache offline bloqueado por outra aba');
-      resolve(null);
-    };
+    }
   });
   return opening;
 }
@@ -130,6 +135,54 @@ export async function replaceStore(name: StoreName, records: unknown[]): Promise
     return true;
   } catch (err) {
     console.warn(`não consegui gravar ${name} no cache offline:`, err);
+    return false;
+  }
+}
+
+/**
+ * Lê um valor do store `meta` (chave/valor genérico). Devolve `null` quando a
+ * chave não existe ou o IndexedDB está indisponível.
+ */
+export async function readMeta<T>(key: string): Promise<T | null> {
+  const db = await open();
+  if (!db) return null;
+  try {
+    return await new Promise<T | null>((resolve, reject) => {
+      const tx = db.transaction('meta', 'readonly');
+      const req = tx.objectStore('meta').get(key);
+      tx.oncomplete = () => {
+        const record = req.result as MetaRecord | undefined;
+        resolve(record ? (record.value as T) : null);
+      };
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+  } catch (err) {
+    console.warn(`não consegui ler ${key} do cache offline:`, err);
+    return null;
+  }
+}
+
+/**
+ * Grava (ou remove, quando `value` é `null`) um valor no store `meta`. Segue o
+ * mesmo padrão tolerante: falha de IndexedDB vira `false` com aviso.
+ */
+export async function writeMeta(key: string, value: unknown): Promise<boolean> {
+  const db = await open();
+  if (!db) return false;
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction('meta', 'readwrite');
+      const target = tx.objectStore('meta');
+      if (value === null) target.delete(key);
+      else target.put({ key, value });
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+    return true;
+  } catch (err) {
+    console.warn(`não consegui gravar ${key} no cache offline:`, err);
     return false;
   }
 }

@@ -31,7 +31,13 @@ import {
   upsertPlanta,
   upsertTask,
 } from './repo';
-import { discardNote, noteConflicts, setPending, setPullResult } from './status.svelte';
+import {
+  discardNote,
+  hydrateStatus,
+  noteConflicts,
+  setPending,
+  setPullResult,
+} from './status.svelte';
 import { SCHEMA_VERSION, emptySnapshot, snapshotFromBundle } from './types';
 
 /**
@@ -66,7 +72,7 @@ function publish(): void {
  * `false` quando não há nada local (primeira abertura).
  */
 export async function loadCache(): Promise<boolean> {
-  const [cached, queue] = await Promise.all([readSnapshot(), loadQueue()]);
+  const [cached, queue] = await Promise.all([readSnapshot(), loadQueue(), hydrateStatus()]);
   if (!cached && queue.length === 0) return false;
 
   const snapshot = cached ?? emptySnapshot();
@@ -108,11 +114,12 @@ async function runPull(): Promise<boolean> {
     // o que o servidor tem.
     const queue = await loadQueue();
     const snapshot = snapshotFromBundle(bundle);
-    noteConflicts(detectConflicts(snapshot, queue));
+    const noted = noteConflicts(detectConflicts(snapshot, queue));
     applyPending(snapshot, queue);
     setSnapshot(snapshot);
     setPullResult(bundle.server_time, null);
     publish();
+    await noted;
     await saveBundle(bundle);
     return true;
   } catch (err) {
@@ -166,7 +173,7 @@ export async function flush(): Promise<void> {
 
         // Recusado: o item sai da fila para não travar o resto.
         await removeItem(item.id);
-        noteDiscard(item, err);
+        await noteDiscard(item, err);
         sent += 1;
       }
     }
@@ -261,12 +268,12 @@ async function replay(item: OutboxItem): Promise<ReplayResult> {
 }
 
 /** O servidor recusou de vez: a cópia otimista não existe do outro lado. */
-function noteDiscard(item: OutboxItem, err: unknown): void {
+async function noteDiscard(item: OutboxItem, err: unknown): Promise<void> {
   const gone = item.action === 'create' || (err instanceof ApiError && err.status === 404);
   // Remover reusa o mesmo caminho da fila, incluindo o cascade (card → filhos,
   // checklist, categorias; planta → cards dela).
   if (gone) applyOp(getSnapshot(), { ...item, action: 'delete' });
-  discardNote(messageOf(err));
+  await discardNote(messageOf(err));
 }
 
 function scheduleRetry(attempts: number): void {

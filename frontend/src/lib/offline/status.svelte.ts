@@ -1,3 +1,4 @@
+import { readMeta, writeMeta } from './db';
 import type { Conflict } from './outbox';
 
 /**
@@ -5,6 +6,9 @@ import type { Conflict } from './outbox';
  *
  * Fica fora do store para o desktop não depender de IndexedDB nem de nada
  * disto: só a entrada do `/mobile` instala a camada offline.
+ *
+ * Os avisos (conflitos de last-write-wins e recusas 4xx) são persistidos no
+ * IndexedDB e hidratados no boot para sobreviverem a fechar/abrir a PWA.
  */
 export const offlineStatus = $state({
   /** `false` quando o último pull falhou. */
@@ -26,25 +30,110 @@ export const offlineStatus = $state({
   conflicts: [] as Conflict[],
 });
 
+/** Cada recusa 4xx vira uma entrada persistida (o banner deriva dela). */
+export interface DiscardEntry {
+  reason: string;
+  /** Quando o servidor recusou (ISO 8601). */
+  at: string;
+}
+
+const CONFLICTS_KEY = 'offline_conflicts';
+const DISCARDS_KEY = 'offline_discards';
+
 /**
  * Chaves já avisadas nesta sessão: um pull atrás do outro enquanto a fila não
  * sobe detectaria o mesmo conflito de novo e encheria o contador.
  */
 const reported = new Set<string>();
 
+let discards: DiscardEntry[] = [];
+
+function conflictKey(conflict: Conflict): string {
+  return `${conflict.entity}:${conflict.entityId}:${conflict.fields.join(',')}`;
+}
+
+/** Cópia simples: o proxy do `$state` não é clonável pelo IndexedDB. */
+function plainConflict(conflict: Conflict): Conflict {
+  const copy: Conflict = {
+    entity: conflict.entity,
+    entityId: conflict.entityId,
+    fields: [...conflict.fields],
+  };
+  if (conflict.values) {
+    copy.values = Object.fromEntries(
+      Object.entries(conflict.values).map(([field, pair]) => [
+        field,
+        { local: pair.local, server: pair.server },
+      ]),
+    );
+  }
+  return copy;
+}
+
+// Gravações em fila: uma escrita lenta não pode chegar depois de uma limpeza.
+let writes: Promise<void> = Promise.resolve();
+
+function persist(operation: () => Promise<unknown>): Promise<void> {
+  const next = writes.then(operation, operation).then(() => undefined);
+  writes = next;
+  return next;
+}
+
+function persistConflicts(): Promise<void> {
+  const snapshot = offlineStatus.conflicts.map(plainConflict);
+  return persist(() => writeMeta(CONFLICTS_KEY, snapshot.length > 0 ? snapshot : null));
+}
+
+function persistDiscards(): Promise<void> {
+  const snapshot = discards.map((entry) => ({ ...entry }));
+  return persist(() => writeMeta(DISCARDS_KEY, snapshot.length > 0 ? snapshot : null));
+}
+
+/**
+ * Restaura os avisos gravados no IndexedDB (chamado no boot, antes do mount).
+ *
+ * Ausência de registro — ou IndexedDB indisponível — vira estado vazio. As
+ * chaves restauradas entram no conjunto de deduplicação da sessão.
+ */
+export async function hydrateStatus(): Promise<void> {
+  await writes;
+  const [storedConflicts, storedDiscards] = await Promise.all([
+    readMeta<Conflict[]>(CONFLICTS_KEY),
+    readMeta<DiscardEntry[]>(DISCARDS_KEY),
+  ]);
+
+  const restoredConflicts = Array.isArray(storedConflicts) ? storedConflicts : [];
+  const restoredDiscards = Array.isArray(storedDiscards) ? storedDiscards : [];
+
+  offlineStatus.conflicts = restoredConflicts;
+  for (const conflict of restoredConflicts) reported.add(conflictKey(conflict));
+
+  discards = restoredDiscards;
+  offlineStatus.discarded = restoredDiscards.length;
+  offlineStatus.lastDiscard =
+    restoredDiscards.length > 0 ? restoredDiscards[restoredDiscards.length - 1].reason : null;
+}
+
 /** Registra conflitos detectados no pull (sem repetir o mesmo na sessão). */
-export function noteConflicts(conflicts: Conflict[]): void {
+export async function noteConflicts(conflicts: Conflict[]): Promise<void> {
+  let added = false;
   for (const conflict of conflicts) {
-    const key = `${conflict.entity}:${conflict.entityId}:${conflict.fields.join(',')}`;
+    const key = conflictKey(conflict);
     if (reported.has(key)) continue;
     reported.add(key);
     offlineStatus.conflicts.push(conflict);
+    added = true;
   }
+  if (added) await persistConflicts();
 }
 
-/** O usuário viu o aviso de sobrescrita. */
-export function clearConflicts(): void {
+/**
+ * O usuário viu o aviso de sobrescrita. Limpa a UI e o persistido, mas mantém
+ * `reported`: na mesma sessão o mesmo conflito não volta a ser avisado.
+ */
+export async function clearConflicts(): Promise<void> {
   offlineStatus.conflicts = [];
+  await persistConflicts();
 }
 
 /** Quantas alterações ainda não chegaram ao servidor. */
@@ -53,15 +142,20 @@ export function setPending(count: number): void {
 }
 
 /** O servidor recusou uma alteração da fila (não adianta repetir). */
-export function discardNote(reason: string): void {
-  offlineStatus.discarded += 1;
+export async function discardNote(reason: string): Promise<void> {
+  const entry: DiscardEntry = { reason, at: new Date().toISOString() };
+  discards = [...discards, entry];
+  offlineStatus.discarded = discards.length;
   offlineStatus.lastDiscard = reason;
+  await persistDiscards();
 }
 
 /** O usuário viu o aviso de recusa. */
-export function clearDiscards(): void {
+export async function clearDiscards(): Promise<void> {
+  discards = [];
   offlineStatus.discarded = 0;
   offlineStatus.lastDiscard = null;
+  await persistDiscards();
 }
 
 /** Marca o resultado de um pull: sucesso, ou falha com motivo. */
