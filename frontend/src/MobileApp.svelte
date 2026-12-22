@@ -1337,7 +1337,7 @@
           : 'alterações sobrescreveram o outro aparelho'}
       </span>
       <div class="banner-actions">
-        <button class="ghost" onclick={clearConflicts}>ok</button>
+        <button class="ghost" onclick={() => void clearConflicts()}>ok</button>
       </div>
     </div>
   {/if}
@@ -1351,7 +1351,7 @@
         {offlineStatus.discarded === 1 ? 'alteração recusada' : 'alterações recusadas'} pelo servidor
       </span>
       <div class="banner-actions">
-        <button class="ghost" onclick={clearDiscards}>ok</button>
+        <button class="ghost" onclick={() => void clearDiscards()}>ok</button>
       </div>
     </div>
   {/if}
