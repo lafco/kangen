@@ -20,6 +20,9 @@ Medido no banco local: 446 cards, e o conjunto que o mobile precisa
 (projects, sections, tasks, checklist, categories, task_categories, plantas,
 fases, cultivos) ocupa ~400 KB em linhas cruas — ~80 KB com gzip.
 
+Medição atual (fase 4): o bundle está em ~581 KB cru / ~122 KB com gzip.
+Ainda fica bem abaixo do gatilho de ~2 MB que adia a fase 5.
+
 ## As três decisões
 
 ### 1. Cache em IndexedDB, não SQLite WASM nem Cache API
@@ -37,7 +40,8 @@ sync); Cache API (chaveia por URL, e as listagens têm filtros `?q=` e
 ### 2. Pull do bundle completo, não delta incremental
 
 `GET /api/v1/sync/bundle` devolve tudo que o mobile usa de uma vez. Com 400 KB
-não há ganho em delta, e delta hoje exigiria um log de remoções: as linhas
+(hoje ~581 KB cru / ~122 KB com gzip) não há ganho em delta, e delta hoje
+exigiria um log de remoções: as linhas
 apagadas somem do banco (`ON DELETE CASCADE`) e o `updated_at` é gravado com
 `CURRENT_TIMESTAMP` — formato `YYYY-MM-DD HH:MM:SS`, diferente do `created_at`
 (`%Y-%m-%dT%H:%M:%f+00:00`) e com resolução de segundo, o que perde duas
@@ -85,10 +89,16 @@ Banco `kangen-offline`, versão 1.
 |---|---|
 | `projects` `sections` `tasks` `checklist` `categories` `task_categories` `plantas` `fases` `cultivos` | espelho 1:1 do servidor, chave = id |
 | `outbox` | `{ id, entity, action, entityId, payload, baseUpdatedAt, attempts, lastError, createdAt }` |
-| `meta` | `serverTime`, `bundleAt`, `schemaVersion`, `deviceId`, `pendingCount`, `conflicts` |
+| `meta` | `serverTime`, `bundleAt`, `schemaVersion`, `deviceId`, `pendingCount`, `conflicts` (avisos de conflito e de recusa persistidos) |
 
 `navigator.storage.persist()` no primeiro boot: sem isso o Safari pode despejar
 o IndexedDB de uma PWA parada há dias.
+
+Conflitos e recusas 4xx são persistidos no IndexedDB e reidratados no boot,
+antes da primeira renderização: fechar e reabrir a PWA mantém os avisos
+visíveis no banner. O botão `ok` de cada banner chama `clearConflicts()` ou
+`clearDiscards()`, que limpam tanto o estado em memória quanto o registro
+persistido.
 
 ## Leitura
 
@@ -117,7 +127,8 @@ Regras da fila:
   `checklist` → `task_category`); dentro do mesmo nível, por `createdAt`
 - retry: rede/5xx → backoff exponencial (2 s, 4 s, 8 s… teto 60 s);
   400/403/409 → item marcado `failed`, sai da fila ativa e aparece no banner
-  com o motivo, sem retentar para sempre
+  com o motivo, sem retentar para sempre; a recusa fica persistida no
+  IndexedDB até ser dispensada pelo botão `ok` (`clearDiscards()`)
 
 ## Conflito: last-write-wins por campo
 
@@ -133,6 +144,11 @@ registra em `meta.conflicts` e o banner avisa
 
 Remoção vence patch: se o card já não existe no servidor, o patch é descartado
 (o cascade já apagou filhos e checklist), com aviso.
+
+Os conflitos também ficam persistidos no IndexedDB e são reidratados ao abrir
+a PWA, então o aviso continua visível depois de fechar/reabrir. O botão `ok`
+do banner chama `clearConflicts()`, limpando a lista em memória e o registro
+persistido. As recusas 4xx seguem o mesmo padrão, com `clearDiscards()`.
 
 Resolução manual (escolher lado a lado) fica para depois, se aparecer conflito
 real no uso.
@@ -169,8 +185,8 @@ continua recebendo 201 com id gerado no servidor.
 | 1 | `db.ts` + `sync.ts` (pull e leitura do cache) | modo avião: a Agenda abre, mostra os cards e navega o calendário | feito |
 | 2 | `outbox.ts` + escrita otimista das 3 operações do calendário | modo avião: conclui, move e cria; ao voltar online o desktop recebe tudo | feito |
 | 3 | restante do que o mobile expõe (`TaskModal`, checklist, categorias, plantas, apagar com desfazer) | idem, mais apagar offline preservando o undo | feito |
-| 4 | conflitos visíveis, `storage.persist()`, testes de vitest | teste de coalescência/ordem/retry; doc `docs/MOBILE.md` atualizado | pendente |
-| 5 | delta com log de mudanças, **só** se o bundle passar de ~2 MB | medido, não preventivo | pendente |
+| 4 | conflitos visíveis, `storage.persist()`, testes de vitest | teste de coalescência/ordem/retry; doc `docs/MOBILE.md` atualizado | feito |
+| 5 | delta com log de mudanças, **só** se o bundle passar de ~2 MB | medido, não preventivo; medição atual ~581 KB cru / ~122 KB gzip, então segue adiada | pendente |
 
 ## Testes
 

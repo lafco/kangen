@@ -50,6 +50,10 @@ Faz:
   concluir e mover cards, criar e apagar cards, editar no modal, mexer no
   checklist e nas categorias, criar e arquivar plantas — tudo entra numa fila e
   sobe sozinho quando a rede volta (o banner mostra quantas alterações faltam).
+- Avisos de conflito (quando uma alteração local sobrescreve a de outro
+  aparelho) e de recusa do servidor ficam persistidos no aparelho: continuam
+  visíveis depois de fechar e reabrir a PWA e são dispensados pelo botão `ok`
+  do banner.
 - Atualiza sozinha quando o servidor publica uma versão nova.
 
 Não faz:
@@ -95,6 +99,7 @@ remova da tela de início e instale outra vez.
 | Pede token e não aceita | `APP_TOKEN` definido no servidor sem `VITE_APP_TOKEN` no build do front |
 | Banner "offline · dados de …" | sem rede na hora de abrir; a tela mostra o último bundle gravado. "tentar agora" repete o pull |
 | Banner "… 1 alteração na fila" | ainda há alteração para enviar: volta a rede e ela sobe sozinha |
-| Banner "alteração recusada pelo servidor" | o servidor respondeu 4xx (card inválido, por exemplo); a alteração foi descartada e o motivo aparece no title do banner |
+| Banner "alteração recusada pelo servidor" | o servidor respondeu 4xx (card inválido, por exemplo); a alteração foi descartada e o motivo aparece no title do banner. O aviso fica persistido no aparelho e continua visível depois de fechar/reabrir a PWA; o botão `ok` dispensa e limpa o registro persistido |
+| Banner "N alteração(ões) sobrescreveu/sobrescreveram o outro aparelho" | conflito de last-write-wins: a alteração local venceu. O aviso fica persistido no aparelho e continua visível depois de fechar/reabrir a PWA; o botão `ok` dispensa e limpa o registro persistido |
 | Banner "offline · sem dados salvos" | primeira abertura sem rede: ainda não há cache local. Abra uma vez com rede |
 | Dados velhos | service worker com cache antigo: feche e reabra a PWA |
