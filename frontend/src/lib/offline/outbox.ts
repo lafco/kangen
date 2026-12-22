@@ -471,6 +471,11 @@ export interface Conflict {
   entityId: string;
   /** Campos em que os dois lados escreveram valores diferentes. */
   fields: string[];
+  /**
+   * Valores em disputa por campo (só em conflito de comparação por campo):
+   * `local` é o que a fila vai enviar, `server` é o que veio no bundle cru.
+   */
+  values?: Record<string, { local: unknown; server: unknown }>;
 }
 
 /** Linha equivalente no bundle que o servidor acabou de devolver. */
@@ -526,15 +531,18 @@ export function detectConflicts(snapshot: Snapshot, items: OutboxItem[]): Confli
     // diferentes entre si. Sem a base gravada não dá para julgar — fica mudo.
     const base = item.baseValues;
     if (!base) continue;
+    const values: Record<string, { local: unknown; server: unknown }> = {};
     const fields = Object.keys(item.payload).filter((key) => {
       if (key === 'updated_at') return false;
       const ours = item.payload[key];
       const baseValue = base[key] ?? null;
       const server = record[key] ?? null;
-      return ours !== baseValue && server !== baseValue && server !== ours;
+      const conflicted = ours !== baseValue && server !== baseValue && server !== ours;
+      if (conflicted) values[key] = { local: ours, server };
+      return conflicted;
     });
     if (fields.length > 0) {
-      conflicts.push({ entity: item.entity, entityId: item.entityId, fields });
+      conflicts.push({ entity: item.entity, entityId: item.entityId, fields, values });
     }
   }
 
